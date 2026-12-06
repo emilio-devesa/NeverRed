@@ -4,6 +4,7 @@
 Uso desde la raíz del repo:
     python3 backend/tests/test_telemetry_forward.py
 """
+import http.client
 import json
 import os
 import sqlite3
@@ -14,6 +15,7 @@ import time
 import unittest
 import urllib.request
 import urllib.error
+import uuid
 
 _tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 _tmp.close()
@@ -46,6 +48,20 @@ def sink_call(port, path, payload=None, token="tok-secreto-test"):
         except Exception:
             body = {}
         return e.code, body
+
+
+def non_loopback_ip():
+    """IP local no loopback, o None si el entorno no tiene una."""
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("192.0.2.1", 9))  # TEST-NET-1; no envía tráfico
+        ip = s.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        s.close()
+    return None if ip.startswith("127.") else ip
 
 
 class ForwardCase(unittest.TestCase):
@@ -206,6 +222,72 @@ class ForwardCase(unittest.TestCase):
         self.assertNotIn(iid, html)
         self.assertIn("&lt;img src=x onerror=alert(1)&gt;", html)
         self.assertIn("x&#x27; onmouseover=&#x27;alert(1)", html)
+
+    def test_init_db_conserva_horas(self):
+        """D-02: un segundo init_db no debe colapsar el detalle horario."""
+        iid = "d02-" + uuid.uuid4().hex
+        con = sink.db()
+        con.execute(
+            "INSERT INTO sink_batches (install_id, day, hour, event, count,"
+            " version, platform, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+            (iid, "2026-12-01", "09", "app_opened", 5, "2.7.0", "macOS", 1))
+        con.execute(
+            "INSERT INTO sink_batches (install_id, day, hour, event, count,"
+            " version, platform, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+            (iid, "2026-12-01", "10", "app_opened", 7, "2.7.0", "macOS", 1))
+        con.commit()
+        con.close()
+        sink.init_db()  # segundo arranque: no debe re-migrar
+        con = sink.db()
+        try:
+            rows = con.execute(
+                "SELECT hour, count FROM sink_batches WHERE install_id = ?"
+                " ORDER BY hour", (iid,)).fetchall()
+        finally:
+            con.execute("DELETE FROM sink_batches WHERE install_id = ?", (iid,))
+            con.commit()
+            con.close()
+        self.assertEqual([(r["hour"], r["count"]) for r in rows],
+                         [("09", 5), ("10", 7)])
+
+    def test_loopback_addr(self):
+        self.assertTrue(sink._is_loopback_addr("127.0.0.1"))
+        self.assertTrue(sink._is_loopback_addr("127.0.0.2"))
+        self.assertTrue(sink._is_loopback_addr("::1"))
+        self.assertTrue(sink._is_loopback_addr("::ffff:127.0.0.1"))
+        self.assertFalse(sink._is_loopback_addr("10.0.0.1"))
+        self.assertFalse(sink._is_loopback_addr("172.20.10.13"))
+        self.assertFalse(sink._is_loopback_addr(""))
+        self.assertFalse(sink._is_loopback_addr("no-es-ip"))
+
+    def test_get_rechaza_cliente_de_red(self):
+        """S-01: con Host loopback, un cliente de red tampoco puede leer."""
+        ip = non_loopback_ip()
+        if not ip:
+            self.skipTest("sin IP no loopback disponible")
+        from http.server import ThreadingHTTPServer
+        srv = ThreadingHTTPServer(("0.0.0.0", 0), sink.Handler)
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        time.sleep(0.2)
+        try:
+            # Loopback: el dashboard responde.
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request("GET", "/", headers={"Host": "127.0.0.1:%d" % port})
+            r = conn.getresponse()
+            r.read()
+            self.assertEqual(r.status, 200)
+            conn.close()
+            # Cliente de red con Host loopback: se rechaza.
+            conn = http.client.HTTPConnection(ip, port, timeout=5)
+            conn.request("GET", "/", headers={"Host": "127.0.0.1:%d" % port})
+            r = conn.getresponse()
+            r.read()
+            self.assertEqual(r.status, 403)
+            conn.close()
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 class RelayCase(unittest.TestCase):

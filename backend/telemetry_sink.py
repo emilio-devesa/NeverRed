@@ -15,6 +15,7 @@ En cada beta, configura:
 Panel: http://localhost:8140/ (totales, picos, tartas y medias de reintentos).
 """
 import hmac
+import ipaddress
 import json
 import math
 import os
@@ -40,6 +41,17 @@ DB_PATH = os.environ.get("NEVERRED_SINK_DB",
 PLATFORMS = ("macOS", "Linux", "Windows", "desconocida")
 
 
+def _is_loopback_addr(addr):
+    """True si la IP de origen es loopback (incluye IPv4 mapeada en IPv6)."""
+    try:
+        ip = ipaddress.ip_address(str(addr or "").split("%", 1)[0])
+    except ValueError:
+        return False
+    if getattr(ip, "ipv4_mapped", None) is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback
+
+
 def db():
     con = sqlite3.connect(DB_PATH, timeout=10)
     con.row_factory = sqlite3.Row
@@ -49,6 +61,12 @@ def db():
 def init_db():
     os.umask(0o077)
     con = db()
+    # Recuperación de un intercambio interrumpido: si quedó la tabla nueva y
+    # falta la original, se promociona antes de inspeccionar columnas.
+    tables = {r[0] for r in con.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "sink_batches" not in tables and "sink_batches_new" in tables:
+        con.execute("ALTER TABLE sink_batches_new RENAME TO sink_batches")
     cols = [r[1] for r in con.execute("PRAGMA table_info(sink_batches)")]
     if not cols:
         con.execute(
@@ -62,14 +80,15 @@ def init_db():
                    platform TEXT NOT NULL DEFAULT 'desconocida',
                    updated_at INTEGER NOT NULL,
                    PRIMARY KEY (install_id, day, hour, event))""")
-    else:
-        # Migración v2: grano hora + plataforma (datos viejos: hora 00).
-        for col, ddl in (("hour", "TEXT NOT NULL DEFAULT '00'"),
-                         ("platform", "TEXT NOT NULL DEFAULT 'desconocida'")):
-            if col not in cols:
-                con.execute("ALTER TABLE sink_batches ADD COLUMN %s %s" % (col, ddl))
+    elif "hour" not in cols or "platform" not in cols:
+        # Migración v2 solo si falta alguna columna. Preserva la hora real si
+        # ya existía; los datos viejos sin hora se agrupan en '00'. Así un
+        # reinicio posterior no vuelve a colapsar el detalle horario.
+        hour_expr = "hour" if "hour" in cols else "'00'"
+        platform_expr = "platform" if "platform" in cols else "'desconocida'"
+        con.execute("DROP TABLE IF EXISTS sink_batches_new")
         con.execute(
-            """CREATE TABLE IF NOT EXISTS sink_batches_new (
+            """CREATE TABLE sink_batches_new (
                    install_id TEXT NOT NULL,
                    day TEXT NOT NULL,
                    hour TEXT NOT NULL DEFAULT '00',
@@ -80,8 +99,9 @@ def init_db():
                    updated_at INTEGER NOT NULL,
                    PRIMARY KEY (install_id, day, hour, event))""")
         con.execute(
-            "INSERT OR IGNORE INTO sink_batches_new SELECT install_id, day, '00',"
-            " event, count, version, platform, updated_at FROM sink_batches")
+            "INSERT OR IGNORE INTO sink_batches_new"
+            " SELECT install_id, day, %s, event, count, version, %s, updated_at"
+            " FROM sink_batches" % (hour_expr, platform_expr))
         con.execute("DROP TABLE sink_batches")
         con.execute("ALTER TABLE sink_batches_new RENAME TO sink_batches")
     con.execute(
@@ -442,7 +462,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _identity_action(self, body, from_form=False):
         # Página de control local: batería de defensas anti-CSRF/rebinding.
-        if self.client_address[0] not in ("127.0.0.1", "::1"):
+        if not _is_loopback_addr(self.client_address[0]):
             return self._json(403, {"error": "Solo local."})
         if not self._loopback_host() or not self._misma_origen():
             return self._json(403, {"error": "Solicitud cruzada rechazada."})
@@ -607,9 +627,10 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
 
     def do_GET(self):
         path = urlparse(self.path).path
-        if not self._loopback_host():
-            # Rutas de control local: DNS-rebinding no debe poder leerlas.
-            return self._json(403, {"error": "Host no válido."})
+        if not self._loopback_host() or not _is_loopback_addr(self.client_address[0]):
+            # Rutas de control local: ni DNS-rebinding (Host) ni un cliente de
+            # red (IP) deben poder leerlas, aunque el sink se enlace a 0.0.0.0.
+            return self._json(403, {"error": "Host o IP no válidos."})
         if path == "/api/sink-summary":
             con = db()
             rows = con.execute(

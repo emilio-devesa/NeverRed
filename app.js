@@ -145,9 +145,16 @@ async function syncToServer(force) {
       method: 'PUT', headers,
       body: JSON.stringify({ accounts: state.accounts, entries: state.entries, seq: state.seq, currency: state.user.currency, budgets: state.budgets || {}, recurring: state.recurring || [] }),
     });
-    if (res.status === 401) { endSession(); return false; }
+    if (res.status === 401) {
+      // Sesión caducada: la copia local es lo único que conserva los cambios
+      // aún no subidos. Se marca pendiente para no borrarla al cerrar sesión.
+      markOfflinePending();
+      endSession(true);
+      return false;
+    }
     const data = await res.json().catch(() => ({}));
     if (res.status === 409 && data.server) {
+      markOfflinePending(); // si recarga antes de decidir, no se pisa lo local
       conflictData = data;
       track('conflicto_409');
       showConflict('⚠️ Tus datos cambiaron en otro dispositivo o pestaña.');
@@ -155,6 +162,7 @@ async function syncToServer(force) {
       return false;
     }
     if (res.ok) {
+      clearOfflinePending(); // ya no hay nada sin sincronizar
       serverEtag = res.headers.get('ETag') || data.etag || serverEtag;
       warnedRejected = false;
       setSync('ok');
@@ -163,6 +171,7 @@ async function syncToServer(force) {
     if (res.status === 400) {
       // El servidor valida IDs y forma: si rechaza, hay que decirlo (el dato
       // sigue a salvo en este navegador, pero no se está sincronizando).
+      markOfflinePending();
       if (!warnedRejected) {
         warnedRejected = true;
         showAlert('El servidor rechazó los datos: ' + (data.error || 'formato inválido') +
@@ -171,9 +180,14 @@ async function syncToServer(force) {
       setSync('conflict');
       return false;
     }
+    markOfflinePending();
     setSync('conflict');
     return false;
-  } catch { return null; /* sin conexión: queda la copia local y se reintenta luego */ }
+  } catch {
+    // Fallo de red: la copia local queda protegida y se reintenta luego.
+    markOfflinePending();
+    return null;
+  }
 }
 document.getElementById('btnConflictReload').addEventListener('click', () => {
   if (!conflictData) return;
@@ -229,7 +243,7 @@ function leaveOffline() {
 async function fetchServerData() {
   try {
     const res = await fetch(api('/api/data'), { headers: authHeaders() });
-    if (res.status === 401) { endSession(); return null; }
+    if (res.status === 401) { endSession(true); return null; }
     if (!res.ok) return null;
     const data = (await res.json()).data || {};
     return {
@@ -1423,11 +1437,13 @@ function freshState(name) {
     recurring: [],
   };
 }
-function endSession() {
-  // La contabilidad cacheada es tan sensible como la sesión: al salir no queda
-  // rastro local (en modo archivo no hay sesión; ahí la caché local ES el dato).
-  if (currentUser) { try { localStorage.removeItem(userKey()); } catch {} }
-  clearOfflinePending();
+function endSession(preserveLocal) {
+  // En un cierre explícito no queda rastro local. Ante una sesión caducada
+  // (401) con cambios sin sincronizar se conserva la copia para recuperarla
+  // tras volver a entrar; solo se descarta si no hay nada pendiente.
+  const keepLocal = preserveLocal === true && hasOfflinePending();
+  if (currentUser && !keepLocal) { try { localStorage.removeItem(userKey()); } catch {} }
+  if (!keepLocal) clearOfflinePending();
   offlineMode = false;
   hideOfflineBar();
   pendingConflict = null;
@@ -1455,7 +1471,7 @@ async function loadUserData() {
   let server = null;
   try {
     const res = await fetch(api('/api/data'), { headers: authHeaders() });
-    if (res.status === 401) { endSession(); return 'unauthorized'; }
+    if (res.status === 401) { endSession(true); return 'unauthorized'; }
     if (!res.ok) return 'failed';
     serverEtag = res.headers.get('ETag');
     server = (await res.json()).data || {};
@@ -1786,7 +1802,7 @@ function marketWhen(ts) {
 async function marketFetch(path, opts) {
   const res = await fetch(api(path), { headers: authHeaders(), ...(opts || {}) });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) { endSession(); throw new Error('sesión'); }
+  if (res.status === 401) { endSession(true); throw new Error('sesión'); }
   if (!res.ok) throw new Error(data.error || 'Error de red.');
   return data;
 }
@@ -2340,7 +2356,7 @@ async function boot() {
     if (!(await loadWithRetry())) return;
     enterApp();
   } catch {
-    endSession();
+    endSession(true);
     authNote.textContent = 'Regístrate con tu correo y una contraseña para empezar.';
   }
 }

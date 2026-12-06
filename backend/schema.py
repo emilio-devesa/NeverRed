@@ -1,7 +1,15 @@
 """Esquema SQLite y conexiones del backend."""
+import hashlib
+import json
 import sqlite3
 
 from config import DB_PATH
+
+
+def etag_of(data):
+    """ETag canónico de los datos contables (misma forma que el frontal)."""
+    return hashlib.sha256(
+        json.dumps(data, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:32]
 
 
 # ---------------- Base de datos ----------------
@@ -35,7 +43,8 @@ def init_db():
         CREATE TABLE IF NOT EXISTS user_data (
             user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
             data TEXT NOT NULL DEFAULT '{}',
-            updated_at INTEGER NOT NULL
+            updated_at INTEGER NOT NULL,
+            etag TEXT NOT NULL DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS password_resets (
             token_hash TEXT PRIMARY KEY,
@@ -113,6 +122,18 @@ def init_db():
     if "last_seen" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN last_seen INTEGER NOT NULL DEFAULT 0")
         con.execute("UPDATE sessions SET last_seen = created_at WHERE last_seen = 0")
+        con.commit()
+    # Migración: ETag persistido para escrituras condicionales atómicas.
+    cols = [r[1] for r in con.execute("PRAGMA table_info(user_data)")]
+    if "etag" not in cols:
+        con.execute("ALTER TABLE user_data ADD COLUMN etag TEXT NOT NULL DEFAULT ''")
+        for row in con.execute("SELECT user_id, data FROM user_data").fetchall():
+            try:
+                data = json.loads(row["data"])
+            except Exception:
+                data = {}
+            con.execute("UPDATE user_data SET etag = ? WHERE user_id = ?",
+                        (etag_of(data), row["user_id"]))
         con.commit()
     # Migración: saber si al usuario ya se le preguntó por la telemetría.
     cols = [r[1] for r in con.execute("PRAGMA table_info(telemetry_consent)")]

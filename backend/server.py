@@ -45,7 +45,7 @@ from market import (
     set_user_market_key,
     user_market_key,
 )
-from schema import db, init_db
+from schema import db, etag_of, init_db
 from static import MIME, StaticMixin  # MIME se re-exporta para tests
 from telemetry import (
     SINK_LOCAL,
@@ -263,11 +263,6 @@ def setup_logging():
     logger.addHandler(RotatingFileHandler(path, maxBytes=1_000_000, backupCount=5,
                                           encoding="utf-8"))
     _log = logger
-
-
-def etag_of(data):
-    return hashlib.sha256(
-        json.dumps(data, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:32]
 
 
 MAX_SESSIONS = 10
@@ -689,8 +684,9 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             )
             user_id = cur.lastrowid
             con.execute(
-                "INSERT INTO user_data (user_id, data, updated_at) VALUES (?, '{}', ?)",
-                (user_id, int(time.time())),
+                "INSERT INTO user_data (user_id, data, updated_at, etag)"
+                " VALUES (?, '{}', ?, ?)",
+                (user_id, int(time.time()), etag_of({})),
             )
             con.execute("INSERT INTO user_flags (user_id, last_export) VALUES (?,?) "
                         "ON CONFLICT(user_id) DO NOTHING",
@@ -1095,9 +1091,11 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                         (hash_password(DEMO_PASSWORD), user_id))
         con.execute(
-            "INSERT INTO user_data (user_id, data, updated_at) VALUES (?,?,?) "
-            "ON CONFLICT(user_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
-            (user_id, json.dumps(data, ensure_ascii=False), int(time.time())))
+            "INSERT INTO user_data (user_id, data, updated_at, etag) VALUES (?,?,?,?) "
+            "ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,"
+            " updated_at=excluded.updated_at, etag=excluded.etag",
+            (user_id, json.dumps(data, ensure_ascii=False), int(time.time()),
+             etag_of(data)))
         # La demo es efímera: ni tickers ni clave sobreviven al restablecido.
         con.execute("DELETE FROM market_tickers WHERE user_id = ?", (user_id,))
         con.execute("DELETE FROM market_keys WHERE user_id = ?", (user_id,))
@@ -1133,33 +1131,71 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         err = validate_data(body)
         if err:
             return self._send_json(400, {"error": err})
-        con = db()
-        row = con.execute(
-            "SELECT data FROM user_data WHERE user_id = ?", (user["id"],)
-        ).fetchone()
-        try:
-            current = json.loads(row["data"]) if row else {}
-        except Exception:
-            current = {}
-        cur_etag = etag_of(current)
-        want = self.headers.get("If-Match")
-        if want and want != cur_etag:
-            con.close()
-            self._extra = {"ETag": cur_etag}
-            return self._send_json(409, {
-                "error": "Tus datos cambiaron en otro lugar. Recarga o confirma sobrescribir.",
-                "server": current, "etag": cur_etag})
         # Serialización canónica única: el mismo texto sirve para el hash y
         # para guardar (el orden de claves JSON no cambia el contenido).
         payload = json.dumps(body, ensure_ascii=False, sort_keys=True)
         new_etag = hashlib.sha256(payload.encode()).hexdigest()[:32]
-        con.execute(
-            "INSERT INTO user_data (user_id, data, updated_at) VALUES (?,?,?) "
-            "ON CONFLICT(user_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
-            (user["id"], payload, int(time.time())),
-        )
-        con.commit()
-        con.close()
+        want = self.headers.get("If-Match")
+        now = int(time.time())
+        con = db()
+        try:
+            if want:
+                # UPDATE condicional atómico: si otro hilo o equipo ya cambió
+                # el ETag, rowcount es 0 y se responde 409 con la copia vigente.
+                cur = con.execute(
+                    "UPDATE user_data SET data=?, updated_at=?, etag=?"
+                    " WHERE user_id=? AND etag=?",
+                    (payload, now, new_etag, user["id"], want))
+                if cur.rowcount == 0:
+                    row = con.execute(
+                        "SELECT data FROM user_data WHERE user_id=?",
+                        (user["id"],)).fetchone()
+                    if row is None:
+                        # Sin fila previa no hay conflicto posible: se crea.
+                        con.execute(
+                            "INSERT INTO user_data"
+                            " (user_id, data, updated_at, etag) VALUES (?,?,?,?)",
+                            (user["id"], payload, now, new_etag))
+                        con.commit()
+                    else:
+                        con.rollback()
+                        try:
+                            current = json.loads(row["data"])
+                        except Exception:
+                            current = {}
+                        cur_etag = etag_of(current)
+                        if cur_etag == want:
+                            # La columna etag estaba desincronizada (fila
+                            # antigua): se repara comparando el dato real.
+                            cur = con.execute(
+                                "UPDATE user_data SET data=?, updated_at=?, etag=?"
+                                " WHERE user_id=? AND data=?",
+                                (payload, now, new_etag, user["id"], row["data"]))
+                            if cur.rowcount == 0:
+                                self._extra = {"ETag": cur_etag}
+                                return self._send_json(409, {
+                                    "error": "Tus datos cambiaron en otro lugar."
+                                             " Recarga o confirma sobrescribir.",
+                                    "server": current, "etag": cur_etag})
+                            con.commit()
+                        else:
+                            self._extra = {"ETag": cur_etag}
+                            return self._send_json(409, {
+                                "error": "Tus datos cambiaron en otro lugar."
+                                         " Recarga o confirma sobrescribir.",
+                                "server": current, "etag": cur_etag})
+                else:
+                    con.commit()
+            else:
+                con.execute(
+                    "INSERT INTO user_data (user_id, data, updated_at, etag)"
+                    " VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET"
+                    " data=excluded.data, updated_at=excluded.updated_at,"
+                    " etag=excluded.etag",
+                    (user["id"], payload, now, new_etag))
+                con.commit()
+        finally:
+            con.close()
         self._extra = {"ETag": new_etag}
         self._send_json(200, {"ok": True, "etag": new_etag})
 

@@ -26,7 +26,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server  # noqa: E402
 
 
-def call(port, path, method="GET", payload=None, token=None, origin=None, cookie=None):
+def call(port, path, method="GET", payload=None, token=None, origin=None,
+         cookie=None, if_match=None):
     req = urllib.request.Request(
         "http://127.0.0.1:%d%s" % (port, path), method=method,
         data=json.dumps(payload).encode() if payload is not None else None,
@@ -37,6 +38,8 @@ def call(port, path, method="GET", payload=None, token=None, origin=None, cookie
         req.add_header("Cookie", cookie)
     if origin:
         req.add_header("Origin", origin)
+    if if_match:
+        req.add_header("If-Match", if_match)
     try:
         with urllib.request.urlopen(req) as r:
             return r.status, dict(r.headers), json.loads(r.read().decode() or "{}")
@@ -484,6 +487,64 @@ class ServerCase(unittest.TestCase):
         r.read()
         self.assertEqual(r.status, 200)
         conn.close()
+
+    def test_put_concurrente_un_solo_ganador(self):
+        """D-01: con el mismo If-Match, solo una escritura puede ganar.
+
+        Antes del arreglo el SELECT+UPDATE no era atómico y varias peticiones
+        simultáneas devolvían 200 (la última pisaba a las demás sin 409).
+        """
+        tok = mkuser(self.port, "race")
+        st, h, _ = call(self.port, "/api/data", token=tok)
+        self.assertEqual(st, 200)
+        etag = h.get("ETag")
+        self.assertTrue(etag)
+        n = 5
+        barrier = threading.Barrier(n)
+        results = []
+        lock = threading.Lock()
+
+        def put(i):
+            payload = dict(VALID_DATA)
+            payload["entries"] = [dict(VALID_DATA["entries"][0],
+                                       desc="Cambio %d" % i)]
+            barrier.wait()
+            code, _, _ = call(self.port, "/api/data", "PUT", payload,
+                              token=tok, if_match=etag)
+            with lock:
+                results.append(code)
+
+        threads = [threading.Thread(target=put, args=(i,)) for i in range(n)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(results.count(200), 1, results)
+        self.assertEqual(results.count(409), n - 1, results)
+
+    def test_put_repara_etag_desincronizado(self):
+        """D-01: una columna etag vacía (fila antigua) se repara sin 409."""
+        tok = mkuser(self.port, "etagrepair")
+        st, h, _ = call(self.port, "/api/data", token=tok)
+        self.assertEqual(st, 200)
+        etag = h.get("ETag")
+        con = server.db()
+        user_id = con.execute(
+            "SELECT id FROM users WHERE email = ?", ("etagrepair@t.local",)
+        ).fetchone()[0]
+        con.execute("UPDATE user_data SET etag = '' WHERE user_id = ?", (user_id,))
+        con.commit()
+        con.close()
+        st, h2, _ = call(self.port, "/api/data", "PUT", VALID_DATA,
+                         token=tok, if_match=etag)
+        self.assertEqual(st, 200)
+        self.assertTrue(h2.get("ETag"))
+        con = server.db()
+        stored = con.execute(
+            "SELECT etag FROM user_data WHERE user_id = ?", (user_id,)
+        ).fetchone()["etag"]
+        con.close()
+        self.assertTrue(stored)
 
     def test_sesion_amortizada(self):
         tok = mkuser(self.port, "amortiza")

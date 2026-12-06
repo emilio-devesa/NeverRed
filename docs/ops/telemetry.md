@@ -67,13 +67,16 @@ python3 backend/telemetry_sink.py --host 127.0.0.1 --port 8140
 El dashboard muestra totales, picos por día/hora, funciones, versiones,
 plataformas, fallos medios e instalaciones pendientes/aprobadas/vetadas.
 Debe escucharse en loopback o en una red privada, nunca expuesto
-directamente.
+directamente. Aunque se enlace a `0.0.0.0`, el panel y
+`/api/sink-summary` solo responden a clientes cuya IP de origen sea
+loopback (además de exigir `Host` de loopback).
 
 **Hardening del panel (desde `d0e69ab`, 2026-10-24):** el panel no tiene
 login, así que sus tres rutas de control (panel, `/api/sink-summary` y
 `/api/sink-identity`) ejecutan tres defensas, por este orden:
-1. **Host de loopback obligatorio** — mata el DNS-rebinding en todas las
-   rutas de control (el rebinding pide por el dominio del atacante);
+1. **Host e IP de origen de loopback obligatorios** — mata el DNS-rebinding
+   (el rebinding pide por el dominio del atacante) y evita que un cliente de
+   la red lea el panel aunque el sink se enlace a `0.0.0.0`;
 2. **`Origin`/`Referer` propios** si el navegador los manda — un
    formulario cruzado de otra web (CSRF a localhost) queda rechazado; el
    CLI sin cabeceras de navegador sigue admitido. Tolerancia para clientes
