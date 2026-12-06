@@ -2,11 +2,41 @@
 layout: page
 title: API
 permalink: /api/
+eyebrow: Documentación
+description: Endpoints HTTP, autenticación por sesión, mercado, telemetría y códigos de respuesta.
 ---
 
-# API
-
 Sesión en cookie `HttpOnly` (`Bearer` solo para el modo archivo local). CORS restringido al mismo origen.
+
+<div class="doc-grid">
+  <a class="doc-card" href="#autenticacion">
+    <h3>Autenticación y cuenta</h3>
+    <p>Registro, acceso, recuperación de contraseña, demo y borrado de cuenta.</p>
+    <span aria-hidden="true">Ver endpoints →</span>
+  </a>
+  <a class="doc-card" href="#sesiones">
+    <h3>Sesiones</h3>
+    <p>Consulta de sesiones propias y rotación para cerrar las demás.</p>
+    <span aria-hidden="true">Ver endpoints →</span>
+  </a>
+  <a class="doc-card" href="#contabilidad">
+    <h3>Contabilidad</h3>
+    <p>Lectura y guardado de cuentas, asientos, presupuestos y recurrentes.</p>
+    <span aria-hidden="true">Ver endpoints →</span>
+  </a>
+  <a class="doc-card" href="#mercado">
+    <h3>Mercado</h3>
+    <p>Clave de Alpha Vantage, tickers, orden personalizado e histórico.</p>
+    <span aria-hidden="true">Ver endpoints →</span>
+  </a>
+  <a class="doc-card" href="#sistema">
+    <h3>Sistema y telemetría</h3>
+    <p>Salud del servicio, latido de pestaña y consentimiento de telemetría.</p>
+    <span aria-hidden="true">Ver endpoints →</span>
+  </a>
+</div>
+
+## Autenticación y cuenta {#autenticacion}
 
 | Método | Ruta | Descripción |
 |---|---|---|
@@ -19,11 +49,26 @@ Sesión en cookie `HttpOnly` (`Bearer` solo para el modo archivo local). CORS re
 | POST | `/api/demo` | Crea o restablece la demo y abre sesión (sin registro) |
 | DELETE | `/api/account` | Elimina el usuario y todos sus datos (también sin rastro en el registro interno de eventos) |
 | GET | `/api/me` | Usuario actual + `last_export` (última copia manual) |
-| POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
+
+## Sesiones {#sesiones}
+
+| Método | Ruta | Descripción |
+|---|---|---|
 | GET | `/api/sessions` | Sesiones propias |
 | POST | `/api/sessions/rotate` | Cierra las demás sesiones |
+
+## Contabilidad {#contabilidad}
+
+| Método | Ruta | Descripción |
+|---|---|---|
 | GET | `/api/data` | Contabilidad del usuario |
 | PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado: asientos cuadrados) |
+| POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
+
+## Mercado {#mercado}
+
+| Método | Ruta | Descripción |
+|---|---|---|
 | GET | `/api/market/status` | ¿Hay clave propia? + nº de tickers + cuota diaria restante |
 | POST | `/api/market/key` | `{key}` guarda tu clave personal de Alpha Vantage (solo vive en el servidor) |
 | DELETE | `/api/market/key` | Olvida tu clave de Alpha Vantage |
@@ -32,6 +77,11 @@ Sesión en cookie `HttpOnly` (`Bearer` solo para el modo archivo local). CORS re
 | POST | `/api/market/order` | `{order}` guarda tu orden personalizado de tickers (lista de tus símbolos) |
 | DELETE | `/api/market/tickers?symbol=X` | Quita un ticker |
 | GET | `/api/market/history?symbol=X` | Serie diaria de cierre (~100 sesiones; sin ajustar, la ajustada es premium) + mín/máx/variación + dividendos/splits (`&refresh=1` fuerza descarga) |
+
+## Sistema y telemetría {#sistema}
+
+| Método | Ruta | Descripción |
+|---|---|---|
 | POST | `/api/ping` | `{tab}` latido de pestaña para el autoapagado (sin auth) |
 | GET | `/api/health` | `200 {ok: true, version}` |
 | POST | `/api/telemetry` | Envío de telemetría opt-in (solo conteos, 403 sin consentimiento) |

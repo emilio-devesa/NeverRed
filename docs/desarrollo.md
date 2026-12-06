@@ -2,13 +2,47 @@
 layout: page
 title: Desarrollo
 permalink: /desarrollo/
+eyebrow: Documentación
+description: Estructura del código, pruebas y proceso de release de NeverRed.
 ---
 
-# Desarrollo
+<div class="feature-grid">
+  <article class="feature">
+    <span class="feature-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><circle cx="7" cy="7.5" r="0.8"/><circle cx="7" cy="16.5" r="0.8"/></svg>
+    </span>
+    <h3>Backend stdlib</h3>
+    <p>Python sin dependencias de terceros: servidor HTTP, autenticación, SQLite, mercado y telemetría.</p>
+  </article>
+
+  <article class="feature">
+    <span class="feature-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="m8 6-6 6 6 6M16 6l6 6-6 6"/></svg>
+    </span>
+    <h3>Frontend vainilla</h3>
+    <p>HTML, CSS y JavaScript nativos, sin framework ni build. La lógica contable pura se comparte con los tests de Node.</p>
+  </article>
+
+  <article class="feature">
+    <span class="feature-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+    </span>
+    <h3>SQLite</h3>
+    <p>Persistencia en SQLite con WAL, claves foráneas y migraciones. La base se crea sola y los datos sobreviven a las actualizaciones.</p>
+  </article>
+
+  <article class="feature">
+    <span class="feature-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+    </span>
+    <h3>130 tests</h3>
+    <p>88 pruebas de backend y 42 de frontend; el selftest de Windows se ejecuta en su máquina. CI en cada push y pull request.</p>
+  </article>
+</div>
+
+## Estructura {#estructura}
 
 Sin dependencias de terceros: Python stdlib en el backend y JS vainilla en el frontal.
-
-## Estructura
 
 - `app.js` + `lib/contabilidad.js` (lógica pura compartida con los tests)
 - `index.html`, `styles.css`, `icon.svg`, PWA (`manifest.webmanifest`, `sw.js`)
@@ -26,7 +60,7 @@ Sin dependencias de terceros: Python stdlib en el backend y JS vainilla en el fr
 - `Dockerfile`, `compose.yaml`, `Caddyfile`; CI y workflows de release en `.github/workflows/`
 - `docs/ops/` — operación redactada de telemetría y releases (sin secretos)
 
-## Tests
+## Tests {#tests}
 
 ```bash
 python3 backend/tests/test_server.py               # 38
@@ -39,7 +73,7 @@ node --test frontend/tests/*.test.js               # 42
 
 Total: **130 tests** (88 en backend, 42 en frontend; además el selftest de Windows, 27, se ejecuta en su máquina). El glob `*.test.js` es necesario: `node --test frontend/tests/` falla en Node ≥ 22. CI en cada push/PR (`.github/workflows/ci.yml`).
 
-## Releases
+## Releases {#releases}
 
 Cada tag `v*` lanza CI, publica la imagen Docker en GHCR, genera el `.dmg` universal de macOS y el AppImage de Linux, y crea la Release con las notas del `CHANGELOG.md`:
 

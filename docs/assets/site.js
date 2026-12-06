@@ -1,4 +1,4 @@
-// NeverRed project site: theme, mobile navigation and copy buttons.
+// Web de NeverRed: tema, navegación móvil y botones de copia.
 (function () {
   "use strict";
 
@@ -13,9 +13,9 @@
   function applyTheme(theme, persist) {
     root.setAttribute("data-theme", theme);
     if (toggle) {
-      var next = theme === "dark" ? "light" : "dark";
-      toggle.setAttribute("aria-label", "Switch to " + next + " theme");
-      toggle.setAttribute("title", "Switch to " + next + " theme");
+      var next = theme === "dark" ? "claro" : "oscuro";
+      toggle.setAttribute("aria-label", "Cambiar a tema " + next);
+      toggle.setAttribute("title", "Cambiar a tema " + next);
     }
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
@@ -25,7 +25,7 @@
       try {
         localStorage.setItem("theme", theme);
       } catch (error) {
-        /* Storage can be unavailable in private modes. */
+        /* El almacenamiento puede no estar disponible en modo privado. */
       }
     }
   }
@@ -105,16 +105,16 @@
         : Promise.reject(new Error("Clipboard unavailable"));
 
       write.then(function () {
-        button.textContent = "Copied";
+        button.textContent = "Copiado";
         button.setAttribute("data-copied", "true");
         window.setTimeout(function () {
-          button.textContent = "Copy";
+          button.textContent = "Copiar";
           button.removeAttribute("data-copied");
         }, 1800);
       }).catch(function () {
-        button.textContent = "Select code";
+        button.textContent = "Selecciona el código";
         window.setTimeout(function () {
-          button.textContent = "Copy";
+          button.textContent = "Copiar";
         }, 1800);
       });
     });

@@ -2,31 +2,41 @@
 layout: page
 title: Despliegue
 permalink: /despliegue/
+eyebrow: Documentación
+description: Docker, VPS con Python, variables de entorno y copias de seguridad.
 ---
 
-# Despliegue
-
-## Docker (recomendado)
-
-```bash
-docker run -d --name neverred -p 8000:8000 \
+<div class="quick-grid">
+  <article class="code-card">
+    <header>
+      <h3>Docker</h3>
+      <button class="copy-button" type="button" data-copy-target="snippet-docker">Copiar</button>
+    </header>
+    <p>La imagen se publica en GHCR con cada release. La base de datos persiste en el volumen <code>neverred-data</code>.</p>
+    <pre id="snippet-docker"><code>docker run -d --name neverred -p 8000:8000 \
   -v neverred-data:/data --restart unless-stopped \
-  ghcr.io/emilio-devesa/neverred:latest
-```
+  ghcr.io/emilio-devesa/neverred:latest</code></pre>
+  </article>
 
-O con el `compose.yaml` incluido: `docker compose up -d --build`. La base de datos persiste en el volumen.
+  <article class="code-card">
+    <header>
+      <h3>Servidor propio</h3>
+      <button class="copy-button" type="button" data-copy-target="snippet-vps">Copiar</button>
+    </header>
+    <p>Arranca el servidor con Python y sírvelo siempre por HTTPS, directamente o detrás de Caddy.</p>
+    <pre id="snippet-vps"><code>python3 backend/server.py --host 0.0.0.0 --port 8000</code></pre>
+  </article>
+</div>
 
-La imagen la construye y publica el workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.7.0`, con también `:2.7` y `:latest`).
+## Docker {#docker}
 
-## VPS clásico
+La imagen la construye y publica el workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.7.0`, con también `:2.7` y `:latest`). También puedes usar el `compose.yaml` incluido: `docker compose up -d --build`. La base de datos persiste en el volumen.
 
-```bash
-python3 backend/server.py --host 0.0.0.0 --port 8000
-```
+## VPS clásico {#vps}
 
 Sirve siempre por **HTTPS**: tras Caddy con TLS automático (ejemplo en `Caddyfile`) o TLS directo con `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`.
 
-## Variables de entorno
+## Variables de entorno {#variables}
 
 | Variable | Defecto | Para qué |
 |---|---|---|
@@ -45,7 +55,7 @@ Sirve siempre por **HTTPS**: tras Caddy con TLS automático (ejemplo en `Caddyfi
 | `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | Enlaces del correo |
 | `NEVERRED_VERSION` | (de `backend/config.py`, p. ej. `2.6.8`) | Anula la versión que informa `/api/health`; mejor no tocarla |
 
-## Copias de seguridad
+## Copias de seguridad {#copias}
 
 ```bash
 python3 backend/backup.py   # backend/backups/, conserva las 14 últimas

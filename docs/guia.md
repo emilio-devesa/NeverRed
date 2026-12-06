@@ -2,11 +2,44 @@
 layout: page
 title: Guía de uso
 permalink: /guia/
+eyebrow: Documentación
+description: Instalación en macOS, Windows y Linux, primeros pasos y recorrido por las pantallas de NeverRed.
 ---
 
-# Guía de uso
+<div class="doc-grid">
+  <a class="doc-card" href="#instalar-en-macos-primera-vez">
+    <h3>macOS</h3>
+    <p>Primera apertura, Gatekeeper y atajo por Terminal.</p>
+    <span aria-hidden="true">Ir al apartado →</span>
+  </a>
+  <a class="doc-card" href="#instalar-en-windows-primera-vez">
+    <h3>Windows</h3>
+    <p>Instalador sin permisos de administrador, SmartScreen y ZIP portable.</p>
+    <span aria-hidden="true">Ir al apartado →</span>
+  </a>
+  <a class="doc-card" href="#entrar">
+    <h3>Primeros pasos</h3>
+    <p>Entrar, registrarse, probar la demo y entender la partida doble.</p>
+    <span aria-hidden="true">Ir al apartado →</span>
+  </a>
+  <a class="doc-card" href="#diario">
+    <h3>Diario y mayor</h3>
+    <p>Asientos, filtros, recurrentes, importación CSV y saldos por cuenta.</p>
+    <span aria-hidden="true">Ir al apartado →</span>
+  </a>
+  <a class="doc-card" href="#informes">
+    <h3>Informes y herramientas</h3>
+    <p>Balance, PyG, presupuestos, mercado y simuladores.</p>
+    <span aria-hidden="true">Ir al apartado →</span>
+  </a>
+  <a class="doc-card" href="#sincronizacion-entre-dispositivos">
+    <h3>Sincronización</h3>
+    <p>Estado entre dispositivos, conflictos y trabajo sin conexión.</p>
+    <span aria-hidden="true">Ir al apartado →</span>
+  </a>
+</div>
 
-## Instalar en macOS (primera vez)
+## Instalar en macOS (primera vez) {#instalar-en-macos-primera-vez}
 
 1. Descarga el `.dmg` de [Releases](https://github.com/emilio-devesa/NeverRed/releases) (vale para Intel y Apple Silicon), ábrelo y arrastra **NeverRed** a **Aplicaciones**.
 2. Haz doble clic en NeverRed. Como la app aún no lleva firma de pago de Apple, macOS la bloquea con el aviso **"No se ha abierto NeverRed.app"**. No es un virus: pulsa **Aceptar**.
@@ -23,7 +56,7 @@ A partir de ahí la app abre con normalidad. Las siguientes actualizaciones lleg
 
 > **Atajo por Terminal**: si prefieres saltarte los pasos 2 y 3, ejecuta una sola vez `xattr -cr /Applications/NeverRed.app` antes del primer doble clic (elimina la marca de descarga de internet).
 
-## Instalar en Windows (primera vez)
+## Instalar en Windows (primera vez) {#instalar-en-windows-primera-vez}
 
 1. Descarga `NeverRed-setup-*.exe` de [Releases](https://github.com/emilio-devesa/NeverRed/releases) y haz doble clic. El asistente está en español e **instala sin permisos de administrador** (se instala para tu usuario), con accesos directos en el menú inicio y —si los marcas— en el escritorio.
 2. Abre NeverRed desde el menú inicio: arranca su servidor y se abre en tu navegador. No hace falta instalar Python ni nada más.
@@ -33,7 +66,7 @@ Tus datos se guardan en `%APPDATA%\NeverRed` y **se conservan** si algún día d
 
 También hay un **ZIP portable** (`NeverRed-windows-*-portable.zip`) para llevarla en una carpeta sin instalar nada; requiere Python 3.12 en el equipo (arranque con `NeverRed.bat`, parada con `NeverRed-stop.bat`).
 
-## Entrar
+## Entrar {#entrar}
 
 Lo primero es el inicio de sesión, con casilla **Recuérdame**. Encima verás
 quién ha usado la app en ese navegador, con avatar, nombre y correo
@@ -42,33 +75,33 @@ enmascarado (`dem***@...`): un clic y solo pide la contraseña.
 lista: entra directo con 6 meses de datos de prueba (se restablecen solos,
 sin pedir contraseña y sin tocar a otros usuarios).
 
-## La idea en 30 segundos
+## La idea en 30 segundos {#la-idea-en-30-segundos}
 
 Cada movimiento se registra **dos veces** por el mismo importe: un **debe** y un **haber**. Ejemplo: cobras 1.500 € → `Debe: Banco 1.500` / `Haber: Sueldos 1.500`. Si algo no cuadra, NeverRed no te deja guardarlo.
 
-## Inicio
+## Inicio {#inicio}
 
 Vista general: ecuación fundamental en vivo, patrimonio neto, gráfico de ingresos vs gastos (6 meses), últimos asientos y accesos rápidos (sueldo, gasto, transferencia). Si llevas más de 30 días sin exportar copia, verás un recordatorio con botón directo (Exportar cuenta como hecha).
 
-## Diario
+## Diario {#diario}
 
 El libro de todos tus asientos: crear (con N líneas), editar, **duplicar**, marcar como **↻ mensual**, borrar y buscar. Se ven mes a mes con **‹ Mes anterior / Mes siguiente ›** encima de la lista (50 por tanda, con botón **Mostrar más** si hay más). Si eliges un rango de **fechas Desde/Hasta** (aunque cruce meses), la navegación por mes se oculta y el título muestra el rango; **Volver al mes en curso** desactiva el filtro. Botón **Importar CSV** para traer movimientos del banco (`fecha;descripción;importe`).
 
 Debajo vive **Asientos recurrentes**: plantillas mensuales (nómina, alquiler) y el botón **Generar pendientes del mes**, que crea lo que falte sin duplicar.
 
-## Mayor
+## Mayor {#mayor}
 
 Movimientos y saldo acumulado de cada cuenta, con su naturaleza (**deudora**: Activo/Gasto; **acreedora**: Pasivo/Patrimonio/Ingreso) y filtro por texto. El enlace **Vista mensual** muestra un mes con su navegación (‹ Mes anterior / Mes siguiente ›) y fila de **saldo inicial**; **Vista global** devuelve la lista completa.
 
-## Cuentas
+## Cuentas {#cuentas}
 
 Tu plan de cuentas en 5 familias. Crea, edita o archiva cuentas: archivar oculta la cuenta de los desplegables, pero su saldo sigue contando en todos los informes.
 
-## Informes
+## Informes {#informes}
 
 Balance general y PyG lado a lado arriba; debajo, **Evolución de los activos** y **Evolución de los pasivos** (saldo diario en ~180 días más su total, con valor al pasar el puntero y tabla de fines de mes) y el **Balance de comprobación** (descargable en CSV): las tres tarjetas van plegables para una página más recogida. Cierran la página los **presupuestos del mes**: pon un límite a cada gasto y te avisamos al 80 % y al superarlos. El enlace **Vista mensual** del resultado muestra un mes con su navegación (‹ Mes anterior / Mes siguiente ›); **Volver a la vista acumulada** devuelve el total.
 
-## Herramientas
+## Herramientas {#herramientas}
 
 Tres utilidades que no tocan tu contabilidad.
 
@@ -80,20 +113,20 @@ Tres utilidades que no tocan tu contabilidad.
 
 Todo se calcula en tu navegador: nada se guarda ni se envía.
 
-## Tu cuenta
+## Tu cuenta {#tu-cuenta}
 
 En el pie: cambiar contraseña, ver sesiones activas (y cerrar las demás) o eliminar tu cuenta con todos sus datos. ¿Olvidaste la clave? Usa el enlace de recuperación del login.
 
-## Sincronización entre dispositivos
+## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 
 La insignia junto a tu correo indica el estado: ✓ sincronizado, ● subiendo, ⚠ revisa. Si editas en dos sitios a la vez, la app te avisa y eliges: recargar esos datos o mantener los tuyos.
 
 Si al entrar el servidor no responde (o se cae la conexión), verás una barra de aviso con dos botones: **Recargar del servidor** y **Trabajar sin conexión**. En ningún caso tus datos se machacan solos: sin tu selección, la app espera y reintenta.
 
-## Cerrar la app (macOS y Windows)
+## Cerrar la app (macOS y Windows) {#cerrar-la-app}
 
 En macOS NeverRed vive en el Dock mientras está abierta. Al salir de ella (cmd+Q o clic derecho → Salir) se detiene el servidor sin dejar actividad en segundo plano. En Windows, cierra la ventana del navegador: no queda otra cosa corriendo en tu cuenta de usuario. En ambos sistemas, si cierras la **última pestaña** de NeverRed en el navegador, todo se apaga solo en unos 20 segundos. Tus otras pestañas no se ven afectadas.
 
-## Actualizaciones (todas las plataformas)
+## Actualizaciones (todas las plataformas) {#actualizaciones}
 
 Al abrir la app se comprueba si hay versión nueva: verás el diálogo del sistema con los cambios y tres opciones — **Instalar** (descarga, sustituye y reabre sola), **Omitir versión** o **Más tarde**.

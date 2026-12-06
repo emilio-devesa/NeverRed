@@ -17,6 +17,7 @@
   --success: #4ade80;
   --shadow: 0 24px 60px rgba(2, 6, 23, 0.55);
   --radius: 18px;
+  --radius-sm: 12px;
   --wrap: 1180px;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -225,6 +226,7 @@ main th, main td {
   padding: 10px 14px;
   border: 1px solid var(--border);
   text-align: left;
+  overflow-wrap: anywhere;
 }
 
 main th {
@@ -236,6 +238,84 @@ main hr {
   border: 0;
   border-top: 1px solid var(--border);
   margin: 2em 0;
+}
+
+/* Landing: la capa base de Markdown no debe alterar las tarjetas ni el hero */
+
+.hero h1,
+.section-head h2,
+.cta h2,
+.page-hero h1 {
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.hero h1 {
+  font-size: clamp(2.5rem, 6vw, 4.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+
+.section-head h2,
+.cta h2 {
+  font-size: clamp(1.8rem, 3.6vw, 2.6rem);
+}
+
+.feature h3 {
+  margin-top: 0;
+}
+
+.code-card pre {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.requirements li {
+  color: var(--muted);
+}
+
+/* Páginas de documentación */
+
+.page-hero {
+  position: relative;
+  padding: clamp(48px, 7vw, 84px) 0 clamp(30px, 4vw, 48px);
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.page-hero::before {
+  content: "";
+  position: absolute;
+  inset: -40% 40% auto -10%;
+  height: 420px;
+  background: radial-gradient(circle at 30% 20%, rgba(139, 147, 255, 0.18), transparent 62%);
+  pointer-events: none;
+}
+
+.page-hero .wrap {
+  position: relative;
+}
+
+.page-hero h1 {
+  margin-bottom: 12px;
+}
+
+.page-hero .lead {
+  max-width: 70ch;
+  margin-bottom: 0;
+}
+
+.page-body {
+  padding: clamp(40px, 6vw, 72px) 0 clamp(64px, 8vw, 96px);
+}
+
+.page-body > .wrap > :first-child {
+  margin-top: 0;
+}
+
+.page-body > .wrap > :last-child {
+  margin-bottom: 0;
 }
 
 /* Header */
@@ -696,11 +776,13 @@ html[data-theme="light"] .icon-moon {
 
 .quick-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 22px;
 }
 
 .code-card {
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -720,6 +802,13 @@ html[data-theme="light"] .icon-moon {
 .code-card h3 {
   margin: 0;
   font-size: 0.98rem;
+}
+
+.code-card p {
+  margin: 0;
+  padding: 18px 20px 0;
+  color: var(--muted);
+  font-size: 0.92rem;
 }
 
 .copy-button {
@@ -746,6 +835,7 @@ html[data-theme="light"] .icon-moon {
 
 .code-card pre {
   margin: 0;
+  margin-top: auto;
   padding: 22px 20px;
   overflow-x: auto;
   color: var(--text);
