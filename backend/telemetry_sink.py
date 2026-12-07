@@ -15,7 +15,6 @@ En cada beta, configura:
 Panel: http://localhost:8140/ (totales, picos, tartas y medias de reintentos).
 """
 import hmac
-import ipaddress
 import json
 import math
 import os
@@ -39,17 +38,6 @@ DB_PATH = os.environ.get("NEVERRED_SINK_DB",
                          os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                       "telemetry-sink.db"))
 PLATFORMS = ("macOS", "Linux", "Windows", "desconocida")
-
-
-def _is_loopback_addr(addr):
-    """True si la IP de origen es loopback (incluye IPv4 mapeada en IPv6)."""
-    try:
-        ip = ipaddress.ip_address(str(addr or "").split("%", 1)[0])
-    except ValueError:
-        return False
-    if getattr(ip, "ipv4_mapped", None) is not None:
-        ip = ip.ipv4_mapped
-    return ip.is_loopback
 
 
 def db():
@@ -462,7 +450,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _identity_action(self, body, from_form=False):
         # Página de control local: batería de defensas anti-CSRF/rebinding.
-        if not _is_loopback_addr(self.client_address[0]):
+        if not _tc.is_loopback_addr(self.client_address[0]):
             return self._json(403, {"error": "Solo local."})
         if not self._loopback_host() or not self._misma_origen():
             return self._json(403, {"error": "Solicitud cruzada rechazada."})
@@ -627,7 +615,7 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
 
     def do_GET(self):
         path = urlparse(self.path).path
-        if not self._loopback_host() or not _is_loopback_addr(self.client_address[0]):
+        if not self._loopback_host() or not _tc.is_loopback_addr(self.client_address[0]):
             # Rutas de control local: ni DNS-rebinding (Host) ni un cliente de
             # red (IP) deben poder leerlas, aunque el sink se enlace a 0.0.0.0.
             return self._json(403, {"error": "Host o IP no válidos."})

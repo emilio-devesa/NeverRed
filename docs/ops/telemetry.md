@@ -40,7 +40,9 @@ Sin destino configurado no sale nada del servidor.
   `telemetry-key[.pub]` (Ed25519 con `ssh-keygen`, permisos `600`) junto a la
   BD y se enrola sola.
 - Sin aprobar, el monitor responde `pending` y la app retiene los agregados
-  (watermark intacto). Al aprobar, el siguiente envío los entrega.
+  (cursor intacto). Al aprobar, el siguiente envío los entrega en lotes de
+  horas completas (como máximo 500 agregados por envío); un backlog mayor
+  avanza en varios envíos en vez de quedar bloqueado.
 - Aprobar, vetar o revocar:
   - desde el dashboard del monitor (los formularios llevan ya el token
     anti-CSRF oculto), o
@@ -121,11 +123,11 @@ instalación de la app esté abierta:
   con `X-Forwarded-For` (60 en 600 s, `NEVERRED_RELAY_RATE_MAX/WINDOW`,
   fail-closed) y prefijo de camino por `NEVERRED_RELAY_PREFIX`
   (`/telemetry`).
-  - Límite de confianza (auditoría 2.6.9, T-4): el rate-limit fía la IP a
-    `X-Forwarded-For`, razonable **solo** mientras el único cliente del
-    relay sea el proxy del funnel (en loopback). Si algo más hablara con
-    el 8082, un cliente podría falsificar el XFF y evadir el límite;
-    hipotético `--allowed-host` queda como mejora P3.
+  - Límite de confianza (auditoría 2.6.9, T-4; endurecido en 2.8.0): el
+    rate-limit solo acepta `X-Forwarded-For` si el cliente directo es
+    loopback (el proxy del funnel entra como 127.0.0.1). Cualquier otro
+    cliente usa su IP remota real, así que no puede falsificar el XFF ni
+    evadir el límite aunque el relay se exponga por error.
 - **LaunchAgents** (`~/Library/LaunchAgents/io.github.emilio-devesa.
   neverred.telemetry-{sink,relay}.plist`): RunAtLoad + KeepAlive, logs
   en `~/Library/Logs/NeverRed/`.
