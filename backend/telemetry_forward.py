@@ -39,15 +39,60 @@ def backoff_delay(fails, max_delay=3600):
     return min(max_delay, 60 * (2 ** max(0, fails)))
 
 
-def build_aggregates(con, since_ts):
-    """Agregados pendientes: [{event, date, hour, count}]. Solo conteos."""
+def build_batch(con, since_id, limit=_tc.AGGREGATE_MAX_BATCH):
+    """Agregados de las primeras horas pendientes tras ``since_id``.
+
+    Devuelve ``(aggs, max_id)``. El cursor por id es monotónico (no depende
+    del reloj) y no pierde eventos del mismo segundo que el envío. Se
+    reagrupa la hora completa de cada evento nuevo: el sink reemplaza el
+    conteo de cada (instalación, día, hora, evento), así que enviar solo el
+    delta parcial de una hora ya enviada lo reduciría. Reenviar la hora
+    completa mantiene los reintentos idempotentes y el total correcto.
+
+    Si hay más agregados que ``limit``, se envían solo las primeras horas
+    completas y ``max_id`` deja el cursor al final de lo enviado; el resto
+    avanza en llamadas posteriores en vez de quedar bloqueado por el límite
+    del receptor. Una hora nunca se parte (el catálogo cerrado garantiza que
+    una sola hora cabe holgadamente en el límite).
+    """
+    row = con.execute(
+        "SELECT MIN(ts), MAX(id) FROM telemetry_events WHERE id > ?",
+        (since_id,)).fetchone()
+    if row is None or row[0] is None:
+        return [], since_id
+    # Frontera de la hora (UTC, igual que date()/strftime con 'unixepoch').
+    start = int(row[0]) - (int(row[0]) % 3600)
     rows = con.execute(
         "SELECT event, date(ts, 'unixepoch'), strftime('%H', ts, 'unixepoch'), COUNT(*)"
-        " FROM telemetry_events WHERE ts > ?"
+        " FROM telemetry_events WHERE ts >= ?"
         " GROUP BY event, date(ts, 'unixepoch'), strftime('%H', ts, 'unixepoch')"
         " ORDER BY 2, 3, 1",
-        (since_ts,)).fetchall()
-    return [{"event": e, "date": d, "hour": h, "count": c} for e, d, h, c in rows]
+        (start,)).fetchall()
+    aggs = []
+    last_hour = None
+    i, total = 0, len(rows)
+    while i < total:
+        day, hour = rows[i][1], rows[i][2]
+        j = i
+        while j < total and rows[j][1] == day and rows[j][2] == hour:
+            j += 1
+        # La hora se incluye entera o se deja para el siguiente envío.
+        if aggs and len(aggs) + (j - i) > limit:
+            break
+        for e, d, h, c in rows[i:j]:
+            aggs.append({"event": e, "date": d, "hour": h, "count": c})
+        last_hour = (day, hour)
+        i = j
+    if not aggs:
+        return [], since_id
+    # Cursor: último id de las horas incluidas (fin de la última hora).
+    end = int(con.execute(
+        "SELECT strftime('%s', ? || ' ' || ? || ':00:00')",
+        (last_hour[0], last_hour[1])).fetchone()[0]) + 3600
+    max_id = con.execute(
+        "SELECT MAX(id) FROM telemetry_events WHERE ts >= ? AND ts < ?",
+        (start, end)).fetchone()[0]
+    return aggs, int(max_id)
 
 
 def forward_state(con):
@@ -184,7 +229,7 @@ def _forward_legacy(con, install_id, version, cfg, status, st, now):
     """Comportamiento histórico con bearer compartido (transición)."""
     status["enroll"] = "legacy"
     status["enrolled"] = True
-    aggs = build_aggregates(con, st["watermark"])
+    aggs, max_id = build_batch(con, st["last_id"])
     status["pending"] = len(aggs)
     if not aggs:
         status["sent"] = True
@@ -208,9 +253,9 @@ def _forward_legacy(con, install_id, version, cfg, status, st, now):
         print("[neverred] forward fallido (%s); reintento con backoff." % e)
         ok = False
     if ok:
-        con.execute("UPDATE telemetry_forward SET watermark = ?, last_ok = ?, "
-                    "fails = 0, next_retry = ? WHERE id = 1",
-                    (now, now, now + cfg.every))
+        con.execute("UPDATE telemetry_forward SET last_id = ?, watermark = ?, "
+                    "last_ok = ?, fails = 0, next_retry = ? WHERE id = 1",
+                    (max_id, now, now, now + cfg.every))
         con.commit()
         status.update(pending=0, sent=True, last_ok=now, fails=0,
                       next_retry_in=cfg.every)
@@ -255,7 +300,7 @@ def forward_once(con, install_id, version, cfg, key_dir, force=False):
             return status
         ident = "approved"  # aprobada en este mismo intento: seguir y enviar
     status["enrolled"] = True
-    aggs = build_aggregates(con, st["watermark"])
+    aggs, max_id = build_batch(con, st["last_id"])
     status["pending"] = len(aggs)
     if not aggs:
         status["sent"] = True
@@ -275,9 +320,9 @@ def forward_once(con, install_id, version, cfg, key_dir, force=False):
                "aggregates": aggs, "signature": sig}
     code, resp = _post_json(cfg.sink + "/api/telemetry-ingest", payload)
     if code == 200:
-        con.execute("UPDATE telemetry_forward SET watermark = ?, last_ok = ?, "
-                    "fails = 0, next_retry = ? WHERE id = 1",
-                    (now, now, now + cfg.every))
+        con.execute("UPDATE telemetry_forward SET last_id = ?, watermark = ?, "
+                    "last_ok = ?, fails = 0, next_retry = ? WHERE id = 1",
+                    (max_id, now, now, now + cfg.every))
         con.commit()
         status.update(pending=0, sent=True, last_ok=now, fails=0,
                       next_retry_in=cfg.every)

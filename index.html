@@ -79,12 +79,12 @@
       </div>
     </div>
     <nav class="tabs" role="tablist" aria-label="Secciones">
-      <button class="tab active" data-view="inicio" role="tab">Inicio</button>
-      <button class="tab" data-view="diario" role="tab">Diario</button>
-      <button class="tab" data-view="mayor" role="tab">Mayor</button>
-      <button class="tab" data-view="cuentas" role="tab">Cuentas</button>
-      <button class="tab" data-view="informes" role="tab">Informes</button>
-      <button class="tab" data-view="herramientas" role="tab">Herramientas</button>
+      <button class="tab active" data-view="inicio" role="tab" id="tab-inicio" aria-selected="true" aria-controls="view-inicio" tabindex="0">Inicio</button>
+      <button class="tab" data-view="diario" role="tab" id="tab-diario" aria-selected="false" aria-controls="view-diario" tabindex="-1">Diario</button>
+      <button class="tab" data-view="mayor" role="tab" id="tab-mayor" aria-selected="false" aria-controls="view-mayor" tabindex="-1">Mayor</button>
+      <button class="tab" data-view="cuentas" role="tab" id="tab-cuentas" aria-selected="false" aria-controls="view-cuentas" tabindex="-1">Cuentas</button>
+      <button class="tab" data-view="informes" role="tab" id="tab-informes" aria-selected="false" aria-controls="view-informes" tabindex="-1">Informes</button>
+      <button class="tab" data-view="herramientas" role="tab" id="tab-herramientas" aria-selected="false" aria-controls="view-herramientas" tabindex="-1">Herramientas</button>
     </nav>
     <div class="top-actions">
       <span id="userEmail" class="muted small" title="Usuario actual"></span>
@@ -108,7 +108,7 @@
       <button class="btn small" id="btnOfflineRetry">Reintentar conexión</button>
     </div>
     <!-- INICIO / DASHBOARD -->
-    <section id="view-inicio" class="view active">
+    <section id="view-inicio" class="view active" role="tabpanel" aria-labelledby="tab-inicio">
       <div class="hero">
         <div>
           <h2>Hola, <span id="userName">contable</span> 👋</h2>
@@ -169,7 +169,7 @@
     </section>
 
     <!-- DIARIO -->
-    <section id="view-diario" class="view">
+    <section id="view-diario" class="view" role="tabpanel" aria-labelledby="tab-diario">
       <div class="toolbar">
         <h2>Libro diario</h2>
         <div class="toolbar-row">
@@ -202,7 +202,7 @@
     </section>
 
     <!-- MAYOR -->
-    <section id="view-mayor" class="view">
+    <section id="view-mayor" class="view" role="tabpanel" aria-labelledby="tab-mayor">
       <div class="toolbar">
         <h2>Libro mayor</h2>
         <div class="toolbar-row">
@@ -233,7 +233,7 @@
     </section>
 
     <!-- CUENTAS -->
-    <section id="view-cuentas" class="view">
+    <section id="view-cuentas" class="view" role="tabpanel" aria-labelledby="tab-cuentas">
       <div class="toolbar">
         <h2>Plan de cuentas</h2>
         <div class="toolbar-row">
@@ -246,7 +246,7 @@
     </section>
 
     <!-- INFORMES -->
-    <section id="view-informes" class="view">
+    <section id="view-informes" class="view" role="tabpanel" aria-labelledby="tab-informes">
       <div class="toolbar"><h2>Informes</h2></div>
       <div class="grid-2">
         <div class="card">
@@ -301,7 +301,7 @@
     </section>
 
     <!-- HERRAMIENTAS -->
-    <section id="view-herramientas" class="view">
+    <section id="view-herramientas" class="view" role="tabpanel" aria-labelledby="tab-herramientas">
       <div class="toolbar"><h2>Herramientas</h2>
         <div class="toolbar-row" role="tablist" aria-label="Herramientas">
           <button class="btn subtab active" data-sub="mercado" type="button">Mercado</button>

@@ -386,6 +386,16 @@ class Telemetria(unittest.TestCase):
                 c = f.read()
             self.assertIn("#NEVERRED_TELEMETRY_SINK", c)
 
+    def test_conf_0600(self):
+        """S-04: telemetry.conf no debe quedar legible por otros usuarios."""
+        with tempfile.TemporaryDirectory() as d:
+            launcher.telemetry_from_conf(d, "https://build/x", "TOK-B")
+            mode = os.stat(os.path.join(d, "telemetry.conf")).st_mode & 0o777
+            if os.name == "posix":
+                self.assertEqual(mode, 0o600)
+            else:  # Windows: ACL del perfil; solo comprobamos que no es RO
+                self.assertTrue(mode & 0o200)
+
 
 class Instalador(unittest.TestCase):
     """installer.iss (Inno Setup): invariantes verificadas en Windows 11."""

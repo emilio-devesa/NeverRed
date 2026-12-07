@@ -69,13 +69,20 @@ _TOKEN_DEF="__NEVERRED_BUILD_TOKEN__"
 case "$_SINK_DEF" in __*) _SINK_DEF="";; esac
 case "$_TOKEN_DEF" in __*) _TOKEN_DEF="";; esac
 if [ ! -f "$DATA/telemetry.conf" ]; then
-  {
-    echo "# Destino de telemetría (opcional). Sin destino, nada sale de este equipo."
-    echo "# Prioridad: entorno > este fichero > defecto del build."
-    if [ -n "$_SINK_DEF" ]; then echo "NEVERRED_TELEMETRY_SINK=$_SINK_DEF"; else echo "#NEVERRED_TELEMETRY_SINK=https://..."; fi
-    if [ -n "$_TOKEN_DEF" ]; then echo "NEVERRED_TELEMETRY_TOKEN=$_TOKEN_DEF"; else echo "#NEVERRED_TELEMETRY_TOKEN=..."; fi
-  } > "$DATA/telemetry.conf"
+  (
+    # Puede contener el token de telemetría del build: crear 0600 desde el
+    # principio (ver Launcher.sh).
+    umask 077
+    {
+      echo "# Destino de telemetría (opcional). Sin destino, nada sale de este equipo."
+      echo "# Prioridad: entorno > este fichero > defecto del build."
+      if [ -n "$_SINK_DEF" ]; then echo "NEVERRED_TELEMETRY_SINK=$_SINK_DEF"; else echo "#NEVERRED_TELEMETRY_SINK=https://..."; fi
+      if [ -n "$_TOKEN_DEF" ]; then echo "NEVERRED_TELEMETRY_TOKEN=$_TOKEN_DEF"; else echo "#NEVERRED_TELEMETRY_TOKEN=..."; fi
+    } > "$DATA/telemetry.conf"
+  )
 fi
+# Repara también ficheros creados por versiones anteriores (0644).
+chmod 600 "$DATA/telemetry.conf" 2>/dev/null || true
 if [ -z "${NEVERRED_TELEMETRY_SINK:-}" ] && [ -f "$DATA/telemetry.conf" ]; then
   NEVERRED_TELEMETRY_SINK="$(sed -n 's/^NEVERRED_TELEMETRY_SINK=//p' "$DATA/telemetry.conf" | head -1)"
   : "${NEVERRED_TELEMETRY_SINK:=$_SINK_DEF}"

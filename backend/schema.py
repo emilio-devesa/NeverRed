@@ -73,6 +73,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS telemetry_forward (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             watermark INTEGER NOT NULL DEFAULT 0,
+            last_id INTEGER NOT NULL DEFAULT 0,
             last_ok INTEGER NOT NULL DEFAULT 0,
             fails INTEGER NOT NULL DEFAULT 0,
             next_retry INTEGER NOT NULL DEFAULT 0,
@@ -121,8 +122,11 @@ def init_db():
     cols = [r[1] for r in con.execute("PRAGMA table_info(sessions)")]
     if "last_seen" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN last_seen INTEGER NOT NULL DEFAULT 0")
-        con.execute("UPDATE sessions SET last_seen = created_at WHERE last_seen = 0")
-        con.commit()
+    # Repara también una migración interrumpida entre el ALTER (DDL, en
+    # autocommit) y el UPDATE: sin esto, last_seen=0 invalidaba todas las
+    # sesiones existentes. Es idempotente y no afecta a filas ya migradas.
+    con.execute("UPDATE sessions SET last_seen = created_at WHERE last_seen = 0")
+    con.commit()
     # Migración: ETag persistido para escrituras condicionales atómicas.
     cols = [r[1] for r in con.execute("PRAGMA table_info(user_data)")]
     if "etag" not in cols:
@@ -146,6 +150,22 @@ def init_db():
         if col not in cols:
             con.execute("ALTER TABLE telemetry_forward ADD COLUMN %s INTEGER NOT NULL DEFAULT 0" % col)
             con.commit()
+    # Migración: cursor monotónico por id (D-05). Arranca justo antes del
+    # watermark temporal para no reenviar el historial ya enviado, pero
+    # conservando los eventos del mismo segundo que el antiguo `ts > ?`
+    # podía perder (se reenvían una vez; el sink reagrupa la hora completa).
+    cols = [r[1] for r in con.execute("PRAGMA table_info(telemetry_forward)")]
+    if "last_id" not in cols:
+        con.execute("ALTER TABLE telemetry_forward ADD COLUMN last_id INTEGER NOT NULL DEFAULT 0")
+        con.commit()
+    # Repara una migración interrumpida entre el ALTER y el UPDATE. Con
+    # watermark > 0 ya hubo un envío, así que last_id=0 solo es posible si
+    # la migración quedó a medias; recalcularlo evita reenviar todo el
+    # historial (y superar el límite de lote del receptor). Idempotente.
+    con.execute("UPDATE telemetry_forward SET last_id = COALESCE("
+                "(SELECT MAX(id) FROM telemetry_events WHERE ts < watermark), 0)"
+                " WHERE last_id = 0 AND watermark > 0")
+    con.commit()
     # Migración: orden manual de tickers (los existentes, por añadido).
     cols = [r[1] for r in con.execute("PRAGMA table_info(market_tickers)")]
     if "position" not in cols:

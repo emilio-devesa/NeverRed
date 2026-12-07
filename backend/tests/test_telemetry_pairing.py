@@ -91,7 +91,7 @@ class PairingCase(unittest.TestCase):
 
     def agg(self, event="vista_diario", date="2026-09-29", count=2):
         # Con hora: el firmante canónico debe coincidir con lo que el sink
-        # valida (build_aggregates siempre incluye hora).
+        # valida (build_batch siempre incluye hora).
         return [{"event": event, "date": date, "hour": "12", "count": count}]
 
     def test_01_keypair(self):

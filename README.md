@@ -251,7 +251,7 @@ docs/                     — capturas y notas de operación redactadas
 
 ```bash
 docker build -t neverred .
-docker run -d --name neverred -p 8000:8000 -v neverred-data:/data --restart unless-stopped neverred
+docker run -d --name neverred -p 127.0.0.1:8000:8000 -v neverred-data:/data --restart unless-stopped neverred
 ```
 
 O con Compose (incluido `compose.yaml`):
@@ -261,8 +261,8 @@ docker compose up -d --build
 ```
 
 - La BD vive en el volumen (`/data/neverred.db` vía `NEVERRED_DB`) y sobrevive a rebuilds.
-- ⚠️ `-p 8000:8000` publica en claro: si el puerto es accesible fuera de
-  localhost, pon delante Caddy/TLS (ver `Caddyfile`) o configura
+- ⚠️ El ejemplo publica en claro solo en localhost. Para exponerlo, cambia
+  a `-p 8000:8000` y pon delante Caddy/TLS (ver `Caddyfile`) o configura
   `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`. No lo expongas directo a Internet.
 - Variables: `HOST` (por defecto `0.0.0.0` en Docker), `PORT`, `NEVERRED_DB`.
 - La imagen usa `python:3.12-slim`, usuario no-root y healthcheck contra `/api/health`.
@@ -291,15 +291,15 @@ o por cron cada noche (ver cabecera del script). La app también permite
 Exportar JSON manual. Tests:
 
 ```bash
-python3 backend/tests/test_server.py   # backend: 38 tests (solo stdlib)
+python3 backend/tests/test_server.py   # backend: 43 tests (solo stdlib)
 python3 backend/tests/test_market.py    # mercado: 20 tests (sin red, con mock)
-python3 backend/tests/test_telemetry_forward.py   # forward: 9 tests
+python3 backend/tests/test_telemetry_forward.py   # forward: 16 tests
 python3 backend/tests/test_telemetry_pairing.py   # emparejamiento: 19 tests
 python3 backend/tests/test_integration.py   # integración HTTP: 2 tests
-node --test frontend/tests/*.test.js    # frontal: 42 tests (contabilidad, mercado, simuladores y SW; sin dependencias)
+node --test frontend/tests/*.test.js    # frontal: 43 tests (contabilidad, mercado, simuladores, SW y accesibilidad; sin dependencias)
 ```
 
-Total: **130** (88 backend + 42 frontal). Además el selftest de Windows (27) corre en su máquina.
+Total: **143** (100 backend + 43 frontal). Además el selftest de Windows (28) corre en su máquina.
 
 ## Releases (automáticas con GitHub Actions)
 

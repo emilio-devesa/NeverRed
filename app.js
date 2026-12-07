@@ -324,9 +324,14 @@ function isBooksBalanced() { return NR.isBooksBalanced(state.accounts, state.ent
 // ---------- Navegación ----------
 // Vista activa: renderAll() repinta solo esta; el resto se pinta al entrar.
 let activeView = 'inicio';
-document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-  b.classList.add('active');
+const mainTabs = [...document.querySelectorAll('.tabs .tab')];
+document.querySelectorAll('.tabs .tab').forEach(b => b.addEventListener('click', () => {
+  mainTabs.forEach(x => {
+    const on = x === b;
+    x.classList.toggle('active', on);
+    x.setAttribute('aria-selected', on ? 'true' : 'false');
+    x.tabIndex = on ? 0 : -1;
+  });
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById('view-' + b.dataset.view).classList.add('active');
   if (b.dataset.view) {
@@ -337,6 +342,20 @@ document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () =>
     track('vista_' + b.dataset.view);
   }
 }));
+// Navegación de pestañas con teclado (patrón ARIA: flechas, Home y End).
+document.querySelector('.tabs').addEventListener('keydown', ev => {
+  const i = mainTabs.indexOf(document.activeElement);
+  if (i < 0) return;
+  let j = null;
+  if (ev.key === 'ArrowRight') j = (i + 1) % mainTabs.length;
+  else if (ev.key === 'ArrowLeft') j = (i - 1 + mainTabs.length) % mainTabs.length;
+  else if (ev.key === 'Home') j = 0;
+  else if (ev.key === 'End') j = mainTabs.length - 1;
+  if (j === null) return;
+  ev.preventDefault();
+  mainTabs[j].focus();
+  mainTabs[j].click();
+});
 
 // ---------- Dashboard ----------
 function renderDashboard() {
@@ -1146,7 +1165,14 @@ document.getElementById('fileImport').addEventListener('change', ev => {
         state = JSON.parse(backup); save(); renderAll();
         await showAlert('Archivo no válido: la base de datos lo ha rechazado. Se han restaurado tus datos.', 'Importar');
       } else {
-        await showAlert('Datos importados correctamente.', 'Importar');
+        if (ok === true) {
+          await showAlert('Datos importados correctamente.', 'Importar');
+        } else {
+          // Sin red o en modo offline: el dato está a salvo en este navegador,
+          // pero no se ha subido. No se puede afirmar que ya está sincronizado.
+          markOfflinePending();
+          await showAlert('Datos importados y guardados solo en este navegador. Se sincronizarán cuando vuelva la conexión.', 'Importar');
+        }
         track('import_json', { n_asientos: (data.entries || []).length });
       }
     } catch { await showAlert('Archivo no válido.', 'Importar'); }

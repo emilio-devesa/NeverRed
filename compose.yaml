@@ -2,9 +2,11 @@ services:
   neverred:
     build: .
     ports:
-      # Publica en claro: expón solo en localhost o pon Caddy/TLS delante.
+      # Solo localhost por defecto: el puerto no queda expuesto a la red.
+      # Para publicarlo (p. ej. tras Caddy/TLS), cambia a "8000:8000" y
+      # asegúrate de no exponer HTTP en claro a redes no confiables.
       # Para TLS directo, define NEVERRED_TLS_CERT y NEVERRED_TLS_KEY.
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - neverred-data:/data   # la BD sobrevive a rebuilds y reinicios
     restart: unless-stopped

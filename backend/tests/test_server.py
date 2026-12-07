@@ -6,6 +6,7 @@ Uso desde la raíz del repo:
 """
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -545,6 +546,102 @@ class ServerCase(unittest.TestCase):
         ).fetchone()["etag"]
         con.close()
         self.assertTrue(stored)
+
+    def test_rate_limit_concurrente(self):
+        """A-03: el contador del rate-limit no pierde incrementos."""
+        ip = "198.51.100.77"
+        server.rate_reset(ip)
+        limit = 5
+        n = 40
+        old = server.RATE_MAX
+        server.RATE_MAX = limit
+        barrier = threading.Barrier(n)
+        allowed = []
+        lock = threading.Lock()
+
+        def attempt():
+            barrier.wait()
+            ok = not server.rate_limited(ip)
+            with lock:
+                allowed.append(ok)
+
+        try:
+            threads = [threading.Thread(target=attempt) for _ in range(n)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        finally:
+            server.RATE_MAX = old
+            server.rate_reset(ip)
+        self.assertEqual(sum(allowed), limit, allowed)
+
+    def test_migracion_last_seen_repara_cero(self):
+        """D-06: un arranque posterior repara last_seen=0 (migración cortada)."""
+        import schema
+        path = tempfile.NamedTemporaryFile(suffix=".db", delete=False).name
+        try:
+            with unittest.mock.patch.object(schema, "DB_PATH", path):
+                schema.init_db()
+                con = schema.db()
+                con.execute("INSERT INTO users"
+                            " (id,name,email,password_hash,created_at)"
+                            " VALUES (1,'u','u@t.local','x',1000)")
+                con.execute("INSERT INTO sessions"
+                            " (token,user_id,created_at,expires_at,last_seen)"
+                            " VALUES ('tok',1,1000,2000,0)")
+                con.commit()
+                con.close()
+                schema.init_db()  # segundo arranque: repara la fila a medias
+                con = schema.db()
+                got = con.execute(
+                    "SELECT last_seen FROM sessions WHERE token='tok'"
+                ).fetchone()[0]
+                con.close()
+            self.assertEqual(got, 1000)
+        finally:
+            os.unlink(path)
+
+    def test_migracion_last_id_conserva_pendientes(self):
+        """D-05: el cursor nuevo no se salta eventos posteriores al watermark."""
+        import schema
+        path = tempfile.NamedTemporaryFile(suffix=".db", delete=False).name
+        try:
+            con = sqlite3.connect(path)
+            con.executescript(
+                "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL,"
+                " email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,"
+                " created_at INTEGER NOT NULL);"
+                "CREATE TABLE telemetry_events (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                " ts INTEGER NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id),"
+                " event TEXT NOT NULL, props TEXT NOT NULL DEFAULT '{}');"
+                "CREATE TABLE telemetry_forward (id INTEGER PRIMARY KEY CHECK (id=1),"
+                " watermark INTEGER NOT NULL DEFAULT 0, last_ok INTEGER NOT NULL DEFAULT 0,"
+                " fails INTEGER NOT NULL DEFAULT 0, next_retry INTEGER NOT NULL DEFAULT 0,"
+                " total_sends INTEGER NOT NULL DEFAULT 0,"
+                " total_fails INTEGER NOT NULL DEFAULT 0);"
+                "INSERT INTO users VALUES (1,'u','u@t.local','x',1);"
+                "INSERT INTO telemetry_events (ts,user_id,event) VALUES"
+                " (100,1,'e'),(200,1,'e'),(300,1,'e');"
+                "INSERT INTO telemetry_forward (id,watermark) VALUES (1,200);")
+            con.commit()
+            con.close()
+            with unittest.mock.patch.object(schema, "DB_PATH", path):
+                schema.init_db()
+                # Simula la migración interrumpida: columna creada, UPDATE no.
+                con2 = sqlite3.connect(path)
+                con2.execute("UPDATE telemetry_forward SET last_id=0 WHERE id=1")
+                con2.commit()
+                con2.close()
+                schema.init_db()
+            con = sqlite3.connect(path)
+            last_id = con.execute(
+                "SELECT last_id FROM telemetry_forward WHERE id=1").fetchone()[0]
+            con.close()
+            # Enviado hasta ts<200 (id 1); los de ts>=200 siguen pendientes.
+            self.assertEqual(last_id, 1)
+        finally:
+            os.unlink(path)
 
     def test_sesion_amortizada(self):
         tok = mkuser(self.port, "amortiza")

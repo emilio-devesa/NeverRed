@@ -29,7 +29,9 @@ os.environ["NEVERRED_RATE_MAX"] = "1000"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server  # noqa: E402
 import telemetry  # noqa: E402
+import telemetry_common as _tc  # noqa: E402
 import telemetry_forward  # noqa: E402
+import telemetry_relay as relay  # noqa: E402
 import telemetry_sink as sink  # noqa: E402
 
 
@@ -136,7 +138,7 @@ class ForwardCase(unittest.TestCase):
                 " VALUES (?,?,?,?)",
                 [(now, 1, "vista_diario", "{}"), (now, 1, "vista_diario", "{}"),
                  (now, 1, "asiento_creado", '{"n_lineas": 2}')])
-            con.execute("UPDATE telemetry_forward SET watermark = 0, fails = 0,"
+            con.execute("UPDATE telemetry_forward SET last_id = 0, watermark = 0, fails = 0,"
                         " next_retry = 0 WHERE id = 1")
             con.commit()
             con.close()
@@ -153,7 +155,7 @@ class ForwardCase(unittest.TestCase):
             self.assertTrue(any(s["total_sends"] >= 1 for s in body["stats"]))
             # reintento: idempotente, sin duplicados
             con = sqlite3.connect(_tmp.name)
-            con.execute("UPDATE telemetry_forward SET watermark = 0 WHERE id = 1")
+            con.execute("UPDATE telemetry_forward SET last_id = 0, watermark = 0 WHERE id = 1")
             con.commit()
             con.close()
             telemetry.forward_once(force=True)
@@ -163,7 +165,7 @@ class ForwardCase(unittest.TestCase):
             self.assertEqual(sum(b["count"] for b in mine), 3)
             # token malo con trabajo pendiente: falla y programa backoff
             con = sqlite3.connect(_tmp.name)
-            con.execute("UPDATE telemetry_forward SET watermark = 0 WHERE id = 1")
+            con.execute("UPDATE telemetry_forward SET last_id = 0, watermark = 0 WHERE id = 1")
             con.commit()
             con.close()
             telemetry.TELEMETRY_TOKEN = "otro"
@@ -181,6 +183,173 @@ class ForwardCase(unittest.TestCase):
             self.assertEqual(st["configured"], False)
         finally:
             pass
+
+    def test_install_id_lista_blanca(self):
+        """S-03: el install_id solo admite el alfabeto que genera la App."""
+        base = {"aggregates": [{"event": "vista_diario", "date": "2026-12-01",
+                                "hour": "10", "count": 1}]}
+        for bad in ("corto", "con espacio", "linea\nnueva", "nulo\x00x",
+                    "a1b2c3d4e5f60718\n", "a1b2c3d4e5f60718\r\n",
+                    "<script>alert(1)</script>", "á" * 16):
+            self.assertIsNotNone(
+                _tc.validate_payload(dict(base, install_id=bad)), repr(bad))
+            self.assertIsNotNone(
+                _tc.validate_enroll({"install_id": bad,
+                                     "pubkey": "ssh-ed25519 " + "A" * 40}), repr(bad))
+        good = "a1b2c3d4e5f60718"
+        self.assertIsNone(_tc.validate_payload(dict(base, install_id=good)))
+        self.assertIsNone(_tc.validate_enroll(
+            {"install_id": good, "pubkey": "ssh-ed25519 " + "A" * 40}))
+
+    def test_cursor_mismo_segundo_y_hora_completa(self):
+        """D-05: el cursor por id no pierde eventos y reagrupa la hora."""
+        con = sqlite3.connect(_tmp.name)
+        con.row_factory = sqlite3.Row
+        con.execute("INSERT OR IGNORE INTO users"
+                    " (id,name,email,password_hash,created_at)"
+                    " VALUES (1,'u','u@t.local','x',1)")
+        base = con.execute(
+            "SELECT COALESCE(MAX(id), 0) FROM telemetry_events").fetchone()[0]
+        t = int(time.time())
+        t -= t % 3600  # inicio de la hora actual: los dos lotes caen en ella
+        try:
+            con.executemany(
+                "INSERT INTO telemetry_events (ts,user_id,event,props)"
+                " VALUES (?,?,?,?)",
+                [(t, 1, "d05_test", "{}"), (t, 1, "d05_test", "{}")])
+            con.commit()
+            aggs, cursor = telemetry_forward.build_batch(con, base)
+            self.assertEqual([a["count"] for a in aggs
+                              if a["event"] == "d05_test"], [2])
+            self.assertGreater(cursor, base)
+            # Mismo segundo que el lote anterior: el antiguo `ts > watermark`
+            # lo perdía; el cursor por id lo recoge.
+            con.execute("INSERT INTO telemetry_events"
+                        " (ts,user_id,event,props) VALUES (?,?,?,?)",
+                        (t, 1, "d05_test", "{}"))
+            con.commit()
+            aggs2, cursor2 = telemetry_forward.build_batch(con, cursor)
+            # La hora completa (2 + 1), no solo el delta: el sink reemplaza.
+            self.assertEqual([a["count"] for a in aggs2
+                              if a["event"] == "d05_test"], [3])
+            self.assertEqual(telemetry_forward.build_batch(con, cursor2),
+                             ([], cursor2))
+            # Extremo a extremo: dos lotes de la misma hora dejan 3, no 1.
+            iid = "d05-" + uuid.uuid4().hex
+            sc = sink.db()
+            try:
+                sink._store_aggregates(
+                    sc, {"install_id": iid, "aggregates": aggs,
+                         "client_stats": {}}, t)
+                sink._store_aggregates(
+                    sc, {"install_id": iid, "aggregates": aggs2,
+                         "client_stats": {}}, t + 1)
+                row = sc.execute(
+                    "SELECT count FROM sink_batches WHERE install_id = ?"
+                    " AND event = 'd05_test'", (iid,)).fetchone()
+            finally:
+                sc.execute("DELETE FROM sink_batches WHERE install_id = ?", (iid,))
+                sc.commit()
+                sc.close()
+            self.assertEqual(row["count"], 3)
+        finally:
+            con.execute("DELETE FROM telemetry_events WHERE id > ?", (base,))
+            con.commit()
+            con.close()
+
+    def test_backlog_troceado_por_horas(self):
+        """D-10: un backlog > límite avanza por lotes; el fallo intermedio no duplica."""
+        con = sqlite3.connect(_tmp.name)
+        con.row_factory = sqlite3.Row
+        con.execute("INSERT OR IGNORE INTO users"
+                    " (id,name,email,password_hash,created_at)"
+                    " VALUES (1,'u','u@t.local','x',1)")
+        base = con.execute(
+            "SELECT COALESCE(MAX(id), 0) FROM telemetry_events").fetchone()[0]
+        orig_last = con.execute(
+            "SELECT last_id FROM telemetry_forward WHERE id = 1").fetchone()
+        orig_last = orig_last[0] if orig_last else 0
+        start = int(time.time()) - 600 * 3600
+        start -= start % 3600
+        con.executemany(
+            "INSERT INTO telemetry_events (ts,user_id,event,props)"
+            " VALUES (?,?,?,?)",
+            [(start + i * 3600, 1, "vista_diario", "{}") for i in range(600)])
+        end_id = con.execute(
+            "SELECT MAX(id) FROM telemetry_events").fetchone()[0]
+        con.execute("UPDATE telemetry_forward SET last_id = ?, watermark = 0,"
+                    " fails = 0, next_retry = 0 WHERE id = 1", (base,))
+        con.commit()
+        iid = "d10-" + uuid.uuid4().hex
+        sc = sink.db()
+        calls = []
+
+        class FakeResp:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        def fake_urlopen(req, timeout=15):
+            payload = json.loads(req.data.decode())
+            self.assertLessEqual(len(payload["aggregates"]),
+                                 _tc.AGGREGATE_MAX_BATCH)
+            self.assertIsNone(_tc.validate_payload(
+                {"install_id": iid, "aggregates": payload["aggregates"],
+                 "client_stats": payload.get("client_stats", {})}))
+            calls.append(payload)
+            if len(calls) == 2:
+                raise RuntimeError("fallo simulado")  # no se almacena
+            sink._store_aggregates(
+                sc, {"install_id": iid, "aggregates": payload["aggregates"],
+                     "client_stats": payload.get("client_stats", {})},
+                int(time.time()))
+            return FakeResp()
+
+        orig_open = telemetry_forward.urllib.request.urlopen
+        telemetry_forward.urllib.request.urlopen = fake_urlopen
+        cfg = telemetry_forward.ForwardConfig(
+            sink="http://receptor.invalido", token="tok", platform="test")
+        try:
+            telemetry_forward.forward_once(con, iid, "test", cfg, "/tmp", True)
+            # Segundo lote: falla y no debe avanzar el cursor.
+            st = telemetry_forward.forward_once(con, iid, "test", cfg, "/tmp", True)
+            self.assertGreater(st["fails"], 0)
+            last = con.execute(
+                "SELECT last_id FROM telemetry_forward WHERE id = 1").fetchone()[0]
+            self.assertGreater(last, base)       # el primer lote sí avanzó
+            self.assertLess(last, end_id)        # el segundo quedó pendiente
+            # Reintento del lote fallido: avanza hasta el final.
+            st = telemetry_forward.forward_once(con, iid, "test", cfg, "/tmp", True)
+            self.assertEqual(st["pending"], 0)
+            last = con.execute(
+                "SELECT last_id FROM telemetry_forward WHERE id = 1").fetchone()[0]
+            self.assertEqual(last, end_id)
+            # Sin más pendientes: no se envía nada y el cursor no cambia.
+            before = len(calls)
+            telemetry_forward.forward_once(con, iid, "test", cfg, "/tmp", True)
+            self.assertEqual(len(calls), before)
+            self.assertEqual(len(calls), 3)  # lote 1, lote 2 (falla) y su reintento
+            total = sc.execute(
+                "SELECT COALESCE(SUM(count), 0) FROM sink_batches"
+                " WHERE install_id = ?", (iid,)).fetchone()[0]
+            hours = sc.execute(
+                "SELECT COUNT(*) FROM sink_batches WHERE install_id = ?",
+                (iid,)).fetchone()[0]
+            self.assertEqual((total, hours), (600, 600))
+        finally:
+            telemetry_forward.urllib.request.urlopen = orig_open
+            con.execute("DELETE FROM telemetry_events WHERE id > ?", (base,))
+            con.execute("UPDATE telemetry_forward SET last_id = ? WHERE id = 1",
+                        (orig_last,))
+            con.commit()
+            con.close()
+            sc.execute("DELETE FROM sink_batches WHERE install_id = ?", (iid,))
+            sc.commit()
+            sc.close()
 
     def test_dashboard(self):
         sink_call(self.port, "/api/telemetry-ingest",
@@ -251,14 +420,14 @@ class ForwardCase(unittest.TestCase):
                          [("09", 5), ("10", 7)])
 
     def test_loopback_addr(self):
-        self.assertTrue(sink._is_loopback_addr("127.0.0.1"))
-        self.assertTrue(sink._is_loopback_addr("127.0.0.2"))
-        self.assertTrue(sink._is_loopback_addr("::1"))
-        self.assertTrue(sink._is_loopback_addr("::ffff:127.0.0.1"))
-        self.assertFalse(sink._is_loopback_addr("10.0.0.1"))
-        self.assertFalse(sink._is_loopback_addr("172.20.10.13"))
-        self.assertFalse(sink._is_loopback_addr(""))
-        self.assertFalse(sink._is_loopback_addr("no-es-ip"))
+        self.assertTrue(sink._tc.is_loopback_addr("127.0.0.1"))
+        self.assertTrue(sink._tc.is_loopback_addr("127.0.0.2"))
+        self.assertTrue(sink._tc.is_loopback_addr("::1"))
+        self.assertTrue(sink._tc.is_loopback_addr("::ffff:127.0.0.1"))
+        self.assertFalse(sink._tc.is_loopback_addr("10.0.0.1"))
+        self.assertFalse(sink._tc.is_loopback_addr("172.20.10.13"))
+        self.assertFalse(sink._tc.is_loopback_addr(""))
+        self.assertFalse(sink._tc.is_loopback_addr("no-es-ip"))
 
     def test_get_rechaza_cliente_de_red(self):
         """S-01: con Host loopback, un cliente de red tampoco puede leer."""
@@ -345,6 +514,25 @@ class RelayCase(unittest.TestCase):
             self.assertEqual(st, 502)  # la beta reintentará con backoff
         finally:
             os.environ["NEVERRED_SINK_LOCAL"] = "http://127.0.0.1:8152"
+
+
+class RelayIpCase(unittest.TestCase):
+    """S-02: X-Forwarded-For solo se acepta del proxy local (funnel)."""
+
+    class Req:
+        def __init__(self, addr, xff=None):
+            self.client_address = (addr, 1234)
+            self.headers = {"X-Forwarded-For": xff} if xff else {}
+
+    def test_xff_solo_desde_loopback(self):
+        self.assertEqual(relay.client_ip(self.Req("127.0.0.1", "203.0.113.9")),
+                         "203.0.113.9")
+        self.assertEqual(relay.client_ip(self.Req("::ffff:127.0.0.1", "203.0.113.7")),
+                         "203.0.113.7")
+        # Un cliente de red no puede falsificar su IP para evadir el límite.
+        self.assertEqual(relay.client_ip(self.Req("192.168.1.20", "203.0.113.9")),
+                         "192.168.1.20")
+        self.assertEqual(relay.client_ip(self.Req("::1")), "::1")
 
 
 if __name__ == "__main__":

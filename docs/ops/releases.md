@@ -29,7 +29,7 @@
    node --test frontend/tests/*.test.js
    ```
 
-   Estado actual: 38 + 20 + 9 + 19 + 2 backend y 42 frontal = **130**.
+   Estado actual: 43 + 20 + 16 + 19 + 2 backend y 43 frontal = **143**.
 
 4. **Commit y tag:**
 
@@ -45,6 +45,12 @@
    Comprobar que los cinco terminan en `success` y que la Release adjunta el
    `.dmg`, el `.AppImage`, los zips de Windows y el instalador
    `NeverRed-setup-<v>.exe` (más sus `.sig`, añadidos a mano tras firmar).
+
+6. **Landing de la web (rama `docs`):** la portada no se genera desde el
+   tag. Actualizar a mano en `docs/index.md` el badge de versión y la
+   tarjeta de novedades de la nueva release, y comprobar que el enlace
+   apunta a `releases/tag/vX.Y.Z`. Si solo cambia la web, no hace falta
+   publicar una release nueva: basta con el commit en `docs`.
 
 ## Firma de los assets
 
