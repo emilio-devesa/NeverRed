@@ -158,12 +158,20 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertEqual(h.get("Referrer-Policy"), "no-referrer")
         self.assertIn("camera=()", h.get("Permissions-Policy", ""))
+        self.assertIsNone(h.get("Strict-Transport-Security"))
         st, h, _ = call(self.port, "/api/health")
         self.assertEqual(st, 200)
         self.assertEqual(h.get("Referrer-Policy"), "no-referrer")
         st, h, _ = call(self.port, "/api/health", "OPTIONS", origin=None)
         self.assertEqual(st, 204)
         self.assertEqual(h.get("Referrer-Policy"), "no-referrer")
+
+    def test_hsts_solo_con_tls(self):
+        # S-08: no fijar HSTS en HTTP local; sí cuando el servidor sirve TLS.
+        with unittest.mock.patch.object(server, "COOKIE_SECURE", True):
+            st, h, _ = call(self.port, "/api/health")
+        self.assertEqual(st, 200)
+        self.assertEqual(h.get("Strict-Transport-Security"), "max-age=31536000")
 
     def test_server_header_sin_python(self):
         # B-12: Server informa la versión de la app sin destapar la de
@@ -325,6 +333,28 @@ class ServerCase(unittest.TestCase):
         bad = json.loads(json.dumps(VALID_DATA))
         bad["entries"][0]["date"] = "2026-13-99"
         st, _, b = call(self.port, "/api/data", "PUT", bad, token=tok)
+        self.assertEqual(st, 400)
+        st, _, _ = call(self.port, "/api/data", "PUT", VALID_DATA, token=tok)
+        self.assertEqual(st, 200)
+
+    def test_validacion_duplicados_seq_divisa(self):
+        """D-08: IDs duplicados, seq no entero y divisa no ISO se rechazan."""
+        tok = mkuser(self.port, "dups")
+        bad = json.loads(json.dumps(VALID_DATA))
+        bad["accounts"].append(dict(bad["accounts"][0]))
+        st, _, _ = call(self.port, "/api/data", "PUT", bad, token=tok)
+        self.assertEqual(st, 400)
+        bad = json.loads(json.dumps(VALID_DATA))
+        bad["seq"] = "no-es-un-numero"
+        st, _, _ = call(self.port, "/api/data", "PUT", bad, token=tok)
+        self.assertEqual(st, 400)
+        bad = json.loads(json.dumps(VALID_DATA))
+        bad["seq"] = True
+        st, _, _ = call(self.port, "/api/data", "PUT", bad, token=tok)
+        self.assertEqual(st, 400)
+        bad = json.loads(json.dumps(VALID_DATA))
+        bad["currency"] = "<script>"
+        st, _, _ = call(self.port, "/api/data", "PUT", bad, token=tok)
         self.assertEqual(st, 400)
         st, _, _ = call(self.port, "/api/data", "PUT", VALID_DATA, token=tok)
         self.assertEqual(st, 200)
@@ -576,6 +606,53 @@ class ServerCase(unittest.TestCase):
             server.rate_reset(ip)
         self.assertEqual(sum(allowed), limit, allowed)
 
+    def test_migracion_sessions_hash_invalida(self):
+        """S-06: una BD con tokens en claro migra a hashes e invalida sesiones."""
+        import schema
+        path = tempfile.NamedTemporaryFile(suffix=".db", delete=False).name
+        try:
+            con = sqlite3.connect(path)
+            con.executescript(
+                "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL,"
+                " email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,"
+                " created_at INTEGER NOT NULL);"
+                "CREATE TABLE sessions (token TEXT PRIMARY KEY,"
+                " user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,"
+                " created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,"
+                " last_seen INTEGER NOT NULL DEFAULT 0);"
+                "INSERT INTO users VALUES (1,'u','u@t.local','x',1);"
+                "INSERT INTO sessions VALUES ('token-en-claro',1,1,9999999999,1);")
+            con.commit()
+            con.close()
+            with unittest.mock.patch.object(schema, "DB_PATH", path):
+                schema.init_db()
+            con = sqlite3.connect(path)
+            cols = [r[1] for r in con.execute("PRAGMA table_info(sessions)")]
+            count = con.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
+            con.close()
+            self.assertIn("token_hash", cols)
+            self.assertNotIn("token", cols)
+            self.assertEqual(count, 0)  # las sesiones antiguas quedan invalidadas
+        finally:
+            os.unlink(path)
+
+    def test_migracion_indice_telemetry_ts(self):
+        """R-03: el índice de ts se crea una vez y sobrevive a reinicios."""
+        import schema
+        path = tempfile.NamedTemporaryFile(suffix=".db", delete=False).name
+        try:
+            with unittest.mock.patch.object(schema, "DB_PATH", path):
+                schema.init_db()
+                schema.init_db()
+            con = sqlite3.connect(path)
+            row = con.execute(
+                "SELECT name FROM sqlite_master WHERE type='index'"
+                " AND name='idx_telemetry_ts'").fetchone()
+            con.close()
+            self.assertIsNotNone(row)
+        finally:
+            os.unlink(path)
+
     def test_migracion_last_seen_repara_cero(self):
         """D-06: un arranque posterior repara last_seen=0 (migración cortada)."""
         import schema
@@ -588,14 +665,14 @@ class ServerCase(unittest.TestCase):
                             " (id,name,email,password_hash,created_at)"
                             " VALUES (1,'u','u@t.local','x',1000)")
                 con.execute("INSERT INTO sessions"
-                            " (token,user_id,created_at,expires_at,last_seen)"
-                            " VALUES ('tok',1,1000,2000,0)")
+                            " (token_hash,user_id,created_at,expires_at,last_seen)"
+                            " VALUES ('hash',1,1000,2000,0)")
                 con.commit()
                 con.close()
                 schema.init_db()  # segundo arranque: repara la fila a medias
                 con = schema.db()
                 got = con.execute(
-                    "SELECT last_seen FROM sessions WHERE token='tok'"
+                    "SELECT last_seen FROM sessions WHERE token_hash='hash'"
                 ).fetchone()[0]
                 con.close()
             self.assertEqual(got, 1000)
@@ -648,8 +725,8 @@ class ServerCase(unittest.TestCase):
         con = server.db()
 
         def last_seen():
-            return con.execute("SELECT last_seen FROM sessions WHERE token = ?",
-                               (tok,)).fetchone()[0]
+            return con.execute("SELECT last_seen FROM sessions WHERE token_hash = ?",
+                               (server.token_hash(tok),)).fetchone()[0]
 
         t0 = last_seen()
         time.sleep(1.1)
@@ -659,8 +736,8 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(last_seen(), t0)
         # Pasados 5 min, la siguiente petición sí lo actualiza y mantiene viva
         # la sesión (la comprobación de caducidad se hace en lectura).
-        con.execute("UPDATE sessions SET last_seen = ? WHERE token = ?",
-                    (int(time.time()) - 400, tok))
+        con.execute("UPDATE sessions SET last_seen = ? WHERE token_hash = ?",
+                    (int(time.time()) - 400, server.token_hash(tok)))
         con.commit()
         st, _, _ = call(self.port, "/api/me", token=tok)
         self.assertEqual(st, 200)
@@ -672,7 +749,7 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(con.execute("PRAGMA foreign_keys").fetchone()[0], 1)
         with self.assertRaises(server.sqlite3.IntegrityError):
             con.execute(
-                "INSERT INTO sessions (token, user_id, created_at, expires_at, last_seen)"
+                "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_seen)"
                 " VALUES ('huerfana', 999999, 0, 0, 0)")
         con.close()
 
@@ -771,6 +848,21 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(st, 200)
         st, _, _ = call(self.port, "/api/me", cookie=cookie)
         self.assertEqual(st, 401)
+
+    def test_sesiones_guardan_solo_hash(self):
+        """S-06: el token en claro no queda en la BD y la sesión sigue viva."""
+        tok = mkuser(self.port, "hashonly")
+        con = server.db()
+        row = con.execute("SELECT token_hash FROM sessions WHERE token_hash = ?",
+                          (server.token_hash(tok),)).fetchone()
+        plain = con.execute("SELECT COUNT(*) FROM sessions WHERE token_hash = ?",
+                            (tok,)).fetchone()[0]
+        con.close()
+        self.assertIsNotNone(row)
+        self.assertEqual(plain, 0)
+        st, _, me = call(self.port, "/api/me", token=tok)
+        self.assertEqual(st, 200)
+        self.assertEqual(me["user"]["email"], "hashonly@t.local")
 
     def test_reset_password(self):
         links = []

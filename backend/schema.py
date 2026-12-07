@@ -35,7 +35,7 @@ def init_db():
             created_at INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS sessions (
-            token TEXT PRIMARY KEY,
+            token_hash TEXT PRIMARY KEY,
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             created_at INTEGER NOT NULL,
             expires_at INTEGER NOT NULL
@@ -85,13 +85,14 @@ def init_db():
             status TEXT NOT NULL DEFAULT 'none',
             updated_at INTEGER NOT NULL DEFAULT 0
         );
-        -- sessions.token ya es PRIMARY KEY (índice propio); el índice
+        -- sessions.token_hash ya es PRIMARY KEY (índice propio); el índice
         -- redundante idx_sessions_token se retiró (migración abajo).
         CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
         CREATE INDEX IF NOT EXISTS idx_resets_user ON password_resets(user_id);
         CREATE INDEX IF NOT EXISTS idx_audit_user ON audit_log(user_id);
         CREATE INDEX IF NOT EXISTS idx_telemetry_user ON telemetry_events(user_id);
         CREATE INDEX IF NOT EXISTS idx_telemetry_event ON telemetry_events(event, ts);
+        CREATE INDEX IF NOT EXISTS idx_telemetry_ts ON telemetry_events(ts);
         CREATE TABLE IF NOT EXISTS market_tickers (
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             symbol TEXT NOT NULL,
@@ -118,6 +119,23 @@ def init_db():
         """
     )
     con.commit()
+    # Migración S-06: los tokens de sesión se guardan solo como hash SHA-256.
+    # No se puede derivar el hash sin el token en claro, así que al migrar se
+    # invalidan las sesiones existentes (decisión aprobada en la Fase 3). El
+    # DROP/CREATE es idempotente: si se interrumpe, el siguiente arranque
+    # vuelve a crear la tabla vacía y nadie conserva una sesión en claro.
+    cols = [r[1] for r in con.execute("PRAGMA table_info(sessions)")]
+    if "token" in cols:
+        con.execute("DROP TABLE sessions")
+        con.execute(
+            """CREATE TABLE sessions (
+                   token_hash TEXT PRIMARY KEY,
+                   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                   created_at INTEGER NOT NULL,
+                   expires_at INTEGER NOT NULL,
+                   last_seen INTEGER NOT NULL DEFAULT 0)""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)")
+        con.commit()
     # Migración: actividad de sesión para la caducidad por inactividad.
     cols = [r[1] for r in con.execute("PRAGMA table_info(sessions)")]
     if "last_seen" not in cols:
@@ -172,8 +190,8 @@ def init_db():
         con.execute("ALTER TABLE market_tickers ADD COLUMN position INTEGER NOT NULL DEFAULT 0")
         con.execute("UPDATE market_tickers SET position = added_at")
         con.commit()
-    # Migración: el índice redundante idx_sessions_token (token ya es PRIMARY
-    # KEY de sessions) se quitó del esquema; se limpia de BDs anteriores.
+    # Migración: el índice redundante idx_sessions_token (token_hash ya es
+    # PRIMARY KEY de sessions) se quitó del esquema; se limpia de BDs anteriores.
     con.execute("DROP INDEX IF EXISTS idx_sessions_token")
     con.commit()
     con.close()

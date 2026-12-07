@@ -90,8 +90,8 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 `
 ```powershell
 winget install --id JRSoftware.InnoSetup -e --source winget
 python -m pip install pyinstaller
-powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 -Version 2.6.8
-# -> dist\windows\NeverRed-setup-2.6.8.exe  (+ los zips y el árbol en dist\windows\NeverRed)
+powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 -Version X.Y.Z
+# -> dist\windows\NeverRed-setup-X.Y.Z.exe  (+ los zips y el árbol en dist\windows\NeverRed)
 ```
 
 Características del instalador (`installer.iss`):

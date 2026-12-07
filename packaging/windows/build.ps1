@@ -1,6 +1,6 @@
 # NeverRed — construcción de la versión de Windows (PyInstaller + ZIP portable).
 # Ejecutar en Windows 10/11 con Python 3.12+ en el PATH:
-#   powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 [-Version 2.6.8]
+#   powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 [-Version X.Y.Z]
 # Produce en dist/windows/:
 #   NeverRed-windows-<v>.zip            — NeverRed.exe + NeverRed-Update.exe + app
 #   NeverRed-windows-<v>-portable.zip   — arranque con el Python instalado

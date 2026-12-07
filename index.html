@@ -12,6 +12,7 @@
   <link rel="apple-touch-icon" href="icon.svg" />
 </head>
 <body>
+  <a class="skip-link" href="#main">Saltar al contenido</a>
   <!-- Acceso: bloquea la app hasta registrarse o iniciar sesión -->
   <div id="authOverlay" class="auth-overlay">
     <div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="authTitle">
@@ -88,7 +89,7 @@
     </nav>
     <div class="top-actions">
       <span id="userEmail" class="muted small" title="Usuario actual"></span>
-      <span id="syncBadge" class="badge ok" title="Estado de sincronización">✓</span>
+      <span id="syncBadge" class="badge ok" role="status" aria-live="polite" title="Estado de sincronización">✓</span>
       <span id="balanceBadge" class="badge ok" title="Cuadre contable">✓ Cuadrado</span>
       <button id="btnExport" class="btn ghost" title="Exportar datos JSON">Exportar</button>
       <button id="btnImport" class="btn ghost" title="Importar datos JSON">Importar</button>
@@ -97,7 +98,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="main" tabindex="-1">
     <div id="conflictBar" class="conflict-bar" hidden>
       <span id="conflictText">⚠️ Tus datos cambiaron en otro dispositivo o pestaña.</span>
       <button class="btn small" id="btnConflictReload">Recargar esos datos</button>
@@ -414,7 +415,7 @@
 
   <!-- MODAL CUENTA -->
   <div class="modal-backdrop" id="accountModal" hidden>
-    <div class="modal small" role="dialog" aria-modal="true">
+    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
       <h3 id="accountTitle">Nueva cuenta</h3>
       <div class="form-grid">
         <label class="span2">Nombre<input type="text" id="accName" placeholder="Ej. Banco BBVA" maxlength="60" /></label>
@@ -440,8 +441,8 @@
 
   <!-- MODAL BIENVENIDA -->
   <div class="modal-backdrop" id="welcomeModal" hidden>
-    <div class="modal" role="dialog" aria-modal="true">
-      <h3>Bienvenido a NeverRed 🟢</h3>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+      <h3 id="welcomeTitle">Bienvenido a NeverRed 🟢</h3>
       <p class="muted">En 1 minuto dejamos tu contabilidad lista con un <strong>asiento de apertura</strong> (partida doble desde el minuto cero).</p>
       <div class="form-grid">
         <label class="span2">Tu nombre<input type="text" id="wName" placeholder="Ej. Emilio" maxlength="40" /></label>
@@ -462,8 +463,8 @@
 
   <!-- MODAL CONTRASEÑA -->
   <div class="modal-backdrop" id="passwordModal" hidden>
-    <div class="modal small" role="dialog" aria-modal="true">
-      <h3>Cambiar contraseña</h3>
+    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="passwordTitle">
+      <h3 id="passwordTitle">Cambiar contraseña</h3>
       <div class="form-grid">
         <label class="span2">Contraseña actual<input type="password" id="pwCurrent" autocomplete="current-password" /></label>
         <label class="span2">Nueva contraseña (mín. 8 caracteres)<input type="password" id="pwNew" autocomplete="new-password" /></label>
@@ -479,8 +480,8 @@
 
   <!-- MODAL RECUPERAR CONTRASEÑA -->
   <div class="modal-backdrop" id="resetModal" hidden>
-    <div class="modal small" role="dialog" aria-modal="true">
-      <h3>Recuperar contraseña</h3>
+    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="resetTitle">
+      <h3 id="resetTitle">Recuperar contraseña</h3>
       <div id="resetStepEmail">
         <p class="muted small">Te enviaremos un enlace válido durante 1 hora.</p>
         <div class="form-grid">
@@ -509,8 +510,8 @@
 
   <!-- MODAL SESIONES -->
   <div class="modal-backdrop" id="sessionsModal" hidden>
-    <div class="modal small" role="dialog" aria-modal="true">
-      <h3>Sesiones activas</h3>
+    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="sessionsTitle">
+      <h3 id="sessionsTitle">Sesiones activas</h3>
       <p class="muted small">Dispositivos donde tu cuenta está abierta. Puedes cerrar todas salvo esta.</p>
       <div id="sessionsList" class="list"></div>
       <p id="sessionsError" class="error" role="alert"></p>
@@ -524,8 +525,8 @@
 
   <!-- MODAL TELEMETRÍA -->
   <div class="modal-backdrop" id="telemetryModal" hidden>
-    <div class="modal" role="dialog" aria-modal="true">
-      <h3>Telemetría de uso (beta)</h3>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="telemetryTitle">
+      <h3 id="telemetryTitle">Telemetría de uso (beta)</h3>
       <p class="muted small">Si la activas, la app registra qué funciones usas: solo conteos anónimos (p. ej. cuántas veces abres cada vista), guardados en tu propio servidor. Nunca importes, textos ni nombres. Puedes desactivarla cuando quieras; al hacerlo se borra lo registrado.</p>
       <label class="acc-row"><input type="checkbox" id="telemetryToggle" /> <span>Activar registro de uso</span></label>
       <p class="muted small" id="telemetryState">Estado: desactivada.</p>
@@ -540,8 +541,8 @@
 
   <!-- MODAL CONSENTIMIENTO TELEMETRÍA (primer arranque) -->
   <div class="modal-backdrop" id="consentModal" hidden>
-    <div class="modal small" role="dialog" aria-modal="true">
-      <h3>Ayúdanos a mejorar NeverRed</h3>
+    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
+      <h3 id="consentTitle">Ayúdanos a mejorar NeverRed</h3>
       <p class="muted small">¿Registramos qué funciones usas? Solo conteos anónimos (p. ej. "diario: 12 veces"), guardados en tu servidor. Nunca importes, textos ni nombres. Puedes cambiarlo cuando quieras en el pie → Telemetría.</p>
       <div class="modal-actions">
         <button class="btn ghost" id="btnConsentNo">Ahora no</button>
@@ -553,8 +554,8 @@
 
   <!-- MODAL CSV -->
   <div class="modal-backdrop" id="csvModal" hidden>
-    <div class="modal" role="dialog" aria-modal="true">
-      <h3>Importar movimientos del banco (CSV)</h3>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="csvTitle">
+      <h3 id="csvTitle">Importar movimientos del banco (CSV)</h3>
       <p class="muted small">Una fila por movimiento: <code>fecha; descripción; importe</code>. Fecha <code>dd/mm/aaaa</code> o <code>aaaa-mm-dd</code>; importe con coma o punto (negativo = pago, positivo = cobro).</p>
       <div class="form-grid">
         <label class="span2">Archivo CSV<input type="file" id="csvFileInput" accept=".csv,text/csv" /></label>
@@ -593,6 +594,23 @@
         <button class="btn ghost" id="confirmCancel">Cancelar</button>
         <span class="spacer"></span>
         <button class="btn danger" id="confirmOk">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PROMPT (sustituye al prompt() nativo) -->
+  <div class="modal-backdrop" id="promptModal" hidden>
+    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="promptTitle" aria-describedby="promptText">
+      <h3 id="promptTitle">Confirmar</h3>
+      <p id="promptText" class="pre-line"></p>
+      <div class="form-grid">
+        <label class="span2">Contraseña actual<input type="password" id="promptInput" autocomplete="current-password" /></label>
+      </div>
+      <p id="promptError" class="error" role="alert"></p>
+      <div class="modal-actions">
+        <button class="btn ghost" id="promptCancel">Cancelar</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="promptOk">Aceptar</button>
       </div>
     </div>
   </div>

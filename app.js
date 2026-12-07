@@ -1589,7 +1589,9 @@ function enterApp() {
 document.getElementById('btnDeleteAccount').addEventListener('click', async () => {
   if (!await showConfirm('¿Eliminar tu cuenta y TODA tu contabilidad? Esta acción no se puede deshacer.', { title: 'Eliminar cuenta', ok: 'Eliminar' })) return;
   if (!await showConfirm('Última confirmación: se borrarán tu usuario y todos tus datos del servidor.', { title: 'Última confirmación', ok: 'Eliminar definitivamente' })) return;
-  const current = prompt('Escribe tu contraseña actual para confirmar el borrado:');
+  const current = await showPrompt(
+    'Escribe tu contraseña actual para confirmar el borrado:',
+    { title: 'Eliminar cuenta', ok: 'Eliminar', okClass: 'btn danger' });
   if (current === null) return;
   try {
     const res = await fetch(api('/api/account'), {
@@ -2227,6 +2229,7 @@ function renderAll() { renderView(activeView); }
 // (Esc, «Cancelar» o clic en el fondo = false) y showAlert() al aceptar.
 const msgModal = document.getElementById('msgModal');
 const confirmModal = document.getElementById('confirmModal');
+const promptModal = document.getElementById('promptModal');
 let dialogResolve = null;
 function closeDialog(modal, value) {
   if (modal.hidden) return;
@@ -2254,16 +2257,42 @@ function showConfirm(message, opts = {}) {
     document.getElementById('confirmCancel').focus();
   });
 }
+function showPrompt(message, opts = {}) {
+  return new Promise(resolve => {
+    document.getElementById('promptTitle').textContent = opts.title || 'Confirmar';
+    document.getElementById('promptText').textContent = message;
+    const input = document.getElementById('promptInput');
+    input.value = '';
+    input.type = opts.type || 'password';
+    input.autocomplete = opts.autocomplete || 'current-password';
+    document.getElementById('promptError').textContent = '';
+    const ok = document.getElementById('promptOk');
+    ok.textContent = opts.ok || 'Aceptar';
+    ok.className = opts.okClass || 'btn primary';
+    dialogResolve = resolve;
+    promptModal.hidden = false;
+    input.focus();
+  });
+}
 document.getElementById('msgOk').addEventListener('click', () => closeDialog(msgModal));
 document.getElementById('confirmOk').addEventListener('click', () => closeDialog(confirmModal, true));
 document.getElementById('confirmCancel').addEventListener('click', () => closeDialog(confirmModal, false));
+document.getElementById('promptOk').addEventListener('click', () => {
+  closeDialog(promptModal, document.getElementById('promptInput').value);
+});
+document.getElementById('promptCancel').addEventListener('click', () => closeDialog(promptModal, null));
+document.getElementById('promptInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); document.getElementById('promptOk').click(); }
+});
 msgModal.addEventListener('click', e => { if (e.target === msgModal) closeDialog(msgModal); });
 confirmModal.addEventListener('click', e => { if (e.target === confirmModal) closeDialog(confirmModal, false); });
+promptModal.addEventListener('click', e => { if (e.target === promptModal) closeDialog(promptModal, null); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   // Los diálogos propios primero: Esc en showConfirm() significa «no».
   if (!msgModal.hidden) { closeDialog(msgModal); return; }
   if (!confirmModal.hidden) { closeDialog(confirmModal, false); return; }
+  if (!promptModal.hidden) { closeDialog(promptModal, null); return; }
   entryModal.hidden = true; accountModal.hidden = true; passwordModal.hidden = true; resetModal.hidden = true; csvModal.hidden = true; sessionsModal.hidden = true; telemetryModal.hidden = true; consentModal.hidden = true;
 });
 // Trampa de foco: el Tab no sale del modal abierto (accesibilidad)

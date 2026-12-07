@@ -111,8 +111,9 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
 - La BD se crea sola en `backend/neverred.db` (tablas `users`, `sessions`, `user_data`).
 - Las contraseñas **nunca** se guardan en texto plano: hash PBKDF2-HMAC-SHA256 con sal aleatoria.
 - Las sesiones usan token aleatorio con caducidad de 30 días, servido en
-  **cookie `HttpOnly` + `SameSite=Lax`** (`Secure` con TLS). El `Bearer` solo
-  se usa en el modo archivo local.
+  **cookie `HttpOnly` + `SameSite=Lax`** (`Secure` con TLS). En la BD solo se
+  guarda el **hash SHA-256** del token; el valor en claro vive en la cookie.
+  El `Bearer` solo se usa en el modo archivo local.
 - **Recuperar contraseña**: enlace de un solo uso (1 h) por correo con SMTP
   estándar (`NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM`, `NEVERRED_APP_URL`).
   Sin SMTP, el enlace sale por la consola (desarrollo). En la app de
@@ -142,6 +143,13 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
   `user_id`; nunca incluye cuerpos. Los latidos `/api/ping` se omiten.
 - **HTTPS**: con `NEVERRED_TLS_CERT` + `NEVERRED_TLS_KEY` el servidor habla TLS. En producción, sírvelo siempre por HTTPS (directo o tras Caddy; ver `Caddyfile`).
 - Cada guardado en la app se sincroniza con la BD (con copia local por usuario como caché).
+- **Sincronización completa**: cada guardado envía `accounts`, `entries`,
+  `budgets` y `recurring` completos (con 800 ms de debounce). Es adecuado para
+  miles de asientos; con decenas de miles y conexiones lentas conviene una
+  sincronización incremental (mejora futura, no incluida).
+- **Clave de Alpha Vantage**: se guarda en `market_keys` en claro dentro de la
+  BD (creada con permisos `0600`). Protege las copias de seguridad: quien lea
+  un backup puede leer la clave.
 - **Cada usuario tiene su propia contabilidad aislada**: al registrar una cuenta nueva se parte del plan base vacío; al cerrar sesión se borran el estado en memoria y su copia local, y nadie hereda los datos de otro usuario. Si la sesión caduca (401) con cambios aún sin sincronizar, la copia local se conserva para recuperarla tras volver a entrar. Los tickers de Mercado y la clave de Alpha Vantage también son por usuario.
 - **Tu cuenta es tuya**: puedes cambiar la contraseña (cierra las demás sesiones) o eliminar tu cuenta y todos tus datos desde el pie de la app.
 - **Demo**: siempre la última en la lista de acceso; entrar crea o restablece
@@ -210,7 +218,7 @@ packaging/windows/        — launcher.py + update_run.py + build.ps1 + installe
 packaging/update-common.sh — firma, descarga y versiones comunes a macOS/Linux
 Dockerfile, compose.yaml, Caddyfile — despliegue
 .github/workflows/       — CI (5 suites + node), release + packaging-macos/-linux/-windows (tags v*)
-docs/                     — capturas y notas de operación redactadas
+docs/                     — capturas y notas de operación redactadas (la web se mantiene en la rama `docs`)
 ```
 
 ## API
@@ -291,15 +299,15 @@ o por cron cada noche (ver cabecera del script). La app también permite
 Exportar JSON manual. Tests:
 
 ```bash
-python3 backend/tests/test_server.py   # backend: 43 tests (solo stdlib)
+python3 backend/tests/test_server.py   # backend: 48 tests (solo stdlib)
 python3 backend/tests/test_market.py    # mercado: 20 tests (sin red, con mock)
-python3 backend/tests/test_telemetry_forward.py   # forward: 16 tests
+python3 backend/tests/test_telemetry_forward.py   # forward: 17 tests
 python3 backend/tests/test_telemetry_pairing.py   # emparejamiento: 19 tests
 python3 backend/tests/test_integration.py   # integración HTTP: 2 tests
-node --test frontend/tests/*.test.js    # frontal: 43 tests (contabilidad, mercado, simuladores, SW y accesibilidad; sin dependencias)
+node --test frontend/tests/*.test.js    # frontal: 45 tests (contabilidad, mercado, simuladores, SW y accesibilidad; sin dependencias)
 ```
 
-Total: **143** (100 backend + 43 frontal). Además el selftest de Windows (28) corre en su máquina.
+Total: **151** (106 backend + 45 frontal). Además el selftest de Windows (28) corre en su máquina.
 
 ## Releases (automáticas con GitHub Actions)
 

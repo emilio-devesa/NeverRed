@@ -218,6 +218,8 @@ def _store_aggregates(con, body, now):
 
 PALETTE = ["#4f9cf9", "#22c55e", "#f59e0b", "#ef4444", "#a78bfa", "#14b8a6",
            "#f472b6", "#84cc16", "#f97316", "#06b6d4", "#e879f9", "#94a3b8"]
+# El panel es local y de consulta: no necesita cargar todas las instalaciones.
+DASHBOARD_MAX_IDENTITIES = 100
 
 
 def pie_svg(pairs, size=180):
@@ -493,12 +495,16 @@ class Handler(BaseHTTPRequestHandler):
             "SELECT version, SUM(count) FROM sink_batches GROUP BY version ORDER BY 2 DESC").fetchall()
         by_platform = con.execute(
             "SELECT platform, SUM(count) FROM sink_batches GROUP BY platform ORDER BY 2 DESC").fetchall()
-        stats = con.execute("SELECT total_sends, total_fails FROM sink_stats").fetchall()
+        stats = con.execute(
+            "SELECT COALESCE(SUM(total_sends), 0), COALESCE(SUM(total_fails), 0)"
+            " FROM sink_stats").fetchone()
+        ident_total = con.execute(
+            "SELECT COUNT(*) FROM sink_identities").fetchone()[0]
         identities = con.execute("SELECT install_id, pubkey, status, updated_at"
-                                 " FROM sink_identities ORDER BY updated_at DESC").fetchall()
+                                 " FROM sink_identities ORDER BY updated_at DESC LIMIT ?",
+                                 (DASHBOARD_MAX_IDENTITIES,)).fetchall()
         con.close()
-        sends = sum(r[0] for r in stats)
-        fails = sum(r[1] for r in stats)
+        sends, fails = stats[0], stats[1]
         mean = (fails / sends) if sends else 0
         now_s = time.strftime("%d/%m/%Y %H:%M")
         # Un token por render: los formularios del panel lo llevan oculto y
@@ -523,7 +529,7 @@ class Handler(BaseHTTPRequestHandler):
                     % (_esc(title), pie_svg(pairs, 200), rows))
 
         def ident_section():
-            if not identities:
+            if not ident_total:
                 return ""
             rows = []
             for r in identities:
@@ -555,10 +561,12 @@ class Handler(BaseHTTPRequestHandler):
                 rows.append("<div class=row><span class=name>%s… · %s</span>"
                             "<span class=num>%s</span><span>%s</span></div>"
                             % (_esc(iid[:12]), _esc(status), _esc(fp + " · " + seen), acts))
+            more = (" Mostrando las %d más recientes." % DASHBOARD_MAX_IDENTITIES
+                    if ident_total > len(identities) else "")
             return ("<section><h2>Instalaciones (%d)</h2><div class=ranking>%s</div>"
                     "<p class=muted>Solo las aprobadas cuentan en las estadísticas. "
-                    "Lo pendiente se queda en la app emisora sin perderse.</p></section>"
-                    % (len(identities), "".join(rows)))
+                    "Lo pendiente se queda en la app emisora sin perderse.%s</p></section>"
+                    % (ident_total, "".join(rows), more))
 
         html = ("""<!doctype html><html lang=es><head><meta charset=utf-8>
 <meta name=viewport content='width=device-width,initial-scale=1'>

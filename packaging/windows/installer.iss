@@ -1,6 +1,6 @@
 ; NeverRed — instalador de Windows (Inno Setup 6).
 ; Compila con:
-;   ISCC.exe /DAppVersion=2.6.8 /DPayload=C:\NeverRed\src\dist\windows\NeverRed installer.iss
+;   ISCC.exe /DAppVersion=X.Y.Z /DPayload=C:\NeverRed\src\dist\windows\NeverRed installer.iss
 ; El alude {#Payload} es el árbol ya construido por build.ps1
 ; (NeverRed.exe + NeverRed-Update.exe + app + backend + cacert.pem).
 ; Instalación por usuario (sin elevación) en %LOCALAPPDATA%\NeverRed:

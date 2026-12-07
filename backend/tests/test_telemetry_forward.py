@@ -365,6 +365,40 @@ class ForwardCase(unittest.TestCase):
                        "Versiones", "Plataformas", "<svg"):
             self.assertIn(needle, html)
 
+    def test_dashboard_limita_instalaciones(self):
+        """R-02: el panel no carga un número ilimitado de instalaciones."""
+        iid_old = "dashcap-oldest-0001"
+        iid_new = "dashcap-newest-0105"
+        con = sink.db()
+        before = con.execute("SELECT COUNT(*) FROM sink_identities").fetchone()[0]
+        try:
+            con.execute(
+                "INSERT OR REPLACE INTO sink_identities (install_id, pubkey, status,"
+                " first_seen, updated_at) VALUES (?,?,?,?,?)",
+                (iid_old, "", "approved", 1, 1))
+            for i in range(104):
+                con.execute(
+                    "INSERT OR REPLACE INTO sink_identities (install_id, pubkey, status,"
+                    " first_seen, updated_at) VALUES (?,?,?,?,?)",
+                    ("dashcap-%04d" % i, "", "approved", 1, 100 + i))
+            con.execute(
+                "INSERT OR REPLACE INTO sink_identities (install_id, pubkey, status,"
+                " first_seen, updated_at) VALUES (?,?,?,?,?)",
+                (iid_new, "", "approved", 1, int(time.time()) + 100000))
+            con.commit()
+            import urllib.request
+            with urllib.request.urlopen(
+                    "http://127.0.0.1:%d/" % self.port) as r:
+                html = r.read().decode()
+            self.assertIn("Instalaciones (%d)" % (before + 106), html)
+            self.assertIn("Mostrando las 100 más recientes.", html)
+            self.assertIn(iid_new[:12], html)
+            self.assertNotIn(iid_old[:12], html)
+        finally:
+            con.execute("DELETE FROM sink_identities WHERE install_id LIKE 'dashcap-%'")
+            con.commit()
+            con.close()
+
     def test_dashboard_escapa_html_y_atributos(self):
         self.assertEqual(sink._esc("a'b\"c<&"),
                          "a&#x27;b&quot;c&lt;&amp;")

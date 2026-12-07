@@ -67,7 +67,9 @@ python3 backend/telemetry_sink.py --host 127.0.0.1 --port 8140
 ```
 
 El dashboard muestra totales, picos por día/hora, funciones, versiones,
-plataformas, fallos medios e instalaciones pendientes/aprobadas/vetadas.
+plataformas, fallos medios e instalaciones pendientes/aprobadas/vetadas. Los
+totales se agregan en SQL y el listado de instalaciones se limita a las 100
+más recientes (el encabezado muestra el total real).
 Debe escucharse en loopback o en una red privada, nunca expuesto
 directamente. Aunque se enlace a `0.0.0.0`, el panel y
 `/api/sink-summary` solo responden a clientes cuya IP de origen sea

@@ -29,7 +29,7 @@
    node --test frontend/tests/*.test.js
    ```
 
-   Estado actual: 43 + 20 + 16 + 19 + 2 backend y 43 frontal = **143**.
+   Estado actual: 48 + 20 + 17 + 19 + 2 backend y 45 frontal = **151**.
 
 4. **Commit y tag:**
 
@@ -50,7 +50,9 @@
    tag. Actualizar a mano en `docs/index.md` el badge de versión y la
    tarjeta de novedades de la nueva release, y comprobar que el enlace
    apunta a `releases/tag/vX.Y.Z`. Si solo cambia la web, no hace falta
-   publicar una release nueva: basta con el commit en `docs`.
+   publicar una release nueva: basta con el commit en `docs`. El código del
+   sitio vive en la rama `docs`; `main` solo conserva `docs/` (capturas) y
+   `docs/ops/`. No fusionar ambas ramas sin una decisión explícita.
 
 ## Firma de los assets
 
