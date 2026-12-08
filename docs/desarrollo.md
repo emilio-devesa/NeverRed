@@ -71,11 +71,11 @@ python3 backend/tests/test_integration.py          # 2 (integración HTTP)
 node --test frontend/tests/*.test.js               # 45
 ```
 
-Total: **151 tests** (106 en backend, 45 en frontend; además el selftest de Windows, 28, se ejecuta en su máquina). El glob `*.test.js` es necesario: `node --test frontend/tests/` falla en Node ≥ 22. CI en cada push/PR (`.github/workflows/ci.yml`).
+Total: **151 tests** (106 en backend, 45 en frontend; además el selftest de Windows, 28, se ejecuta en su máquina). El glob `*.test.js` es necesario: `node --test frontend/tests/` falla en Node ≥ 22. CI en push a `main` y en PR (`.github/workflows/ci.yml`).
 
 ## Releases {#releases}
 
-Cada tag `v*` lanza CI, publica la imagen Docker en GHCR, genera el `.dmg` universal de macOS y el AppImage de Linux, y crea la Release con las notas del `CHANGELOG.md`:
+Cada tag `v*` dispara los workflows de Release (suites completas, imagen Docker en GHCR y notas del `CHANGELOG.md`), macOS DMG, Linux AppImage y Windows:
 
 ```bash
 git tag -a v2.8.0 -m "NeverRed v2.8.0" && git push origin v2.8.0
