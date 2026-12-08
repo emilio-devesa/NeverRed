@@ -6,7 +6,7 @@ title: Inicio
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.8.0 · publicada</p>
+      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.8.0 · publicada y firmada</p>
       <h1>Contabilidad personal por partida doble.<br><span class="accent">Nunca en rojo.</span></h1>
       <p class="lead">Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.</p>
       <div class="hero-actions">
