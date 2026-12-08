@@ -6,7 +6,7 @@ title: Inicio
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.7.0 · publicada y firmada</p>
+      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.8.0 · publicada</p>
       <h1>Contabilidad personal por partida doble.<br><span class="accent">Nunca en rojo.</span></h1>
       <p class="lead">Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.</p>
       <div class="hero-actions">
@@ -323,6 +323,11 @@ python3 backend/server.py</code></pre>
     </header>
 
     <div class="doc-grid">
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.8.0">
+        <h3>v2.8.0</h3>
+        <p>Guardado atómico, sesiones con hash, validación estricta y accesibilidad. Al actualizar, hay que iniciar sesión de nuevo.</p>
+        <span aria-hidden="true">Ver la release →</span>
+      </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.7.0">
         <h3>v2.7.0</h3>
         <p>Mercado más claro cuando falla la red, borrado de cuenta sin rastro, actualizaciones más robustas y diálogos propios.</p>
@@ -331,11 +336,6 @@ python3 backend/server.py</code></pre>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.6.9">
         <h3>v2.6.9</h3>
         <p>Primera versión de Windows publicada de fábrica, instalador Inno Setup y receptor permanente de telemetría.</p>
-        <span aria-hidden="true">Ver la release →</span>
-      </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.6.8">
-        <h3>v2.6.8</h3>
-        <p>Backend modular, 115 pruebas en verde, métricas opt-in y dashboard de telemetría más robusto.</p>
         <span aria-hidden="true">Ver la release →</span>
       </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/blob/main/CHANGELOG.md">
