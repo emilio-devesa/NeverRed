@@ -1,25 +1,40 @@
-# Al publicar un tag v*: construye el .dmg universal de macOS (vale para
-# Intel y Apple Silicon: solo lleva scripts + Python del sistema) y lo
-# adjunta a la Release. Sin dependencias extra: herramientas de serie.
+# Al publicar un tag v* construye el .dmg de macOS (vale para Intel y Apple
+# Silicon: solo lleva scripts + Python del sistema) y lo adjunta a la Release.
+# También se puede lanzar a mano para regenerar el .dmg de un tag ya publicado.
+# Sin dependencias extra: herramientas de serie.
 name: macOS DMG
 
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de la Release (p. ej. v2.8.0)"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   dmg:
-    runs-on: macos-14
+    # macOS 14 se retiró el 2026-11-02 ("configuration not supported"). El .dmg
+    # no lleva binarios: un runner arm64 genera el mismo artefacto para ambas
+    # arquitecturas.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
         with:
+          # En un tag, GITHUB_REF_NAME ya es el tag; a mano, se indica cuál.
+          ref: ${{ github.event.inputs.tag || github.ref_name }}
           fetch-depth: 0
-      - run: ./packaging/macos/build.sh "${GITHUB_REF_NAME#v}"
+      - name: Construir el DMG
+        env:
+          NR_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: ./packaging/macos/build.sh "${NR_TAG#v}"
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           files: dist/*.dmg
