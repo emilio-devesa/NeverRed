@@ -1,7 +1,7 @@
 # NeverRed — Historial de cambios
 
 ## v2.8.0 — integridad, endurecimiento y accesibilidad
-Pendiente de publicación. Cierra las tres fases del plan de la auditoría de
+Publicado el 2026-12-08. Cierra las tres fases del plan de la auditoría de
 la 2.7.0 (P1/P2/P3) sin cambios de contrato de API ni de formato de datos.
 Las bases 2.7.0 siguen abriendo, pero **la migración de sesiones invalida
 las sesiones abiertas**: hay que volver a iniciar sesión una vez.
