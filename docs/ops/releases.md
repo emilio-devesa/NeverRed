@@ -41,10 +41,13 @@
    git push origin vX.Y.Z
    ```
 
-5. **Workflows del tag:** CI, DMG macOS, AppImage Linux, Release y Windows.
-   Comprobar que los cinco terminan en `success` y que la Release adjunta el
+5. **Workflows del tag:** Release, DMG macOS, AppImage Linux y Windows.
+   Comprobar que los cuatro terminan en `success` y que la Release adjunta el
    `.dmg`, el `.AppImage`, los zips de Windows y el instalador
    `NeverRed-setup-<v>.exe` (más sus `.sig`, añadidos a mano tras firmar).
+   CI no se ejecuta con tags: corre en push a `main` y en pull requests.
+   Si un workflow de empaquetado falla porque su imagen de runner se retiró,
+   lánzalo a mano (`workflow_dispatch`) indicando el tag; no hay que moverlo.
 
 6. **Landing de la web (rama `docs`):** la portada no se genera desde el
    tag. Actualizar a mano en `docs/index.md` el badge de versión y la
