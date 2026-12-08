@@ -48,7 +48,7 @@ Sin dependencias de terceros: Python stdlib en el backend y JS vainilla en el fr
 - `index.html`, `styles.css`, `icon.svg`, PWA (`manifest.webmanifest`, `sw.js`)
 - `backend/`:
   - `server.py` — API HTTP (Handler, rutas, sesiones) y arranque
-  - `config.py` — rutas, directorios y la **versión única** (ahora `2.7.0`)
+  - `config.py` — rutas, directorios y la **versión única** (ahora `2.8.0`)
   - `schema.py` — conexión SQLite (WAL, FKs), esquema y migraciones
   - `auth.py` — contraseñas (PBKDF2), usuarios y validación
   - `static.py` — lista blanca, ETag/gzip/304, CSP
@@ -63,22 +63,22 @@ Sin dependencias de terceros: Python stdlib en el backend y JS vainilla en el fr
 ## Tests {#tests}
 
 ```bash
-python3 backend/tests/test_server.py               # 38
+python3 backend/tests/test_server.py               # 48
 python3 backend/tests/test_market.py               # 20
-python3 backend/tests/test_telemetry_forward.py    # 9
+python3 backend/tests/test_telemetry_forward.py    # 17
 python3 backend/tests/test_telemetry_pairing.py    # 19
 python3 backend/tests/test_integration.py          # 2 (integración HTTP)
-node --test frontend/tests/*.test.js               # 42
+node --test frontend/tests/*.test.js               # 45
 ```
 
-Total: **130 tests** (88 en backend, 42 en frontend; además el selftest de Windows, 27, se ejecuta en su máquina). El glob `*.test.js` es necesario: `node --test frontend/tests/` falla en Node ≥ 22. CI en cada push/PR (`.github/workflows/ci.yml`).
+Total: **151 tests** (106 en backend, 45 en frontend; además el selftest de Windows, 28, se ejecuta en su máquina). El glob `*.test.js` es necesario: `node --test frontend/tests/` falla en Node ≥ 22. CI en cada push/PR (`.github/workflows/ci.yml`).
 
 ## Releases {#releases}
 
 Cada tag `v*` lanza CI, publica la imagen Docker en GHCR, genera el `.dmg` universal de macOS y el AppImage de Linux, y crea la Release con las notas del `CHANGELOG.md`:
 
 ```bash
-git tag -a v2.7.0 -m "NeverRed v2.7.0" && git push origin v2.7.0
+git tag -a v2.8.0 -m "NeverRed v2.8.0" && git push origin v2.8.0
 ```
 
 Tras publicar, firma los assets (`ssh-keygen -Y sign`, Ed25519) y sube sus `.sig` a la Release: sin firma la app no instala actualizaciones (falla cerrado). El procedimiento completo está en `docs/ops/releases.md` del repositorio.
