@@ -49,6 +49,12 @@ def db():
 def init_db():
     os.umask(0o077)
     con = db()
+    # Recuperación de un intercambio interrumpido: si quedó la tabla nueva y
+    # falta la original, se promociona antes de inspeccionar columnas.
+    tables = {r[0] for r in con.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "sink_batches" not in tables and "sink_batches_new" in tables:
+        con.execute("ALTER TABLE sink_batches_new RENAME TO sink_batches")
     cols = [r[1] for r in con.execute("PRAGMA table_info(sink_batches)")]
     if not cols:
         con.execute(
@@ -62,14 +68,15 @@ def init_db():
                    platform TEXT NOT NULL DEFAULT 'desconocida',
                    updated_at INTEGER NOT NULL,
                    PRIMARY KEY (install_id, day, hour, event))""")
-    else:
-        # Migración v2: grano hora + plataforma (datos viejos: hora 00).
-        for col, ddl in (("hour", "TEXT NOT NULL DEFAULT '00'"),
-                         ("platform", "TEXT NOT NULL DEFAULT 'desconocida'")):
-            if col not in cols:
-                con.execute("ALTER TABLE sink_batches ADD COLUMN %s %s" % (col, ddl))
+    elif "hour" not in cols or "platform" not in cols:
+        # Migración v2 solo si falta alguna columna. Preserva la hora real si
+        # ya existía; los datos viejos sin hora se agrupan en '00'. Así un
+        # reinicio posterior no vuelve a colapsar el detalle horario.
+        hour_expr = "hour" if "hour" in cols else "'00'"
+        platform_expr = "platform" if "platform" in cols else "'desconocida'"
+        con.execute("DROP TABLE IF EXISTS sink_batches_new")
         con.execute(
-            """CREATE TABLE IF NOT EXISTS sink_batches_new (
+            """CREATE TABLE sink_batches_new (
                    install_id TEXT NOT NULL,
                    day TEXT NOT NULL,
                    hour TEXT NOT NULL DEFAULT '00',
@@ -80,8 +87,9 @@ def init_db():
                    updated_at INTEGER NOT NULL,
                    PRIMARY KEY (install_id, day, hour, event))""")
         con.execute(
-            "INSERT OR IGNORE INTO sink_batches_new SELECT install_id, day, '00',"
-            " event, count, version, platform, updated_at FROM sink_batches")
+            "INSERT OR IGNORE INTO sink_batches_new"
+            " SELECT install_id, day, %s, event, count, version, %s, updated_at"
+            " FROM sink_batches" % (hour_expr, platform_expr))
         con.execute("DROP TABLE sink_batches")
         con.execute("ALTER TABLE sink_batches_new RENAME TO sink_batches")
     con.execute(
@@ -210,6 +218,8 @@ def _store_aggregates(con, body, now):
 
 PALETTE = ["#4f9cf9", "#22c55e", "#f59e0b", "#ef4444", "#a78bfa", "#14b8a6",
            "#f472b6", "#84cc16", "#f97316", "#06b6d4", "#e879f9", "#94a3b8"]
+# El panel es local y de consulta: no necesita cargar todas las instalaciones.
+DASHBOARD_MAX_IDENTITIES = 100
 
 
 def pie_svg(pairs, size=180):
@@ -442,7 +452,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _identity_action(self, body, from_form=False):
         # Página de control local: batería de defensas anti-CSRF/rebinding.
-        if self.client_address[0] not in ("127.0.0.1", "::1"):
+        if not _tc.is_loopback_addr(self.client_address[0]):
             return self._json(403, {"error": "Solo local."})
         if not self._loopback_host() or not self._misma_origen():
             return self._json(403, {"error": "Solicitud cruzada rechazada."})
@@ -485,12 +495,16 @@ class Handler(BaseHTTPRequestHandler):
             "SELECT version, SUM(count) FROM sink_batches GROUP BY version ORDER BY 2 DESC").fetchall()
         by_platform = con.execute(
             "SELECT platform, SUM(count) FROM sink_batches GROUP BY platform ORDER BY 2 DESC").fetchall()
-        stats = con.execute("SELECT total_sends, total_fails FROM sink_stats").fetchall()
+        stats = con.execute(
+            "SELECT COALESCE(SUM(total_sends), 0), COALESCE(SUM(total_fails), 0)"
+            " FROM sink_stats").fetchone()
+        ident_total = con.execute(
+            "SELECT COUNT(*) FROM sink_identities").fetchone()[0]
         identities = con.execute("SELECT install_id, pubkey, status, updated_at"
-                                 " FROM sink_identities ORDER BY updated_at DESC").fetchall()
+                                 " FROM sink_identities ORDER BY updated_at DESC LIMIT ?",
+                                 (DASHBOARD_MAX_IDENTITIES,)).fetchall()
         con.close()
-        sends = sum(r[0] for r in stats)
-        fails = sum(r[1] for r in stats)
+        sends, fails = stats[0], stats[1]
         mean = (fails / sends) if sends else 0
         now_s = time.strftime("%d/%m/%Y %H:%M")
         # Un token por render: los formularios del panel lo llevan oculto y
@@ -515,7 +529,7 @@ class Handler(BaseHTTPRequestHandler):
                     % (_esc(title), pie_svg(pairs, 200), rows))
 
         def ident_section():
-            if not identities:
+            if not ident_total:
                 return ""
             rows = []
             for r in identities:
@@ -547,10 +561,12 @@ class Handler(BaseHTTPRequestHandler):
                 rows.append("<div class=row><span class=name>%s… · %s</span>"
                             "<span class=num>%s</span><span>%s</span></div>"
                             % (_esc(iid[:12]), _esc(status), _esc(fp + " · " + seen), acts))
+            more = (" Mostrando las %d más recientes." % DASHBOARD_MAX_IDENTITIES
+                    if ident_total > len(identities) else "")
             return ("<section><h2>Instalaciones (%d)</h2><div class=ranking>%s</div>"
                     "<p class=muted>Solo las aprobadas cuentan en las estadísticas. "
-                    "Lo pendiente se queda en la app emisora sin perderse.</p></section>"
-                    % (len(identities), "".join(rows)))
+                    "Lo pendiente se queda en la app emisora sin perderse.%s</p></section>"
+                    % (ident_total, "".join(rows), more))
 
         html = ("""<!doctype html><html lang=es><head><meta charset=utf-8>
 <meta name=viewport content='width=device-width,initial-scale=1'>
@@ -607,9 +623,10 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
 
     def do_GET(self):
         path = urlparse(self.path).path
-        if not self._loopback_host():
-            # Rutas de control local: DNS-rebinding no debe poder leerlas.
-            return self._json(403, {"error": "Host no válido."})
+        if not self._loopback_host() or not _tc.is_loopback_addr(self.client_address[0]):
+            # Rutas de control local: ni DNS-rebinding (Host) ni un cliente de
+            # red (IP) deben poder leerlas, aunque el sink se enlace a 0.0.0.0.
+            return self._json(403, {"error": "Host o IP no válidos."})
         if path == "/api/sink-summary":
             con = db()
             rows = con.execute(

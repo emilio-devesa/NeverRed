@@ -30,7 +30,8 @@ from urllib.parse import urlparse
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import telemetry_forward as _fwd
+import telemetry_common as _tc  # noqa: E402
+import telemetry_forward as _fwd  # noqa: E402
 
 RATE_MAX = int(os.environ.get("NEVERRED_RELAY_RATE_MAX", "60"))
 RATE_WINDOW = int(os.environ.get("NEVERRED_RELAY_RATE_WINDOW", "600"))
@@ -73,11 +74,18 @@ def rate_limited(ip):
 
 
 def client_ip(args):
-    """IP de origen: X-Forwarded-For del funnel si viene (la primera),
-    si no la IP remota. El endpoint es público a través del funnel y este
-    header lo da el proxy de Tailscale; sin funnel es la IP directa."""
+    """IP de origen para el rate-limit.
+
+    Solo se acepta X-Forwarded-For si el cliente directo es loopback: el
+    funnel de Tailscale entra como 127.0.0.1. Si algo más hablara con el
+    relay, un XFF arbitrario permitiría evadir el límite; en ese caso se
+    usa la IP remota real.
+    """
+    remote = args.client_address[0]
+    if not _tc.is_loopback_addr(remote):
+        return remote
     xff = (args.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
-    return xff or args.client_address[0]
+    return xff or remote
 
 
 class RelayHandler(BaseHTTPRequestHandler):

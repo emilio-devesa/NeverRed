@@ -15,9 +15,26 @@ NOTA: importar siempre como `import telemetry_common as _tc` (nunca
 provoca pérdidas de nombres con la segunda forma tras varias importaciones.
 """
 
+import ipaddress
 import json
 import os
 import re
+
+
+# ---------------- Utilidades de red ----------------
+def is_loopback_addr(addr):
+    """True si la IP es loopback (incluye IPv4 mapeada en IPv6).
+
+    Se usa en las rutas de control locales del monitor y en el relay: un
+    cliente de red no debe poder leerlas ni falsificar X-Forwarded-For.
+    """
+    try:
+        ip = ipaddress.ip_address(str(addr or "").split("%", 1)[0])
+    except ValueError:
+        return False
+    if getattr(ip, "ipv4_mapped", None) is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback
 
 # ---------------- Catálogo cerrado ----------------
 # Solo estos eventos con solo estas props (conteos) se aceptan. Nada de
@@ -45,6 +62,10 @@ COUNT_MAX = 1_000_000
 # aprueba su pubkey. Espacio de nombres de firma (ssh-keygen -Y).
 SIGN_NAMESPACE = "neverred-telemetry-v1"
 PUBKEY_RE = re.compile(r"^ssh-ed25519 [A-Za-z0-9+/]+={0,2}( .*)?$")
+# El install_id lo genera la App con secrets.token_hex(16) (32 hex). La lista
+# blanca evita saltos de línea, espacios y NUL en allowed_signers y en la BD.
+# \A...\Z y no ^...$: en Python `$` también casa antes de un \n final.
+INSTALL_ID_RE = re.compile(r"\A[A-Za-z0-9_-]{8,128}\Z")
 ENROLL_STATES = ("none", "pending", "approved", "rejected", "unavailable", "legacy")
 
 # Claves permitidas en telemetry.conf (nada más se lee de ese fichero).
@@ -80,7 +101,7 @@ def validate_payload(body):
     if not isinstance(body, dict):
         return "Cuerpo JSON inválido."
     iid = body.get("install_id")
-    if not isinstance(iid, str) or not 8 <= len(iid) <= 128:
+    if not isinstance(iid, str) or not INSTALL_ID_RE.match(iid):
         return "install_id inválido."
     aggs = body.get("aggregates")
     if not isinstance(aggs, list) or not aggs or len(aggs) > AGGREGATE_MAX_BATCH:
@@ -123,7 +144,7 @@ def validate_enroll(body):
     if not isinstance(body, dict):
         return "Cuerpo JSON inválido."
     iid = body.get("install_id")
-    if not isinstance(iid, str) or not 8 <= len(iid) <= 128:
+    if not isinstance(iid, str) or not INSTALL_ID_RE.match(iid):
         return "install_id inválido."
     return validate_pubkey(body.get("pubkey"))
 
