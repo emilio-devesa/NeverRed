@@ -11,6 +11,7 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 # Los IDs acaban en atributos `data-*` del HTML: se restringen a un alfabeto
 # seguro para que ni un backup manipulado pueda inyectar marcado.
 ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
+CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 MIN_PASSWORD_LEN = 8
 MAX_PASSWORD_LEN = 256
 PBKDF2_ITERATIONS = 200_000 if os.environ.get("NEVERRED_FAST_HASH") == "1" else 600_000
@@ -23,6 +24,11 @@ def hash_password(password, salt=None):
         salt = secrets.token_bytes(16)
     dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF2_ITERATIONS)
     return "pbkdf2${}${}${}".format(PBKDF2_ITERATIONS, salt.hex(), dk.hex())
+
+
+def token_hash(token):
+    """Hash del token de sesión. En la BD solo se guarda este valor (S-06)."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 def verify_password(password, stored):
@@ -88,6 +94,13 @@ def validate_data(body):
     entries = body.get("entries", [])
     if not isinstance(accounts, list) or not isinstance(entries, list):
         return "Formato de datos inválido."
+    seq = body.get("seq")
+    if seq is not None and (not isinstance(seq, int) or isinstance(seq, bool) or seq < 1):
+        return "Secuencia inválida."
+    currency = body.get("currency")
+    if currency is not None and (
+            not isinstance(currency, str) or not CURRENCY_RE.match(currency)):
+        return "Divisa inválida: %r." % (currency,)
     ids = set()
     for a in accounts:
         if not isinstance(a, dict):
@@ -96,6 +109,8 @@ def validate_data(body):
             return "Cuenta sin identificador."
         if not ID_RE.match(a["id"]):
             return "Identificador de cuenta inválido: %r." % (a["id"],)
+        if a["id"] in ids:
+            return "Identificador de cuenta duplicado: %r." % (a["id"],)
         if a.get("type") not in VALID_TYPES:
             return "Tipo de cuenta inválido: %r." % (a.get("type"),)
         if not isinstance(a.get("name"), str) or not a["name"].strip():

@@ -111,8 +111,9 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
 - La BD se crea sola en `backend/neverred.db` (tablas `users`, `sessions`, `user_data`).
 - Las contraseñas **nunca** se guardan en texto plano: hash PBKDF2-HMAC-SHA256 con sal aleatoria.
 - Las sesiones usan token aleatorio con caducidad de 30 días, servido en
-  **cookie `HttpOnly` + `SameSite=Lax`** (`Secure` con TLS). El `Bearer` solo
-  se usa en el modo archivo local.
+  **cookie `HttpOnly` + `SameSite=Lax`** (`Secure` con TLS). En la BD solo se
+  guarda el **hash SHA-256** del token; el valor en claro vive en la cookie.
+  El `Bearer` solo se usa en el modo archivo local.
 - **Recuperar contraseña**: enlace de un solo uso (1 h) por correo con SMTP
   estándar (`NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM`, `NEVERRED_APP_URL`).
   Sin SMTP, el enlace sale por la consola (desarrollo). En la app de
@@ -142,7 +143,14 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
   `user_id`; nunca incluye cuerpos. Los latidos `/api/ping` se omiten.
 - **HTTPS**: con `NEVERRED_TLS_CERT` + `NEVERRED_TLS_KEY` el servidor habla TLS. En producción, sírvelo siempre por HTTPS (directo o tras Caddy; ver `Caddyfile`).
 - Cada guardado en la app se sincroniza con la BD (con copia local por usuario como caché).
-- **Cada usuario tiene su propia contabilidad aislada**: al registrar una cuenta nueva se parte del plan base vacío; al cerrar sesión se borran el estado en memoria y su copia local, y nadie hereda los datos de otro usuario. Los tickers de Mercado y la clave de Alpha Vantage también son por usuario.
+- **Sincronización completa**: cada guardado envía `accounts`, `entries`,
+  `budgets` y `recurring` completos (con 800 ms de debounce). Es adecuado para
+  miles de asientos; con decenas de miles y conexiones lentas conviene una
+  sincronización incremental (mejora futura, no incluida).
+- **Clave de Alpha Vantage**: se guarda en `market_keys` en claro dentro de la
+  BD (creada con permisos `0600`). Protege las copias de seguridad: quien lea
+  un backup puede leer la clave.
+- **Cada usuario tiene su propia contabilidad aislada**: al registrar una cuenta nueva se parte del plan base vacío; al cerrar sesión se borran el estado en memoria y su copia local, y nadie hereda los datos de otro usuario. Si la sesión caduca (401) con cambios aún sin sincronizar, la copia local se conserva para recuperarla tras volver a entrar. Los tickers de Mercado y la clave de Alpha Vantage también son por usuario.
 - **Tu cuenta es tuya**: puedes cambiar la contraseña (cierra las demás sesiones) o eliminar tu cuenta y todos tus datos desde el pie de la app.
 - **Demo**: siempre la última en la lista de acceso; entrar crea o restablece
   sus 6 meses de datos sin pedir contraseña ni tocar a otros usuarios.
@@ -210,7 +218,7 @@ packaging/windows/        — launcher.py + update_run.py + build.ps1 + installe
 packaging/update-common.sh — firma, descarga y versiones comunes a macOS/Linux
 Dockerfile, compose.yaml, Caddyfile — despliegue
 .github/workflows/       — CI (5 suites + node), release + packaging-macos/-linux/-windows (tags v*)
-docs/                     — capturas y notas de operación redactadas
+docs/                     — capturas y notas de operación redactadas (la web se mantiene en la rama `docs`)
 ```
 
 ## API
@@ -251,7 +259,7 @@ docs/                     — capturas y notas de operación redactadas
 
 ```bash
 docker build -t neverred .
-docker run -d --name neverred -p 8000:8000 -v neverred-data:/data --restart unless-stopped neverred
+docker run -d --name neverred -p 127.0.0.1:8000:8000 -v neverred-data:/data --restart unless-stopped neverred
 ```
 
 O con Compose (incluido `compose.yaml`):
@@ -261,8 +269,8 @@ docker compose up -d --build
 ```
 
 - La BD vive en el volumen (`/data/neverred.db` vía `NEVERRED_DB`) y sobrevive a rebuilds.
-- ⚠️ `-p 8000:8000` publica en claro: si el puerto es accesible fuera de
-  localhost, pon delante Caddy/TLS (ver `Caddyfile`) o configura
+- ⚠️ El ejemplo publica en claro solo en localhost. Para exponerlo, cambia
+  a `-p 8000:8000` y pon delante Caddy/TLS (ver `Caddyfile`) o configura
   `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`. No lo expongas directo a Internet.
 - Variables: `HOST` (por defecto `0.0.0.0` en Docker), `PORT`, `NEVERRED_DB`.
 - La imagen usa `python:3.12-slim`, usuario no-root y healthcheck contra `/api/health`.
@@ -291,15 +299,15 @@ o por cron cada noche (ver cabecera del script). La app también permite
 Exportar JSON manual. Tests:
 
 ```bash
-python3 backend/tests/test_server.py   # backend: 38 tests (solo stdlib)
+python3 backend/tests/test_server.py   # backend: 48 tests (solo stdlib)
 python3 backend/tests/test_market.py    # mercado: 20 tests (sin red, con mock)
-python3 backend/tests/test_telemetry_forward.py   # forward: 9 tests
+python3 backend/tests/test_telemetry_forward.py   # forward: 17 tests
 python3 backend/tests/test_telemetry_pairing.py   # emparejamiento: 19 tests
 python3 backend/tests/test_integration.py   # integración HTTP: 2 tests
-node --test frontend/tests/*.test.js    # frontal: 42 tests (contabilidad, mercado, simuladores y SW; sin dependencias)
+node --test frontend/tests/*.test.js    # frontal: 45 tests (contabilidad, mercado, simuladores, SW y accesibilidad; sin dependencias)
 ```
 
-Total: **130** (88 backend + 42 frontal). Además el selftest de Windows (27) corre en su máquina.
+Total: **151** (106 backend + 45 frontal). Además el selftest de Windows (28) corre en su máquina.
 
 ## Releases (automáticas con GitHub Actions)
 

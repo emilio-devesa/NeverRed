@@ -6,6 +6,7 @@ Uso desde la raíz del repo:
 """
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -26,7 +27,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server  # noqa: E402
 
 
-def call(port, path, method="GET", payload=None, token=None, origin=None, cookie=None):
+def call(port, path, method="GET", payload=None, token=None, origin=None,
+         cookie=None, if_match=None):
     req = urllib.request.Request(
         "http://127.0.0.1:%d%s" % (port, path), method=method,
         data=json.dumps(payload).encode() if payload is not None else None,
@@ -37,6 +39,8 @@ def call(port, path, method="GET", payload=None, token=None, origin=None, cookie
         req.add_header("Cookie", cookie)
     if origin:
         req.add_header("Origin", origin)
+    if if_match:
+        req.add_header("If-Match", if_match)
     try:
         with urllib.request.urlopen(req) as r:
             return r.status, dict(r.headers), json.loads(r.read().decode() or "{}")
@@ -154,12 +158,20 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertEqual(h.get("Referrer-Policy"), "no-referrer")
         self.assertIn("camera=()", h.get("Permissions-Policy", ""))
+        self.assertIsNone(h.get("Strict-Transport-Security"))
         st, h, _ = call(self.port, "/api/health")
         self.assertEqual(st, 200)
         self.assertEqual(h.get("Referrer-Policy"), "no-referrer")
         st, h, _ = call(self.port, "/api/health", "OPTIONS", origin=None)
         self.assertEqual(st, 204)
         self.assertEqual(h.get("Referrer-Policy"), "no-referrer")
+
+    def test_hsts_solo_con_tls(self):
+        # S-08: no fijar HSTS en HTTP local; sí cuando el servidor sirve TLS.
+        with unittest.mock.patch.object(server, "COOKIE_SECURE", True):
+            st, h, _ = call(self.port, "/api/health")
+        self.assertEqual(st, 200)
+        self.assertEqual(h.get("Strict-Transport-Security"), "max-age=31536000")
 
     def test_server_header_sin_python(self):
         # B-12: Server informa la versión de la app sin destapar la de
@@ -325,6 +337,28 @@ class ServerCase(unittest.TestCase):
         st, _, _ = call(self.port, "/api/data", "PUT", VALID_DATA, token=tok)
         self.assertEqual(st, 200)
 
+    def test_validacion_duplicados_seq_divisa(self):
+        """D-08: IDs duplicados, seq no entero y divisa no ISO se rechazan."""
+        tok = mkuser(self.port, "dups")
+        bad = json.loads(json.dumps(VALID_DATA))
+        bad["accounts"].append(dict(bad["accounts"][0]))
+        st, _, _ = call(self.port, "/api/data", "PUT", bad, token=tok)
+        self.assertEqual(st, 400)
+        bad = json.loads(json.dumps(VALID_DATA))
+        bad["seq"] = "no-es-un-numero"
+        st, _, _ = call(self.port, "/api/data", "PUT", bad, token=tok)
+        self.assertEqual(st, 400)
+        bad = json.loads(json.dumps(VALID_DATA))
+        bad["seq"] = True
+        st, _, _ = call(self.port, "/api/data", "PUT", bad, token=tok)
+        self.assertEqual(st, 400)
+        bad = json.loads(json.dumps(VALID_DATA))
+        bad["currency"] = "<script>"
+        st, _, _ = call(self.port, "/api/data", "PUT", bad, token=tok)
+        self.assertEqual(st, 400)
+        st, _, _ = call(self.port, "/api/data", "PUT", VALID_DATA, token=tok)
+        self.assertEqual(st, 200)
+
     def test_cors(self):
         # Origen propio (mismo host y puerto): se refleja.
         own = "http://127.0.0.1:%d" % self.port
@@ -485,13 +519,214 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(r.status, 200)
         conn.close()
 
+    def test_put_concurrente_un_solo_ganador(self):
+        """D-01: con el mismo If-Match, solo una escritura puede ganar.
+
+        Antes del arreglo el SELECT+UPDATE no era atómico y varias peticiones
+        simultáneas devolvían 200 (la última pisaba a las demás sin 409).
+        """
+        tok = mkuser(self.port, "race")
+        st, h, _ = call(self.port, "/api/data", token=tok)
+        self.assertEqual(st, 200)
+        etag = h.get("ETag")
+        self.assertTrue(etag)
+        n = 5
+        barrier = threading.Barrier(n)
+        results = []
+        lock = threading.Lock()
+
+        def put(i):
+            payload = dict(VALID_DATA)
+            payload["entries"] = [dict(VALID_DATA["entries"][0],
+                                       desc="Cambio %d" % i)]
+            barrier.wait()
+            code, _, _ = call(self.port, "/api/data", "PUT", payload,
+                              token=tok, if_match=etag)
+            with lock:
+                results.append(code)
+
+        threads = [threading.Thread(target=put, args=(i,)) for i in range(n)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(results.count(200), 1, results)
+        self.assertEqual(results.count(409), n - 1, results)
+
+    def test_put_repara_etag_desincronizado(self):
+        """D-01: una columna etag vacía (fila antigua) se repara sin 409."""
+        tok = mkuser(self.port, "etagrepair")
+        st, h, _ = call(self.port, "/api/data", token=tok)
+        self.assertEqual(st, 200)
+        etag = h.get("ETag")
+        con = server.db()
+        user_id = con.execute(
+            "SELECT id FROM users WHERE email = ?", ("etagrepair@t.local",)
+        ).fetchone()[0]
+        con.execute("UPDATE user_data SET etag = '' WHERE user_id = ?", (user_id,))
+        con.commit()
+        con.close()
+        st, h2, _ = call(self.port, "/api/data", "PUT", VALID_DATA,
+                         token=tok, if_match=etag)
+        self.assertEqual(st, 200)
+        self.assertTrue(h2.get("ETag"))
+        con = server.db()
+        stored = con.execute(
+            "SELECT etag FROM user_data WHERE user_id = ?", (user_id,)
+        ).fetchone()["etag"]
+        con.close()
+        self.assertTrue(stored)
+
+    def test_rate_limit_concurrente(self):
+        """A-03: el contador del rate-limit no pierde incrementos."""
+        ip = "198.51.100.77"
+        server.rate_reset(ip)
+        limit = 5
+        n = 40
+        old = server.RATE_MAX
+        server.RATE_MAX = limit
+        barrier = threading.Barrier(n)
+        allowed = []
+        lock = threading.Lock()
+
+        def attempt():
+            barrier.wait()
+            ok = not server.rate_limited(ip)
+            with lock:
+                allowed.append(ok)
+
+        try:
+            threads = [threading.Thread(target=attempt) for _ in range(n)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        finally:
+            server.RATE_MAX = old
+            server.rate_reset(ip)
+        self.assertEqual(sum(allowed), limit, allowed)
+
+    def test_migracion_sessions_hash_invalida(self):
+        """S-06: una BD con tokens en claro migra a hashes e invalida sesiones."""
+        import schema
+        path = tempfile.NamedTemporaryFile(suffix=".db", delete=False).name
+        try:
+            con = sqlite3.connect(path)
+            con.executescript(
+                "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL,"
+                " email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,"
+                " created_at INTEGER NOT NULL);"
+                "CREATE TABLE sessions (token TEXT PRIMARY KEY,"
+                " user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,"
+                " created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,"
+                " last_seen INTEGER NOT NULL DEFAULT 0);"
+                "INSERT INTO users VALUES (1,'u','u@t.local','x',1);"
+                "INSERT INTO sessions VALUES ('token-en-claro',1,1,9999999999,1);")
+            con.commit()
+            con.close()
+            with unittest.mock.patch.object(schema, "DB_PATH", path):
+                schema.init_db()
+            con = sqlite3.connect(path)
+            cols = [r[1] for r in con.execute("PRAGMA table_info(sessions)")]
+            count = con.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
+            con.close()
+            self.assertIn("token_hash", cols)
+            self.assertNotIn("token", cols)
+            self.assertEqual(count, 0)  # las sesiones antiguas quedan invalidadas
+        finally:
+            os.unlink(path)
+
+    def test_migracion_indice_telemetry_ts(self):
+        """R-03: el índice de ts se crea una vez y sobrevive a reinicios."""
+        import schema
+        path = tempfile.NamedTemporaryFile(suffix=".db", delete=False).name
+        try:
+            with unittest.mock.patch.object(schema, "DB_PATH", path):
+                schema.init_db()
+                schema.init_db()
+            con = sqlite3.connect(path)
+            row = con.execute(
+                "SELECT name FROM sqlite_master WHERE type='index'"
+                " AND name='idx_telemetry_ts'").fetchone()
+            con.close()
+            self.assertIsNotNone(row)
+        finally:
+            os.unlink(path)
+
+    def test_migracion_last_seen_repara_cero(self):
+        """D-06: un arranque posterior repara last_seen=0 (migración cortada)."""
+        import schema
+        path = tempfile.NamedTemporaryFile(suffix=".db", delete=False).name
+        try:
+            with unittest.mock.patch.object(schema, "DB_PATH", path):
+                schema.init_db()
+                con = schema.db()
+                con.execute("INSERT INTO users"
+                            " (id,name,email,password_hash,created_at)"
+                            " VALUES (1,'u','u@t.local','x',1000)")
+                con.execute("INSERT INTO sessions"
+                            " (token_hash,user_id,created_at,expires_at,last_seen)"
+                            " VALUES ('hash',1,1000,2000,0)")
+                con.commit()
+                con.close()
+                schema.init_db()  # segundo arranque: repara la fila a medias
+                con = schema.db()
+                got = con.execute(
+                    "SELECT last_seen FROM sessions WHERE token_hash='hash'"
+                ).fetchone()[0]
+                con.close()
+            self.assertEqual(got, 1000)
+        finally:
+            os.unlink(path)
+
+    def test_migracion_last_id_conserva_pendientes(self):
+        """D-05: el cursor nuevo no se salta eventos posteriores al watermark."""
+        import schema
+        path = tempfile.NamedTemporaryFile(suffix=".db", delete=False).name
+        try:
+            con = sqlite3.connect(path)
+            con.executescript(
+                "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL,"
+                " email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,"
+                " created_at INTEGER NOT NULL);"
+                "CREATE TABLE telemetry_events (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                " ts INTEGER NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id),"
+                " event TEXT NOT NULL, props TEXT NOT NULL DEFAULT '{}');"
+                "CREATE TABLE telemetry_forward (id INTEGER PRIMARY KEY CHECK (id=1),"
+                " watermark INTEGER NOT NULL DEFAULT 0, last_ok INTEGER NOT NULL DEFAULT 0,"
+                " fails INTEGER NOT NULL DEFAULT 0, next_retry INTEGER NOT NULL DEFAULT 0,"
+                " total_sends INTEGER NOT NULL DEFAULT 0,"
+                " total_fails INTEGER NOT NULL DEFAULT 0);"
+                "INSERT INTO users VALUES (1,'u','u@t.local','x',1);"
+                "INSERT INTO telemetry_events (ts,user_id,event) VALUES"
+                " (100,1,'e'),(200,1,'e'),(300,1,'e');"
+                "INSERT INTO telemetry_forward (id,watermark) VALUES (1,200);")
+            con.commit()
+            con.close()
+            with unittest.mock.patch.object(schema, "DB_PATH", path):
+                schema.init_db()
+                # Simula la migración interrumpida: columna creada, UPDATE no.
+                con2 = sqlite3.connect(path)
+                con2.execute("UPDATE telemetry_forward SET last_id=0 WHERE id=1")
+                con2.commit()
+                con2.close()
+                schema.init_db()
+            con = sqlite3.connect(path)
+            last_id = con.execute(
+                "SELECT last_id FROM telemetry_forward WHERE id=1").fetchone()[0]
+            con.close()
+            # Enviado hasta ts<200 (id 1); los de ts>=200 siguen pendientes.
+            self.assertEqual(last_id, 1)
+        finally:
+            os.unlink(path)
+
     def test_sesion_amortizada(self):
         tok = mkuser(self.port, "amortiza")
         con = server.db()
 
         def last_seen():
-            return con.execute("SELECT last_seen FROM sessions WHERE token = ?",
-                               (tok,)).fetchone()[0]
+            return con.execute("SELECT last_seen FROM sessions WHERE token_hash = ?",
+                               (server.token_hash(tok),)).fetchone()[0]
 
         t0 = last_seen()
         time.sleep(1.1)
@@ -501,8 +736,8 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(last_seen(), t0)
         # Pasados 5 min, la siguiente petición sí lo actualiza y mantiene viva
         # la sesión (la comprobación de caducidad se hace en lectura).
-        con.execute("UPDATE sessions SET last_seen = ? WHERE token = ?",
-                    (int(time.time()) - 400, tok))
+        con.execute("UPDATE sessions SET last_seen = ? WHERE token_hash = ?",
+                    (int(time.time()) - 400, server.token_hash(tok)))
         con.commit()
         st, _, _ = call(self.port, "/api/me", token=tok)
         self.assertEqual(st, 200)
@@ -514,7 +749,7 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(con.execute("PRAGMA foreign_keys").fetchone()[0], 1)
         with self.assertRaises(server.sqlite3.IntegrityError):
             con.execute(
-                "INSERT INTO sessions (token, user_id, created_at, expires_at, last_seen)"
+                "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_seen)"
                 " VALUES ('huerfana', 999999, 0, 0, 0)")
         con.close()
 
@@ -613,6 +848,21 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(st, 200)
         st, _, _ = call(self.port, "/api/me", cookie=cookie)
         self.assertEqual(st, 401)
+
+    def test_sesiones_guardan_solo_hash(self):
+        """S-06: el token en claro no queda en la BD y la sesión sigue viva."""
+        tok = mkuser(self.port, "hashonly")
+        con = server.db()
+        row = con.execute("SELECT token_hash FROM sessions WHERE token_hash = ?",
+                          (server.token_hash(tok),)).fetchone()
+        plain = con.execute("SELECT COUNT(*) FROM sessions WHERE token_hash = ?",
+                            (tok,)).fetchone()[0]
+        con.close()
+        self.assertIsNotNone(row)
+        self.assertEqual(plain, 0)
+        st, _, me = call(self.port, "/api/me", token=tok)
+        self.assertEqual(st, 200)
+        self.assertEqual(me["user"]["email"], "hashonly@t.local")
 
     def test_reset_password(self):
         links = []

@@ -30,6 +30,7 @@ from auth import (
     hash_password,
     password_ok,
     public_user,
+    token_hash,
     validate_data,
     verify_password,
 )
@@ -45,7 +46,7 @@ from market import (
     set_user_market_key,
     user_market_key,
 )
-from schema import db, init_db
+from schema import db, etag_of, init_db
 from static import MIME, StaticMixin  # MIME se re-exporta para tests
 from telemetry import (
     SINK_LOCAL,
@@ -263,11 +264,6 @@ def setup_logging():
     logger.addHandler(RotatingFileHandler(path, maxBytes=1_000_000, backupCount=5,
                                           encoding="utf-8"))
     _log = logger
-
-
-def etag_of(data):
-    return hashlib.sha256(
-        json.dumps(data, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:32]
 
 
 MAX_SESSIONS = 10
@@ -625,14 +621,15 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         row = con.execute(
             "SELECT u.*, s.last_seen AS session_last_seen "
             "FROM sessions s JOIN users u ON u.id = s.user_id "
-            "WHERE s.token = ? AND s.expires_at > ? AND s.last_seen > ?",
-            (token, now, now - SESSION_IDLE_DAYS * 86400),
+            "WHERE s.token_hash = ? AND s.expires_at > ? AND s.last_seen > ?",
+            (token_hash(token), now, now - SESSION_IDLE_DAYS * 86400),
         ).fetchone()
         if row is not None:
             self._user_id = row["id"]
             changed = False
             if now - row["session_last_seen"] >= SESSION_TOUCH_SECONDS:
-                con.execute("UPDATE sessions SET last_seen = ? WHERE token = ?", (now, token))
+                con.execute("UPDATE sessions SET last_seen = ? WHERE token_hash = ?",
+                            (now, token_hash(token)))
                 changed = True
             if cleanup_sessions(con, now):
                 changed = True
@@ -647,16 +644,16 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         days = days or SESSION_DAYS
         con = db()
         con.execute(
-            "INSERT INTO sessions (token, user_id, created_at, expires_at, last_seen)"
+            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_seen)"
             " VALUES (?,?,?,?,?)",
-            (token, user_id, now, now + days * 86400, now),
+            (token_hash(token), user_id, now, now + days * 86400, now),
         )
         # Limpieza oportunista de sesiones caducadas
         con.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
         # Tope de sesiones por usuario: expulsa las más antiguas (rowid = orden real)
         con.execute(
-            "DELETE FROM sessions WHERE user_id = ? AND token NOT IN "
-            "(SELECT token FROM sessions WHERE user_id = ? ORDER BY rowid DESC LIMIT ?)",
+            "DELETE FROM sessions WHERE user_id = ? AND token_hash NOT IN "
+            "(SELECT token_hash FROM sessions WHERE user_id = ? ORDER BY rowid DESC LIMIT ?)",
             (user_id, user_id, MAX_SESSIONS))
         con.commit()
         con.close()
@@ -689,8 +686,9 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             )
             user_id = cur.lastrowid
             con.execute(
-                "INSERT INTO user_data (user_id, data, updated_at) VALUES (?, '{}', ?)",
-                (user_id, int(time.time())),
+                "INSERT INTO user_data (user_id, data, updated_at, etag)"
+                " VALUES (?, '{}', ?, ?)",
+                (user_id, int(time.time()), etag_of({})),
             )
             con.execute("INSERT INTO user_flags (user_id, last_export) VALUES (?,?) "
                         "ON CONFLICT(user_id) DO NOTHING",
@@ -759,12 +757,12 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             return self._send_json(
                 400, {"error": "La nueva contraseña debe tener entre 8 y 256 caracteres."}
             )
-        mine = self._current_token() or ""
+        mine = token_hash(self._current_token() or "")
         con = db()
         con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                     (hash_password(new), user["id"]))
         # Cierra las demás sesiones (la actual sigue válida)
-        con.execute("DELETE FROM sessions WHERE user_id = ? AND token != ?",
+        con.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
                     (user["id"], mine))
         con.commit()
         con.close()
@@ -775,7 +773,7 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         token = self._current_token()
         if token:
             con = db()
-            con.execute("DELETE FROM sessions WHERE token = ?", (token,))
+            con.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash(token),))
             con.commit()
             con.close()
         self._clear_session_cookie()
@@ -894,10 +892,10 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
-        mine = self._current_token() or ""
+        mine = token_hash(self._current_token() or "")
         con = db()
         rows = con.execute(
-            "SELECT token, created_at, expires_at FROM sessions WHERE user_id = ?"
+            "SELECT token_hash, created_at, expires_at FROM sessions WHERE user_id = ?"
             " AND expires_at > ? ORDER BY created_at",
             (user["id"], int(time.time()))).fetchall()
         con.close()
@@ -909,9 +907,9 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
-        mine = self._current_token() or ""
+        mine = token_hash(self._current_token() or "")
         con = db()
-        cur = con.execute("DELETE FROM sessions WHERE user_id = ? AND token != ?",
+        cur = con.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
                           (user["id"], mine))
         con.commit()
         con.close()
@@ -1095,9 +1093,11 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                         (hash_password(DEMO_PASSWORD), user_id))
         con.execute(
-            "INSERT INTO user_data (user_id, data, updated_at) VALUES (?,?,?) "
-            "ON CONFLICT(user_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
-            (user_id, json.dumps(data, ensure_ascii=False), int(time.time())))
+            "INSERT INTO user_data (user_id, data, updated_at, etag) VALUES (?,?,?,?) "
+            "ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,"
+            " updated_at=excluded.updated_at, etag=excluded.etag",
+            (user_id, json.dumps(data, ensure_ascii=False), int(time.time()),
+             etag_of(data)))
         # La demo es efímera: ni tickers ni clave sobreviven al restablecido.
         con.execute("DELETE FROM market_tickers WHERE user_id = ?", (user_id,))
         con.execute("DELETE FROM market_keys WHERE user_id = ?", (user_id,))
@@ -1133,33 +1133,71 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         err = validate_data(body)
         if err:
             return self._send_json(400, {"error": err})
-        con = db()
-        row = con.execute(
-            "SELECT data FROM user_data WHERE user_id = ?", (user["id"],)
-        ).fetchone()
-        try:
-            current = json.loads(row["data"]) if row else {}
-        except Exception:
-            current = {}
-        cur_etag = etag_of(current)
-        want = self.headers.get("If-Match")
-        if want and want != cur_etag:
-            con.close()
-            self._extra = {"ETag": cur_etag}
-            return self._send_json(409, {
-                "error": "Tus datos cambiaron en otro lugar. Recarga o confirma sobrescribir.",
-                "server": current, "etag": cur_etag})
         # Serialización canónica única: el mismo texto sirve para el hash y
         # para guardar (el orden de claves JSON no cambia el contenido).
         payload = json.dumps(body, ensure_ascii=False, sort_keys=True)
         new_etag = hashlib.sha256(payload.encode()).hexdigest()[:32]
-        con.execute(
-            "INSERT INTO user_data (user_id, data, updated_at) VALUES (?,?,?) "
-            "ON CONFLICT(user_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
-            (user["id"], payload, int(time.time())),
-        )
-        con.commit()
-        con.close()
+        want = self.headers.get("If-Match")
+        now = int(time.time())
+        con = db()
+        try:
+            if want:
+                # UPDATE condicional atómico: si otro hilo o equipo ya cambió
+                # el ETag, rowcount es 0 y se responde 409 con la copia vigente.
+                cur = con.execute(
+                    "UPDATE user_data SET data=?, updated_at=?, etag=?"
+                    " WHERE user_id=? AND etag=?",
+                    (payload, now, new_etag, user["id"], want))
+                if cur.rowcount == 0:
+                    row = con.execute(
+                        "SELECT data FROM user_data WHERE user_id=?",
+                        (user["id"],)).fetchone()
+                    if row is None:
+                        # Sin fila previa no hay conflicto posible: se crea.
+                        con.execute(
+                            "INSERT INTO user_data"
+                            " (user_id, data, updated_at, etag) VALUES (?,?,?,?)",
+                            (user["id"], payload, now, new_etag))
+                        con.commit()
+                    else:
+                        con.rollback()
+                        try:
+                            current = json.loads(row["data"])
+                        except Exception:
+                            current = {}
+                        cur_etag = etag_of(current)
+                        if cur_etag == want:
+                            # La columna etag estaba desincronizada (fila
+                            # antigua): se repara comparando el dato real.
+                            cur = con.execute(
+                                "UPDATE user_data SET data=?, updated_at=?, etag=?"
+                                " WHERE user_id=? AND data=?",
+                                (payload, now, new_etag, user["id"], row["data"]))
+                            if cur.rowcount == 0:
+                                self._extra = {"ETag": cur_etag}
+                                return self._send_json(409, {
+                                    "error": "Tus datos cambiaron en otro lugar."
+                                             " Recarga o confirma sobrescribir.",
+                                    "server": current, "etag": cur_etag})
+                            con.commit()
+                        else:
+                            self._extra = {"ETag": cur_etag}
+                            return self._send_json(409, {
+                                "error": "Tus datos cambiaron en otro lugar."
+                                         " Recarga o confirma sobrescribir.",
+                                "server": current, "etag": cur_etag})
+                else:
+                    con.commit()
+            else:
+                con.execute(
+                    "INSERT INTO user_data (user_id, data, updated_at, etag)"
+                    " VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET"
+                    " data=excluded.data, updated_at=excluded.updated_at,"
+                    " etag=excluded.etag",
+                    (user["id"], payload, now, new_etag))
+                con.commit()
+        finally:
+            con.close()
         self._extra = {"ETag": new_etag}
         self._send_json(200, {"ok": True, "etag": new_etag})
 
@@ -1407,6 +1445,11 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Permissions-Policy",
                          "camera=(), microphone=(), geolocation=()")
+        # HSTS solo con TLS directo: en HTTP local fijaría https:// en el
+        # navegador y rompería el acceso. Sin includeSubDomains/preload para
+        # no imponer política a dominios ajenos al despliegue.
+        if COOKIE_SECURE:
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
         super().end_headers()
 
     def do_OPTIONS(self):  # noqa: N802 - firma de la stdlib

@@ -4,7 +4,7 @@
 const LS_KEY = 'neverred_v1';
 // Versión de esta carcasa: debe subir con cada release (ver checklist).
 // Si el servidor informa otra, la carcasa está obsoleta y se refresca sola.
-const NEVERRED_BUILD = '2.7.0';
+const NEVERRED_BUILD = '2.8.0';
 // Lógica contable pura compartida con los tests (lib/contabilidad.js)
 const TYPES = NR.TYPES;
 const DEBIT_NATURE = NR.DEBIT_NATURE;
@@ -145,9 +145,16 @@ async function syncToServer(force) {
       method: 'PUT', headers,
       body: JSON.stringify({ accounts: state.accounts, entries: state.entries, seq: state.seq, currency: state.user.currency, budgets: state.budgets || {}, recurring: state.recurring || [] }),
     });
-    if (res.status === 401) { endSession(); return false; }
+    if (res.status === 401) {
+      // Sesión caducada: la copia local es lo único que conserva los cambios
+      // aún no subidos. Se marca pendiente para no borrarla al cerrar sesión.
+      markOfflinePending();
+      endSession(true);
+      return false;
+    }
     const data = await res.json().catch(() => ({}));
     if (res.status === 409 && data.server) {
+      markOfflinePending(); // si recarga antes de decidir, no se pisa lo local
       conflictData = data;
       track('conflicto_409');
       showConflict('⚠️ Tus datos cambiaron en otro dispositivo o pestaña.');
@@ -155,6 +162,7 @@ async function syncToServer(force) {
       return false;
     }
     if (res.ok) {
+      clearOfflinePending(); // ya no hay nada sin sincronizar
       serverEtag = res.headers.get('ETag') || data.etag || serverEtag;
       warnedRejected = false;
       setSync('ok');
@@ -163,6 +171,7 @@ async function syncToServer(force) {
     if (res.status === 400) {
       // El servidor valida IDs y forma: si rechaza, hay que decirlo (el dato
       // sigue a salvo en este navegador, pero no se está sincronizando).
+      markOfflinePending();
       if (!warnedRejected) {
         warnedRejected = true;
         showAlert('El servidor rechazó los datos: ' + (data.error || 'formato inválido') +
@@ -171,9 +180,14 @@ async function syncToServer(force) {
       setSync('conflict');
       return false;
     }
+    markOfflinePending();
     setSync('conflict');
     return false;
-  } catch { return null; /* sin conexión: queda la copia local y se reintenta luego */ }
+  } catch {
+    // Fallo de red: la copia local queda protegida y se reintenta luego.
+    markOfflinePending();
+    return null;
+  }
 }
 document.getElementById('btnConflictReload').addEventListener('click', () => {
   if (!conflictData) return;
@@ -229,7 +243,7 @@ function leaveOffline() {
 async function fetchServerData() {
   try {
     const res = await fetch(api('/api/data'), { headers: authHeaders() });
-    if (res.status === 401) { endSession(); return null; }
+    if (res.status === 401) { endSession(true); return null; }
     if (!res.ok) return null;
     const data = (await res.json()).data || {};
     return {
@@ -310,9 +324,14 @@ function isBooksBalanced() { return NR.isBooksBalanced(state.accounts, state.ent
 // ---------- Navegación ----------
 // Vista activa: renderAll() repinta solo esta; el resto se pinta al entrar.
 let activeView = 'inicio';
-document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-  b.classList.add('active');
+const mainTabs = [...document.querySelectorAll('.tabs .tab')];
+document.querySelectorAll('.tabs .tab').forEach(b => b.addEventListener('click', () => {
+  mainTabs.forEach(x => {
+    const on = x === b;
+    x.classList.toggle('active', on);
+    x.setAttribute('aria-selected', on ? 'true' : 'false');
+    x.tabIndex = on ? 0 : -1;
+  });
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById('view-' + b.dataset.view).classList.add('active');
   if (b.dataset.view) {
@@ -323,6 +342,20 @@ document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () =>
     track('vista_' + b.dataset.view);
   }
 }));
+// Navegación de pestañas con teclado (patrón ARIA: flechas, Home y End).
+document.querySelector('.tabs').addEventListener('keydown', ev => {
+  const i = mainTabs.indexOf(document.activeElement);
+  if (i < 0) return;
+  let j = null;
+  if (ev.key === 'ArrowRight') j = (i + 1) % mainTabs.length;
+  else if (ev.key === 'ArrowLeft') j = (i - 1 + mainTabs.length) % mainTabs.length;
+  else if (ev.key === 'Home') j = 0;
+  else if (ev.key === 'End') j = mainTabs.length - 1;
+  if (j === null) return;
+  ev.preventDefault();
+  mainTabs[j].focus();
+  mainTabs[j].click();
+});
 
 // ---------- Dashboard ----------
 function renderDashboard() {
@@ -1132,7 +1165,14 @@ document.getElementById('fileImport').addEventListener('change', ev => {
         state = JSON.parse(backup); save(); renderAll();
         await showAlert('Archivo no válido: la base de datos lo ha rechazado. Se han restaurado tus datos.', 'Importar');
       } else {
-        await showAlert('Datos importados correctamente.', 'Importar');
+        if (ok === true) {
+          await showAlert('Datos importados correctamente.', 'Importar');
+        } else {
+          // Sin red o en modo offline: el dato está a salvo en este navegador,
+          // pero no se ha subido. No se puede afirmar que ya está sincronizado.
+          markOfflinePending();
+          await showAlert('Datos importados y guardados solo en este navegador. Se sincronizarán cuando vuelva la conexión.', 'Importar');
+        }
         track('import_json', { n_asientos: (data.entries || []).length });
       }
     } catch { await showAlert('Archivo no válido.', 'Importar'); }
@@ -1423,11 +1463,13 @@ function freshState(name) {
     recurring: [],
   };
 }
-function endSession() {
-  // La contabilidad cacheada es tan sensible como la sesión: al salir no queda
-  // rastro local (en modo archivo no hay sesión; ahí la caché local ES el dato).
-  if (currentUser) { try { localStorage.removeItem(userKey()); } catch {} }
-  clearOfflinePending();
+function endSession(preserveLocal) {
+  // En un cierre explícito no queda rastro local. Ante una sesión caducada
+  // (401) con cambios sin sincronizar se conserva la copia para recuperarla
+  // tras volver a entrar; solo se descarta si no hay nada pendiente.
+  const keepLocal = preserveLocal === true && hasOfflinePending();
+  if (currentUser && !keepLocal) { try { localStorage.removeItem(userKey()); } catch {} }
+  if (!keepLocal) clearOfflinePending();
   offlineMode = false;
   hideOfflineBar();
   pendingConflict = null;
@@ -1455,7 +1497,7 @@ async function loadUserData() {
   let server = null;
   try {
     const res = await fetch(api('/api/data'), { headers: authHeaders() });
-    if (res.status === 401) { endSession(); return 'unauthorized'; }
+    if (res.status === 401) { endSession(true); return 'unauthorized'; }
     if (!res.ok) return 'failed';
     serverEtag = res.headers.get('ETag');
     server = (await res.json()).data || {};
@@ -1547,7 +1589,9 @@ function enterApp() {
 document.getElementById('btnDeleteAccount').addEventListener('click', async () => {
   if (!await showConfirm('¿Eliminar tu cuenta y TODA tu contabilidad? Esta acción no se puede deshacer.', { title: 'Eliminar cuenta', ok: 'Eliminar' })) return;
   if (!await showConfirm('Última confirmación: se borrarán tu usuario y todos tus datos del servidor.', { title: 'Última confirmación', ok: 'Eliminar definitivamente' })) return;
-  const current = prompt('Escribe tu contraseña actual para confirmar el borrado:');
+  const current = await showPrompt(
+    'Escribe tu contraseña actual para confirmar el borrado:',
+    { title: 'Eliminar cuenta', ok: 'Eliminar', okClass: 'btn danger' });
   if (current === null) return;
   try {
     const res = await fetch(api('/api/account'), {
@@ -1786,7 +1830,7 @@ function marketWhen(ts) {
 async function marketFetch(path, opts) {
   const res = await fetch(api(path), { headers: authHeaders(), ...(opts || {}) });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) { endSession(); throw new Error('sesión'); }
+  if (res.status === 401) { endSession(true); throw new Error('sesión'); }
   if (!res.ok) throw new Error(data.error || 'Error de red.');
   return data;
 }
@@ -2185,6 +2229,7 @@ function renderAll() { renderView(activeView); }
 // (Esc, «Cancelar» o clic en el fondo = false) y showAlert() al aceptar.
 const msgModal = document.getElementById('msgModal');
 const confirmModal = document.getElementById('confirmModal');
+const promptModal = document.getElementById('promptModal');
 let dialogResolve = null;
 function closeDialog(modal, value) {
   if (modal.hidden) return;
@@ -2212,16 +2257,42 @@ function showConfirm(message, opts = {}) {
     document.getElementById('confirmCancel').focus();
   });
 }
+function showPrompt(message, opts = {}) {
+  return new Promise(resolve => {
+    document.getElementById('promptTitle').textContent = opts.title || 'Confirmar';
+    document.getElementById('promptText').textContent = message;
+    const input = document.getElementById('promptInput');
+    input.value = '';
+    input.type = opts.type || 'password';
+    input.autocomplete = opts.autocomplete || 'current-password';
+    document.getElementById('promptError').textContent = '';
+    const ok = document.getElementById('promptOk');
+    ok.textContent = opts.ok || 'Aceptar';
+    ok.className = opts.okClass || 'btn primary';
+    dialogResolve = resolve;
+    promptModal.hidden = false;
+    input.focus();
+  });
+}
 document.getElementById('msgOk').addEventListener('click', () => closeDialog(msgModal));
 document.getElementById('confirmOk').addEventListener('click', () => closeDialog(confirmModal, true));
 document.getElementById('confirmCancel').addEventListener('click', () => closeDialog(confirmModal, false));
+document.getElementById('promptOk').addEventListener('click', () => {
+  closeDialog(promptModal, document.getElementById('promptInput').value);
+});
+document.getElementById('promptCancel').addEventListener('click', () => closeDialog(promptModal, null));
+document.getElementById('promptInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); document.getElementById('promptOk').click(); }
+});
 msgModal.addEventListener('click', e => { if (e.target === msgModal) closeDialog(msgModal); });
 confirmModal.addEventListener('click', e => { if (e.target === confirmModal) closeDialog(confirmModal, false); });
+promptModal.addEventListener('click', e => { if (e.target === promptModal) closeDialog(promptModal, null); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   // Los diálogos propios primero: Esc en showConfirm() significa «no».
   if (!msgModal.hidden) { closeDialog(msgModal); return; }
   if (!confirmModal.hidden) { closeDialog(confirmModal, false); return; }
+  if (!promptModal.hidden) { closeDialog(promptModal, null); return; }
   entryModal.hidden = true; accountModal.hidden = true; passwordModal.hidden = true; resetModal.hidden = true; csvModal.hidden = true; sessionsModal.hidden = true; telemetryModal.hidden = true; consentModal.hidden = true;
 });
 // Trampa de foco: el Tab no sale del modal abierto (accesibilidad)
@@ -2340,7 +2411,7 @@ async function boot() {
     if (!(await loadWithRetry())) return;
     enterApp();
   } catch {
-    endSession();
+    endSession(true);
     authNote.textContent = 'Regístrate con tu correo y una contraseña para empezar.';
   }
 }

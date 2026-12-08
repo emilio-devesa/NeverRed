@@ -1,5 +1,50 @@
 # NeverRed — Historial de cambios
 
+## v2.8.0 — integridad, endurecimiento y accesibilidad
+Publicado el 2026-12-08. Cierra las tres fases del plan de la auditoría de
+la 2.7.0 (P1/P2/P3) sin cambios de contrato de API ni de formato de datos.
+Las bases 2.7.0 siguen abriendo, pero **la migración de sesiones invalida
+las sesiones abiertas**: hay que volver a iniciar sesión una vez.
+
+- **Escritura contable atómica (D-01):** columna `user_data.etag` y `PUT`
+  condicional (`UPDATE … WHERE etag=?` + `rowcount`), con migración,
+  backfill y ruta de reparación; dos guardados simultáneos ya no se pisan
+  (uno recibe `409`). Test con 5 hilos.
+- **Migración del sink segura (D-02):** solo migra si faltan `hour` o
+  `platform`, conserva el detalle horario y recupera la tabla huérfana.
+- **Copias locales protegidas (D-03/D-04):** un fallo de sincronización
+  marca los datos como `pending` y un `401` no borra la copia local; tras
+  reautenticar se pide decisión en lugar de perder cambios.
+- **Monitor de telemetría solo local (S-01, S-02):** el panel exige `Host`
+  e IP de origen de loopback; `X-Forwarded-For` solo se acepta desde
+  loopback.
+- **Fronteras de la telemetría (S-03, S-04, S-07):** lista blanca de
+  `install_id`, `telemetry.conf` con `0600` en el lanzador y `compose.yaml`
+  publicado en `127.0.0.1`.
+- **Forward de telemetría sin pérdidas (D-05/D-09/D-10):** cursor por
+  `id` y hora completa, reparación de `last_seen=0` y troceo de backlogs
+  grandes por horas completas (≤500 agregados por envío).
+- **Importación honesta (D-07):** distingue éxito, fallo y modo sin red, y
+  avisa cuando los datos quedan solo en el navegador.
+- **Sesiones con hash y HSTS (S-06, S-08):** en la BD solo se guarda el
+  SHA-256 del token de sesión; `Strict-Transport-Security` se envía únicamente
+  con TLS activo. **Las sesiones existentes se invalidan al migrar.**
+- **Validación estricta (D-08):** se rechazan IDs de cuenta duplicados,
+  `seq` que no sea entero positivo y divisas que no sean 3 letras mayúsculas.
+- **Dashboard del sink acotado (R-02/R-03):** agregados calculados en SQL,
+  índice sobre `telemetry_events(ts)` y listado de instalaciones limitado a
+  las 100 más recientes con el total real.
+- **Accesibilidad (U-01/U-02/U-03/U-04/U-05):** pestañas con patrón ARIA y
+  teclado, estado de sincronización con `aria-live`, enlace «saltar al
+  contenido», títulos en todos los diálogos y modal propio con campo de
+  contraseña en lugar de `prompt()`.
+- **Documentación (S-05, R-01, W-02, A-01/A-02):** se documenta la clave de
+  mercado en claro y las copias de seguridad, la sincronización del blob
+  completo, la rama `docs` y los ejemplos de versión con `X.Y.Z`; el
+  workflow de release ejecuta las cinco suites.
+- **Tests:** backend 106 (5 suites), frontal 45 y selftest de Windows 28:
+  **179 en total**, todas en verde.
+
 ## Sin release (en `main`, sin etiquetar) — 2026-10-28
 
 - **Monitor de telemetría: aprobación desde Safari.** El botón «Aprobar» del

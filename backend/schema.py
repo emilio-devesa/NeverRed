@@ -1,7 +1,15 @@
 """Esquema SQLite y conexiones del backend."""
+import hashlib
+import json
 import sqlite3
 
 from config import DB_PATH
+
+
+def etag_of(data):
+    """ETag canónico de los datos contables (misma forma que el frontal)."""
+    return hashlib.sha256(
+        json.dumps(data, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:32]
 
 
 # ---------------- Base de datos ----------------
@@ -27,7 +35,7 @@ def init_db():
             created_at INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS sessions (
-            token TEXT PRIMARY KEY,
+            token_hash TEXT PRIMARY KEY,
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             created_at INTEGER NOT NULL,
             expires_at INTEGER NOT NULL
@@ -35,7 +43,8 @@ def init_db():
         CREATE TABLE IF NOT EXISTS user_data (
             user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
             data TEXT NOT NULL DEFAULT '{}',
-            updated_at INTEGER NOT NULL
+            updated_at INTEGER NOT NULL,
+            etag TEXT NOT NULL DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS password_resets (
             token_hash TEXT PRIMARY KEY,
@@ -64,6 +73,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS telemetry_forward (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             watermark INTEGER NOT NULL DEFAULT 0,
+            last_id INTEGER NOT NULL DEFAULT 0,
             last_ok INTEGER NOT NULL DEFAULT 0,
             fails INTEGER NOT NULL DEFAULT 0,
             next_retry INTEGER NOT NULL DEFAULT 0,
@@ -75,13 +85,14 @@ def init_db():
             status TEXT NOT NULL DEFAULT 'none',
             updated_at INTEGER NOT NULL DEFAULT 0
         );
-        -- sessions.token ya es PRIMARY KEY (índice propio); el índice
+        -- sessions.token_hash ya es PRIMARY KEY (índice propio); el índice
         -- redundante idx_sessions_token se retiró (migración abajo).
         CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
         CREATE INDEX IF NOT EXISTS idx_resets_user ON password_resets(user_id);
         CREATE INDEX IF NOT EXISTS idx_audit_user ON audit_log(user_id);
         CREATE INDEX IF NOT EXISTS idx_telemetry_user ON telemetry_events(user_id);
         CREATE INDEX IF NOT EXISTS idx_telemetry_event ON telemetry_events(event, ts);
+        CREATE INDEX IF NOT EXISTS idx_telemetry_ts ON telemetry_events(ts);
         CREATE TABLE IF NOT EXISTS market_tickers (
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             symbol TEXT NOT NULL,
@@ -108,11 +119,43 @@ def init_db():
         """
     )
     con.commit()
+    # Migración S-06: los tokens de sesión se guardan solo como hash SHA-256.
+    # No se puede derivar el hash sin el token en claro, así que al migrar se
+    # invalidan las sesiones existentes (decisión aprobada en la Fase 3). El
+    # DROP/CREATE es idempotente: si se interrumpe, el siguiente arranque
+    # vuelve a crear la tabla vacía y nadie conserva una sesión en claro.
+    cols = [r[1] for r in con.execute("PRAGMA table_info(sessions)")]
+    if "token" in cols:
+        con.execute("DROP TABLE sessions")
+        con.execute(
+            """CREATE TABLE sessions (
+                   token_hash TEXT PRIMARY KEY,
+                   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                   created_at INTEGER NOT NULL,
+                   expires_at INTEGER NOT NULL,
+                   last_seen INTEGER NOT NULL DEFAULT 0)""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)")
+        con.commit()
     # Migración: actividad de sesión para la caducidad por inactividad.
     cols = [r[1] for r in con.execute("PRAGMA table_info(sessions)")]
     if "last_seen" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN last_seen INTEGER NOT NULL DEFAULT 0")
-        con.execute("UPDATE sessions SET last_seen = created_at WHERE last_seen = 0")
+    # Repara también una migración interrumpida entre el ALTER (DDL, en
+    # autocommit) y el UPDATE: sin esto, last_seen=0 invalidaba todas las
+    # sesiones existentes. Es idempotente y no afecta a filas ya migradas.
+    con.execute("UPDATE sessions SET last_seen = created_at WHERE last_seen = 0")
+    con.commit()
+    # Migración: ETag persistido para escrituras condicionales atómicas.
+    cols = [r[1] for r in con.execute("PRAGMA table_info(user_data)")]
+    if "etag" not in cols:
+        con.execute("ALTER TABLE user_data ADD COLUMN etag TEXT NOT NULL DEFAULT ''")
+        for row in con.execute("SELECT user_id, data FROM user_data").fetchall():
+            try:
+                data = json.loads(row["data"])
+            except Exception:
+                data = {}
+            con.execute("UPDATE user_data SET etag = ? WHERE user_id = ?",
+                        (etag_of(data), row["user_id"]))
         con.commit()
     # Migración: saber si al usuario ya se le preguntó por la telemetría.
     cols = [r[1] for r in con.execute("PRAGMA table_info(telemetry_consent)")]
@@ -125,14 +168,30 @@ def init_db():
         if col not in cols:
             con.execute("ALTER TABLE telemetry_forward ADD COLUMN %s INTEGER NOT NULL DEFAULT 0" % col)
             con.commit()
+    # Migración: cursor monotónico por id (D-05). Arranca justo antes del
+    # watermark temporal para no reenviar el historial ya enviado, pero
+    # conservando los eventos del mismo segundo que el antiguo `ts > ?`
+    # podía perder (se reenvían una vez; el sink reagrupa la hora completa).
+    cols = [r[1] for r in con.execute("PRAGMA table_info(telemetry_forward)")]
+    if "last_id" not in cols:
+        con.execute("ALTER TABLE telemetry_forward ADD COLUMN last_id INTEGER NOT NULL DEFAULT 0")
+        con.commit()
+    # Repara una migración interrumpida entre el ALTER y el UPDATE. Con
+    # watermark > 0 ya hubo un envío, así que last_id=0 solo es posible si
+    # la migración quedó a medias; recalcularlo evita reenviar todo el
+    # historial (y superar el límite de lote del receptor). Idempotente.
+    con.execute("UPDATE telemetry_forward SET last_id = COALESCE("
+                "(SELECT MAX(id) FROM telemetry_events WHERE ts < watermark), 0)"
+                " WHERE last_id = 0 AND watermark > 0")
+    con.commit()
     # Migración: orden manual de tickers (los existentes, por añadido).
     cols = [r[1] for r in con.execute("PRAGMA table_info(market_tickers)")]
     if "position" not in cols:
         con.execute("ALTER TABLE market_tickers ADD COLUMN position INTEGER NOT NULL DEFAULT 0")
         con.execute("UPDATE market_tickers SET position = added_at")
         con.commit()
-    # Migración: el índice redundante idx_sessions_token (token ya es PRIMARY
-    # KEY de sessions) se quitó del esquema; se limpia de BDs anteriores.
+    # Migración: el índice redundante idx_sessions_token (token_hash ya es
+    # PRIMARY KEY de sessions) se quitó del esquema; se limpia de BDs anteriores.
     con.execute("DROP INDEX IF EXISTS idx_sessions_token")
     con.commit()
     con.close()

@@ -153,6 +153,13 @@ def telemetry_from_conf(data, build_sink, build_token):
                          else "#NEVERRED_TELEMETRY_TOKEN=...") + "\n")
         except OSError:
             pass
+    # El fichero puede contener el token de telemetría del build. En POSIX se
+    # fuerza 0600 también para ficheros antiguos; en Windows la protección
+    # real es la ACL del perfil de usuario (os.chmod solo toca el bit RO).
+    try:
+        os.chmod(conf, 0o600)
+    except OSError:
+        pass
     try:
         with open(conf, encoding="utf-8") as f:
             for line in f:

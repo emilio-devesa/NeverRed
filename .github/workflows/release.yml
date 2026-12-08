@@ -38,9 +38,13 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest
 
-      - name: Humo del backend (registro + login + datos)
+      - name: Suite del backend (completa)
         run: |
+          set -o pipefail   # sin esto, `| tail` oculta un fallo de los tests
           python3 backend/tests/test_server.py 2>&1 | tail -3
+          python3 backend/tests/test_market.py 2>&1 | tail -3
+          python3 backend/tests/test_telemetry_forward.py 2>&1 | tail -3
+          python3 backend/tests/test_telemetry_pairing.py 2>&1 | tail -3
           python3 backend/tests/test_integration.py 2>&1 | tail -3
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4

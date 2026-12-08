@@ -58,8 +58,8 @@ class CAs(unittest.TestCase):
 
 class Versiones(unittest.TestCase):
     def test_version_oficial(self):
-        self.assertEqual(launcher.config_version(REPO), "2.7.0")
-        self.assertEqual(update_run.read_installed_version(REPO), "2.7.0")
+        self.assertEqual(launcher.config_version(REPO), "2.8.0")
+        self.assertEqual(update_run.read_installed_version(REPO), "2.8.0")
 
     def test_version_otro_arbol(self):
         with tempfile.TemporaryDirectory() as d:
@@ -385,6 +385,16 @@ class Telemetria(unittest.TestCase):
             with open(os.path.join(d, "telemetry.conf"), encoding="utf-8") as f:
                 c = f.read()
             self.assertIn("#NEVERRED_TELEMETRY_SINK", c)
+
+    def test_conf_0600(self):
+        """S-04: telemetry.conf no debe quedar legible por otros usuarios."""
+        with tempfile.TemporaryDirectory() as d:
+            launcher.telemetry_from_conf(d, "https://build/x", "TOK-B")
+            mode = os.stat(os.path.join(d, "telemetry.conf")).st_mode & 0o777
+            if os.name == "posix":
+                self.assertEqual(mode, 0o600)
+            else:  # Windows: ACL del perfil; solo comprobamos que no es RO
+                self.assertTrue(mode & 0o200)
 
 
 class Instalador(unittest.TestCase):

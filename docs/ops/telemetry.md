@@ -40,7 +40,9 @@ Sin destino configurado no sale nada del servidor.
   `telemetry-key[.pub]` (Ed25519 con `ssh-keygen`, permisos `600`) junto a la
   BD y se enrola sola.
 - Sin aprobar, el monitor responde `pending` y la app retiene los agregados
-  (watermark intacto). Al aprobar, el siguiente envío los entrega.
+  (cursor intacto). Al aprobar, el siguiente envío los entrega en lotes de
+  horas completas (como máximo 500 agregados por envío); un backlog mayor
+  avanza en varios envíos en vez de quedar bloqueado.
 - Aprobar, vetar o revocar:
   - desde el dashboard del monitor (los formularios llevan ya el token
     anti-CSRF oculto), o
@@ -65,15 +67,20 @@ python3 backend/telemetry_sink.py --host 127.0.0.1 --port 8140
 ```
 
 El dashboard muestra totales, picos por día/hora, funciones, versiones,
-plataformas, fallos medios e instalaciones pendientes/aprobadas/vetadas.
+plataformas, fallos medios e instalaciones pendientes/aprobadas/vetadas. Los
+totales se agregan en SQL y el listado de instalaciones se limita a las 100
+más recientes (el encabezado muestra el total real).
 Debe escucharse en loopback o en una red privada, nunca expuesto
-directamente.
+directamente. Aunque se enlace a `0.0.0.0`, el panel y
+`/api/sink-summary` solo responden a clientes cuya IP de origen sea
+loopback (además de exigir `Host` de loopback).
 
 **Hardening del panel (desde `d0e69ab`, 2026-10-24):** el panel no tiene
 login, así que sus tres rutas de control (panel, `/api/sink-summary` y
 `/api/sink-identity`) ejecutan tres defensas, por este orden:
-1. **Host de loopback obligatorio** — mata el DNS-rebinding en todas las
-   rutas de control (el rebinding pide por el dominio del atacante);
+1. **Host e IP de origen de loopback obligatorios** — mata el DNS-rebinding
+   (el rebinding pide por el dominio del atacante) y evita que un cliente de
+   la red lea el panel aunque el sink se enlace a `0.0.0.0`;
 2. **`Origin`/`Referer` propios** si el navegador los manda — un
    formulario cruzado de otra web (CSRF a localhost) queda rechazado; el
    CLI sin cabeceras de navegador sigue admitido. Tolerancia para clientes
@@ -118,11 +125,11 @@ instalación de la app esté abierta:
   con `X-Forwarded-For` (60 en 600 s, `NEVERRED_RELAY_RATE_MAX/WINDOW`,
   fail-closed) y prefijo de camino por `NEVERRED_RELAY_PREFIX`
   (`/telemetry`).
-  - Límite de confianza (auditoría 2.6.9, T-4): el rate-limit fía la IP a
-    `X-Forwarded-For`, razonable **solo** mientras el único cliente del
-    relay sea el proxy del funnel (en loopback). Si algo más hablara con
-    el 8082, un cliente podría falsificar el XFF y evadir el límite;
-    hipotético `--allowed-host` queda como mejora P3.
+  - Límite de confianza (auditoría 2.6.9, T-4; endurecido en 2.8.0): el
+    rate-limit solo acepta `X-Forwarded-For` si el cliente directo es
+    loopback (el proxy del funnel entra como 127.0.0.1). Cualquier otro
+    cliente usa su IP remota real, así que no puede falsificar el XFF ni
+    evadir el límite aunque el relay se exponga por error.
 - **LaunchAgents** (`~/Library/LaunchAgents/io.github.emilio-devesa.
   neverred.telemetry-{sink,relay}.plist`): RunAtLoad + KeepAlive, logs
   en `~/Library/Logs/NeverRed/`.
