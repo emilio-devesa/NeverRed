@@ -43,6 +43,52 @@ let conflictData = null;
 let offlineMode = false;
 let pendingConflict = null;
 let lastReconnectTry = 0;
+
+// ---------- Foco de modales y del acceso (U-07) ----------
+// Guarda el disparador y lo restaura al cerrar. El overlay de acceso usa la
+// misma trampa de Tab que los modales y se abre/cierra por aquí.
+const modalReturnFocus = new WeakMap();
+function openModal(modal) {
+  if (!modal) return;
+  if (modal.hidden) {
+    const active = document.activeElement;
+    if (active && active !== document.body) modalReturnFocus.set(modal, active);
+    modal.hidden = false;
+  }
+  if (modal === authOverlay) setBackgroundInert(true);
+}
+function closeModal(modal) {
+  if (!modal || modal.hidden) return;
+  modal.hidden = true;
+  if (modal === authOverlay) setBackgroundInert(false);
+  const back = modalReturnFocus.get(modal);
+  modalReturnFocus.delete(modal);
+  // No devolver el foco a algo que ya no se ve (p. ej. el propio login): en
+  // ese caso se enfoca el contenido principal.
+  if (back && back.isConnected && back.offsetParent !== null) {
+    back.focus();
+    return;
+  }
+  const active = document.activeElement;
+  if (!active || active === document.body || modal.contains(active)) {
+    const main = document.getElementById('main');
+    if (main) main.focus();
+  }
+}
+function setBackgroundInert(on) {
+  for (const el of document.querySelectorAll('body > header, body > main, body > a.skip-link')) {
+    if (on) el.setAttribute('inert', '');
+    else el.removeAttribute('inert');
+  }
+}
+/** Primer campo útil del acceso (rápido si hay usuario recordado). */
+function focusAuth() {
+  const quick = document.getElementById('quickLogin');
+  const target = quick && !quick.hidden
+    ? document.getElementById('quickPassword')
+    : document.getElementById('loginEmail');
+  if (target) target.focus();
+}
 let warnedRejected = false; // evita repetir el aviso de datos rechazados
 function setSync(s) {
   const b = document.getElementById('syncBadge');
@@ -114,7 +160,7 @@ async function answerTelemetry(enabled) {
   telemetryOn = enabled;
   telemetryAsked = true;
   if (!enabled) telemetryQueue = [];
-  consentModal.hidden = true;
+  closeModal(consentModal);
 }
 document.getElementById('btnConsentYes').addEventListener('click', () => answerTelemetry(true));
 document.getElementById('btnConsentNo').addEventListener('click', () => answerTelemetry(false));
@@ -498,10 +544,10 @@ document.getElementById('btnCsv').addEventListener('click', () => {
   document.getElementById('csvPreview').innerHTML = '';
   document.getElementById('btnSaveCsv').disabled = true;
   csvRows = [];
-  csvModal.hidden = false;
+  openModal(csvModal);
   document.getElementById('csvBank').focus();
 });
-document.getElementById('btnCancelCsv').addEventListener('click', () => csvModal.hidden = true);
+document.getElementById('btnCancelCsv').addEventListener('click', () => closeModal(csvModal));
 document.getElementById('csvFileInput').addEventListener('change', ev => {
   const f = ev.target.files[0];
   if (!f) return;
@@ -541,7 +587,7 @@ document.getElementById('btnSaveCsv').addEventListener('click', () => {
     if (/^\d{4}-\d{2}$/.test(m) && (!maxM || m > maxM)) maxM = m;
     n++;
   }
-  csvModal.hidden = true;
+  closeModal(csvModal);
   save();
   clearDiarioFilters(); if (maxM) diarioMonth = maxM; renderAll();
   showAlert(`Importados ${n} movimientos como asientos cuadrados${dup ? ` (${dup} ya existían).` : '.'}`, 'Importación CSV');
@@ -1030,14 +1076,14 @@ function openEntryModal(preset, editId) {
   if (e) e.lines.forEach(l => addLine(l.accountId, l.debit, l.credit));
   else if (preset) preset.lines.forEach(l => addLine(l.accountId, l.debit, l.credit));
   else { addLine(firstOf('Activo'), '', ''); addLine(firstOf('Gasto'), '', ''); }
-  entryModal.hidden = false;
+  openModal(entryModal);
   document.getElementById('entryDesc').focus();
 }
 function firstOf(type) { return state.accounts.find(a => a.type === type && !a.archived)?.id || ''; }
 function findAccByName(part) { return state.accounts.find(a => !a.archived && a.name.toLowerCase().includes(part))?.id || ''; }
 document.getElementById('btnNewEntry').addEventListener('click', () => openEntryModal());
 document.getElementById('btnNewEntry2').addEventListener('click', () => openEntryModal());
-document.getElementById('btnCancelEntry').addEventListener('click', () => entryModal.hidden = true);
+document.getElementById('btnCancelEntry').addEventListener('click', () => closeModal(entryModal));
 document.getElementById('btnAddLine').addEventListener('click', () => addLine(firstOf('Activo'), '', ''));
 document.getElementById('btnQuickIncome').addEventListener('click', () => openEntryModal({
   desc: 'Nómina del mes',
@@ -1071,7 +1117,7 @@ document.getElementById('btnSaveEntry').addEventListener('click', () => {
   } else {
     state.entries.push({ id: uid(), n: state.seq++, date, desc, lines });
   }
-  save(); entryModal.hidden = true;
+  save(); closeModal(entryModal);
   clearDiarioFilters(); diarioMonth = NR.monthKey(date); renderAll();
   track('asiento_creado', { n_lineas: lines.length });
 });
@@ -1086,11 +1132,11 @@ function openAccountModal(editId) {
   document.getElementById('accType').value = a?.type || 'Activo';
   document.getElementById('accCode').value = a?.code || '';
   document.getElementById('accError').textContent = '';
-  accountModal.hidden = false;
+  openModal(accountModal);
   document.getElementById('accName').focus();
 }
 document.getElementById('btnNewAccount').addEventListener('click', () => openAccountModal());
-document.getElementById('btnCancelAcc').addEventListener('click', () => accountModal.hidden = true);
+document.getElementById('btnCancelAcc').addEventListener('click', () => closeModal(accountModal));
 document.getElementById('btnSaveAcc').addEventListener('click', () => {
   const name = document.getElementById('accName').value.trim();
   const type = document.getElementById('accType').value;
@@ -1099,7 +1145,7 @@ document.getElementById('btnSaveAcc').addEventListener('click', () => {
   if (!name) { err.textContent = 'La cuenta necesita un nombre.'; return; }
   if (editingAccountId) Object.assign(accById(editingAccountId), { name, type, code });
   else state.accounts.push({ id: uid(), name, type, code, archived: false });
-  save(); accountModal.hidden = true; renderAll();
+  save(); closeModal(accountModal); renderAll();
 });
 document.getElementById('btnReset').addEventListener('click', async () => {
   if (!await showConfirm('¿Restablecer el plan de cuentas base? No se borran tus asientos.', { title: 'Restablecer plan', ok: 'Restablecer', okClass: 'btn primary' })) return;
@@ -1199,7 +1245,7 @@ document.getElementById('btnWipe').addEventListener('click', async () => {
 const welcomeModal = document.getElementById('welcomeModal');
 document.getElementById('btnSkipWelcome').addEventListener('click', () => {
   if (!state.user.name) state.user.name = 'contable';
-  save(); welcomeModal.hidden = true; renderAll();
+  save(); closeModal(welcomeModal); renderAll();
 });
 document.getElementById('btnStartWelcome').addEventListener('click', () => {
   state.user.name = document.getElementById('wName').value.trim() || 'contable';
@@ -1214,7 +1260,7 @@ document.getElementById('btnStartWelcome').addEventListener('click', () => {
   if (debt > 0) lines.push({ accountId: findAccByName('tarjeta') || firstOf('Pasivo'), debit: 0, credit: debt });
   if (capital > 0) lines.push({ accountId: findAccByName('capital') || firstOf('Patrimonio'), debit: 0, credit: capital });
   if (lines.length >= 2) state.entries.push({ id: uid(), n: state.seq++, date: todayISO(), desc: 'Asiento de apertura', lines });
-  save(); welcomeModal.hidden = true; renderAll();
+  save(); closeModal(welcomeModal); renderAll();
 });
 
 // ---------- Autenticación (registro/login contra la BD) ----------
@@ -1423,7 +1469,8 @@ async function loadWithRetry() {
 }
 /** La sesión es válida pero no se pudo leer la contabilidad: se pide reintentar. */
 function showLoadFailure() {
-  authOverlay.hidden = false;
+  openModal(authOverlay);
+  focusAuth();
   authNote.textContent = FROM_FILE
     ? 'No se pudo cargar tu contabilidad desde http://127.0.0.1:8000. Comprueba que el servidor sigue arrancado y pulsa Reintentar.'
     : 'No se pudo cargar tu contabilidad del servidor. Comprueba la conexión y pulsa Reintentar.';
@@ -1486,7 +1533,8 @@ function endSession(preserveLocal) {
   document.getElementById('authTabsWrap').hidden = false;
   setAuthTab('login');
   renderKnown();
-  authOverlay.hidden = false;
+  openModal(authOverlay);
+  focusAuth();
 }
 /**
  * Descarga los datos del usuario desde la BD (o migra la copia local antigua).
@@ -1554,7 +1602,7 @@ function enterApp() {
   resetMarket(); // la pestaña recargará los tickers de ESTE usuario al abrirse
   resetSimulators(); // los simuladores no persisten: empiezan limpios
   refreshBackupBanner(); // aviso de copia según tu última exportación
-  authOverlay.hidden = true;
+  closeModal(authOverlay);
   document.getElementById('userEmail').textContent = currentUser.email;
   state.user.name = currentUser.name;
   document.getElementById('conflictBar').hidden = true;
@@ -1565,7 +1613,7 @@ function enterApp() {
     if (currentUser && currentUser.email === DEMO_EMAIL) track('demo_entrada');
     // Primer arranque: una sola pregunta, sin bloquear (Esc = decidir luego).
     if (!telemetryAsked && !FROM_FILE) {
-      document.getElementById('consentModal').hidden = false;
+      openModal(consentModal);
       document.getElementById('btnConsentYes').focus();
     }
     switchTab('inicio'); // al entrar siempre se muestra la vista general (+vista_inicio)
@@ -1573,7 +1621,7 @@ function enterApp() {
   renderAll();
   if (!state.entries.length) {
     document.getElementById('wName').value = currentUser.name === 'contable' ? '' : currentUser.name;
-    welcomeModal.hidden = false;
+    openModal(welcomeModal);
     document.getElementById('wName').focus();
   }
   // Copia local hecha sin conexión esperando decisión: se pregunta al entrar.
@@ -1617,11 +1665,11 @@ function openReset(stepNew) {
   document.getElementById('resetStepNew').hidden = !stepNew;
   document.getElementById('resetError').textContent = '';
   document.getElementById('resetError2').textContent = '';
-  resetModal.hidden = false;
+  openModal(resetModal);
   (document.getElementById(stepNew ? 'resetNew' : 'resetEmail') || {}).focus?.();
 }
 document.getElementById('linkReset').addEventListener('click', ev => { ev.preventDefault(); openReset(false); });
-document.getElementById('btnCancelReset').addEventListener('click', () => resetModal.hidden = true);
+document.getElementById('btnCancelReset').addEventListener('click', () => closeModal(resetModal));
 document.getElementById('btnSendReset').addEventListener('click', async () => {
   const err = document.getElementById('resetError');
   err.textContent = '';
@@ -1646,7 +1694,7 @@ document.getElementById('btnConfirmReset').addEventListener('click', async () =>
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { err.textContent = data.error || 'No se pudo completar.'; return; }
-    resetModal.hidden = true;
+    closeModal(resetModal);
     resetToken = null;
     try { history.replaceState(null, '', location.pathname); } catch {}
     setAuthTab('login');
@@ -1676,8 +1724,8 @@ async function loadSessions() {
     err.textContent = 'No se pudieron cargar las sesiones.';
   }
 }
-document.getElementById('btnSessions').addEventListener('click', () => { sessionsModal.hidden = false; loadSessions(); document.getElementById('btnCloseSessions').focus(); });
-document.getElementById('btnCloseSessions').addEventListener('click', () => sessionsModal.hidden = true);
+document.getElementById('btnSessions').addEventListener('click', () => { openModal(sessionsModal); loadSessions(); document.getElementById('btnCloseSessions').focus(); });
+document.getElementById('btnCloseSessions').addEventListener('click', () => closeModal(sessionsModal));
 // ---------- Telemetría: opt-in con interruptor simple ----------
 const telemetryModal = document.getElementById('telemetryModal');
 const consentModal = document.getElementById('consentModal');
@@ -1687,10 +1735,10 @@ function updateTelemetryState() {
 }
 document.getElementById('btnTelemetry').addEventListener('click', () => {
   document.getElementById('telemetryToggle').checked = telemetryOn;
-  telemetryModal.hidden = false; updateTelemetryState();
+  openModal(telemetryModal); updateTelemetryState();
   document.getElementById('btnCloseTelemetry').focus();
 });
-document.getElementById('btnCloseTelemetry').addEventListener('click', () => telemetryModal.hidden = true);
+document.getElementById('btnCloseTelemetry').addEventListener('click', () => closeModal(telemetryModal));
 document.getElementById('btnForwardNow').addEventListener('click', async () => {
   const fwdP = document.getElementById('forwardState');
   fwdP.hidden = false; fwdP.textContent = 'Enviando…';
@@ -1727,10 +1775,10 @@ document.getElementById('btnPassword').addEventListener('click', () => {
   document.getElementById('pwCurrent').value = '';
   document.getElementById('pwNew').value = '';
   document.getElementById('pwError').textContent = '';
-  passwordModal.hidden = false;
+  openModal(passwordModal);
   document.getElementById('pwCurrent').focus();
 });
-document.getElementById('btnCancelPw').addEventListener('click', () => passwordModal.hidden = true);
+document.getElementById('btnCancelPw').addEventListener('click', () => closeModal(passwordModal));
 document.getElementById('btnSavePw').addEventListener('click', async () => {
   const err = document.getElementById('pwError');
   err.textContent = '';
@@ -1745,7 +1793,7 @@ document.getElementById('btnSavePw').addEventListener('click', async () => {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { err.textContent = data.error || 'No se pudo cambiar la contraseña.'; return; }
-    passwordModal.hidden = true;
+    closeModal(passwordModal);
     await showAlert('Contraseña cambiada. Las demás sesiones se han cerrado.', 'Contraseña');
   } catch { err.textContent = 'Sin conexión con el servidor.'; }
 });
@@ -2233,7 +2281,7 @@ const promptModal = document.getElementById('promptModal');
 let dialogResolve = null;
 function closeDialog(modal, value) {
   if (modal.hidden) return;
-  modal.hidden = true;
+  closeModal(modal);
   if (dialogResolve) { const r = dialogResolve; dialogResolve = null; r(value); }
 }
 function showAlert(message, title = 'Aviso') {
@@ -2241,7 +2289,7 @@ function showAlert(message, title = 'Aviso') {
     document.getElementById('msgTitle').textContent = title;
     document.getElementById('msgText').textContent = message;
     dialogResolve = resolve;
-    msgModal.hidden = false;
+    openModal(msgModal);
     document.getElementById('msgOk').focus();
   });
 }
@@ -2253,7 +2301,7 @@ function showConfirm(message, opts = {}) {
     ok.textContent = opts.ok || 'Confirmar';
     ok.className = opts.okClass || 'btn danger';   // rojo por defecto: pensado para acciones destructivas
     dialogResolve = resolve;
-    confirmModal.hidden = false;
+    openModal(confirmModal);
     document.getElementById('confirmCancel').focus();
   });
 }
@@ -2270,7 +2318,7 @@ function showPrompt(message, opts = {}) {
     ok.textContent = opts.ok || 'Aceptar';
     ok.className = opts.okClass || 'btn primary';
     dialogResolve = resolve;
-    promptModal.hidden = false;
+    openModal(promptModal);
     input.focus();
   });
 }
@@ -2293,12 +2341,15 @@ document.addEventListener('keydown', e => {
   if (!msgModal.hidden) { closeDialog(msgModal); return; }
   if (!confirmModal.hidden) { closeDialog(confirmModal, false); return; }
   if (!promptModal.hidden) { closeDialog(promptModal, null); return; }
-  entryModal.hidden = true; accountModal.hidden = true; passwordModal.hidden = true; resetModal.hidden = true; csvModal.hidden = true; sessionsModal.hidden = true; telemetryModal.hidden = true; consentModal.hidden = true;
+  for (const m of [entryModal, accountModal, passwordModal, resetModal, csvModal,
+                  sessionsModal, telemetryModal, consentModal]) closeModal(m);
 });
 // Trampa de foco: el Tab no sale del modal abierto (accesibilidad)
 document.addEventListener('keydown', e => {
   if (e.key !== 'Tab') return;
-  const open = [...document.querySelectorAll('.modal-backdrop')].find(m => !m.hidden);
+  // El último visible en el DOM es el que está encima (el acceso va primero).
+  const open = [...document.querySelectorAll('.modal-backdrop, .auth-overlay')]
+    .filter(m => !m.hidden).pop();
   if (!open) return;
   const f = [...open.querySelectorAll('button, input, select, a[href]')]
     .filter(el => !el.disabled && el.offsetParent !== null);
@@ -2345,9 +2396,10 @@ async function ensureFreshShell() {
   } catch {}
 }
 async function boot() {
-  authOverlay.hidden = false;
+  openModal(authOverlay);
   setAuthTab('login');
   renderKnown();
+  focusAuth();
   try {
     const r = await fetch(api('/api/health'));
     const h = await r.json().catch(() => ({}));
@@ -2416,7 +2468,7 @@ async function boot() {
   }
 }
 /** Muestra el acceso sin borrar una posible sesión guardada (fallo de red, no de credenciales). */
-function endSessionKeepOverlay() { authOverlay.hidden = false; }
+function endSessionKeepOverlay() { openModal(authOverlay); focusAuth(); }
 document.getElementById('btnRetryBackend').addEventListener('click', boot);
 boot();
 

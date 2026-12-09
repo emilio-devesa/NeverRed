@@ -55,3 +55,26 @@ test('todos los diálogos declaran su título y no se usa prompt() nativo', () =
   assert.match(HTML, /<input type="password" id="promptInput"/);
   assert.ok(!/\bprompt\(/.test(JS), 'app.js sigue usando prompt() nativo');
 });
+
+test('la trampa de foco cubre el acceso y los modales restauran el foco (U-07)', () => {
+  // El overlay de acceso no usa .modal-backdrop: debe entrar en la trampa.
+  assert.match(JS, /querySelectorAll\('\.modal-backdrop, \.auth-overlay'\)/);
+  // El modal visible que está encima es el último del DOM.
+  assert.match(JS, /\.filter\(m => !m\.hidden\)\.pop\(\)/);
+  // Abrir/cerrar por los helpers que guardan y devuelven el foco.
+  assert.match(JS, /function openModal\(modal\)/);
+  assert.match(JS, /function closeModal\(modal\)/);
+  assert.match(JS, /const modalReturnFocus = new WeakMap\(\)/);
+  assert.match(JS, /modalReturnFocus\.get\(modal\)/);
+  assert.match(JS, /back\.isConnected && back\.offsetParent !== null\) \{/);
+  assert.ok(!/authOverlay\.hidden\s*=/.test(JS),
+    'el acceso debe abrirse y cerrarse con openModal/closeModal');
+  // El fondo queda inerte mientras el acceso bloquea la app.
+  assert.match(JS, /function setBackgroundInert\(on\)/);
+  assert.match(JS, /setAttribute\('inert'/);
+  // Al abrir el acceso se enfoca un campo real.
+  assert.match(JS, /function focusAuth\(\)/);
+  for (const fn of ['showLoadFailure', 'endSession', 'boot', 'endSessionKeepOverlay']) {
+    assert.match(JS, new RegExp(`function ${fn}\\(`), `falta ${fn}`);
+  }
+});
