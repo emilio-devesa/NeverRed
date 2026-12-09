@@ -3,10 +3,37 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, beta, 'v*-development']
   pull_request:
+  workflow_dispatch:
 
 jobs:
+  # Job rápido: sintaxis y selftest sin esperar a la matriz nativa (AD-20).
+  quick:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (Node 24)
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "20"
+      - name: Sintaxis Python
+        run: python3 -m py_compile backend/*.py backend/tests/*.py packaging/windows/selftest.py
+      - name: Sintaxis JavaScript
+        run: |
+          for f in app.js sw.js lib/*.js frontend/tests/*.js; do
+            node --check "$f"
+          done
+      - name: Sintaxis shell
+        run: |
+          for f in packaging/*.sh packaging/macos/*.sh packaging/linux/*.sh packaging/linux/AppRun; do
+            sh -n "$f"
+          done
+      - name: Selftest de Windows
+        run: python3 packaging/windows/selftest.py
+
   backend:
     runs-on: ubuntu-latest
     steps:
