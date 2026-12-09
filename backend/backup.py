@@ -13,6 +13,7 @@ Para automatizarla cada noche (cron):
 import argparse
 import os
 import sqlite3
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,28 +34,42 @@ def main():
     out = os.path.join(args.dest, name)
     # Copia consistente aunque el servidor esté en marcha: la API de backup
     # de SQLite vuelca una foto transaccional (un cp del .db con WAL activo
-    # quedaría incompleto/corrupto). Solo-legible por el dueño.
-    tmp = out + ".tmp"
-    src = sqlite3.connect("file:%s?mode=ro" % os.path.abspath(args.db), uri=True,
-                          timeout=30)
+    # quedaría incompleto/corrupto). El temporal nace 0600 con `mkstemp` y el
+    # `umask` 077 cubre los ficheros auxiliares de SQLite (S-09).
+    old_umask = os.umask(0o077)
+    fd, tmp = tempfile.mkstemp(dir=args.dest, prefix=name + ".",
+                               suffix=".tmp")
+    os.close(fd)
+    renamed = False
     try:
-        dst = sqlite3.connect(tmp)
+        src = sqlite3.connect("file:%s?mode=ro" % os.path.abspath(args.db),
+                              uri=True, timeout=30)
         try:
-            src.backup(dst)
-            dst.execute("PRAGMA journal_mode=DELETE")
-            dst.commit()
+            dst = sqlite3.connect(tmp)
+            try:
+                src.backup(dst)
+                dst.execute("PRAGMA journal_mode=DELETE")
+                dst.commit()
+            finally:
+                dst.close()
         finally:
-            dst.close()
-    finally:
-        src.close()
-    os.chmod(tmp, 0o600)
-    os.rename(tmp, out)
+            src.close()
+        os.chmod(tmp, 0o600)
+        os.rename(tmp, out)
+        renamed = True
 
-    snaps = sorted(f for f in os.listdir(args.dest)
-                   if f.startswith("neverred-") and f.endswith(".db"))
-    for old in snaps[:max(0, len(snaps) - args.keep)]:
-        os.remove(os.path.join(args.dest, old))
-    print("Backup OK: %s (conservadas: %d)" % (out, min(len(snaps), args.keep)))
+        snaps = sorted(f for f in os.listdir(args.dest)
+                       if f.startswith("neverred-") and f.endswith(".db"))
+        for old in snaps[:max(0, len(snaps) - args.keep)]:
+            os.remove(os.path.join(args.dest, old))
+        print("Backup OK: %s (conservadas: %d)" % (out, min(len(snaps), args.keep)))
+    finally:
+        os.umask(old_umask)
+        if not renamed:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
 
 if __name__ == "__main__":
