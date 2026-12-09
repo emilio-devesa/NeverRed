@@ -48,6 +48,7 @@ jobs:
           python3 backend/tests/test_integration.py 2>&1 | tail -3
           python3 backend/tests/test_docker_context.py 2>&1 | tail -3
           python3 backend/tests/test_backup.py 2>&1 | tail -3
+          python3 backend/tests/test_release_notes.py 2>&1 | tail -3
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -90,10 +91,12 @@ jobs:
                 '- **Linux (sin instalar nada)**: baja el `.AppImage`, dale\n'
                 '  permiso de ejecución y haz doble clic.\n'
                 '- **Docker** 🐳:\n'
-                '```bash\ndocker run -d --name neverred -p 8000:8000 \\\n'
+                '```bash\ndocker run -d --name neverred -p 127.0.0.1:8000:8000 \\\n'
                 '  -v neverred-data:/data --restart unless-stopped \\\n'
                 '  %s:%s\n```\n'
-                'Abrir **http://servidor:8000** y registrarse. La BD persiste en el volumen.\n'
+                'Abrir **http://127.0.0.1:8000** y registrarse. La BD persiste en el volumen.\n'
+                'Para acceder desde otro equipo, publica el puerto solo detrás de un\n'
+                'proxy con TLS (Caddy): no expongas HTTP en claro a la red.\n'
                 'Demo: `python3 backend/seed_demo.py` → demo@neverred.local / DemoNeverRed2026.'
                 % (image, tag))
           print(notes + '\n\n' + dl)

@@ -95,7 +95,9 @@ Abre entonces **http://127.0.0.1:8000** y entra: lo primero es el inicio
 de sesión (con casilla **Recuérdame** y lista de usuarios de ese
 navegador: avatar, nombre y correo enmascarado; un clic y solo pide la
 contraseña, al estilo macOS).
-Opciones del servidor: `python3 backend/server.py --port 8001 --host 0.0.0.0`.
+Opciones del servidor: `python3 backend/server.py --port 8001 --host 127.0.0.1`.
+El servidor escucha en localhost por defecto; para exponerlo en red, ponlo
+detrás de Caddy/TLS (ver [Despliegue](#despliegue)) en lugar de abrirlo en claro.
 
 Para verla con datos de ejemplo, entra como **Demo** (último en la lista
 de acceso) —o por terminal—:
@@ -282,11 +284,12 @@ docker compose up -d --build
 ### Opción B — Servidor/VPS clásico
 
 ```bash
-python3 backend/server.py --host 0.0.0.0 --port 8000
+python3 backend/server.py --host 127.0.0.1 --port 8000
 ```
 
-Para producción, sirve siempre por **HTTPS**: tras un proxy con TLS automático
-(Caddy, con ejemplo listo en `Caddyfile`) o TLS directo con
+El servidor escucha en localhost; el acceso externo debe ir por un proxy con TLS
+(Caddy, con ejemplo listo en `Caddyfile`) delante de `127.0.0.1:8000`. Para
+producción, sirve siempre por **HTTPS**: tras Caddy o con TLS directo usando
 `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`, y supervísalo
 con systemd o similar. Tras Caddy, exporta `NEVERRED_TRUST_PROXY=1` para que
 el rate-limit vea la IP real de cada cliente. Copias de seguridad:
