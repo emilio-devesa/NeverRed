@@ -46,6 +46,7 @@ jobs:
       - run: python3 backend/tests/test_telemetry_forward.py
       - run: python3 backend/tests/test_telemetry_pairing.py
       - run: python3 backend/tests/test_integration.py
+      - run: python3 backend/tests/test_docker_context.py
 
   frontend:
     runs-on: ubuntu-latest

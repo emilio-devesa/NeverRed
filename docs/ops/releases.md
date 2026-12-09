@@ -111,6 +111,29 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 -SinkUrl ''
 
 Verificar en un paquete instalado que `telemetry.conf` contiene lo esperado.
 
+## Verificación del contexto Docker
+
+El contexto de build tiene dos barreras: la allowlist de `COPY` en
+`Dockerfile` y los patrones `**/` de `.dockerignore`. El test
+`backend/tests/test_docker_context.py` comprueba ambas sin necesitar Docker.
+
+Con Docker instalado, validar con ficheros señuelo en una copia aislada:
+
+```bash
+mkdir -p backend/backups
+printf 'x' > backend/neverred.db
+printf 'x' > backend/backups/x.db
+printf 'x' > backend/market.key
+printf 'x' > backend/telemetry.conf
+printf 'x' > backend/telemetry-key
+docker build -t neverred-context-test .
+docker run --rm --entrypoint sh neverred-context-test -c \
+  'find /app \( -name "*.db" -o -name "market.key" -o -name "telemetry.conf" -o -name "telemetry-key*" \) -print'
+```
+
+La salida no debe listar ningún señuelo. Borrar los señuelos al terminar y no
+ejecutar la prueba sobre la base de datos de uso real.
+
 ## Límites conocidos de este equipo
 
 - Docker no está instalado: la imagen y `.dockerignore` no se construyen aquí.
