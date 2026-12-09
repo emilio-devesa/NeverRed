@@ -49,6 +49,7 @@ jobs:
       - run: python3 backend/tests/test_docker_context.py
       - run: python3 backend/tests/test_backup.py
       - run: python3 backend/tests/test_release_notes.py
+      - run: python3 backend/tests/test_docs_env.py
 
   frontend:
     runs-on: ubuntu-latest

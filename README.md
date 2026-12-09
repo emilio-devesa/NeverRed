@@ -106,9 +106,11 @@ de acceso) —o por terminal—:
 python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
 ```
 
-> ⚠️ Importante: abre la app desde **http://127.0.0.1:8000**, no con doble clic en `index.html`.
-> El archivo abierto directamente (`file://`) no puede guardar en la base de datos; la propia app
-> te avisa y te ofrece el enlace correcto más un botón de reintento.
+> ⚠️ Recomendado: abre la app desde **http://127.0.0.1:8000**, no con doble clic en `index.html`.
+> El modo archivo (`file://`) solo funciona si el servidor sigue arrancado en
+> `http://127.0.0.1:8000`: guarda la sesión en `localStorage` (cabecera `Bearer`, sin
+> cookie) y no tiene service worker ni caché offline. La propia app lo detecta y te
+> avisa con el enlace correcto y un botón de reintento.
 
 - La BD se crea sola en `backend/neverred.db` (tablas `users`, `sessions`, `user_data`).
 - Las contraseñas **nunca** se guardan en texto plano: hash PBKDF2-HMAC-SHA256 con sal aleatoria.
@@ -121,7 +123,9 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
   Sin SMTP, el enlace sale por la consola (desarrollo). En la app de
   escritorio esa consola no es visible: configura SMTP para recibir el enlace.
 - **Sesiones**: listado propio y rotación (`GET /api/sessions`,
-  `POST /api/sessions/rotate`); caducidad con `NEVERRED_SESSION_DAYS`.
+  `POST /api/sessions/rotate`). Caducan a los `NEVERRED_SESSION_DAYS` días
+  (30 por defecto) o, antes, tras `NEVERRED_SESSION_IDLE_DAYS` días sin uso
+  (7 por defecto).
 - **Autoapagado** (modo `.app`): `NEVERRED_QUIT_WHEN_IDLE=1` apaga el
   servidor al cerrar la última pestaña (`NEVERRED_IDLE_TIMEOUT`, 20 s).
 - **Auditoría**: `audit_log` registra accesos, cambios de clave, resets y borrados.
@@ -151,7 +155,10 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
   sincronización incremental (mejora futura, no incluida).
 - **Clave de Alpha Vantage**: se guarda en `market_keys` en claro dentro de la
   BD (creada con permisos `0600`). Protege las copias de seguridad: quien lea
-  un backup puede leer la clave.
+  un backup puede leer la clave. Si defines `NEVERRED_ALPHA_VANTAGE_KEY`, el
+  servidor la usa como respaldo para los usuarios que no han guardado la suya:
+  esa clave es compartida y la cuota diaria (25 peticiones/día) también, así
+  que el contador que ve cada usuario incluye el consumo de los demás.
 - **Cada usuario tiene su propia contabilidad aislada**: al registrar una cuenta nueva se parte del plan base vacío; al cerrar sesión se borran el estado en memoria y su copia local, y nadie hereda los datos de otro usuario. Si la sesión caduca (401) con cambios aún sin sincronizar, la copia local se conserva para recuperarla tras volver a entrar. Los tickers de Mercado y la clave de Alpha Vantage también son por usuario.
 - **Tu cuenta es tuya**: puedes cambiar la contraseña (cierra las demás sesiones) o eliminar tu cuenta y todos tus datos desde el pie de la app.
 - **Demo**: siempre la última en la lista de acceso; entrar crea o restablece
