@@ -1,11 +1,12 @@
 """Contraseñas, usuarios públicos y validación de los datos contables."""
 import hashlib
 import hmac
-import math
 import os
 import re
 import secrets
 from datetime import date as _date
+
+from money import AmountError, cents_of
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 # Los IDs acaban en atributos `data-*` del HTML: se restringen a un alfabeto
@@ -59,29 +60,29 @@ def password_ok(pw):
 VALID_TYPES = ("Activo", "Pasivo", "Patrimonio", "Ingreso", "Gasto")
 
 
-def _num(x):
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
-
-
 def _validate_lines(lines, ids):
-    """Devuelve (debe, haber, error)."""
+    """Devuelve (debe, haber, error) en céntimos enteros."""
     if not isinstance(lines, list) or len(lines) < 2:
         return 0, 0, "Todo asiento necesita al menos 2 líneas."
-    d = h = 0.0
+    d = h = 0
     for l in lines:
         if not isinstance(l, dict):
             return 0, 0, "Línea de asiento inválida."
         if l.get("accountId") not in ids:
             return 0, 0, "Línea con cuenta desconocida."
-        db, cr = l.get("debit", 0), l.get("credit", 0)
-        if not _num(db) or not _num(cr) or db < 0 or cr < 0:
+        try:
+            db = cents_of(l.get("debit", 0))
+            cr = cents_of(l.get("credit", 0))
+        except AmountError as exc:
+            return 0, 0, str(exc)
+        if db < 0 or cr < 0:
             return 0, 0, "Importes inválidos en un asiento."
         if db > 0 and cr > 0:
             return 0, 0, "Una línea no puede tener debe y haber."
         if db == 0 and cr == 0:
             return 0, 0, "Línea sin importe."
         d, h = d + db, h + cr
-    if round(d, 2) != round(h, 2) or d <= 0:
+    if d != h or d <= 0:
         return 0, 0, "Asiento descuadrado: debe ≠ haber."
     return d, h, None
 
@@ -97,6 +98,16 @@ def validate_data(body):
     seq = body.get("seq")
     if seq is not None and (not isinstance(seq, int) or isinstance(seq, bool) or seq < 1):
         return "Secuencia inválida."
+    version = body.get("schema_version")
+    if version is not None and (
+            not isinstance(version, int) or isinstance(version, bool)
+            or version not in (1, 2)):
+        return "Versión de formato no soportada."
+    # La API siempre habla en decimales; el blob interno en céntimos. Una
+    # unidad distinta solo puede venir de un cliente que no es 2.8.0/2.9.0.
+    unit = body.get("amount_unit")
+    if unit is not None and unit != "decimal":
+        return "Unidad de importe no soportada."
     currency = body.get("currency")
     if currency is not None and (
             not isinstance(currency, str) or not CURRENCY_RE.match(currency)):
@@ -118,11 +129,15 @@ def validate_data(body):
         if "code" in a and not isinstance(a["code"], str):
             return "Código de cuenta inválido."
         ids.add(a["id"])
+    entry_ids = set()
     for e in entries:
         if not isinstance(e, dict):
             return "Asiento inválido."
         if not isinstance(e.get("id"), str) or not ID_RE.match(e["id"]):
             return "Asiento sin identificador válido."
+        if e["id"] in entry_ids:
+            return "Identificador de asiento duplicado: %r." % (e["id"],)
+        entry_ids.add(e["id"])
         if not isinstance(e.get("date"), str) or not re.match(r"^\d{4}-\d{2}-\d{2}$", e["date"]):
             return "Fecha inválida en un asiento."
         try:
@@ -136,16 +151,27 @@ def validate_data(body):
     if not isinstance(budgets, dict):
         return "Presupuestos inválidos."
     for k, v in budgets.items():
-        if not isinstance(k, str) or not _num(v) or v < 0:
+        if not isinstance(k, str):
+            return "Presupuesto inválido."
+        try:
+            amount = cents_of(v)
+        except AmountError as exc:
+            return str(exc)
+        if amount < 0:
             return "Presupuesto inválido."
     rec = body.get("recurring", [])
     if not isinstance(rec, list):
         return "Recurrentes inválidos."
+    rec_ids = set()
     for r in rec:
         if not isinstance(r, dict):
             return "Plantilla recurrente inválida."
-        if "id" in r and (not isinstance(r["id"], str) or not ID_RE.match(r["id"])):
-            return "Identificador de plantilla inválido."
+        if "id" in r:
+            if not isinstance(r["id"], str) or not ID_RE.match(r["id"]):
+                return "Identificador de plantilla inválido."
+            if r["id"] in rec_ids:
+                return "Identificador de plantilla duplicado: %r." % (r["id"],)
+            rec_ids.add(r["id"])
         if not isinstance(r.get("desc"), str) or not r["desc"].strip():
             return "Plantilla recurrente sin descripción."
         if not isinstance(r.get("day"), int) or not 1 <= r["day"] <= 28:

@@ -356,6 +356,29 @@ async function run() {
       'fetch("/api/data").then(r => r.json()).then(d => d.data.entries.length)');
     assert(saved === 1, `el servidor no persistió el asiento: ${saved}`);
 
+    // D-11b: la UI no redondea en silencio más de dos decimales.
+    await cdp.evaluate('e2eClick("btnNewEntry")');
+    await cdp.waitFor('!document.getElementById("entryModal").hidden', 'modal de asiento');
+    await cdp.evaluate(`(() => {
+      document.getElementById('entryDesc').value = 'E2E subcéntimo';
+      const rows = document.querySelectorAll('#entryLines tr');
+      rows[0].querySelectorAll('input')[0].value = '1.005';
+      rows[1].querySelectorAll('input')[1].value = '1.005';
+      document.querySelectorAll('#entryLines input').forEach(
+        el => el.dispatchEvent(new Event('input', { bubbles: true })));
+      document.getElementById('btnSaveEntry').click();
+    })()`);
+    assert(!await cdp.evaluate('document.getElementById("entryModal").hidden'),
+      'el asiento con tres decimales se guardó');
+    assert(await cdp.evaluate(
+      'document.getElementById("entryError").textContent.includes("dos decimales")'),
+      'la UI no avisa de los decimales de más');
+    await cdp.evaluate('document.getElementById("btnCancelEntry").click()');
+    await cdp.waitFor('document.getElementById("entryModal").hidden', 'cierre del asiento');
+    const diag = await cdp.evaluate(
+      'fetch("/api/diagnose").then(r => r.json()).then(d => d.ok)');
+    assert(diag === true, `el diagnóstico ve problemas tras guardar: ${diag}`);
+
     // Salida: vuelve el acceso, el fondo queda inerte y el foco entra dentro.
     await cdp.evaluate('e2eClick("btnLogout")');
     await cdp.waitFor('!document.getElementById("authOverlay").hidden', 'acceso tras salir');

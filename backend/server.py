@@ -35,6 +35,14 @@ from auth import (
     verify_password,
 )
 from config import BASE_DIR, DB_PATH, VERSION  # BASE_DIR se re-exporta para tests
+from integrity import analyze_data
+from money import (
+    AmountError,
+    api_data_to_blob,
+    blob_to_api,
+    dump_blob,
+    parse_json_exact,
+)
 from market import (
     MARKET_SYMBOL_RE,
     MARKET_TTL,
@@ -594,7 +602,7 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             return auth[len("Bearer "):].strip() or None
         return None
 
-    def _read_json(self):
+    def _read_json(self, exact=False):
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -607,6 +615,8 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         try:
             raw = self.rfile.read(length)
             self._body_read = True
+            if exact:
+                return parse_json_exact(raw.decode("utf-8"))
             return json.loads(raw.decode("utf-8"))
         except Exception:
             self._body_read = True
@@ -1092,12 +1102,12 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             user_id = user["id"]
             con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                         (hash_password(DEMO_PASSWORD), user_id))
+        blob = api_data_to_blob(data)
         con.execute(
             "INSERT INTO user_data (user_id, data, updated_at, etag) VALUES (?,?,?,?) "
             "ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,"
             " updated_at=excluded.updated_at, etag=excluded.etag",
-            (user_id, json.dumps(data, ensure_ascii=False), int(time.time()),
-             etag_of(data)))
+            (user_id, dump_blob(blob), int(time.time()), etag_of(blob)))
         # La demo es efímera: ni tickers ni clave sobreviven al restablecido.
         con.execute("DELETE FROM market_tickers WHERE user_id = ?", (user_id,))
         con.execute("DELETE FROM market_keys WHERE user_id = ?", (user_id,))
@@ -1115,28 +1125,51 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             return self._send_json(401, {"error": "Sesión no válida."})
         con = db()
         row = con.execute(
+            "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
+        ).fetchone()
+        con.close()
+        try:
+            blob = json.loads(row["data"]) if row else {}
+            data = blob_to_api(blob)
+            etag = row["etag"] or etag_of(blob)
+        except AmountError as exc:
+            return self._send_json(500, {"error": str(exc)})
+        except Exception:
+            data, etag = {}, etag_of({})
+        self._extra = {"ETag": etag}
+        self._send_json(200, {"data": data})
+
+    def _api_diagnose(self):
+        """Diagnóstico de solo lectura de los datos del usuario autenticado."""
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        con = db()
+        row = con.execute(
             "SELECT data FROM user_data WHERE user_id = ?", (user["id"],)
         ).fetchone()
         con.close()
         try:
-            data = json.loads(row["data"]) if row else {}
+            blob = parse_json_exact(row["data"]) if row else {}
         except Exception:
-            data = {}
-        self._extra = {"ETag": etag_of(data)}
-        self._send_json(200, {"data": data})
+            return self._send_json(500, {"error": "Datos almacenados ilegibles."})
+        self._send_json(200, analyze_data(blob))
 
     def _api_put_data(self):
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
-        body = self._read_json()
+        body = self._read_json(exact=True)
         err = validate_data(body)
         if err:
             return self._send_json(400, {"error": err})
-        # Serialización canónica única: el mismo texto sirve para el hash y
-        # para guardar (el orden de claves JSON no cambia el contenido).
-        payload = json.dumps(body, ensure_ascii=False, sort_keys=True)
-        new_etag = hashlib.sha256(payload.encode()).hexdigest()[:32]
+        try:
+            # La API sigue siendo decimal; se guarda el blob en céntimos.
+            blob = api_data_to_blob(body)
+        except AmountError as exc:
+            return self._send_json(400, {"error": str(exc)})
+        payload = dump_blob(blob)
+        new_etag = etag_of(blob)
         want = self.headers.get("If-Match")
         now = int(time.time())
         con = db()
@@ -1150,7 +1183,7 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
                     (payload, now, new_etag, user["id"], want))
                 if cur.rowcount == 0:
                     row = con.execute(
-                        "SELECT data FROM user_data WHERE user_id=?",
+                        "SELECT data, etag FROM user_data WHERE user_id=?",
                         (user["id"],)).fetchone()
                     if row is None:
                         # Sin fila previa no hay conflicto posible: se crea.
@@ -1162,10 +1195,11 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
                     else:
                         con.rollback()
                         try:
-                            current = json.loads(row["data"])
+                            stored = json.loads(row["data"])
+                            current = blob_to_api(stored)
                         except Exception:
-                            current = {}
-                        cur_etag = etag_of(current)
+                            stored, current = {}, {}
+                        cur_etag = row["etag"] or etag_of(stored)
                         if cur_etag == want:
                             # La columna etag estaba desincronizada (fila
                             # antigua): se repara comparando el dato real.
@@ -1358,6 +1392,8 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             return self._api_me()
         if path == "/api/data":
             return self._api_get_data()
+        if path == "/api/diagnose":
+            return self._api_diagnose()
         if path == "/api/market/status":
             return self._api_market_status()
         if path == "/api/market/tickers":

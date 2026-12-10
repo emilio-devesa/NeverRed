@@ -18,6 +18,39 @@ describe('round2', () => {
     assert.equal(NR.round2(10.126), 10.13);
     assert.equal(NR.round2('7.5'), 7.5);
     assert.equal(NR.round2(null), 0);
+    assert.equal(NR.round2(-1.005), -1.01);
+  });
+});
+
+describe('céntimos exactos', () => {
+  it('convierte decimales sin errores de coma flotante', () => {
+    assert.equal(NR.toCents(0.1) + NR.toCents(0.2), 30);
+    assert.equal(NR.toCents('0.07'), 7);
+    assert.equal(NR.toCents('10.30'), 1030);
+    assert.equal(NR.toCents('-1.5'), -150);
+    assert.equal(NR.toCents('1e2'), 10000);
+    assert.equal(NR.fromCents(1234), 12.34);
+  });
+  it('redondea solo el tercer decimal, medio hacia arriba', () => {
+    assert.equal(NR.toCents('1.005'), 101);
+    assert.equal(NR.toCents('1.004'), 100);
+    assert.equal(NR.toCents('-1.005'), -101);
+  });
+  it('tolera valores vacíos o no numéricos', () => {
+    assert.equal(NR.toCents(''), 0);
+    assert.equal(NR.toCents(null), 0);
+    assert.equal(NR.toCents(undefined), 0);
+    assert.equal(NR.toCents('abc'), 0);
+  });
+  it('los totales por cuenta suman en céntimos', () => {
+    const entries = [
+      { lines: [line('banco', 0.1, 0), line('capital', 0, 0.1)] },
+      { lines: [line('banco', 0.2, 0), line('capital', 0, 0.2)] },
+      { lines: [line('banco', 0.07, 0), line('capital', 0, 0.07)] },
+    ];
+    const t = NR.totalsByAccount(ACC, entries);
+    assert.equal(t.banco.debit, 0.37);
+    assert.equal(NR.typeTotals(ACC, entries).Activo, 0.37);
   });
 });
 

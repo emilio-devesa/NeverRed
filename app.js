@@ -1049,20 +1049,37 @@ function addLine(accountId, debit, credit) {
   document.getElementById('entryLines').appendChild(tr);
   updateTotals();
 }
+function amountInput(el) {
+  const raw = String(el.value ?? '').trim();
+  if (!raw) return { cents: 0, ok: true };
+  // La API y el servidor aceptan como máximo dos decimales; no redondeamos
+  // en silencio lo que el usuario escribe.
+  if (!/^\d+(?:\.\d{0,2})?$/.test(raw)) return { cents: 0, ok: false };
+  return { cents: NR.toCents(raw), ok: true };
+}
 function readLines() {
-  return [...document.getElementById('entryLines').querySelectorAll('tr')].map(tr => ({
-    accountId: tr.querySelector('select').value,
-    debit: round2(tr.querySelectorAll('input')[0].value),
-    credit: round2(tr.querySelectorAll('input')[1].value),
-  }));
+  return [...document.getElementById('entryLines').querySelectorAll('tr')].map(tr => {
+    const debit = amountInput(tr.querySelectorAll('input')[0]);
+    const credit = amountInput(tr.querySelectorAll('input')[1]);
+    return {
+      accountId: tr.querySelector('select').value,
+      debit: NR.fromCents(debit.cents),
+      credit: NR.fromCents(credit.cents),
+      invalid: !debit.ok || !credit.ok,
+    };
+  });
 }
 function updateTotals() {
   const lines = readLines();
-  const d = round2(lines.reduce((s, l) => s + l.debit, 0));
-  const h = round2(lines.reduce((s, l) => s + l.credit, 0));
+  const d = NR.fromCents(lines.reduce((s, l) => s + NR.toCents(l.debit), 0));
+  const h = NR.fromCents(lines.reduce((s, l) => s + NR.toCents(l.credit), 0));
   document.getElementById('totalDebe').textContent = fmt(d);
   document.getElementById('totalHaber').textContent = fmt(h);
   const err = document.getElementById('entryError');
+  if (lines.some(l => l.invalid)) {
+    err.textContent = 'Cada importe admite como máximo dos decimales.';
+    return;
+  }
   err.textContent = d === h && d > 0 ? '' : `Debe (${fmt(d)}) ≠ Haber (${fmt(h)}). Ajusta los importes para poder guardar.`;
 }
 function openEntryModal(preset, editId) {
@@ -1103,14 +1120,22 @@ document.getElementById('btnQuickTransfer').addEventListener('click', () => open
 document.getElementById('btnSaveEntry').addEventListener('click', () => {
   const date = document.getElementById('entryDate').value || todayISO();
   const desc = document.getElementById('entryDesc').value.trim();
-  const lines = readLines().filter(l => l.accountId && (l.debit > 0 || l.credit > 0));
+  const rawLines = readLines();
   const err = document.getElementById('entryError');
+  if (rawLines.some(l => l.invalid)) {
+    err.textContent = 'Cada importe admite como máximo dos decimales.';
+    return;
+  }
+  const lines = rawLines.filter(l => l.accountId && (l.debit > 0 || l.credit > 0));
   if (!desc) { err.textContent = 'Pon una descripción al asiento.'; return; }
   if (lines.length < 2) { err.textContent = 'La partida doble exige al menos 2 líneas con importe.'; return; }
   if (lines.some(l => l.debit > 0 && l.credit > 0)) { err.textContent = 'Una misma línea no puede tener debe y haber a la vez.'; return; }
-  const d = round2(lines.reduce((s, l) => s + l.debit, 0));
-  const h = round2(lines.reduce((s, l) => s + l.credit, 0));
-  if (d !== h || d <= 0) { err.textContent = `Asiento descuadrado: debe (${fmt(d)}) ≠ haber (${fmt(h)}).`; return; }
+  const dCents = lines.reduce((s, l) => s + NR.toCents(l.debit), 0);
+  const hCents = lines.reduce((s, l) => s + NR.toCents(l.credit), 0);
+  if (dCents !== hCents || dCents <= 0) {
+    err.textContent = `Asiento descuadrado: debe (${fmt(NR.fromCents(dCents))}) ≠ haber (${fmt(NR.fromCents(hCents))}).`;
+    return;
+  }
   if (editingEntryId) {
     const e = state.entries.find(x => x.id === editingEntryId);
     Object.assign(e, { date, desc, lines });
@@ -1183,7 +1208,10 @@ document.getElementById('btnBackupNow').addEventListener('click', () => {
   document.getElementById('btnExport').click();
 });
 document.getElementById('btnExport').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  // El export sigue en decimales para que 2.8.0 pueda importarlo; el blob
+  // interno del servidor es el que usa céntimos enteros (schema_version 2).
+  const dump = { ...state, schema_version: 2, amount_unit: 'decimal' };
+  const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `neverred-${todayISO()}.json`; a.click();
   URL.revokeObjectURL(a.href);
@@ -1199,6 +1227,13 @@ document.getElementById('fileImport').addEventListener('change', ev => {
     try {
       const data = JSON.parse(r.result);
       if (!Array.isArray(data.accounts) || !Array.isArray(data.entries)) throw new Error('formato inválido');
+      const format = data.schema_version;
+      if (format !== undefined && (!Number.isInteger(format) || format < 1 || format > 2)) {
+        throw new Error('versión de formato no soportada');
+      }
+      if (data.amount_unit && data.amount_unit !== 'decimal') {
+        throw new Error('unidad de importe no soportada');
+      }
       state.accounts = data.accounts;
       state.entries = data.entries || [];
       state.seq = data.seq || state.entries.length + 1;
