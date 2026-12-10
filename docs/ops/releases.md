@@ -18,7 +18,7 @@
 2. **CHANGELOG:** añadir una entrada `## vX.Y.Z — resumen` en
    `CHANGELOG.md`. El workflow de release la usa para las notas.
 
-3. **Tests (5 suites backend + frontal):**
+3. **Tests (suites backend + frontal + selftest):**
 
    ```bash
    python3 backend/tests/test_server.py
@@ -26,12 +26,36 @@
    python3 backend/tests/test_telemetry_forward.py
    python3 backend/tests/test_telemetry_pairing.py
    python3 backend/tests/test_integration.py
+   python3 backend/tests/test_docker_context.py
+   python3 backend/tests/test_backup.py
+   python3 backend/tests/test_release_notes.py
+   python3 backend/tests/test_docs_env.py
+   python3 backend/tests/test_money.py
+   python3 backend/tests/test_integrity.py
+   python3 backend/tests/test_diagnose.py
+   python3 backend/tests/test_migrate.py
    node --test frontend/tests/*.test.js
+   python3 packaging/windows/selftest.py
    ```
 
-   Estado actual: 48 + 20 + 17 + 19 + 2 backend y 45 frontal = **151**.
+   Estado actual: **184** backend + **54** frontal + **28** selftest.
 
-4. **Commit y tag:**
+4. **Migración de datos (solo si cambia el formato):** con el servidor
+   detenido, revisar y migrar los importes al formato en céntimos (2.9.0):
+
+   ```bash
+   python3 backend/diagnose_data.py --db backend/neverred.db
+   python3 backend/migrate_data.py  --db backend/neverred.db            # dry-run
+   python3 backend/migrate_data.py  --db backend/neverred.db --apply
+   ```
+
+   `--apply` crea una copia verificada en `backend/backups/` antes de tocar
+   nada. Los subcéntimos y descuadres se resuelven por terminal y nunca se
+   redondean solos; si aparecen cuentas duplicadas o datos ilegibles, el
+   usuario se deja intacto y hay que revisarlo a mano. Restaurar la copia es
+   el rollback (un blob v2 no lo lee una versión anterior del servidor).
+
+5. **Commit y tag:**
 
    ```bash
    git add -A
@@ -41,7 +65,7 @@
    git push origin vX.Y.Z
    ```
 
-5. **Workflows del tag:** Release, DMG macOS, AppImage Linux y Windows.
+6. **Workflows del tag:** Release, DMG macOS, AppImage Linux y Windows.
    Comprobar que los cuatro terminan en `success` y que la Release adjunta el
    `.dmg`, el `.AppImage`, los zips de Windows y el instalador
    `NeverRed-setup-<v>.exe` (más sus `.sig`, añadidos a mano tras firmar).
@@ -49,7 +73,7 @@
    Si un workflow de empaquetado falla porque su imagen de runner se retiró,
    lánzalo a mano (`workflow_dispatch`) indicando el tag; no hay que moverlo.
 
-6. **Landing de la web (rama `docs`):** la portada no se genera desde el
+7. **Landing de la web (rama `docs`):** la portada no se genera desde el
    tag. Actualizar a mano en `docs/index.md` el badge de versión y la
    tarjeta de novedades de la nueva release, y comprobar que el enlace
    apunta a `releases/tag/vX.Y.Z`. Si solo cambia la web, no hace falta

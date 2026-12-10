@@ -166,6 +166,40 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
 
 > Sin el servidor en marcha (p. ej. abriendo `index.html` directamente), la pantalla de acceso avisará de que no hay conexión.
 
+## Integridad y migración de datos
+
+Los importes se guardan en **céntimos enteros** dentro de la base de datos
+(`schema_version: 2`), mientras que la API y el export/import JSON siguen en
+**decimales**: un export de esta versión se puede importar en la 2.8.0. El
+formato anterior (decimal) se sigue leyendo sin migrar, pero conviene pasarlo
+al nuevo. Detén el servidor antes de migrar y usa las utilidades incluidas:
+
+```bash
+python3 backend/diagnose_data.py --db backend/neverred.db   # informe, no escribe
+python3 backend/migrate_data.py  --db backend/neverred.db   # simulación (dry-run)
+python3 backend/migrate_data.py  --db backend/neverred.db --apply
+```
+
+- `diagnose_data.py` lista IDs duplicados (cuentas, asientos y recurrentes),
+  importes con más de dos decimales, asientos descuadrados con comparación
+  exacta y versiones de formato desconocidas. Acepta `--json` para revisar un
+  export, `--format json` para el informe en JSON y sale con código 1 si hay
+  hallazgos. El endpoint autenticado `GET /api/diagnose` devuelve lo mismo
+  para el usuario de la sesión.
+- `migrate_data.py` no escribe nada sin `--apply`. Antes de migrar crea una
+  copia en `backend/backups/` (o `--backup-dest`) y exige
+  `PRAGMA integrity_check` correcto; después migra cada usuario en su propia
+  transacción y verifica el resultado. Los IDs duplicados de asientos y
+  recurrentes se reparan con sufijos deterministas (`e1-r2`). Los subcéntimos
+  y los descuadres se preguntan uno a uno en una terminal interactiva y
+  **nunca se redondean solos**; sin terminal, ese usuario queda intacto y se
+  informa. Las cuentas duplicadas, los importes ilegibles y los formatos
+  desconocidos se listan y no se tocan.
+- Para volver atrás, restaura la copia previa: son bases SQLite completas. Un
+  blob ya migrado al formato 2 no lo entiende una versión anterior del
+  servidor, así que el export JSON (decimal) es la vía para mover datos entre
+  versiones.
+
 ## Qué incluye
 
 - **Asistente de inicio**: crea tu asiento de apertura (efectivo + banco − deudas = capital inicial).
@@ -198,6 +232,8 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
 
 - Todo asiento exige ≥ 2 líneas, importes > 0 y `Σ Debe = Σ Haber`.
 - Ninguna línea mezcla debe y haber.
+- Los importes admiten como máximo **dos decimales**: la base de datos guarda
+  céntimos enteros y el servidor rechaza el resto en lugar de redondearlo.
 - Activo y Gasto son de naturaleza **deudora** (suben por el debe); Pasivo, Patrimonio e Ingreso, **acreedora** (suben por el haber).
 - Ecuación verificada en vivo: `Activo = Pasivo + Patrimonio + (Ingresos − Gastos)`.
 
@@ -218,6 +254,10 @@ backend/market.py         — proxy Alpha Vantage y caché por símbolo
 backend/static.py         — lista blanca, ETag/gzip y estáticos
 backend/telemetry.py      — store, forward y relay de telemetría
 backend/backup.py         — copias de la BD con retención
+backend/money.py          — importes exactos (céntimos) y formato de datos
+backend/integrity.py      — diagnóstico compartido (duplicados, descuadres…)
+backend/diagnose_data.py  — CLI de diagnóstico de solo lectura
+backend/migrate_data.py   — migración explícita al formato 2 (céntimos)
 backend/seed_demo.py      — usuario demo con 6 meses de movimientos
 backend/tests/            — suites unittest (server, market, telemetry, integración…)
 backend/neverred.db       — base de datos (se crea al arrancar; no se versiona)
@@ -246,8 +286,9 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
 | GET | `/api/sessions` | Sesiones propias (sin exponer tokens) |
 | POST | `/api/sessions/rotate` | Cierra todas las sesiones salvo la actual |
-| GET | `/api/data` | Datos contables del usuario |
-| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado) |
+| GET | `/api/data` | Datos contables del usuario (importes en decimal) |
+| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales) |
+| GET | `/api/diagnose` | Diagnóstico de integridad de tus datos (solo lectura) |
 | GET | `/api/market/status` | ¿Hay clave propia? + nº de tickers + cuota diaria restante |
 | POST | `/api/market/key` | `{key}` guarda tu clave personal de Alpha Vantage (solo servidor) |
 | DELETE | `/api/market/key` | Olvida tu clave de Alpha Vantage |
