@@ -50,6 +50,10 @@ jobs:
       - run: python3 backend/tests/test_backup.py
       - run: python3 backend/tests/test_release_notes.py
       - run: python3 backend/tests/test_docs_env.py
+      - run: python3 backend/tests/test_money.py
+      - run: python3 backend/tests/test_integrity.py
+      - run: python3 backend/tests/test_diagnose.py
+      - run: python3 backend/tests/test_migrate.py
 
   frontend:
     runs-on: ubuntu-latest
