@@ -167,6 +167,15 @@ class DockerContextTest(unittest.TestCase):
                 "el contexto excluiría un archivo necesario: %s" % path,
             )
 
+    def test_e2e_fuera_del_contexto(self):
+        # El arnés e2e es solo de desarrollo (AD-21): no entra en la imagen.
+        patterns = _patterns()
+        for path in ("e2e/e2e.mjs", "e2e/README.md"):
+            self.assertTrue(
+                any(_matches(path, p) for p in patterns),
+                "el contexto incluiría el arnés e2e: %s" % path,
+            )
+
     def test_arbol_actual_sin_secretos_en_contexto(self):
         patterns = _patterns()
         for path in _walk():

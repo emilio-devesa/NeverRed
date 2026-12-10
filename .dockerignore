@@ -31,6 +31,7 @@ dist/
 packaging/
 frontend/
 backend/tests/
+e2e/
 README.md
 CHANGELOG.md
 Caddyfile
