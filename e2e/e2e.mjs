@@ -255,6 +255,15 @@ async function run() {
       'document.activeElement && !!document.activeElement.closest("#authOverlay")',
       'foco inicial dentro del acceso');
 
+    // A-04.0: la carcasa llega por HTTP, el aviso de file:// queda oculto y el
+    // punto de entrada ESM se sirve como JavaScript.
+    assert(await cdp.evaluate(
+      'getComputedStyle(document.getElementById("authFileWarn")).display === "none"'),
+      'el aviso de file:// sigue visible sirviendo por HTTP');
+    assert(await cdp.evaluate(
+      'fetch("/js/main.mjs").then(r => r.ok && r.headers.get("content-type").includes("javascript"))'),
+      'js/main.mjs no se sirve como JavaScript');
+
     // Registro por la interfaz.
     await cdp.evaluate('document.getElementById("tabRegister").click()');
     await cdp.waitFor('!document.getElementById("formRegister").hidden', 'formulario de alta');
@@ -348,7 +357,11 @@ async function run() {
       document.getElementById('btnSaveEntry').click();
     })()`);
     await cdp.waitFor('document.getElementById("entryModal").hidden', 'guardado del asiento');
-    await cdp.waitFor('state.entries.length === 1', 'asiento en el estado');
+    // app.js ya se evalúa como módulo (A-04.0): el estado no es global; se
+    // comprueba lo que ve el usuario en el diario.
+    await cdp.waitFor(
+      'document.getElementById("diarioList").textContent.includes("E2E asiento")',
+      'asiento en el diario');
     await cdp.waitFor(
       'document.getElementById("syncBadge").textContent.includes("sincronizado")',
       'sincronización con el servidor');

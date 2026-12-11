@@ -17,9 +17,12 @@ Con una base de datos temporal y un servidor real:
 4. Los modales de cuenta, sesiones, telemetría, contraseña, CSV y asiento
    abren, enfocan su primer campo, se cierran y el foco vuelve al disparador
    cuando corresponde (incluido `Escape`).
-5. Un asiento cuadrado creado por la UI queda en el estado y en el servidor.
-6. Al salir, vuelve el acceso, el fondo queda inerte y el foco entra dentro.
-7. No hay errores de consola (se ignora el `401` esperado del sondeo inicial).
+5. Un asiento cuadrado creado por la UI aparece en el diario y queda en el
+   servidor (el estado ya no es global: `app.js` se carga como módulo).
+6. La carcasa ESM se carga: `/js/main.mjs` responde como JavaScript y el aviso
+   de `file://` queda oculto al servir por HTTP.
+7. Al salir, vuelve el acceso, el fondo queda inerte y el foco entra dentro.
+8. No hay errores de consola (se ignora el `401` esperado del sondeo inicial).
 
 ## Requisitos
 
