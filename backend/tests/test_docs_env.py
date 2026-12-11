@@ -70,9 +70,13 @@ class ReadmeVariablesTest(unittest.TestCase):
                      "NEVERRED_DB"):
             self.assertIn(name, README, "falta %s en README" % name)
 
-    def test_modo_archivo_no_se_describe_como_imposible(self):
-        # El modo file:// guarda en la BD si el servidor sigue arrancado.
+    def test_modo_archivo_exige_http(self):
+        # ESM no funciona con file://: el README debe pedir HTTP y no prometer
+        # que abrir index.html como archivo siga sirviendo.
+        self.assertIn("módulos ES", README)
         self.assertIn("file://", README)
+        self.assertIn("http://127.0.0.1:8000", README)
+        self.assertNotIn("solo funciona si el servidor sigue arrancado", README)
         self.assertNotIn("no puede guardar en la base de datos", README)
 
 

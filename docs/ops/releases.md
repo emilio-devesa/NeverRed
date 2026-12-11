@@ -6,14 +6,19 @@
 
 ## Checklist
 
-1. **Versión en los tres sitios:**
-   - `VERSION` en `backend/config.py`
-   - `NEVERRED_BUILD` en `app.js`
-   - `styles.css?v=X.Y.Z` en `index.html`
+1. **Carcasa y versión son identificadores distintos:**
+   - `VERSION` en `backend/config.py` — versión de release (`X.Y.Z`).
+   - `SHELL` en `backend/config.py` — identificador de carcasa; debe ser el
+     mismo que `NEVERRED_BUILD` en `app.js` y que `styles.css?v=` en
+     `index.html`. `/api/health` lo publica como `build` y el frontal
+     refresca la carcasa si no coincide.
+   - Subir `SHELL`, `NEVERRED_BUILD` y `styles.css?v=` siempre que cambie
+     cualquier asset de la carcasa, aunque no cambie la versión.
+   - Subir `CACHE` en `sw.js` (por ejemplo `neverred-v12`) si cambian la
+     carcasa o el propio service worker. Sin esto se puede servir CSS viejo
+     con HTML nuevo.
 
-   Si cambia la carcasa o el service worker, subir también `CACHE` en
-   `sw.js` (por ejemplo `neverred-v8`). Sin esto se puede servir CSS viejo
-   con HTML nuevo.
+   `frontend/tests/shell.test.mjs` falla si los tres valores divergen.
 
 2. **CHANGELOG:** añadir una entrada `## vX.Y.Z — resumen` en
    `CHANGELOG.md`. El workflow de release la usa para las notas.
@@ -34,11 +39,11 @@
    python3 backend/tests/test_integrity.py
    python3 backend/tests/test_diagnose.py
    python3 backend/tests/test_migrate.py
-   node --test frontend/tests/*.test.js
+   node --test frontend/tests/*.test.mjs
    python3 packaging/windows/selftest.py
    ```
 
-   Estado actual: **184** backend + **54** frontal + **28** selftest.
+   Estado actual: **184** backend + **63** frontal + **28** selftest.
 
 4. **Migración de datos (solo si cambia el formato):** con el servidor
    detenido, revisar y migrar los importes al formato en céntimos (2.9.0):

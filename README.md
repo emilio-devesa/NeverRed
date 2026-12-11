@@ -106,18 +106,18 @@ de acceso) —o por terminal—:
 python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
 ```
 
-> ⚠️ Recomendado: abre la app desde **http://127.0.0.1:8000**, no con doble clic en `index.html`.
-> El modo archivo (`file://`) solo funciona si el servidor sigue arrancado en
-> `http://127.0.0.1:8000`: guarda la sesión en `localStorage` (cabecera `Bearer`, sin
-> cookie) y no tiene service worker ni caché offline. La propia app lo detecta y te
-> avisa con el enlace correcto y un botón de reintento.
+> ⚠️ Abre siempre la app desde **http://127.0.0.1:8000**, no con doble clic en
+> `index.html`. La carcasa usa **módulos ES** (`js/main.mjs`), que el navegador no
+> carga con `file://`; abrir el archivo directamente ya no funciona y la página
+> muestra un aviso con la dirección correcta. Sin HTTP tampoco hay sesión por
+> cookie ni service worker.
 
 - La BD se crea sola en `backend/neverred.db` (tablas `users`, `sessions`, `user_data`).
 - Las contraseñas **nunca** se guardan en texto plano: hash PBKDF2-HMAC-SHA256 con sal aleatoria.
 - Las sesiones usan token aleatorio con caducidad de 30 días, servido en
   **cookie `HttpOnly` + `SameSite=Lax`** (`Secure` con TLS). En la BD solo se
   guarda el **hash SHA-256** del token; el valor en claro vive en la cookie.
-  El `Bearer` solo se usa en el modo archivo local.
+  El token nunca se expone al JavaScript del frontal.
 - **Recuperar contraseña**: enlace de un solo uso (1 h) por correo con SMTP
   estándar (`NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM`, `NEVERRED_APP_URL`).
   Sin SMTP, el enlace sale por la consola (desarrollo). En la app de
@@ -242,8 +242,10 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 ```
 index.html                — vistas + modales + acceso + registro del SW
 styles.css                — tema oscuro/claro, responsive
-app.js                    — estado, render y sincronización (sin librerías)
+js/main.mjs               — punto de entrada ESM (carga app.js; módulos en A-04.1)
+app.js                    — estado, render y sincronización (monolito transitorio)
 lib/contabilidad.js       — lógica contable pura (navegador y tests node)
+lib/served.js             — marca la carcasa servida por HTTP (aviso de file://)
 icon.svg                  — icono pixelado estilo panel de bolsa
 manifest.webmanifest, sw.js — PWA instalable con carcasa offline
 backend/server.py         — API HTTP, rutas y arranque (solo stdlib)
@@ -298,10 +300,20 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | DELETE | `/api/market/tickers?symbol=X` | Quita un ticker (la serie en caché se conserva) |
 | GET | `/api/market/history?symbol=X` | Serie diaria de cierre (~100 sesiones; sin ajustar, la ajustada es premium) + mín/máx/variación + dividendos/splits (`&refresh=1` fuerza descarga) |
 | POST | `/api/ping` | `{tab}` latido de pestaña para el autoapagado (sin auth) |
-| GET | `/api/health` | Salud del servicio → `200 {ok: true, version}` (usado por Docker) |
+| GET | `/api/health` | Salud del servicio → `200 {ok: true, version, build}` (usado por Docker) |
 | POST | `/api/telemetry` | Telemetría opt-in (solo conteos; 403 sin consentimiento) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |
 | PUT | `/api/telemetry-consent` | Activa o desactiva (desactivar borra lo acumulado) |
+
+### Carcasa, caché y versiones
+
+El identificador de carcasa `SHELL` (`backend/config.py`) es independiente de la
+versión de release. Debe coincidir con `NEVERRED_BUILD` (`app.js`) y con
+`styles.css?v=` (`index.html`): `/api/health` lo publica como `build` y el
+frontal comprueba al arrancar que la carcasa cargada es la misma que sirve el
+servidor (si no, limpia service worker y cachés y recarga). Súbelo —y también
+`CACHE` en `sw.js`— al cambiar cualquier asset de la carcasa, aunque no cambie
+la versión. `frontend/tests/shell.test.mjs` falla si los tres valores divergen.
 
 ## Despliegue
 
@@ -350,15 +362,19 @@ o por cron cada noche (ver cabecera del script). La app también permite
 Exportar JSON manual. Tests:
 
 ```bash
-python3 backend/tests/test_server.py   # backend: 48 tests (solo stdlib)
+python3 backend/tests/test_server.py   # backend: 56 tests (solo stdlib)
 python3 backend/tests/test_market.py    # mercado: 20 tests (sin red, con mock)
 python3 backend/tests/test_telemetry_forward.py   # forward: 17 tests
 python3 backend/tests/test_telemetry_pairing.py   # emparejamiento: 19 tests
 python3 backend/tests/test_integration.py   # integración HTTP: 2 tests
-node --test frontend/tests/*.test.js    # frontal: 45 tests (contabilidad, mercado, simuladores, SW y accesibilidad; sin dependencias)
+python3 backend/tests/test_money.py     # céntimos y formato de datos: 10 tests
+python3 backend/tests/test_integrity.py # diagnóstico de datos: 19 tests
+python3 backend/tests/test_diagnose.py  # CLI de diagnóstico: 10 tests
+python3 backend/tests/test_migrate.py   # migración y copia previa: 19 tests
+node --test frontend/tests/*.test.mjs   # frontal: 63 tests ESM (contabilidad, mercado, simuladores, SW, carcasa y accesibilidad; sin dependencias)
 ```
 
-Total: **151** (106 backend + 45 frontal). Además el selftest de Windows (28) corre en su máquina.
+Total: **247** (184 backend + 63 frontal). Además el selftest de Windows (28) corre en su máquina.
 
 ## Releases (automáticas con GitHub Actions)
 
@@ -372,11 +388,11 @@ git tag -a v1.3.0 -m "NeverRed v1.3.0" && git push origin v1.3.0
 ```
 
 Antes del tag: deja el árbol limpio (`git status`) y actualiza este README si
-hay cambios visibles. Al subir versión, actualiza **los tres sitios**:
-`VERSION` en `backend/config.py`, `NEVERRED_BUILD` en `app.js` y
-`styles.css?v=X.Y.Z` en `index.html` (si no coinciden, el frontal se
-autorrefresca en bucle o sirve CSS viejo). Si cambia la carcasa o el service
-worker, sube también `CACHE` en `sw.js`.
+hay cambios visibles. La versión de release (`VERSION` en `backend/config.py`)
+y el identificador de carcasa (`SHELL` en `backend/config.py`) son distintos:
+`SHELL` debe coincidir con `NEVERRED_BUILD` en `app.js` y con
+`styles.css?v=` en `index.html` (ver [Carcasa, caché y versiones](#carcasa-caché-y-versiones)).
+Si cambia la carcasa o el service worker, sube también `CACHE` en `sw.js`.
 
 ### Telemetría de uso (beta, opcional)
 
