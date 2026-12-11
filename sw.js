@@ -1,12 +1,28 @@
 /* NeverRed service worker: la carcasa funciona sin conexión; la API siempre va a red.
  * HTML/JS/CSS en red-primero para recibir actualizaciones; el resto, caché-primero. */
-const CACHE = 'neverred-v12';
+const CACHE = 'neverred-v13';
 const MAX_ENTRIES = 40;
-const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'js/main.mjs',
+const ASSETS = [
+  './', 'index.html', 'styles.css', 'app.js', 'js/auth.mjs',
+  'js/core/api.mjs', 'js/core/constants.mjs', 'js/core/format.mjs',
+  'js/core/nr.mjs', 'js/core/store.mjs', 'js/core/sync.mjs',
+  'js/core/telemetry.mjs', 'js/core/util.mjs', 'js/data/backup.mjs',
+  'js/data/csv.mjs', 'js/data/welcome.mjs', 'js/main.mjs',
+  'js/ui/dialogs.mjs', 'js/ui/nav.mjs', 'js/ui/settings.mjs',
+  'js/views/accounts.mjs', 'js/views/dashboard.mjs', 'js/views/journal.mjs',
+  'js/views/ledger.mjs', 'js/views/reports.mjs', 'js/views/tools.mjs',
   'lib/contabilidad.js', 'lib/served.js', 'icon.svg', 'manifest.webmanifest'];
-const SHELL = new Set(['/', '/index.html', '/styles.css', '/app.js',
-  '/js/main.mjs', '/lib/contabilidad.js', '/lib/served.js', '/icon.svg',
-  '/manifest.webmanifest']);
+const SHELL = new Set([
+  '/', '/index.html', '/styles.css', '/app.js', '/js/auth.mjs',
+  '/js/core/api.mjs', '/js/core/constants.mjs', '/js/core/format.mjs',
+  '/js/core/nr.mjs', '/js/core/store.mjs', '/js/core/sync.mjs',
+  '/js/core/telemetry.mjs', '/js/core/util.mjs', '/js/data/backup.mjs',
+  '/js/data/csv.mjs', '/js/data/welcome.mjs', '/js/main.mjs',
+  '/js/ui/dialogs.mjs', '/js/ui/nav.mjs', '/js/ui/settings.mjs',
+  '/js/views/accounts.mjs', '/js/views/dashboard.mjs',
+  '/js/views/journal.mjs', '/js/views/ledger.mjs', '/js/views/reports.mjs',
+  '/js/views/tools.mjs', '/lib/contabilidad.js', '/lib/served.js',
+  '/icon.svg', '/manifest.webmanifest']);
 const NET_FIRST = /(\.html|\.m?js|\.css|\.webmanifest|\/)$/;
 
 function isShell(key) {

@@ -9,8 +9,16 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-const HTML = fs.readFileSync(path.join(HERE, '../../index.html'), 'utf8');
-const JS = fs.readFileSync(path.join(HERE, '../../app.js'), 'utf8');
+const ROOT = path.join(HERE, '../..');
+const HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+// A-04.1: la lógica vive repartida en módulos; la comprobación estática se hace
+// sobre el conjunto (app.js + js/**/*.mjs) para no depender de un monolito.
+const JS = [
+  fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'),
+  ...fs.readdirSync(path.join(ROOT, 'js'), { recursive: true })
+    .filter(f => f.endsWith('.mjs'))
+    .map(f => fs.readFileSync(path.join(ROOT, 'js', f), 'utf8')),
+].join('\n');
 const VIEWS = ['inicio', 'diario', 'mayor', 'cuentas', 'informes', 'herramientas'];
 
 test('las pestañas principales declaran el patrón ARIA completo', () => {

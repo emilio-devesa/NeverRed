@@ -50,6 +50,15 @@ describe('carcasa ESM', () => {
       CONFIG, 'VERSION'), 'el build id no debe ser la versión de release');
   });
 
+  it('el service worker precarga todos los módulos del frontal', () => {
+    const assets = match1(/const ASSETS = \[([\s\S]*?)\];/, SW, 'ASSETS');
+    const list = [...assets.matchAll(/'([^']+)'/g)].map(m => m[1]);
+    const modules = fs.readdirSync(path.join(ROOT, 'js'), { recursive: true })
+      .filter(f => f.endsWith('.mjs'))
+      .map(f => 'js/' + f.split(path.sep).join('/'));
+    for (const m of modules) assert.ok(list.includes(m), 'ASSETS no incluye ' + m);
+  });
+
   it('el service worker precarga toda la carcasa', () => {
     const assets = match1(/const ASSETS = \[([\s\S]*?)\];/, SW, 'ASSETS');
     const shell = match1(/const SHELL = new Set\(\[([\s\S]*?)\]\);/, SW, 'SHELL');

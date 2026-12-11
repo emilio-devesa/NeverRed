@@ -1,7 +1,6 @@
-/* Punto de entrada ESM de NeverRed (A-04.0).
+/* Punto de entrada ESM de NeverRed (A-04.0/A-04.1).
  *
- * De momento solo carga el monolito app.js, que se evalúa como módulo. La
- * extracción por módulos (store, api, vistas…) llega en A-04.1; hasta
- * entonces este archivo es el único punto de arranque y app.js conserva todo
- * el estado y los listeners. */
+ * Carga el módulo de composición, que construye el contexto compartido y
+ * arranca la aplicación. Este archivo es el único punto de arranque que
+ * declara index.html; la lógica vive en js/core, js/ui, js/views y js/data. */
 import '../app.js';
