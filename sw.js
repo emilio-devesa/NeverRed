@@ -1,13 +1,27 @@
 /* NeverRed service worker: la carcasa funciona sin conexión; la API siempre va a red.
  * HTML/JS/CSS en red-primero para recibir actualizaciones; el resto, caché-primero. */
-const CACHE = 'neverred-v11';
+const CACHE = 'neverred-v12';
 const MAX_ENTRIES = 40;
-const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'lib/contabilidad.js', 'icon.svg', 'manifest.webmanifest'];
-const SHELL = new Set(['/', '/index.html', '/styles.css', '/app.js', '/lib/contabilidad.js', '/icon.svg', '/manifest.webmanifest']);
-const NET_FIRST = /(\.html|\.js|\.css|\.webmanifest|\/)$/;
+const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'js/main.mjs',
+  'lib/contabilidad.js', 'lib/served.js', 'icon.svg', 'manifest.webmanifest'];
+const SHELL = new Set(['/', '/index.html', '/styles.css', '/app.js',
+  '/js/main.mjs', '/lib/contabilidad.js', '/lib/served.js', '/icon.svg',
+  '/manifest.webmanifest']);
+const NET_FIRST = /(\.html|\.m?js|\.css|\.webmanifest|\/)$/;
 
 function isShell(key) {
   try { return SHELL.has(new URL(key.url).pathname); } catch { return false; }
+}
+
+/** Respaldo sin red. Si falta un módulo o CSS, nunca devuelve HTML (el
+ * navegador fallaría con un error de MIME confuso); el resto cae a
+ * index.html para que la carcasa siga funcionando (RC-03). */
+function offlineFallback(req, url) {
+  return caches.match(req, { ignoreSearch: true }).then(hit => {
+    if (hit) return hit;
+    if (/\.(?:m?js|css)$/.test(url.pathname)) return Response.error();
+    return caches.match('index.html');
+  });
 }
 
 async function trim(cache) {
@@ -50,7 +64,7 @@ self.addEventListener('fetch', e => {
       fetch(e.request).then(r => {
         stash(CACHE, e.request, r);
         return r;
-      }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(hit => hit || caches.match('index.html')))
+      }).catch(() => offlineFallback(e.request, u))
     );
     return;
   }
@@ -58,6 +72,6 @@ self.addEventListener('fetch', e => {
     caches.match(e.request).then(hit => hit || fetch(e.request).then(r => {
       stash(CACHE, e.request, r);
       return r;
-    }).catch(() => caches.match('index.html')))
+    }).catch(() => offlineFallback(e.request, u)))
   );
 });
