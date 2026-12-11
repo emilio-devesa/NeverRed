@@ -2,9 +2,11 @@
 'use strict';
 
 const LS_KEY = 'neverred_v1';
-// Versión de esta carcasa: debe subir con cada release (ver checklist).
-// Si el servidor informa otra, la carcasa está obsoleta y se refresca sola.
-const NEVERRED_BUILD = '2.8.0';
+// Identificador de esta carcasa (assets del frontal), independiente de la
+// versión de release. Debe coincidir con SHELL (backend/config.py) y con
+// styles.css?v= (index.html); /api/health lo publica para detectar carcasas
+// mezcladas. Súbelo al cambiar cualquier asset de la carcasa.
+const NEVERRED_BUILD = '2026-12-11.1';
 // Lógica contable pura compartida con los tests (lib/contabilidad.js)
 const TYPES = NR.TYPES;
 const DEBIT_NATURE = NR.DEBIT_NATURE;
@@ -27,8 +29,6 @@ const BASE_ACCOUNTS = [
 
 // ---------- Estado ----------
 let currentUser = null;
-let sessionToken = null;
-try { sessionToken = localStorage.getItem('neverred_session') || null; } catch { sessionToken = null; }
 let state = load() || { user: { name: '', currency: 'EUR' }, accounts: [], entries: [], seq: 1 };
 if (!state.accounts.length && !state.entries.length && !localStorage.getItem(LS_KEY)) {
   state.accounts = BASE_ACCOUNTS.map((a) => ({ id: uid(), ...a, archived: false }));
@@ -120,7 +120,7 @@ let telemetryOn = false;
 let telemetryAsked = true; // si el servidor no dice lo contrario, no preguntar
 let telemetryQueue = [];
 function track(event, props) {
-  if (!telemetryOn || FROM_FILE) return;
+  if (!telemetryOn) return;
   telemetryQueue.push({ event, props: props || {} });
   if (telemetryQueue.length > 500) telemetryQueue.splice(0, telemetryQueue.length - 500);
 }
@@ -142,7 +142,7 @@ document.addEventListener('visibilitychange', () => {
 async function loadTelemetryConsent() {
   telemetryOn = false;
   telemetryAsked = true;
-  if (FROM_FILE || !currentUser) return;
+  if (!currentUser) return;
   try {
     const res = await fetch(api('/api/telemetry-consent'), { headers: authHeaders() });
     const data = await res.json().catch(() => ({}));
@@ -171,13 +171,13 @@ function save() {
 }
 /** Sube los datos a la base de datos (con anti-rebote para no saturar la API). */
 function queueSync() {
-  if (!sessionToken && !currentUser) return;
+  if (!currentUser) return;
   setSync(offlineMode ? 'offline' : 'dirty');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(syncToServer, 800);
 }
 async function syncToServer(force) {
-  if (!sessionToken && !currentUser) return null;
+  if (!currentUser) return null;
   if (offlineMode && !force) {
     // Sin conflicto resuelto no se escribe: podría pisar la copia del servidor.
     setSync('offline');
@@ -1299,19 +1299,11 @@ document.getElementById('btnStartWelcome').addEventListener('click', () => {
 });
 
 // ---------- Autenticación (registro/login contra la BD) ----------
-// Si la página se abrió como archivo local (file://), la API vive en el servidor local.
-function apiBase() {
-  if (location.protocol !== 'file:') return '';
-  return 'http://127.0.0.1:8000';
-}
-const API_BASE = apiBase();
-const api = p => API_BASE + p;
-const FROM_FILE = location.protocol === 'file:';
-// Sesión por cookie HttpOnly; el token Bearer solo se usa en modo archivo local.
+// Same-origin: la API vive en el mismo servidor que sirve la carcasa.
+const api = p => p;
+// Sesión por cookie HttpOnly; el navegador la envía sola y el JS no ve el token.
 function authHeaders(extra) {
-  const h = Object.assign({ 'Content-Type': 'application/json' }, extra);
-  if (FROM_FILE && sessionToken) h['Authorization'] = 'Bearer ' + sessionToken;
-  return h;
+  return Object.assign({ 'Content-Type': 'application/json' }, extra);
 }
 const authOverlay = document.getElementById('authOverlay');
 const authNote = document.getElementById('authBackendNote');
@@ -1382,11 +1374,10 @@ async function enterDemo() {
       authNote.textContent = data.error || 'No se pudo preparar la demo.';
       return;
     }
-    startSession(data.token, data.user);
+    startSession(data.user);
   } catch {
-    authNote.textContent = FROM_FILE
-      ? 'No se pudo contactar con la API en http://127.0.0.1:8000.'
-      : 'Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py';
+    authNote.textContent =
+      'Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py';
   }
 }
 document.getElementById('knownList').addEventListener('click', ev => {
@@ -1443,15 +1434,14 @@ async function handleAuth(endpoint, payload, errEl) {
       body: JSON.stringify(payload),
     });
   } catch {
-    errEl.textContent = FROM_FILE
-      ? 'No se pudo contactar con la API en http://127.0.0.1:8000. Comprueba que el servidor está arrancado (python3 backend/server.py) o, mejor, abre http://127.0.0.1:8000 en el navegador.'
-      : 'Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py';
+    errEl.textContent =
+      'Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py';
     return;
   }
   let data = {};
   try { data = await res.json(); } catch {}
   if (!res.ok) { errEl.textContent = data.error || 'Error inesperado.'; return; }
-  startSession(data.token, data.user);
+  startSession(data.user);
 }
 document.getElementById('formRegister').addEventListener('submit', ev => {
   ev.preventDefault();
@@ -1476,16 +1466,12 @@ document.getElementById('btnLogout').addEventListener('click', async () => {
   endSession();
 });
 
-function startSession(token, user) {
-  // En modo servidor manda la cookie HttpOnly (el token no se guarda en JS);
-  // en modo archivo se conserva el Bearer en localStorage.
-  sessionToken = FROM_FILE ? token : null;
+function startSession(user) {
+  // La cookie HttpOnly manda; el token nunca se guarda en JS. Se limpia el
+  // resto de `neverred_session` que pudieran dejar versiones anteriores.
   currentUser = user;
   rememberKnown(user);
-  try {
-    if (FROM_FILE) localStorage.setItem('neverred_session', token);
-    else localStorage.removeItem('neverred_session');
-  } catch {}
+  try { localStorage.removeItem('neverred_session'); } catch {}
   clearDiarioFilters(); diarioMonth = NR.currentMonth(); pnlMonth = NR.currentMonth();
   pnlMonthly = false;
   mayorMonthly = false; mayorMonth = NR.currentMonth();
@@ -1506,9 +1492,8 @@ async function loadWithRetry() {
 function showLoadFailure() {
   openModal(authOverlay);
   focusAuth();
-  authNote.textContent = FROM_FILE
-    ? 'No se pudo cargar tu contabilidad desde http://127.0.0.1:8000. Comprueba que el servidor sigue arrancado y pulsa Reintentar.'
-    : 'No se pudo cargar tu contabilidad del servidor. Comprueba la conexión y pulsa Reintentar.';
+  authNote.textContent =
+    'No se pudo cargar tu contabilidad del servidor. Comprueba la conexión y pulsa Reintentar.';
   document.getElementById('btnRetryBackend').hidden = false;
   document.getElementById('btnWorkOffline').hidden = false;
 }
@@ -1556,7 +1541,7 @@ function endSession(preserveLocal) {
   hideOfflineBar();
   pendingConflict = null;
   telemetryQueue = []; // los eventos sin enviar de esta sesión se descartan
-  sessionToken = null; currentUser = null;
+  currentUser = null;
   clearTimeout(saveTimer);
   state = freshState(''); // que el siguiente usuario no vea ni herede nada del anterior
   resetMarket(); // tampoco tickers ni gráficas de Mercado del anterior
@@ -1647,7 +1632,7 @@ function enterApp() {
     track('app_opened');
     if (currentUser && currentUser.email === DEMO_EMAIL) track('demo_entrada');
     // Primer arranque: una sola pregunta, sin bloquear (Esc = decidir luego).
-    if (!telemetryAsked && !FROM_FILE) {
+    if (!telemetryAsked) {
       openModal(consentModal);
       document.getElementById('btnConsentYes').focus();
     }
@@ -2402,14 +2387,17 @@ async function pingBackend() {
 // servidor (p. ej. SW atascado o paquete a medias), limpia SW+cachés y recarga.
 async function ensureFreshShell() {
   try {
-    if ('serviceWorker' in navigator && !FROM_FILE) {
+    if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) reg.update();
     }
     const res = await fetch(api('/api/health'));
     const h = await res.json().catch(() => ({}));
-    if (!h.version) return;
-    if (h.version === NEVERRED_BUILD) {
+    // `build` es el identificador de carcasa; `version` cubre servidores 2.8.0
+    // que aún no lo publican.
+    const serverBuild = h.build || h.version;
+    if (!serverBuild) return;
+    if (serverBuild === NEVERRED_BUILD) {
       try { sessionStorage.removeItem('nr_fresh'); } catch {}
       return;
     }
@@ -2442,18 +2430,10 @@ async function boot() {
   } catch {}
   document.getElementById('btnRetryBackend').hidden = true;
   document.getElementById('btnWorkOffline').hidden = true;
-  const fileWarn = document.getElementById('authFileWarn');
-  fileWarn.hidden = !FROM_FILE;
-  if (FROM_FILE) {
-    authNote.innerHTML = 'Has abierto <code>index.html</code> como archivo. Lo recomendable es usar ' +
-      '<a href="http://127.0.0.1:8000">http://127.0.0.1:8000</a> con el servidor arrancado. Intento conectar de todos modos…';
-  } else {
-    authNote.textContent = 'Conectando con la base de datos…';
-  }
+  authNote.textContent = 'Conectando con la base de datos…';
   if (!await pingBackend()) {
-    authNote.textContent = FROM_FILE
-      ? 'Sin conexión con http://127.0.0.1:8000. Arranca el servidor con: python3 backend/server.py (o abre esa URL si ya lo hiciste).'
-      : 'Sin conexión con el servidor. Arráncalo con: python3 backend/server.py y pulsa Reintentar.';
+    authNote.textContent =
+      'Sin conexión con el servidor. Arráncalo con: python3 backend/server.py y pulsa Reintentar.';
     document.getElementById('btnRetryBackend').hidden = false;
     endSessionKeepOverlay();
     return;
@@ -2465,40 +2445,18 @@ async function boot() {
     try { history.replaceState(null, '', location.pathname); } catch {}
     openReset(true); return; // viene del enlace del correo
   }
-  if (!sessionToken) {
-    if (!FROM_FILE) {
-      // Sin token en localStorage la sesión puede seguir viva en la cookie
-      // HttpOnly: se intenta antes de rendirse al login (p. ej. tras F5).
-      authNote.textContent = 'Recuperando tu sesión…';
-      try {
-        const res = await fetch(api('/api/me'), { headers: authHeaders() });
-        if (!res.ok) throw new Error('sin sesión');
-        const { user } = await res.json();
-        currentUser = user;
-        if (!(await loadWithRetry())) return;
-        enterApp();
-        return;
-      } catch { /* sin sesión válida: cae al login de abajo */ }
-    }
-    authNote.textContent = FROM_FILE
-      ? 'Conectado con la base de datos ✓ Regístrate (o mejor: abre http://127.0.0.1:8000).'
-      : 'Regístrate con tu correo y una contraseña para empezar.';
-    return;
-  }
+  // La sesión vive en la cookie HttpOnly: se intenta recuperar antes de
+  // rendirse al login (p. ej. tras F5). Nunca hay token en JS.
   authNote.textContent = 'Recuperando tu sesión…';
   try {
     const res = await fetch(api('/api/me'), { headers: authHeaders() });
     if (!res.ok) throw new Error('sin sesión');
     const { user } = await res.json();
     currentUser = user;
-    if (!FROM_FILE) { // la cookie manda: olvida tokens Bearer antiguos
-      sessionToken = null;
-      try { localStorage.removeItem('neverred_session'); } catch {}
-    }
     if (!(await loadWithRetry())) return;
     enterApp();
   } catch {
-    endSession(true);
+    try { localStorage.removeItem('neverred_session'); } catch {}
     authNote.textContent = 'Regístrate con tu correo y una contraseña para empezar.';
   }
 }
@@ -2507,8 +2465,8 @@ function endSessionKeepOverlay() { openModal(authOverlay); focusAuth(); }
 document.getElementById('btnRetryBackend').addEventListener('click', boot);
 boot();
 
-// PWA: carcasa offline (solo en modo servidor; la API siempre necesita red)
-if ('serviceWorker' in navigator && !FROM_FILE) {
+// PWA: carcasa offline (la API siempre necesita red)
+if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').catch(() => {});
   // Si el SW instala una versión nueva habiendo ya una activa, recarga solo

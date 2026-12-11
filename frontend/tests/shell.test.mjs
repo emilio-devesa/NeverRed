@@ -1,0 +1,87 @@
+// Infraestructura de la carcasa ESM (A-04.0, RC-01…RC-06).
+// Primer test en ESM (.mjs): no hay package.json; los módulos del frontal que
+// se puedan probar en Node serán .mjs y se importarán desde aquí.
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const exists = rel => fs.existsSync(path.join(ROOT, rel));
+
+const CONFIG = read('backend/config.py');
+const APP = read('app.js');
+const HTML = read('index.html');
+const SW = read('sw.js');
+
+function match1(re, text, what) {
+  const m = re.exec(text);
+  assert.ok(m, 'no se encontró ' + what);
+  return m[1];
+}
+
+describe('carcasa ESM', () => {
+  it('index.html carga el punto de entrada ESM', () => {
+    assert.match(HTML, /<script type="module" src="js\/main\.mjs"><\/script>/);
+    assert.doesNotMatch(HTML, /<script src="app\.js"><\/script>/);
+    assert.ok(exists('js/main.mjs'), 'falta js/main.mjs');
+    assert.match(read('js/main.mjs'), /import '\.\.\/app\.js';/);
+  });
+
+  it('las utilidades clásicas se cargan antes que el módulo', () => {
+    const lib = HTML.indexOf('src="lib/contabilidad.js"');
+    const served = HTML.indexOf('src="lib/served.js"');
+    const main = HTML.indexOf('type="module" src="js/main.mjs"');
+    assert.ok(lib !== -1 && served !== -1 && main !== -1);
+    assert.ok(lib < main && served < main);
+    assert.ok(exists('lib/served.js'), 'falta lib/served.js');
+  });
+
+  it('el build id de la carcasa es único y no es la versión de release', () => {
+    const shell = match1(/^SHELL = "([^"]+)"/m, CONFIG, 'SHELL en config.py');
+    const build = match1(/const NEVERRED_BUILD = '([^']+)';/, APP, 'NEVERRED_BUILD en app.js');
+    const bust = match1(/styles\.css\?v=([^"'&]+)/, HTML, 'styles.css?v=');
+    assert.ok(shell && build && bust);
+    assert.equal(build, shell, 'app.js y backend/config.py usan build ids distintos');
+    assert.equal(bust, shell, 'styles.css?v= y backend/config.py usan build ids distintos');
+    assert.notEqual(shell, match1(/VERSION = os\.environ\.get\("NEVERRED_VERSION", "([^"]+)"\)/,
+      CONFIG, 'VERSION'), 'el build id no debe ser la versión de release');
+  });
+
+  it('el service worker precarga toda la carcasa', () => {
+    const assets = match1(/const ASSETS = \[([\s\S]*?)\];/, SW, 'ASSETS');
+    const shell = match1(/const SHELL = new Set\(\[([\s\S]*?)\]\);/, SW, 'SHELL');
+    const list = [...assets.matchAll(/'([^']+)'/g)].map(m => m[1]);
+    const set = [...shell.matchAll(/'([^']+)'/g)].map(m => m[1]);
+    for (const asset of list) {
+      const url = asset === './' ? '/' : '/' + asset;
+      assert.ok(set.includes(url), 'SHELL no incluye ' + url);
+      const disk = asset === './' ? 'index.html' : asset;
+      assert.ok(exists(disk), 'falta el asset ' + disk);
+    }
+    for (const asset of ['js/main.mjs', 'lib/served.js', 'lib/contabilidad.js']) {
+      assert.ok(list.includes(asset), 'ASSETS no incluye ' + asset);
+    }
+  });
+
+  it('los empaquetados y Docker copian js/ y lib/served.js', () => {
+    assert.match(read('packaging/macos/build.sh'), /cp -R js "\$RES\/js"/);
+    assert.match(read('packaging/linux/build.sh'), /cp -R js "\$DIR\/app\/js"/);
+    assert.match(read('packaging/windows/build.ps1'),
+      /Copy-Item \(Join-Path \$Root "js"\) \$ExeDir -Recurse/);
+    for (const file of ['packaging/macos/build.sh', 'packaging/linux/build.sh',
+      'packaging/windows/build.ps1']) {
+      assert.match(read(file), /served\.js/, 'falta lib/served.js en ' + file);
+    }
+    assert.match(read('Dockerfile'), /^COPY js\/ js\/$/m);
+  });
+
+  it('el aviso de file:// solo se oculta cuando la carcasa llega por HTTP', () => {
+    assert.match(HTML, /id="authFileWarn"[\s\S]*?Los módulos ES exigen HTTP/);
+    assert.doesNotMatch(HTML, /id="authFileWarn"[^>]*\shidden/);
+    assert.match(read('lib/served.js'), /classList\.add\('served'\)/);
+    assert.match(read('styles.css'), /html\.served #authFileWarn \{ display: none; \}/);
+  });
+});

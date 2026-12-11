@@ -34,7 +34,7 @@ from auth import (
     validate_data,
     verify_password,
 )
-from config import BASE_DIR, DB_PATH, VERSION  # BASE_DIR se re-exporta para tests
+from config import BASE_DIR, DB_PATH, SHELL, VERSION  # BASE_DIR se re-exporta para tests
 from integrity import analyze_data
 from money import (
     AmountError,
@@ -540,16 +540,13 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         return proto + "://" + host
 
     def _cors_headers(self):
-        # Solo CORS al propio origen (comparación exacta, puerto incluido) y al
-        # modo archivo local (Origin: null, que usa Bearer y nunca cookies).
-        # Cualquier otro origen no recibe cabeceras y el navegador lo bloquea.
+        # Solo CORS al propio origen (comparación exacta, puerto incluido).
+        # Cualquier otro origen (incluido `null`) no recibe cabeceras y el
+        # navegador lo bloquea. La carcasa ya no admite file:// (RC-06).
         origin = self.headers.get("Origin") or ""
         allowed = None
-        if origin == "null":
-            allowed = "null"
-        elif origin:
-            if origin == self._own_origin():
-                allowed = origin
+        if origin and origin == self._own_origin():
+            allowed = origin
         if allowed:
             self.send_header("Access-Control-Allow-Origin", allowed)
             self.send_header("Vary", "Origin")
@@ -1385,7 +1382,8 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802 - firma de la stdlib
         path = urlparse(self.path).path
         if path == "/api/health":
-            return self._send_json(200, {"ok": True, "version": VERSION})
+            return self._send_json(
+                200, {"ok": True, "version": VERSION, "build": SHELL})
         if path == "/api/sessions":
             return self._api_sessions()
         if path == "/api/me":

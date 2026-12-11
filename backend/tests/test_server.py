@@ -102,6 +102,8 @@ class ServerCase(unittest.TestCase):
         st, _, body = call(self.port, "/api/health")
         self.assertEqual(st, 200)
         self.assertTrue(body["ok"])
+        # Identificador de carcasa (RC-05): independiente de la versión.
+        self.assertEqual(body.get("build"), server.SHELL)
 
     def test_500_framing(self):
         orig = server.Handler.do_GET
@@ -371,9 +373,9 @@ class ServerCase(unittest.TestCase):
         self.assertIsNone(h.get("Access-Control-Allow-Origin"))
         _, h, _ = call(self.port, "/api/health", origin="http://localhost:%d" % self.port)
         self.assertIsNone(h.get("Access-Control-Allow-Origin"))
-        # Modo archivo local: respuesta literal "null" (nunca "*").
+        # `null` (file://, iframes sandbox) ya no se permite (RC-06).
         _, h, _ = call(self.port, "/api/health", origin="null")
-        self.assertEqual(h.get("Access-Control-Allow-Origin"), "null")
+        self.assertIsNone(h.get("Access-Control-Allow-Origin"))
         _, h, _ = call(self.port, "/api/health", origin="https://maligno.example")
         self.assertIsNone(h.get("Access-Control-Allow-Origin"))
 
@@ -381,7 +383,9 @@ class ServerCase(unittest.TestCase):
         # Lo que la app necesita se sirve…
         for path, ctype in (("/", "text/html"), ("/app.js", "javascript"),
                             ("/styles.css", "text/css"), ("/sw.js", "javascript"),
+                            ("/js/main.mjs", "javascript"),
                             ("/lib/contabilidad.js", "javascript"),
+                            ("/lib/served.js", "javascript"),
                             ("/assets/avatars/a.svg", "image/svg+xml"),
                             ("/manifest.webmanifest", "manifest+json")):
             st, h, body = get_raw(self.port, path)
@@ -390,7 +394,7 @@ class ServerCase(unittest.TestCase):
             self.assertGreater(len(body), 0, path)
         # …y lo que no está en la lista blanca no se expone.
         for path in ("/REPORT.MD", "/README.md", "/Dockerfile", "/.dockerignore",
-                     "/packaging/linux/build.sh", "/frontend/tests/market.test.js",
+                     "/packaging/linux/build.sh", "/frontend/tests/market.test.mjs",
                      "/docs/NeverRed-Inicio.jpeg"):
             st, _, _ = get_raw(self.port, path)
             self.assertEqual(st, 404, path)
