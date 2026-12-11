@@ -1,13 +1,16 @@
 // Regresión de accesibilidad de las pestañas principales (U-01).
 // Es una comprobación estática del marcado: la navegación con teclado
 // (flechas/Home/End) requiere validación manual en el navegador.
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const HTML = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
-const JS = fs.readFileSync(path.join(__dirname, '../../app.js'), 'utf8');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+const HTML = fs.readFileSync(path.join(HERE, '../../index.html'), 'utf8');
+const JS = fs.readFileSync(path.join(HERE, '../../app.js'), 'utf8');
 const VIEWS = ['inicio', 'diario', 'mayor', 'cuentas', 'informes', 'herramientas'];
 
 test('las pestañas principales declaran el patrón ARIA completo', () => {

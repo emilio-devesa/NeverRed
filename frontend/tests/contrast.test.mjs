@@ -1,12 +1,15 @@
 // Contraste AAA de los dos temas (U-06, AD-08).
 // Parsea los dos bloques :root de styles.css y comprueba los pares reales
 // de texto sobre fondo. No sustituye la revisión visual ni Lighthouse.
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const CSS = fs.readFileSync(path.join(__dirname, '../../styles.css'), 'utf8');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+const CSS = fs.readFileSync(path.join(HERE, '../../styles.css'), 'utf8');
 
 function blockAt(src, open) {
   let depth = 0;

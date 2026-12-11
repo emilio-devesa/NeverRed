@@ -1,8 +1,8 @@
 // Tests de la lógica contable pura (lib/contabilidad.js). Sin dependencias:
 //   node --test frontend/tests/
-const { describe, it } = require('node:test');
-const assert = require('node:assert/strict');
-const NR = require('../../lib/contabilidad.js');
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import NR from '../../lib/contabilidad.js';
 
 const ACC = [
   { id: 'banco', type: 'Activo' },

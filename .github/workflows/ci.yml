@@ -23,7 +23,7 @@ jobs:
         run: python3 -m py_compile backend/*.py backend/tests/*.py packaging/windows/selftest.py
       - name: Sintaxis JavaScript
         run: |
-          for f in app.js sw.js lib/*.js frontend/tests/*.js; do
+          for f in app.js sw.js lib/*.js js/*.mjs frontend/tests/*.mjs; do
             node --check "$f"
           done
       - name: Sintaxis shell
@@ -63,4 +63,5 @@ jobs:
         with:
           node-version: "20"
       # Glob explícito: `node --test frontend/tests/` falla en Node ≥ 22.
-      - run: node --test frontend/tests/*.test.js
+      # Los tests son ESM (.mjs): no hay package.json que declare el tipo.
+      - run: node --test frontend/tests/*.test.mjs
