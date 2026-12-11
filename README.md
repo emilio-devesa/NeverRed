@@ -242,8 +242,13 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 ```
 index.html                — vistas + modales + acceso + registro del SW
 styles.css                — tema oscuro/claro, responsive
-js/main.mjs               — punto de entrada ESM (carga app.js; módulos en A-04.1)
-app.js                    — estado, render y sincronización (monolito transitorio)
+js/main.mjs               — punto de entrada ESM (carga app.js)
+app.js                    — composición: contexto compartido, cableado y arranque
+js/core/                  — estado, API, sincronización, telemetría y formatos
+js/views/                 — inicio, diario, mayor, cuentas, informes y herramientas
+js/data/                  — CSV, copias de seguridad y bienvenida
+js/ui/                    — modales y foco, navegación, sesiones y contraseña
+js/auth.mjs               — acceso, usuarios conocidos y ciclo de sesión
 lib/contabilidad.js       — lógica contable pura (navegador y tests node)
 lib/served.js             — marca la carcasa servida por HTTP (aviso de file://)
 icon.svg                  — icono pixelado estilo panel de bolsa
@@ -263,7 +268,7 @@ backend/migrate_data.py   — migración explícita al formato 2 (céntimos)
 backend/seed_demo.py      — usuario demo con 6 meses de movimientos
 backend/tests/            — suites unittest (server, market, telemetry, integración…)
 backend/neverred.db       — base de datos (se crea al arrancar; no se versiona)
-frontend/tests/           — tests node de la lógica pura (contabilidad, mercado, simuladores)
+frontend/tests/           — tests node ESM de la lógica pura, carcasa, SW y accesibilidad
 packaging/macos/          — Launcher.sh + build.sh (.app + .dmg sin dependencias)
 packaging/windows/        — launcher.py + update_run.py + build.ps1 + installer.iss (Inno Setup)
 packaging/update-common.sh — firma, descarga y versiones comunes a macOS/Linux
@@ -371,10 +376,10 @@ python3 backend/tests/test_money.py     # céntimos y formato de datos: 10 tests
 python3 backend/tests/test_integrity.py # diagnóstico de datos: 19 tests
 python3 backend/tests/test_diagnose.py  # CLI de diagnóstico: 10 tests
 python3 backend/tests/test_migrate.py   # migración y copia previa: 19 tests
-node --test frontend/tests/*.test.mjs   # frontal: 63 tests ESM (contabilidad, mercado, simuladores, SW, carcasa y accesibilidad; sin dependencias)
+node --test frontend/tests/*.test.mjs   # frontal: 64 tests ESM (contabilidad, mercado, simuladores, SW, carcasa y accesibilidad; sin dependencias)
 ```
 
-Total: **247** (184 backend + 63 frontal). Además el selftest de Windows (28) corre en su máquina.
+Total: **248** (184 backend + 64 frontal). Además el selftest de Windows (28) corre en su máquina.
 
 ## Releases (automáticas con GitHub Actions)
 
