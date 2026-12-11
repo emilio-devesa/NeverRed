@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NeverRed — Contabilidad personal por partida doble</title>
   <meta name="description" content="NeverRed: empieza y mantén tu contabilidad personal con el sistema de doble partida. Sin números rojos." />
-  <link rel="stylesheet" href="styles.css?v=2.8.0" />
+  <link rel="stylesheet" href="styles.css?v=2026-12-11.1" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#0e1116" />
   <link rel="apple-touch-icon" href="icon.svg" />
+  <script src="lib/served.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Saltar al contenido</a>
@@ -61,10 +62,11 @@
       </form>
       </div>
       <p class="muted small" id="authBackendNote">Conectando con la base de datos…</p>
-      <div id="authFileWarn" class="file-warn" hidden>
-        ⚠️ Has abierto <code>index.html</code> directamente como archivo. La forma correcta es abrir
+      <div id="authFileWarn" class="file-warn">
+        ⚠️ Los módulos ES exigen HTTP: abre
         <a href="http://127.0.0.1:8000">http://127.0.0.1:8000</a> con el servidor arrancado
-        (<code>python3 backend/server.py</code>).
+        (<code>python3 backend/server.py</code>). El modo archivo (<code>file://</code>) ya no es
+        compatible.
       </div>
       <button class="btn ghost" id="btnRetryBackend" type="button" hidden>Reintentar conexión</button>
       <button class="btn ghost" id="btnWorkOffline" type="button" hidden>Trabajar sin conexión</button>
@@ -616,6 +618,6 @@
   </div>
 
   <script src="lib/contabilidad.js"></script>
-  <script src="app.js"></script>
+  <script type="module" src="js/main.mjs"></script>
 </body>
 </html>

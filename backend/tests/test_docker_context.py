@@ -36,6 +36,8 @@ RUNTIME = [
     "manifest.webmanifest",
     "icon.svg",
     "lib/contabilidad.js",
+    "lib/served.js",
+    "js/main.mjs",
     "assets/avatars/default.svg",
 ]
 
@@ -142,6 +144,7 @@ class DockerContextTest(unittest.TestCase):
         self.assertIn("COPY backend/*.py backend/", text)
         self.assertIn("COPY index.html", text)
         self.assertIn("COPY lib/ lib/", text)
+        self.assertIn("COPY js/ js/", text)
         self.assertIn("COPY assets/ assets/", text)
 
     def test_patrones_obligatorios(self):

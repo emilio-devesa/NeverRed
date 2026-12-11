@@ -10,6 +10,7 @@ WORKDIR /app
 COPY backend/*.py backend/
 COPY index.html styles.css app.js sw.js manifest.webmanifest icon.svg ./
 COPY lib/ lib/
+COPY js/ js/
 COPY assets/ assets/
 
 # El servidor lee HOST/PORT/NEVERRED_DB del entorno (ver backend/server.py)

@@ -12,6 +12,7 @@ MIME = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
+    ".mjs": "application/javascript; charset=utf-8",
     ".json": "application/json; charset=utf-8",
     ".webmanifest": "application/manifest+json",
     ".md": "text/markdown; charset=utf-8",
@@ -39,9 +40,9 @@ STATIC_FILES = {
     "index.html", "styles.css", "app.js", "sw.js",
     "icon.svg", "manifest.webmanifest",
 }
-STATIC_DIRS = ("lib/", "assets/")
-STATIC_EXT = {".css", ".js", ".json", ".svg", ".png", ".ico", ".webmanifest",
-              ".jpg", ".jpeg", ".webp", ".woff", ".woff2"}
+STATIC_DIRS = ("lib/", "js/", "assets/")
+STATIC_EXT = {".css", ".js", ".mjs", ".json", ".svg", ".png", ".ico",
+              ".webmanifest", ".jpg", ".jpeg", ".webp", ".woff", ".woff2"}
 
 
 def _compressible(ctype):

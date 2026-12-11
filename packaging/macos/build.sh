@@ -28,7 +28,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$RES/backend" "$RES/li
 # Ficheros de la app (solo lo necesario para correr)
 cp index.html styles.css app.js icon.svg manifest.webmanifest sw.js "$RES/"
 cp -R assets "$RES/assets"
-cp lib/contabilidad.js "$RES/lib/"
+cp -R js "$RES/js"
+cp lib/contabilidad.js lib/served.js "$RES/lib/"
 cp backend/server.py backend/auth.py backend/config.py backend/market.py \
   backend/schema.py backend/static.py backend/telemetry.py \
   backend/telemetry_common.py backend/telemetry_forward.py "$RES/backend/"

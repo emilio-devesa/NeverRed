@@ -244,7 +244,8 @@ circle.pt { cursor: pointer; }
   background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.4);
   color: var(--red-text); border-radius: 10px; padding: 10px 12px; font-size: 13px; margin: 4px 0;
 }
-.file-warn[hidden] { display: none; }
+/* El aviso de file:// se oculta en cuanto lib/served.js confirma HTTP(S). */
+html.served #authFileWarn { display: none; }
 .file-warn a { color: var(--red-text); font-weight: 700; }
 #btnRetryBackend { margin-top: 8px; width: 100%; }
 #btnRetryBackend[hidden] { display: none; }
