@@ -1,0 +1,33 @@
+/* NeverRed — constantes compartidas del frontal (A-04.1). */
+
+/** Clave local histórica (datos de la versión anterior a las cuentas). */
+export const STORAGE_KEY = 'neverred_v1';
+
+/** Plan de cuentas base con el que empieza cada usuario. */
+export const BASE_ACCOUNTS = [
+  { code: '570', name: 'Caja · Efectivo', type: 'Activo' },
+  { code: '572', name: 'Banco cuenta principal', type: 'Activo' },
+  { code: '573', name: 'Ahorros', type: 'Activo' },
+  { code: '520', name: 'Tarjeta de crédito', type: 'Pasivo' },
+  { code: '521', name: 'Préstamos por pagar', type: 'Pasivo' },
+  { code: '101', name: 'Capital inicial', type: 'Patrimonio' },
+  { code: '700', name: 'Sueldos y salarios', type: 'Ingreso' },
+  { code: '701', name: 'Ingresos extra', type: 'Ingreso' },
+  { code: '600', name: 'Alquiler / Vivienda', type: 'Gasto' },
+  { code: '601', name: 'Comida y supermercado', type: 'Gasto' },
+  { code: '602', name: 'Transporte', type: 'Gasto' },
+  { code: '603', name: 'Ocio y suscripciones', type: 'Gasto' },
+  { code: '604', name: 'Salud', type: 'Gasto' },
+];
+
+/** Usuario de demostración (datos públicos que se restablecen solos). */
+export const DEMO_EMAIL = 'demo@neverred.local';
+
+/** Usuarios recordados en este navegador (estilo login de macOS). */
+export const KNOWN_KEY = 'neverred_known_users';
+
+/** Valores iniciales de los simuladores (nunca se persisten). */
+export const SIM_DEFAULTS = {
+  loanAmount: '120000', loanRate: '3', loanYears: '25',
+  yldInitial: '10000', yldMonthly: '200', yldRate: '5', yldYears: '10',
+};
