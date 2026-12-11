@@ -1,0 +1,535 @@
+/* NeverRed — autenticación, usuarios conocidos y ciclo de sesión (A-04.1).
+ * La cookie HttpOnly manda: el JavaScript nunca guarda ni envía el token. */
+import { NR } from './core/nr.mjs';
+import { DEMO_EMAIL, KNOWN_KEY, STORAGE_KEY } from './core/constants.mjs';
+import { esc, readJson } from './core/util.mjs';
+
+export function createAuth(ctx) {
+  const authOverlay = ctx.dialogs.authOverlay;
+  const authNote = document.getElementById('authBackendNote');
+  const resetModal = document.getElementById('resetModal');
+  const welcomeModal = document.getElementById('welcomeModal');
+
+  let quickUser = null;
+  let resetToken = null;
+  try { resetToken = new URLSearchParams(location.search).get('reset'); } catch { resetToken = null; }
+
+  function setAuthTab(which) {
+    const reg = which === 'register';
+    document.getElementById('tabRegister').classList.toggle('active', reg);
+    document.getElementById('tabLogin').classList.toggle('active', !reg);
+    document.getElementById('formRegister').hidden = !reg;
+    document.getElementById('formLogin').hidden = reg;
+  }
+
+  /** Primer campo útil del acceso (rápido si hay usuario recordado). */
+  function focusAuth() {
+    const quick = document.getElementById('quickLogin');
+    const target = quick && !quick.hidden
+      ? document.getElementById('quickPassword')
+      : document.getElementById('loginEmail');
+    if (target) target.focus();
+  }
+
+  function knownUsers() { return readJson(KNOWN_KEY, []); }
+  function rememberKnown(user) {
+    try {
+      const list = knownUsers().filter(u => u.email !== user.email);
+      list.unshift({ id: user.id, name: user.name, email: user.email });
+      localStorage.setItem(KNOWN_KEY, JSON.stringify(list.slice(0, 8)));
+    } catch {}
+  }
+  function avatarSrc(name) {
+    const ch = String(name || '?').trim().toLowerCase().normalize('NFC')[0] || '?';
+    const file = /[a-zñ]/.test(ch) ? encodeURIComponent(ch) : 'default';
+    return `assets/avatars/${file}.svg`;
+  }
+  function maskEmail(email) {
+    const parts = String(email).split('@');
+    if (parts.length !== 2) return email;
+    return parts[0].slice(0, 3) + '***@' + parts[1];
+  }
+  function demoRow() {
+    return `
+      <div class="acc-row">
+        <img class="avatar" src="${avatarSrc('Demo')}" alt="Avatar demo" />
+        <button class="btn ghost known-row" data-demo="1" type="button">
+          <span class="who">Demo<small>${esc(maskEmail(DEMO_EMAIL))} · datos públicos de prueba, se restablecen solos</small></span>
+        </button>
+      </div>`;
+  }
+  function renderKnown() {
+    const list = knownUsers().filter(u => u.email !== DEMO_EMAIL);
+    const rows = list.map(u => `
+      <div class="acc-row">
+        <img class="avatar" src="${avatarSrc(u.name)}" alt="Avatar de ${esc(u.name)}" />
+        <button class="btn ghost known-row" data-known="${esc(u.email)}" type="button">
+          <span class="who">${esc(u.name)}<small>${esc(maskEmail(u.email))}</small></span>
+        </button>
+        <button class="btn ghost small known-forget" data-forget="${esc(u.email)}" type="button" title="Olvidar en este navegador">✕</button>
+      </div>`).join('');
+    document.getElementById('knownBox').hidden = !!quickUser;
+    document.getElementById('knownList').innerHTML = rows + demoRow(); // Demo siempre el último
+  }
+
+  async function enterDemo() {
+    authNote.textContent = 'Preparando datos de prueba…';
+    try {
+      const res = await fetch(ctx.api('/api/demo'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) {
+        authNote.textContent = data.error || 'No se pudo preparar la demo.';
+        return;
+      }
+      startSession(data.user);
+    } catch {
+      authNote.textContent =
+        'Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py';
+    }
+  }
+
+  function openQuick(u) {
+    quickUser = u;
+    document.getElementById('knownBox').hidden = true;
+    document.getElementById('authTabsWrap').hidden = true;
+    document.getElementById('quickLogin').hidden = false;
+    document.getElementById('quickAvatar').src = avatarSrc(u.name);
+    document.getElementById('quickAvatar').alt = 'Avatar de ' + u.name;
+    document.getElementById('quickName').textContent = u.name;
+    document.getElementById('quickEmail').textContent = maskEmail(u.email);
+    document.getElementById('quickPassword').value = '';
+    document.getElementById('quickError').textContent = '';
+    document.getElementById('quickPassword').focus();
+  }
+  function closeQuick() {
+    quickUser = null;
+    document.getElementById('quickLogin').hidden = true;
+    document.getElementById('authTabsWrap').hidden = false;
+    renderKnown();
+  }
+
+  async function handleAuth(endpoint, payload, errEl) {
+    errEl.textContent = '';
+    let res;
+    try {
+      res = await fetch(ctx.api(endpoint), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      errEl.textContent =
+        'Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py';
+      return;
+    }
+    let data = {};
+    try { data = await res.json(); } catch {}
+    if (!res.ok) { errEl.textContent = data.error || 'Error inesperado.'; return; }
+    startSession(data.user);
+  }
+
+  function startSession(user) {
+    // La cookie HttpOnly manda; el token nunca se guarda en JS. Se limpia el
+    // resto de `neverred_session` que pudieran dejar versiones anteriores.
+    ctx.currentUser = user;
+    rememberKnown(user);
+    try { localStorage.removeItem('neverred_session'); } catch {}
+    ctx.views.journal.clearFilters();
+    ctx.views.journal.jumpToMonth(NR.currentMonth());
+    ctx.views.reports.reset();
+    ctx.views.ledger.reset();
+    loadWithRetry().then(entered => { if (entered) enterApp(); });
+  }
+
+  /** Tres intentos de carga antes de rendirse (cortes breves de red). */
+  async function loadWithRetry() {
+    for (let i = 0; i < 3; i++) {
+      const st = await loadUserData();
+      if (st === 'ok') return true;
+      if (st === 'unauthorized') return false;
+      if (i < 2) await new Promise(r => setTimeout(r, 700 * (i + 1)));
+    }
+    showLoadFailure();
+    return false;
+  }
+
+  /** La sesión es válida pero no se pudo leer la contabilidad: se pide reintentar. */
+  function showLoadFailure() {
+    ctx.openModal(authOverlay);
+    focusAuth();
+    authNote.textContent =
+      'No se pudo cargar tu contabilidad del servidor. Comprueba la conexión y pulsa Reintentar.';
+    document.getElementById('btnRetryBackend').hidden = false;
+    document.getElementById('btnWorkOffline').hidden = false;
+  }
+
+  async function workOffline() {
+    if (!ctx.currentUser) {
+      authNote.textContent = 'Vuelve a iniciar sesión para continuar.';
+      return;
+    }
+    const ok = await ctx.showConfirm('Vas a trabajar sin conexión.\n\nLo que cambies se guardará solo en este navegador. Cuando vuelva la conexión se te preguntará si quieres subir esta copia o conservar la del servidor.\n\n¿Continuar?', {
+      title: 'Trabajar sin conexión', ok: 'Continuar', okClass: 'btn primary',
+    });
+    if (!ok) return;
+    const cached = ctx.store.cachedState();
+    ctx.state = cached || ctx.store.freshState(ctx.currentUser.name);
+    if (!ctx.state.budgets || typeof ctx.state.budgets !== 'object') ctx.state.budgets = {};
+    if (!Array.isArray(ctx.state.recurring)) ctx.state.recurring = [];
+    ctx.state.user = { name: ctx.currentUser.name, currency: (ctx.state.user && ctx.state.user.currency) || 'EUR' };
+    ctx.sync.offline = true;
+    ctx.sync.etag = null;
+    ctx.store.markOfflinePending();
+    document.getElementById('btnWorkOffline').hidden = true;
+    enterApp();
+    ctx.sync.showOfflineBar();
+    ctx.sync.setSync('offline');
+  }
+
+  function endSession(preserveLocal) {
+    // En un cierre explícito no queda rastro local. Ante una sesión caducada
+    // (401) con cambios sin sincronizar se conserva la copia para recuperarla
+    // tras volver a entrar; solo se descarta si no hay nada pendiente.
+    const keepLocal = preserveLocal === true && ctx.store.hasOfflinePending();
+    if (ctx.currentUser && !keepLocal) { try { localStorage.removeItem(ctx.store.userKey()); } catch {} }
+    if (!keepLocal) ctx.store.clearOfflinePending();
+    ctx.sync.reset();
+    ctx.telemetry.reset(); // los eventos sin enviar de esta sesión se descartan
+    ctx.currentUser = null;
+    ctx.state = ctx.store.freshState(''); // que el siguiente usuario no vea ni herede nada
+    ctx.views.tools.resetMarket(); // tampoco tickers ni gráficas de Mercado del anterior
+    ctx.views.tools.resetSimulators(); // ni resultados de simuladores (solo viven en el DOM)
+    nukeServiceWorker(); // la próxima entrada cargará la última versión, nunca caché vieja
+    try { localStorage.removeItem('neverred_session'); } catch {}
+    quickUser = null;
+    document.getElementById('quickLogin').hidden = true;
+    document.getElementById('authTabsWrap').hidden = false;
+    setAuthTab('login');
+    renderKnown();
+    ctx.openModal(authOverlay);
+    focusAuth();
+  }
+
+  /**
+   * Descarga los datos del usuario desde la BD (o migra la copia local antigua).
+   * Devuelve 'ok' | 'unauthorized' | 'failed'. En 'failed' NO se toca el estado:
+   * caer a la caché local aquí sobrescribiría el servidor en el siguiente PUT.
+   */
+  async function loadUserData() {
+    let server = null;
+    try {
+      const res = await fetch(ctx.api('/api/data'), { headers: ctx.authHeaders() });
+      if (res.status === 401) { endSession(true); return 'unauthorized'; }
+      if (!res.ok) return 'failed';
+      ctx.sync.etag = res.headers.get('ETag');
+      server = (await res.json()).data || {};
+    } catch { return 'failed'; }
+    // Cambios hechos sin conexión y aún sin conciliar: la copia local manda y se
+    // pide decisión explícita antes de reemplazar nada en el servidor.
+    if (ctx.store.hasOfflinePending()) {
+      const cached = ctx.store.cachedState();
+      if (cached) {
+        ctx.state = cached;
+        ctx.state.user = { name: ctx.currentUser.name, currency: (ctx.state.user && ctx.state.user.currency) || 'EUR' };
+        ctx.sync.pendingConflict = { server, etag: ctx.sync.etag };
+        return 'ok';
+      }
+      ctx.store.clearOfflinePending(); // marca huérfana: no hay copia local que proteger
+    }
+    const hasServerData = server && ((server.accounts || []).length || (server.entries || []).length);
+    if (hasServerData) {
+      ctx.state.accounts = server.accounts;
+      ctx.state.entries = server.entries || [];
+      ctx.state.seq = server.seq || ctx.state.entries.length + 1;
+      ctx.state.budgets = (server.budgets && typeof server.budgets === 'object') ? server.budgets : {};
+      ctx.state.recurring = Array.isArray(server.recurring) ? server.recurring : [];
+      ctx.state.user = { name: ctx.currentUser.name, currency: server.currency || 'EUR' };
+    } else {
+      // Usuario sin datos en la BD: NUNCA hereda la contabilidad de otro usuario.
+      // 1) caché local propia (si este usuario ya usó este navegador),
+      let cached = null;
+      try { cached = JSON.parse(localStorage.getItem(ctx.store.userKey()) || 'null'); } catch { cached = null; }
+      if (cached && ((cached.accounts || []).length || (cached.entries || []).length)) {
+        ctx.state = cached;
+      } else {
+        // 2) migración única del formato anterior a usuarios (solo el primer usuario la reclama),
+        // 3) o plan base vacío: el usuario empieza su propia contabilidad de cero.
+        const legacy = ctx.store.readLegacy();
+        if (legacy && ((legacy.accounts || []).length || (legacy.entries || []).length)) {
+          ctx.state = legacy;
+          try { localStorage.removeItem(STORAGE_KEY); } catch {}
+        } else {
+          ctx.state = ctx.store.freshState(ctx.currentUser.name);
+        }
+      }
+      ctx.state.user = { name: ctx.currentUser.name, currency: (ctx.state.user && ctx.state.user.currency) || 'EUR' };
+      if (!ctx.state.budgets || typeof ctx.state.budgets !== 'object') ctx.state.budgets = {};
+      if (!Array.isArray(ctx.state.recurring)) ctx.state.recurring = [];
+      ctx.save();
+      await ctx.sync.syncToServer();
+    }
+    try { localStorage.setItem(ctx.store.userKey(), JSON.stringify(ctx.state)); } catch {}
+    return 'ok';
+  }
+
+  function enterApp() {
+    if (!ctx.currentUser) return;
+    ctx.views.tools.resetMarket(); // la pestaña recargará los tickers de ESTE usuario al abrirse
+    ctx.views.tools.resetSimulators(); // los simuladores no persisten: empiezan limpios
+    ctx.backup.refreshBackupBanner(); // aviso de copia según tu última exportación
+    ctx.closeModal(authOverlay);
+    document.getElementById('userEmail').textContent = ctx.currentUser.email;
+    ctx.state.user.name = ctx.currentUser.name;
+    document.getElementById('conflictBar').hidden = true;
+    ctx.sync.conflict = null;
+    ctx.sync.setSync('ok');
+    ctx.telemetry.loadConsent().then(() => {
+      ctx.track('app_opened');
+      if (ctx.currentUser && ctx.currentUser.email === DEMO_EMAIL) ctx.track('demo_entrada');
+      // Primer arranque: una sola pregunta, sin bloquear (Esc = decidir luego).
+      if (!ctx.telemetry.asked) {
+        ctx.openModal(ctx.telemetry.consentModal);
+        document.getElementById('btnConsentYes').focus();
+      }
+      ctx.switchTab('inicio'); // al entrar siempre se muestra la vista general (+vista_inicio)
+    });
+    ctx.renderAll();
+    if (!ctx.state.entries.length) {
+      document.getElementById('wName').value = ctx.currentUser.name === 'contable' ? '' : ctx.currentUser.name;
+      ctx.openModal(welcomeModal);
+      document.getElementById('wName').focus();
+    }
+    // Copia local hecha sin conexión esperando decisión: se pregunta al entrar.
+    if (ctx.sync.pendingConflict) {
+      ctx.sync.conflict = ctx.sync.pendingConflict;
+      ctx.sync.pendingConflict = null;
+      ctx.sync.showConflict('Tienes cambios guardados sin conexión. Elige qué copia conservar.');
+      ctx.sync.setSync('conflict');
+    }
+  }
+
+  async function deleteAccount() {
+    if (!await ctx.showConfirm('¿Eliminar tu cuenta y TODA tu contabilidad? Esta acción no se puede deshacer.', { title: 'Eliminar cuenta', ok: 'Eliminar' })) return;
+    if (!await ctx.showConfirm('Última confirmación: se borrarán tu usuario y todos tus datos del servidor.', { title: 'Última confirmación', ok: 'Eliminar definitivamente' })) return;
+    const current = await ctx.showPrompt(
+      'Escribe tu contraseña actual para confirmar el borrado:',
+      { title: 'Eliminar cuenta', ok: 'Eliminar', okClass: 'btn danger' });
+    if (current === null) return;
+    try {
+      const res = await fetch(ctx.api('/api/account'), {
+        method: 'DELETE',
+        headers: ctx.authHeaders(),
+        body: JSON.stringify({ current }),
+      });
+      if (!res.ok) { await ctx.showAlert('No se pudo eliminar: la contraseña no es correcta.', 'Eliminar cuenta'); return; }
+    } catch { return; }
+    try { localStorage.removeItem(ctx.store.userKey()); } catch {}
+    endSession();
+    await ctx.showAlert('Tu cuenta ha sido eliminada.', 'Eliminar cuenta');
+  }
+
+  function openReset(stepNew) {
+    document.getElementById('resetStepEmail').hidden = !!stepNew;
+    document.getElementById('resetStepNew').hidden = !stepNew;
+    document.getElementById('resetError').textContent = '';
+    document.getElementById('resetError2').textContent = '';
+    ctx.openModal(resetModal);
+    (document.getElementById(stepNew ? 'resetNew' : 'resetEmail') || {}).focus?.();
+  }
+
+  async function pingBackend() {
+    try { await fetch(ctx.api('/api/me')); return true; } // cualquier respuesta = servidor vivo
+    catch { return false; }
+  }
+
+  // Guardián anti-carcasa-obsoleta: si el frontal cargado no coincide con el
+  // servidor (p. ej. SW atascado o paquete a medias), limpia SW+cachés y recarga.
+  async function ensureFreshShell() {
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) reg.update();
+      }
+      const res = await fetch(ctx.api('/api/health'));
+      const h = await res.json().catch(() => ({}));
+      // `build` es el identificador de carcasa; `version` cubre servidores 2.8.0
+      // que aún no lo publican.
+      const serverBuild = h.build || h.version;
+      if (!serverBuild) return;
+      if (serverBuild === ctx.build) {
+        try { sessionStorage.removeItem('nr_fresh'); } catch {}
+        return;
+      }
+      let tried = false;
+      try { tried = sessionStorage.getItem('nr_fresh') === '1'; } catch {}
+      if (!tried) {
+        try { sessionStorage.setItem('nr_fresh', '1'); } catch {}
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(r => r.unregister()));
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        }
+        location.reload();
+        await new Promise(() => {}); // no seguir con la carcasa vieja
+      }
+    } catch {}
+  }
+
+  /** Muestra el acceso sin borrar una posible sesión guardada (fallo de red, no de credenciales). */
+  function endSessionKeepOverlay() { ctx.openModal(authOverlay); focusAuth(); }
+
+  async function boot() {
+    ctx.openModal(authOverlay);
+    setAuthTab('login');
+    renderKnown();
+    focusAuth();
+    try {
+      const r = await fetch(ctx.api('/api/health'));
+      const h = await r.json().catch(() => ({}));
+      if (h.version) document.getElementById('appVersion').textContent = 'v' + h.version;
+    } catch {}
+    document.getElementById('btnRetryBackend').hidden = true;
+    document.getElementById('btnWorkOffline').hidden = true;
+    authNote.textContent = 'Conectando con la base de datos…';
+    if (!await pingBackend()) {
+      authNote.textContent =
+        'Sin conexión con el servidor. Arráncalo con: python3 backend/server.py y pulsa Reintentar.';
+      document.getElementById('btnRetryBackend').hidden = false;
+      endSessionKeepOverlay();
+      return;
+    }
+    await ensureFreshShell();
+    if (resetToken) {
+      // El token ya está en memoria: sácalo de la URL para que no quede en el
+      // historial del navegador.
+      try { history.replaceState(null, '', location.pathname); } catch {}
+      openReset(true); return; // viene del enlace del correo
+    }
+    // La sesión vive en la cookie HttpOnly: se intenta recuperar antes de
+    // rendirse al login (p. ej. tras F5). Nunca hay token en JS.
+    authNote.textContent = 'Recuperando tu sesión…';
+    try {
+      const res = await fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() });
+      if (!res.ok) throw new Error('sin sesión');
+      const { user } = await res.json();
+      ctx.currentUser = user;
+      if (!(await loadWithRetry())) return;
+      enterApp();
+    } catch {
+      try { localStorage.removeItem('neverred_session'); } catch {}
+      authNote.textContent = 'Regístrate con tu correo y una contraseña para empezar.';
+    }
+  }
+
+  function bind() {
+    document.getElementById('tabRegister').addEventListener('click', () => setAuthTab('register'));
+    document.getElementById('tabLogin').addEventListener('click', () => setAuthTab('login'));
+    document.getElementById('knownList').addEventListener('click', ev => {
+      const f = ev.target.closest('[data-forget]');
+      if (f) {
+        try { localStorage.setItem(KNOWN_KEY, JSON.stringify(knownUsers().filter(u => u.email !== f.dataset.forget))); } catch {}
+        renderKnown();
+        return;
+      }
+      if (ev.target.closest('[data-demo]')) { enterDemo(); return; }
+      const k = ev.target.closest('[data-known]');
+      if (k) {
+        const u = knownUsers().find(x => x.email === k.dataset.known);
+        if (u) openQuick(u);
+      }
+    });
+    document.getElementById('linkOther').addEventListener('click', ev => { ev.preventDefault(); closeQuick(); });
+    document.getElementById('formQuick').addEventListener('submit', ev => {
+      ev.preventDefault();
+      if (!quickUser) return;
+      handleAuth('/api/login', {
+        email: quickUser.email,
+        password: document.getElementById('quickPassword').value,
+        remember: document.getElementById('quickRemember').checked,
+      }, document.getElementById('quickError'));
+    });
+    document.getElementById('formRegister').addEventListener('submit', ev => {
+      ev.preventDefault();
+      handleAuth('/api/register', {
+        name: document.getElementById('regName').value.trim(),
+        email: document.getElementById('regEmail').value.trim(),
+        password: document.getElementById('regPassword').value,
+      }, document.getElementById('regError'));
+    });
+    document.getElementById('formLogin').addEventListener('submit', ev => {
+      ev.preventDefault();
+      handleAuth('/api/login', {
+        email: document.getElementById('loginEmail').value.trim(),
+        password: document.getElementById('loginPassword').value,
+        remember: document.getElementById('loginRemember').checked,
+      }, document.getElementById('loginError'));
+    });
+    document.getElementById('btnLogout').addEventListener('click', async () => {
+      try {
+        await fetch(ctx.api('/api/logout'), { method: 'POST', headers: ctx.authHeaders() });
+      } catch {}
+      endSession();
+    });
+    document.getElementById('btnWorkOffline').addEventListener('click', workOffline);
+    document.getElementById('btnDeleteAccount').addEventListener('click', deleteAccount);
+
+    document.getElementById('linkReset').addEventListener('click', ev => { ev.preventDefault(); openReset(false); });
+    document.getElementById('btnCancelReset').addEventListener('click', () => ctx.closeModal(resetModal));
+    document.getElementById('btnSendReset').addEventListener('click', async () => {
+      const err = document.getElementById('resetError');
+      err.textContent = '';
+      try {
+        await fetch(ctx.api('/api/reset-request'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: document.getElementById('resetEmail').value.trim() }),
+        });
+        err.style.color = 'var(--green)';
+        err.textContent = 'Si el correo está registrado, recibirás el enlace en unos minutos.';
+      } catch { err.textContent = 'Sin conexión con el servidor.'; }
+    });
+    document.getElementById('btnConfirmReset').addEventListener('click', async () => {
+      const err = document.getElementById('resetError2');
+      err.textContent = '';
+      try {
+        const res = await fetch(ctx.api('/api/reset-confirm'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: resetToken, new: document.getElementById('resetNew').value }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { err.textContent = data.error || 'No se pudo completar.'; return; }
+        ctx.closeModal(resetModal);
+        resetToken = null;
+        try { history.replaceState(null, '', location.pathname); } catch {}
+        setAuthTab('login');
+        authNote.textContent = 'Contraseña actualizada. Inicia sesión con la nueva.';
+      } catch { err.textContent = 'Sin conexión con el servidor.'; }
+    });
+
+    document.getElementById('btnRetryBackend').addEventListener('click', boot);
+    ctx.dialogs.registerModal(resetModal);
+  }
+
+  return {
+    bind, boot, startSession, endSession, endSessionKeepOverlay, focusAuth,
+    renderKnown, setAuthTab, ensureFreshShell, loadUserData, enterApp,
+  };
+}
+
+/** Anula el service worker y borra su caché: la próxima entrada carga la
+ *  última versión, nunca una carcasa vieja. */
+export async function nukeServiceWorker() {
+  try {
+    if (!('serviceWorker' in navigator) || !('caches' in window)) return;
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map(r => r.unregister()));
+    const keys = await caches.keys();
+    await Promise.all(keys.map(k => caches.delete(k)));
+  } catch {}
+}
