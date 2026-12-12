@@ -392,6 +392,35 @@ async function run() {
       'fetch("/api/diagnose").then(r => r.json()).then(d => d.ok)');
     assert(diag === true, `el diagnóstico ve problemas tras guardar: ${diag}`);
 
+    // P-F2: historial de versiones. El guardado del asiento dejó una copia
+    // automática del estado anterior; restaurarla debe quitarlo.
+    const etagBefore = await cdp.evaluate(
+      'fetch("/api/data").then(r => r.headers.get("etag"))');
+    await cdp.evaluate('e2eClick("btnHistory")');
+    await cdp.waitFor('!document.getElementById("historyModal").hidden', 'modal historial');
+    await cdp.waitFor(
+      '!!document.querySelector("#historyList [data-restore]")',
+      'copia en el historial');
+    assert(await cdp.evaluate(
+      'document.querySelector("#historyList a[href*=\'/download\']") !== null'),
+      'el historial no ofrece descarga');
+    await cdp.evaluate('document.querySelector("#historyList [data-restore]").click()');
+    await cdp.waitFor('!document.getElementById("confirmModal").hidden', 'confirmación de restaurar');
+    await cdp.evaluate('document.getElementById("confirmOk").click()');
+    await cdp.waitFor('!document.getElementById("msgModal").hidden', 'aviso de restauración');
+    await cdp.evaluate('document.getElementById("msgOk").click()');
+    await cdp.waitFor('document.getElementById("historyModal").hidden', 'cierre del historial');
+    const restored = await cdp.evaluate(
+      'fetch("/api/data").then(r => r.json()).then(d => ({ n: (d.data.entries || []).length }))');
+    assert(restored.n === 0, `la restauración no quitó el asiento: ${restored.n}`);
+    const etagAfter = await cdp.evaluate(
+      'fetch("/api/data").then(r => r.headers.get("etag"))');
+    assert(etagAfter && etagAfter !== etagBefore,
+      'la restauración no generó un ETag nuevo');
+    await cdp.waitFor(
+      '!document.getElementById("diarioList").textContent.includes("E2E asiento")',
+      'el diario refleja la versión restaurada');
+
     // Salida: vuelve el acceso, el fondo queda inerte y el foco entra dentro.
     await cdp.evaluate('e2eClick("btnLogout")');
     await cdp.waitFor('!document.getElementById("authOverlay").hidden', 'acceso tras salir');
