@@ -199,6 +199,10 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   blob ya migrado al formato 2 no lo entiende una versión anterior del
   servidor, así que el export JSON (decimal) es la vía para mover datos entre
   versiones.
+- El **historial de versiones** de la app no sustituye a una copia de
+  seguridad: las copias de `backup.py` son bases SQLite completas y los
+  snapshots son blobs por usuario que solo se gestionan desde la app.
+  «Borrar todo» elimina los snapshots del usuario.
 
 ## Qué incluye
 
@@ -219,6 +223,11 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 - **Tus datos**: viven en la base de datos del servidor y se sincronizan con
   una caché local por usuario. Exporta/importa JSON para copia o traslado
   (la app te avisa si llevas más de 30 días sin exportar).
+- **Historial de versiones**: el servidor guarda copias del estado anterior
+  (una automática por hora como máximo, otra al importar y otra antes de
+  restaurar). Desde la cabecera puedes descargarlas o restaurarlas con
+  confirmación. Se conservan 20 por usuario y 5 MB por usuario; el total del
+  servidor se limita a 64 MB. «Borrar todo» vacía también el historial.
 
 ## Capturas
 
@@ -246,7 +255,7 @@ js/main.mjs               — punto de entrada ESM (carga app.js)
 app.js                    — composición: contexto compartido, cableado y arranque
 js/core/                  — estado, API, sincronización, telemetría y formatos
 js/views/                 — inicio, diario, mayor, cuentas, informes y herramientas
-js/data/                  — CSV, copias de seguridad y bienvenida
+js/data/                  — CSV, historial, copias de seguridad y bienvenida
 js/ui/                    — modales y foco, navegación, sesiones y contraseña
 js/auth.mjs               — acceso, usuarios conocidos y ciclo de sesión
 lib/contabilidad.js       — lógica contable pura (navegador y tests node)
@@ -295,6 +304,11 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/sessions/rotate` | Cierra todas las sesiones salvo la actual |
 | GET | `/api/data` | Datos contables del usuario (importes en decimal) |
 | PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales) |
+| DELETE | `/api/data` | Borra todos tus datos contables y tu historial de versiones |
+| GET | `/api/data/snapshots` | Metadatos del historial (fecha, motivo, tamaño; sin el blob) |
+| POST | `/api/data/snapshots` | `{reason: "import"}` copia explícita del estado actual antes de importar |
+| POST | `/api/data/snapshots/<id>/restore` | Restaura esa versión; exige `If-Match` con el ETag vigente y guarda antes la actual |
+| GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en el mismo JSON decimal que el export |
 | GET | `/api/diagnose` | Diagnóstico de integridad de tus datos (solo lectura) |
 | GET | `/api/market/status` | ¿Hay clave propia? + nº de tickers + cuota diaria restante |
 | POST | `/api/market/key` | `{key}` guarda tu clave personal de Alpha Vantage (solo servidor) |
@@ -376,10 +390,11 @@ python3 backend/tests/test_money.py     # céntimos y formato de datos: 10 tests
 python3 backend/tests/test_integrity.py # diagnóstico de datos: 19 tests
 python3 backend/tests/test_diagnose.py  # CLI de diagnóstico: 10 tests
 python3 backend/tests/test_migrate.py   # migración y copia previa: 19 tests
-node --test frontend/tests/*.test.mjs   # frontal: 64 tests ESM (contabilidad, mercado, simuladores, SW, carcasa y accesibilidad; sin dependencias)
+python3 backend/tests/test_snapshots.py # historial de versiones: 18 tests
+node --test frontend/tests/*.test.mjs   # frontal: 68 tests ESM (contabilidad, mercado, simuladores, SW, carcasa, historial y accesibilidad; sin dependencias)
 ```
 
-Total: **248** (184 backend + 64 frontal). Además el selftest de Windows (28) corre en su máquina.
+Total: **270** (202 backend + 68 frontal). Además el selftest de Windows (28) corre en su máquina.
 
 ## Releases (automáticas con GitHub Actions)
 
