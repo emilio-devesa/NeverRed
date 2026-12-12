@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NeverRed — Contabilidad personal por partida doble</title>
   <meta name="description" content="NeverRed: empieza y mantén tu contabilidad personal con el sistema de doble partida. Sin números rojos." />
-  <link rel="stylesheet" href="styles.css?v=2026-12-11.2" />
+  <link rel="stylesheet" href="styles.css?v=2026-12-12.1" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#0e1116" />
@@ -95,6 +95,7 @@
       <span id="balanceBadge" class="badge ok" title="Cuadre contable">✓ Cuadrado</span>
       <button id="btnExport" class="btn ghost" title="Exportar datos JSON">Exportar</button>
       <button id="btnImport" class="btn ghost" title="Importar datos JSON">Importar</button>
+      <button id="btnHistory" class="btn ghost" title="Historial de versiones guardadas">Historial</button>
       <button id="btnLogout" class="btn ghost" title="Cerrar sesión">Salir</button>
       <input type="file" id="fileImport" accept=".json,application/json" hidden />
     </div>
@@ -506,6 +507,20 @@
           <span class="spacer"></span>
           <button class="btn primary" id="btnConfirmReset">Guardar nueva contraseña</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL HISTORIAL DE VERSIONES (P-F2) -->
+  <div class="modal-backdrop" id="historyModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+      <h3 id="historyTitle">Historial de versiones</h3>
+      <p class="muted small">Copias guardadas en el servidor: una automática por hora como máximo, al importar y antes de restaurar. Se conservan 20 por usuario (5 MB) y 64 MB en total; «Borrar todo» vacía también el historial.</p>
+      <div id="historyList" class="list"></div>
+      <p id="historyError" class="error" role="alert"></p>
+      <div class="modal-actions">
+        <span class="spacer"></span>
+        <button class="btn ghost" id="btnCloseHistory">Cerrar</button>
       </div>
     </div>
   </div>

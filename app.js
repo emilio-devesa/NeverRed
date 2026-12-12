@@ -23,6 +23,7 @@ import { createReportsView } from './js/views/reports.mjs';
 import { createToolsView } from './js/views/tools.mjs';
 import { createCsvImport } from './js/data/csv.mjs';
 import { createBackup } from './js/data/backup.mjs';
+import { createHistory } from './js/data/history.mjs';
 import { createWelcome } from './js/data/welcome.mjs';
 import { createSettings } from './js/ui/settings.mjs';
 import { createAuth } from './js/auth.mjs';
@@ -31,7 +32,7 @@ import { createAuth } from './js/auth.mjs';
 // versión de release. Debe coincidir con SHELL (backend/config.py) y con
 // styles.css?v= (index.html); /api/health lo publica para detectar carcasas
 // mezcladas. Súbelo al cambiar cualquier asset de la carcasa.
-const NEVERRED_BUILD = '2026-12-11.2';
+const NEVERRED_BUILD = '2026-12-12.1';
 
 const store = createStore({ baseAccounts: BASE_ACCOUNTS, newId: uid });
 const api = createApi();
@@ -105,6 +106,7 @@ ctx.csv = createCsvImport(ctx);
 ctx.welcome = createWelcome(ctx);
 ctx.settings = createSettings(ctx);
 ctx.auth = createAuth(ctx);
+ctx.history = createHistory(ctx);
 
 // Registro de vistas: el orden no importa; solo se pinta la activa.
 nav.register('inicio', () => ctx.views.dashboard.render());
@@ -127,6 +129,7 @@ ctx.views.tools.bind();
 ctx.settings.bind();
 ctx.csv.bind();
 ctx.backup.bind();
+ctx.history.bind();
 ctx.welcome.bind();
 ctx.auth.bind();
 ctx.auth.boot();

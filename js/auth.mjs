@@ -197,6 +197,7 @@ export function createAuth(ctx) {
     if (!keepLocal) ctx.store.clearOfflinePending();
     ctx.sync.reset();
     ctx.telemetry.reset(); // los eventos sin enviar de esta sesión se descartan
+    ctx.history.reset(); // metadatos de versiones del usuario anterior
     ctx.currentUser = null;
     ctx.state = ctx.store.freshState(''); // que el siguiente usuario no vea ni herede nada
     ctx.views.tools.resetMarket(); // tampoco tickers ni gráficas de Mercado del anterior

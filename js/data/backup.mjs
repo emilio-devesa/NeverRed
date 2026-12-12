@@ -61,6 +61,15 @@ export function createBackup(ctx) {
           if (data.amount_unit && data.amount_unit !== 'decimal') {
             throw new Error('unidad de importe no soportada');
           }
+          // Red de seguridad (RC-19): copia del estado del servidor antes de
+          // pisarlo. Sin red no se puede crear; el respaldo local de arriba
+          // sigue cubriendo la importación.
+          try {
+            await fetch(ctx.api('/api/data/snapshots'), {
+              method: 'POST', headers: ctx.authHeaders(),
+              body: JSON.stringify({ reason: 'import' }),
+            });
+          } catch {}
           ctx.state.accounts = data.accounts;
           ctx.state.entries = data.entries || [];
           ctx.state.seq = data.seq || ctx.state.entries.length + 1;
@@ -97,10 +106,30 @@ export function createBackup(ctx) {
       a.download = `neverred-balance-${ctx.todayISO()}.csv`; a.click();
     });
     document.getElementById('btnWipe').addEventListener('click', async () => {
-      if (!await ctx.showConfirm('¿Borrar TODOS los datos de NeverRed? Exporta antes si los quieres conservar.', { title: 'Borrar todo', ok: 'Borrar todo' })) return;
-      localStorage.removeItem(STORAGE_KEY);
-      ctx.state = ctx.store.freshState('');
-      ctx.save(); ctx.renderAll();
+      if (!await ctx.showConfirm('¿Borrar TODOS los datos de NeverRed? También se vaciará el historial de versiones. Exporta antes si los quieres conservar.', { title: 'Borrar todo', ok: 'Borrar todo' })) return;
+      // RC-18: datos y snapshots se borran juntos en el servidor; sin
+      // conexión no se borra nada (no queda una purga pendiente ni copias
+      // del estado supuestamente eliminado).
+      try {
+        const res = await fetch(ctx.api('/api/data'), { method: 'DELETE', headers: ctx.authHeaders() });
+        if (res.status === 401) { ctx.endSession(true); return; }
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          await ctx.showAlert(body.error || 'No se pudo borrar: inténtalo de nuevo.', 'Borrar todo');
+          return;
+        }
+        ctx.sync.etag = body.etag || null;
+        ctx.store.clearOfflinePending();
+        ctx.sync.leaveOffline();
+        ctx.sync.conflict = null;
+        try { localStorage.removeItem(STORAGE_KEY); } catch {}
+        ctx.state = ctx.store.freshState('');
+        ctx.save(); ctx.renderAll();
+        ctx.track('wipe');
+        await ctx.showAlert('Datos borrados. Se empieza de cero con el plan de cuentas base.', 'Borrar todo');
+      } catch {
+        await ctx.showAlert('Sin conexión con el servidor: no se ha borrado nada. Inténtalo de nuevo cuando vuelva la conexión.', 'Borrar todo');
+      }
     });
   }
 

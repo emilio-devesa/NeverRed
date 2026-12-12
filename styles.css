@@ -130,6 +130,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .acc-row .code { color: var(--muted); font-size: 12px; font-family: monospace; min-width: 44px; }
 .acc-row .bal { margin-left: auto; font-variant-numeric: tabular-nums; }
 .acc-row button { font-size: 12px; padding: 4px 8px; }
+.acc-row a.btn { text-decoration: none; white-space: nowrap; }
 
 .mayor-head { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin-bottom: 10px; }
 .mayor-head h3 { margin: 2px 0 0; }
