@@ -45,7 +45,14 @@ local deja de funcionar: la app debe servirse por HTTP (lanzador, Docker o
   `.sr-only` y `prefers-reduced-motion` para desactivar animaciones.
   Queda pendiente la validación manual con VoiceOver/NVDA y en la app
   empaquetada.
-- **Tests:** backend 202, frontal 74 y selftest de Windows 28: **304 en
+- **Empaquetados (macOS, Linux y Windows):** los tres scripts copian
+  `money.py` e `integrity.py`, que el servidor importa desde la fase de
+  céntimos; sin ellos el paquete arrancaba y fallaba con
+  `ModuleNotFoundError`. `backend/tests/test_packaging.py` importa `server`
+  con exactamente los módulos declarados por cada script y falla si una
+  lista se queda corta. Este fix llegó después del primer tag: `v2.9.0` se
+  recreó sobre el árbol corregido.
+- **Tests:** backend 203, frontal 74 y selftest de Windows 28: **305 en
   total**, todas en verde.
 
 ## v2.8.0 — integridad, endurecimiento y accesibilidad
