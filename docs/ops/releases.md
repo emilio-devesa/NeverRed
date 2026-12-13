@@ -39,11 +39,12 @@
    python3 backend/tests/test_integrity.py
    python3 backend/tests/test_diagnose.py
    python3 backend/tests/test_migrate.py
+   python3 backend/tests/test_packaging.py
    node --test frontend/tests/*.test.mjs
    python3 packaging/windows/selftest.py
    ```
 
-   Estado actual: **202** backend + **74** frontal + **28** selftest.
+   Estado actual: **203** backend + **74** frontal + **28** selftest.
 
 4. **Migración de datos (solo si cambia el formato):** con el servidor
    detenido, revisar y migrar los importes al formato en céntimos (2.9.0):

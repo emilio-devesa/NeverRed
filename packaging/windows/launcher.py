@@ -24,7 +24,7 @@ import urllib.request
 # ── Imports para el hijo --serve en el exe congelado ──────────────────
 # PyInstaller solo embebe en el .exe lo que ESTE módulo importa estáticamente.
 # En modo --serve el hijo carga server.py (y los otros módulos backend) desde
-# disco; sus imports (esta unión, calculada sobre los 9 módulos backend)
+# disco; sus imports (esta unión, calculada sobre los 11 módulos backend)
 # tienen que venir embebidos en el exe o fallarán con ModuleNotFoundError
 # (p. ej. "No module named 'json'" observado en Windows 11).
 # Los módulos ya importados arriba no se repiten; socket/socketserver entren

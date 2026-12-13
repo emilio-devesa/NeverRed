@@ -54,6 +54,7 @@ jobs:
       - run: python3 backend/tests/test_integrity.py
       - run: python3 backend/tests/test_diagnose.py
       - run: python3 backend/tests/test_migrate.py
+      - run: python3 backend/tests/test_packaging.py
 
   frontend:
     runs-on: ubuntu-latest

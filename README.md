@@ -419,10 +419,11 @@ python3 backend/tests/test_integrity.py # diagnóstico de datos: 19 tests
 python3 backend/tests/test_diagnose.py  # CLI de diagnóstico: 10 tests
 python3 backend/tests/test_migrate.py   # migración y copia previa: 19 tests
 python3 backend/tests/test_snapshots.py # historial de versiones: 18 tests
+python3 backend/tests/test_packaging.py # empaquetados con todos los módulos: 1 test
 node --test frontend/tests/*.test.mjs   # frontal: 74 tests ESM (contabilidad, mercado, simuladores, SW, carcasa, historial y accesibilidad; sin dependencias)
 ```
 
-Total: **276** (202 backend + 74 frontal). Además el selftest de Windows (28) corre en su máquina.
+Total: **277** (203 backend + 74 frontal). Además el selftest de Windows (28) corre en su máquina.
 
 ## Releases (automáticas con GitHub Actions)
 

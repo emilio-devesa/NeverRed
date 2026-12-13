@@ -50,6 +50,11 @@ jobs:
           python3 backend/tests/test_backup.py 2>&1 | tail -3
           python3 backend/tests/test_release_notes.py 2>&1 | tail -3
           python3 backend/tests/test_docs_env.py 2>&1 | tail -3
+          python3 backend/tests/test_money.py 2>&1 | tail -3
+          python3 backend/tests/test_integrity.py 2>&1 | tail -3
+          python3 backend/tests/test_diagnose.py 2>&1 | tail -3
+          python3 backend/tests/test_migrate.py 2>&1 | tail -3
+          python3 backend/tests/test_packaging.py 2>&1 | tail -3
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
