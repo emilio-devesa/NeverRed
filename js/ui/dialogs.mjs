@@ -1,6 +1,8 @@
 /* NeverRed — modales, foco y diálogos propios (A-04.1).
  * Guarda el disparador y lo restaura al cerrar. El overlay de acceso usa la
  * misma trampa de Tab que los modales y se abre/cierra por aquí. */
+import { setFieldError } from '../core/util.mjs';
+
 export function createDialogs() {
   const authOverlay = document.getElementById('authOverlay');
   const modalReturnFocus = new WeakMap();
@@ -89,7 +91,7 @@ export function createDialogs() {
       input.value = '';
       input.type = opts.type || 'password';
       input.autocomplete = opts.autocomplete || 'current-password';
-      document.getElementById('promptError').textContent = '';
+      setFieldError(document.getElementById('promptError'), '');
       const ok = document.getElementById('promptOk');
       ok.textContent = opts.ok || 'Aceptar';
       ok.className = opts.okClass || 'btn primary';

@@ -1,6 +1,6 @@
 /* NeverRed — cuentas, presupuestos y modal de cuenta. */
 import { NR } from '../core/nr.mjs';
-import { applyDynamicStyles } from '../core/util.mjs';
+import { applyDynamicStyles, setFieldError } from '../core/util.mjs';
 import { BASE_ACCOUNTS } from '../core/constants.mjs';
 
 export function createAccountsView(ctx) {
@@ -57,7 +57,7 @@ export function createAccountsView(ctx) {
     document.getElementById('accName').value = a?.name || '';
     document.getElementById('accType').value = a?.type || 'Activo';
     document.getElementById('accCode').value = a?.code || '';
-    document.getElementById('accError').textContent = '';
+    setFieldError(document.getElementById('accError'), '');
     ctx.openModal(accountModal);
     document.getElementById('accName').focus();
   }
@@ -90,7 +90,7 @@ export function createAccountsView(ctx) {
       const type = document.getElementById('accType').value;
       const code = document.getElementById('accCode').value.trim() || String(600 + ctx.state.accounts.length);
       const err = document.getElementById('accError');
-      if (!name) { err.textContent = 'La cuenta necesita un nombre.'; return; }
+      if (!name) { setFieldError(err, 'La cuenta necesita un nombre.'); return; }
       if (editingAccountId) Object.assign(ctx.accById(editingAccountId), { name, type, code });
       else ctx.state.accounts.push({ id: ctx.uid(), name, type, code, archived: false });
       ctx.save(); ctx.closeModal(accountModal); ctx.renderAll();

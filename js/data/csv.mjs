@@ -1,5 +1,6 @@
 /* NeverRed — importación de extractos CSV del banco. */
 import { NR } from '../core/nr.mjs';
+import { setFieldError } from '../core/util.mjs';
 
 export function createCsvImport(ctx) {
   const csvModal = document.getElementById('csvModal');
@@ -40,7 +41,7 @@ export function createCsvImport(ctx) {
   function bind() {
     document.getElementById('btnCsv').addEventListener('click', () => {
       fillCsvSelects();
-      document.getElementById('csvError').textContent = '';
+      setFieldError(document.getElementById('csvError'), '');
       document.getElementById('csvPreview').innerHTML = '';
       document.getElementById('btnSaveCsv').disabled = true;
       csvRows = [];
@@ -55,7 +56,8 @@ export function createCsvImport(ctx) {
       r.onload = () => {
         const { rows, bad } = parseCsv(String(r.result || ''));
         csvRows = rows;
-        document.getElementById('csvError').textContent = bad ? `${bad} fila(s) descartadas por formato.` : '';
+        setFieldError(document.getElementById('csvError'), '');
+        if (bad) document.getElementById('csvError').textContent = `${bad} fila(s) descartadas por formato.`;
         document.getElementById('csvPreview').innerHTML =
           (rows.slice(0, 5).map(x => `<div class="acc-row"><span class="code">${ctx.esc(x.date)}</span><span>${ctx.esc(x.desc)}</span><span class="bal">${ctx.fmtNum(x.amount)}</span></div>`).join('') || '<p class="muted">Sin filas válidas.</p>') +
           (rows.length > 5 ? `<p class="muted small">…y ${rows.length - 5} más (${rows.length} en total).</p>` : '');
@@ -69,7 +71,7 @@ export function createCsvImport(ctx) {
       const inc = document.getElementById('csvIncome').value;
       const exp = document.getElementById('csvExpense').value;
       const err = document.getElementById('csvError');
-      if (!bank || !csvRows.length) { err.textContent = 'Falta la cuenta del banco o no hay filas.'; return; }
+      if (!bank || !csvRows.length) { setFieldError(err, 'Falta la cuenta del banco o no hay filas.'); return; }
       const seen = new Set(ctx.state.entries.map(e => {
         const t = ctx.entryTotal({ lines: e.lines });
         return `${e.date}|${e.desc}|${t.d.toFixed(2)}`;

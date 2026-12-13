@@ -46,7 +46,7 @@ export function createDashboardView(ctx) {
     g.fillStyle = '#ef4444'; g.fillRect(95, 8, 10, 10);
     g.fillStyle = '#9aa5b4'; g.fillText('Gastos', 109, 17);
     document.getElementById('chartFlowData').innerHTML =
-      `<table class="table"><thead><tr><th>Mes</th><th class="num">Ingresos</th><th class="num">Gastos</th></tr></thead><tbody>` +
+      `<table class="table" aria-label="Ingresos y gastos de los últimos 6 meses"><thead><tr><th scope="col">Mes</th><th scope="col" class="num">Ingresos</th><th scope="col" class="num">Gastos</th></tr></thead><tbody>` +
       data.map(d => `<tr><td>${d.m}</td><td class="num">${ctx.fmt(d.inc)}</td><td class="num">${ctx.fmt(d.exp)}</td></tr>`).join('') +
       `</tbody></table>`;
   }

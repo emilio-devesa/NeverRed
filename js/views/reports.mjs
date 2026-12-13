@@ -19,7 +19,8 @@ export function createReportsView(ctx) {
     const X = i => n < 2 ? padL : padL + (i * (W - padL - padR)) / (n - 1);
     const Y = v => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
     const f1 = x => Math.round(x * 10) / 10;
-    let s = `<svg class="assets-chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img">`;
+    const label = `${totalName} de los últimos ${n} días`;
+    let s = `<svg class="assets-chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${ctx.esc(label)}">`;
     for (let g = 0; g <= 3; g++) {
       const v = lo + ((hi - lo) * g) / 3, y = Y(v);
       s += `<line x1="${padL}" y1="${f1(y)}" x2="${W - padR}" y2="${f1(y)}" stroke="var(--line)"/>`;
@@ -95,9 +96,9 @@ export function createReportsView(ctx) {
     box.innerHTML = `<div class="legend">${chips}</div>` + assetsSVG(data, 140, totalName) +
       `<div id="${readId}" class="muted small assets-readout"></div>` +
       `<details class="small muted"><summary>Ver saldos a fin de mes</summary>` +
-      `<table class="table"><thead><tr><th>Mes</th>` +
-      data.series.map(se => `<th class="num">${ctx.esc(se.name)}</th>`).join('') +
-      `<th class="num">${ctx.esc(colName)}</th></tr></thead><tbody>${tabRows}</tbody></table></details>`;
+      `<table class="table" aria-label="Saldos a fin de mes"><thead><tr><th scope="col">Mes</th>` +
+      data.series.map(se => `<th scope="col" class="num">${ctx.esc(se.name)}</th>`).join('') +
+      `<th scope="col" class="num">${ctx.esc(colName)}</th></tr></thead><tbody>${tabRows}</tbody></table></details>`;
     const readout = document.getElementById(readId);
     const showLast = () => {
       readout.textContent = `${NR.fmtDateES(data.dates[last])} · ${totalName}: ${ctx.fmt(data.total[last])}`;
@@ -126,7 +127,7 @@ export function createReportsView(ctx) {
   function pnlHTML(t) {
     const res = ctx.round2(t.Ingreso - t.Gasto);
     return `
-      <table class="table"><tbody>
+      <table class="table" aria-label="Cuenta de resultados"><tbody>
       <tr><td>Total ingresos</td><td class="num">${ctx.fmt(t.Ingreso)}</td></tr>
       <tr><td>Total gastos</td><td class="num">${ctx.fmt(t.Gasto)}</td></tr>
       <tr><td><strong>Resultado</strong></td><td class="num"><strong class="${res < 0 ? 'amount-neg' : 'amount-pos'}">${ctx.fmt(res)}</strong></td></tr>
@@ -168,7 +169,7 @@ export function createReportsView(ctx) {
     }
     const net = ctx.round2(tt.Activo - tt.Pasivo);
     document.getElementById('balanceBox').innerHTML = `
-      <table class="table"><tbody>
+      <table class="table" aria-label="Balance general"><tbody>
       <tr><td>Activo (tienes)</td><td class="num">${ctx.fmt(tt.Activo)}</td></tr>
       <tr><td>Pasivo (debes)</td><td class="num">${ctx.fmt(tt.Pasivo)}</td></tr>
       <tr><td>Patrimonio base</td><td class="num">${ctx.fmt(tt.Patrimonio)}</td></tr>

@@ -1,5 +1,6 @@
 /* NeverRed — herramientas: mercado (Alpha Vantage) y simuladores locales. */
 import { NR } from '../core/nr.mjs';
+import { setFieldError } from '../core/util.mjs';
 import { SIM_DEFAULTS } from '../core/constants.mjs';
 
 const TREND_COLOR = { up: '#22c55e', down: '#ef4444', flat: '#e5e7eb' };
@@ -27,7 +28,7 @@ export function createToolsView(ctx) {
     marketSeries = {};
   }
 
-  function marketSVG(dates, closes, color, events) {
+  function marketSVG(dates, closes, color, events, symbol) {
     const W = 640, H = 140, padL = 56, padR = 10, padT = 8, padB = 20;
     const n = dates.length;
     const idx = {};
@@ -37,7 +38,8 @@ export function createToolsView(ctx) {
     const X = i => n < 2 ? padL : padL + (i * (W - padL - padR)) / (n - 1);
     const Y = v => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
     const f1 = x => Math.round(x * 10) / 10;
-    let s = `<svg class="assets-chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img">`;
+    const label = `Evolución de ${symbol || 'la cotización'}`;
+    let s = `<svg class="assets-chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${ctx.esc(label)}">`;
     for (let g = 0; g <= 3; g++) {
       const v = lo + ((hi - lo) * g) / 3, y = Y(v);
       s += `<line x1="${padL}" y1="${f1(y)}" x2="${W - padR}" y2="${f1(y)}" stroke="var(--line)"/>`;
@@ -142,13 +144,13 @@ export function createToolsView(ctx) {
           <div class="ticker-chart" data-chart="${ctx.esc(t.symbol)}"></div>
           <div class="muted small ticker-readout" data-readout="${ctx.esc(t.symbol)}"></div>
           <details class="small muted"><summary>Máximos y mínimos del periodo</summary>
-            <table class="table"><tbody>
+            <table class="table" aria-label="Resumen del valor"><tbody>
               <tr><td>Precio máximo</td><td class="num">${ctx.esc(ctx.fmtNum(t.max))}</td></tr>
               <tr><td>Precio mínimo</td><td class="num">${ctx.esc(ctx.fmtNum(t.min))}</td></tr>
               <tr><td>Variación del periodo</td><td class="num ${tcls}"><strong>${pct}</strong></td></tr>
               <tr><td>Puntos de cotización</td><td class="num">${t.points}</td></tr>
             </tbody></table>
-            ${(t.events && t.events.length) ? `<table class="table"><thead><tr><th>Fecha</th><th>Evento</th><th class="num">Detalle</th></tr></thead><tbody>` +
+            ${(t.events && t.events.length) ? `<table class="table" aria-label="Eventos del valor"><thead><tr><th scope="col">Fecha</th><th scope="col">Evento</th><th scope="col" class="num">Detalle</th></tr></thead><tbody>` +
               t.events.map(ev => `<tr><td>${ctx.esc(NR.fmtDateES(ev.date))}</td><td>${ev.type === 'split' ? '🔀 Split' : '💰 Dividendo'}</td><td class="num">${ev.type === 'split' ? ctx.esc(ev.coef) : ctx.esc(ctx.fmtNum(ev.amount))}</td></tr>`).join('') +
               `</tbody></table>` : ''}
           </details>
@@ -169,7 +171,7 @@ export function createToolsView(ctx) {
     const slot = document.querySelector(`[data-chart="${symbol}"]`);
     if (!slot || !h) return;
     const c = TREND_COLOR[h.trend] || TREND_COLOR.flat;
-    slot.innerHTML = marketSVG(h.dates, h.closes, c, h.events);
+    slot.innerHTML = marketSVG(h.dates, h.closes, c, h.events, symbol);
     const readout = document.querySelector(`[data-readout="${symbol}"]`);
     const last = h.dates.length - 1;
     const showLast = () => { if (readout) readout.textContent = `${NR.fmtDateES(h.dates[last])} · cierre: ${ctx.fmtNum(h.closes[last])}`; };
@@ -228,8 +230,7 @@ export function createToolsView(ctx) {
       if (el) el.innerHTML = '';
     }
     for (const id of ['loanError', 'yieldError']) {
-      const el = document.getElementById(id);
-      if (el) el.textContent = '';
+      setFieldError(document.getElementById(id), '');
     }
     for (const id of ['loanChart', 'yieldChart', 'loanDetails', 'yieldDetails']) {
       const el = document.getElementById(id);
@@ -298,15 +299,15 @@ export function createToolsView(ctx) {
     });
     document.getElementById('btnMarketKeySave').addEventListener('click', async () => {
       const err = document.getElementById('marketKeyError');
-      err.textContent = '';
+      setFieldError(err, '');
       const key = document.getElementById('marketKeyInput').value.trim();
-      if (!key) { err.textContent = 'Pega tu clave primero.'; return; }
+      if (!key) { setFieldError(err, 'Pega tu clave primero.'); return; }
       try {
         await marketFetch('/api/market/key', { method: 'POST', body: JSON.stringify({ key }) });
         document.getElementById('marketKeyInput').value = '';
         marketConfigured = true;
         renderMarket();
-      } catch (e) { err.textContent = e.message; }
+      } catch (e) { setFieldError(err, e.message); }
     });
     document.getElementById('btnMarketKeyDel').addEventListener('click', async () => {
       if (!await ctx.showConfirm('¿Quitar la clave de Alpha Vantage de este servidor? Los tickers se conservan.', { title: 'Clave de Alpha Vantage', ok: 'Quitar clave', okClass: 'btn primary' })) return;
@@ -318,10 +319,10 @@ export function createToolsView(ctx) {
     });
     document.getElementById('btnMarketAdd').addEventListener('click', async () => {
       const err = document.getElementById('marketError');
-      err.textContent = '';
+      setFieldError(err, '');
       const inp = document.getElementById('marketSymbol');
       const symbol = inp.value.trim().toUpperCase();
-      if (!symbol) { err.textContent = 'Escribe un ticker (p. ej. AAPL).'; return; }
+      if (!symbol) { setFieldError(err, 'Escribe un ticker (p. ej. AAPL).'); return; }
       try {
         const data = await marketFetch('/api/market/tickers', { method: 'POST', body: JSON.stringify({ symbol }) });
         inp.value = '';
@@ -332,7 +333,7 @@ export function createToolsView(ctx) {
         }
         updateQuota();
         renderMarket();
-      } catch (e) { err.textContent = e.message; }
+      } catch (e) { setFieldError(err, e.message); }
     });
     document.getElementById('marketList').addEventListener('click', async ev => {
       const mv = ev.target.dataset.move;
@@ -409,7 +410,7 @@ export function createToolsView(ctx) {
 
     document.getElementById('btnLoanCalc').addEventListener('click', () => {
       const err = document.getElementById('loanError');
-      err.textContent = '';
+      setFieldError(err, '');
       const q = NR.loanQuote(document.getElementById('loanAmount').value,
         document.getElementById('loanRate').value, document.getElementById('loanYears').value);
       const box = document.getElementById('loanResults');
@@ -418,24 +419,24 @@ export function createToolsView(ctx) {
         document.getElementById('loanDetails').hidden = !ok;
       };
       if (!q) {
-        err.textContent = 'Revisa los datos: importe > 0, TIN 0–100 %, plazo entero 1–50 años.';
+        setFieldError(err, 'Revisa los datos: importe > 0, TIN 0–100 %, plazo entero 1–50 años.');
         box.innerHTML = ''; show(false); return;
       }
-      box.innerHTML = `<table class="table"><tbody>
+      box.innerHTML = `<table class="table" aria-label="Resumen del préstamo"><tbody>
         <tr><td>Cuota mensual</td><td class="num"><strong>${ctx.fmt(q.monthly)}</strong></td></tr>
         <tr><td>Total pagado</td><td class="num">${ctx.fmt(q.total)}</td></tr>
         <tr><td>Intereses totales</td><td class="num amount-neg">${ctx.fmt(q.interest)}</td></tr>
         </tbody></table>`;
       drawStackedBars('loanChart', q.schedule.map(s => ({ year: s.year, a: s.capital, b: s.interest })),
         '#22c55e', '#ef4444', 'Capital', 'Intereses');
-      document.getElementById('loanTable').innerHTML = `<table class="table"><thead><tr><th>Año</th><th class="num">Capital</th><th class="num">Intereses</th><th class="num">Cuota anual</th></tr></thead><tbody>` +
+      document.getElementById('loanTable').innerHTML = `<table class="table" aria-label="Cuadro de amortización"><thead><tr><th scope="col">Año</th><th scope="col" class="num">Capital</th><th scope="col" class="num">Intereses</th><th scope="col" class="num">Cuota anual</th></tr></thead><tbody>` +
         q.schedule.map(s => `<tr><td>${s.year}</td><td class="num">${ctx.fmtNum(s.capital)}</td><td class="num">${ctx.fmtNum(s.interest)}</td><td class="num">${ctx.fmtNum(ctx.round2(q.monthly * 12))}</td></tr>`).join('') +
         `</tbody></table>`;
       show(true);
     });
     document.getElementById('btnYieldCalc').addEventListener('click', () => {
       const err = document.getElementById('yieldError');
-      err.textContent = '';
+      setFieldError(err, '');
       const g = NR.yieldGrowth(document.getElementById('yldInitial').value,
         document.getElementById('yldMonthly').value, document.getElementById('yldRate').value,
         document.getElementById('yldYears').value);
@@ -445,17 +446,17 @@ export function createToolsView(ctx) {
         document.getElementById('yieldDetails').hidden = !ok;
       };
       if (!g) {
-        err.textContent = 'Revisa los datos: importes ≥ 0, rentabilidad 0–100 %, plazo entero 1–50 años.';
+        setFieldError(err, 'Revisa los datos: importes ≥ 0, rentabilidad 0–100 %, plazo entero 1–50 años.');
         box.innerHTML = ''; show(false); return;
       }
-      box.innerHTML = `<table class="table"><tbody>
+      box.innerHTML = `<table class="table" aria-label="Resumen de la inversión"><tbody>
         <tr><td>Total aportado</td><td class="num">${ctx.fmt(g.invested)}</td></tr>
         <tr><td>Valor final</td><td class="num"><strong>${ctx.fmt(g.final)}</strong></td></tr>
         <tr><td>Ganancia</td><td class="num ${g.gain < 0 ? 'amount-neg' : 'amount-pos'}"><strong>${ctx.fmt(g.gain)}</strong></td></tr>
         </tbody></table>`;
       drawStackedBars('yieldChart', g.yearly.map(y => ({ year: y.year, a: y.invested, b: ctx.round2(y.value - y.invested) })),
         '#38bdf8', '#22c55e', 'Aportado', 'Ganancia');
-      document.getElementById('yieldTable').innerHTML = `<table class="table"><thead><tr><th>Año</th><th class="num">Aportado</th><th class="num">Valor</th><th class="num">Ganancia</th></tr></thead><tbody>` +
+      document.getElementById('yieldTable').innerHTML = `<table class="table" aria-label="Evolución anual de la inversión"><thead><tr><th scope="col">Año</th><th scope="col" class="num">Aportado</th><th scope="col" class="num">Valor</th><th scope="col" class="num">Ganancia</th></tr></thead><tbody>` +
         g.yearly.map(y => `<tr><td>${y.year}</td><td class="num">${ctx.fmtNum(y.invested)}</td><td class="num">${ctx.fmtNum(y.value)}</td><td class="num">${ctx.fmtNum(ctx.round2(y.value - y.invested))}</td></tr>`).join('') +
         `</tbody></table>`;
       show(true);

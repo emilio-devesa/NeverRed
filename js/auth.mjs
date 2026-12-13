@@ -2,7 +2,7 @@
  * La cookie HttpOnly manda: el JavaScript nunca guarda ni envía el token. */
 import { NR } from './core/nr.mjs';
 import { DEMO_EMAIL, KNOWN_KEY, STORAGE_KEY } from './core/constants.mjs';
-import { esc, readJson } from './core/util.mjs';
+import { esc, readJson, setFieldError } from './core/util.mjs';
 
 export function createAuth(ctx) {
   const authOverlay = ctx.dialogs.authOverlay;
@@ -100,7 +100,7 @@ export function createAuth(ctx) {
     document.getElementById('quickName').textContent = u.name;
     document.getElementById('quickEmail').textContent = maskEmail(u.email);
     document.getElementById('quickPassword').value = '';
-    document.getElementById('quickError').textContent = '';
+    setFieldError(document.getElementById('quickError'), '');
     document.getElementById('quickPassword').focus();
   }
   function closeQuick() {
@@ -111,7 +111,7 @@ export function createAuth(ctx) {
   }
 
   async function handleAuth(endpoint, payload, errEl) {
-    errEl.textContent = '';
+    setFieldError(errEl, '');
     let res;
     try {
       res = await fetch(ctx.api(endpoint), {
@@ -120,13 +120,13 @@ export function createAuth(ctx) {
         body: JSON.stringify(payload),
       });
     } catch {
-      errEl.textContent =
-        'Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py';
+      setFieldError(errEl,
+        'Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py');
       return;
     }
     let data = {};
     try { data = await res.json(); } catch {}
-    if (!res.ok) { errEl.textContent = data.error || 'Error inesperado.'; return; }
+    if (!res.ok) { setFieldError(errEl, data.error || 'Error inesperado.'); return; }
     startSession(data.user);
   }
 
@@ -334,8 +334,10 @@ export function createAuth(ctx) {
   function openReset(stepNew) {
     document.getElementById('resetStepEmail').hidden = !!stepNew;
     document.getElementById('resetStepNew').hidden = !stepNew;
-    document.getElementById('resetError').textContent = '';
-    document.getElementById('resetError2').textContent = '';
+    const resetErr = document.getElementById('resetError');
+    setFieldError(resetErr, '');
+    resetErr.style.color = '';
+    setFieldError(document.getElementById('resetError2'), '');
     ctx.openModal(resetModal);
     (document.getElementById(stepNew ? 'resetNew' : 'resetEmail') || {}).focus?.();
   }
@@ -483,7 +485,8 @@ export function createAuth(ctx) {
     document.getElementById('btnCancelReset').addEventListener('click', () => ctx.closeModal(resetModal));
     document.getElementById('btnSendReset').addEventListener('click', async () => {
       const err = document.getElementById('resetError');
-      err.textContent = '';
+      setFieldError(err, '');
+      err.style.color = '';
       try {
         await fetch(ctx.api('/api/reset-request'), {
           method: 'POST',
@@ -492,11 +495,11 @@ export function createAuth(ctx) {
         });
         err.style.color = 'var(--green)';
         err.textContent = 'Si el correo está registrado, recibirás el enlace en unos minutos.';
-      } catch { err.textContent = 'Sin conexión con el servidor.'; }
+      } catch { setFieldError(err, 'Sin conexión con el servidor.'); }
     });
     document.getElementById('btnConfirmReset').addEventListener('click', async () => {
       const err = document.getElementById('resetError2');
-      err.textContent = '';
+      setFieldError(err, '');
       try {
         const res = await fetch(ctx.api('/api/reset-confirm'), {
           method: 'POST',
@@ -504,13 +507,13 @@ export function createAuth(ctx) {
           body: JSON.stringify({ token: resetToken, new: document.getElementById('resetNew').value }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) { err.textContent = data.error || 'No se pudo completar.'; return; }
+        if (!res.ok) { setFieldError(err, data.error || 'No se pudo completar.'); return; }
         ctx.closeModal(resetModal);
         resetToken = null;
         try { history.replaceState(null, '', location.pathname); } catch {}
         setAuthTab('login');
         authNote.textContent = 'Contraseña actualizada. Inicia sesión con la nueva.';
-      } catch { err.textContent = 'Sin conexión con el servidor.'; }
+      } catch { setFieldError(err, 'Sin conexión con el servidor.'); }
     });
 
     document.getElementById('btnRetryBackend').addEventListener('click', boot);

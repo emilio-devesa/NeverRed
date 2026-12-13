@@ -1,6 +1,6 @@
 /* NeverRed service worker: la carcasa funciona sin conexión; la API siempre va a red.
  * HTML/JS/CSS en red-primero para recibir actualizaciones; el resto, caché-primero. */
-const CACHE = 'neverred-v14';
+const CACHE = 'neverred-v15';
 const MAX_ENTRIES = 40;
 const ASSETS = [
   './', 'index.html', 'styles.css', 'app.js', 'js/auth.mjs',

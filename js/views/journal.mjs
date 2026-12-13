@@ -1,5 +1,6 @@
 /* NeverRed — diario, plantillas recurrentes y modal de asiento. */
 import { NR } from '../core/nr.mjs';
+import { setFieldError } from '../core/util.mjs';
 
 export function createJournalView(ctx) {
   const DIARIO_PAGE = 50;
@@ -17,7 +18,7 @@ export function createJournalView(ctx) {
     }).join('');
     return `<article class="entry">
       <div class="entry-head"><time>${ctx.esc(e.date)}</time><strong>${ctx.esc(e.desc)}</strong><span class="amount">${ctx.fmt(d)}</span></div>
-      <table class="entry-lines">${lines}</table>
+      <table class="entry-lines" aria-label="Líneas del asiento">${lines}</table>
       <div class="entry-actions">
         <button class="btn ghost small" data-edit="${ctx.esc(e.id)}">Editar</button>
         <button class="btn ghost small" data-dupe="${ctx.esc(e.id)}">Duplicar</button>
@@ -127,9 +128,9 @@ export function createJournalView(ctx) {
 
   function addLine(accountId, debit, credit) {
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td><select>${accountOptions(accountId)}</select></td>
-      <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${debit || ''}" /></td>
-      <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${credit || ''}" /></td>
+    tr.innerHTML = `<td><select aria-describedby="entryError">${accountOptions(accountId)}</select></td>
+      <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${debit || ''}" aria-describedby="entryError" /></td>
+      <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${credit || ''}" aria-describedby="entryError" /></td>
       <td><button class="btn ghost small" title="Quitar línea">✕</button></td>`;
     tr.querySelector('button').addEventListener('click', () => { tr.remove(); updateTotals(); });
     tr.querySelectorAll('input,select').forEach(el => el.addEventListener('input', updateTotals));
@@ -167,17 +168,17 @@ export function createJournalView(ctx) {
     document.getElementById('totalHaber').textContent = ctx.fmt(h);
     const err = document.getElementById('entryError');
     if (lines.some(l => l.invalid)) {
-      err.textContent = 'Cada importe admite como máximo dos decimales.';
+      setFieldError(err, 'Cada importe admite como máximo dos decimales.');
       return;
     }
-    err.textContent = d === h && d > 0 ? '' : `Debe (${ctx.fmt(d)}) ≠ Haber (${ctx.fmt(h)}). Ajusta los importes para poder guardar.`;
+    setFieldError(err, d === h && d > 0 ? '' : `Debe (${ctx.fmt(d)}) ≠ Haber (${ctx.fmt(h)}). Ajusta los importes para poder guardar.`);
   }
 
   function openEntryModal(preset, editId) {
     editingEntryId = editId || null;
     document.getElementById('entryTitle').textContent = editId ? 'Editar asiento' : 'Nuevo asiento';
     document.getElementById('entryLines').innerHTML = '';
-    document.getElementById('entryError').textContent = '';
+    setFieldError(document.getElementById('entryError'), '');
     const e = editId ? ctx.state.entries.find(x => x.id === editId) : null;
     document.getElementById('entryDate').value = e?.date || ctx.todayISO();
     document.getElementById('entryDesc').value = e?.desc || preset?.desc || '';
@@ -262,17 +263,17 @@ export function createJournalView(ctx) {
       const rawLines = readLines();
       const err = document.getElementById('entryError');
       if (rawLines.some(l => l.invalid)) {
-        err.textContent = 'Cada importe admite como máximo dos decimales.';
+        setFieldError(err, 'Cada importe admite como máximo dos decimales.');
         return;
       }
       const lines = rawLines.filter(l => l.accountId && (l.debit > 0 || l.credit > 0));
-      if (!desc) { err.textContent = 'Pon una descripción al asiento.'; return; }
-      if (lines.length < 2) { err.textContent = 'La partida doble exige al menos 2 líneas con importe.'; return; }
-      if (lines.some(l => l.debit > 0 && l.credit > 0)) { err.textContent = 'Una misma línea no puede tener debe y haber a la vez.'; return; }
+      if (!desc) { setFieldError(err, 'Pon una descripción al asiento.'); return; }
+      if (lines.length < 2) { setFieldError(err, 'La partida doble exige al menos 2 líneas con importe.'); return; }
+      if (lines.some(l => l.debit > 0 && l.credit > 0)) { setFieldError(err, 'Una misma línea no puede tener debe y haber a la vez.'); return; }
       const dCents = lines.reduce((s, l) => s + NR.toCents(l.debit), 0);
       const hCents = lines.reduce((s, l) => s + NR.toCents(l.credit), 0);
       if (dCents !== hCents || dCents <= 0) {
-        err.textContent = `Asiento descuadrado: debe (${ctx.fmt(NR.fromCents(dCents))}) ≠ haber (${ctx.fmt(NR.fromCents(hCents))}).`;
+        setFieldError(err, `Asiento descuadrado: debe (${ctx.fmt(NR.fromCents(dCents))}) ≠ haber (${ctx.fmt(NR.fromCents(hCents))}).`);
         return;
       }
       if (editingEntryId) {

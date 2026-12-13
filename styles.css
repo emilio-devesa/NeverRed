@@ -26,6 +26,10 @@
   border: 1px solid var(--accent); border-radius: 10px; text-decoration: none;
 }
 .skip-link:focus { top: 12px; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -101,6 +105,7 @@ input, select {
   padding: 9px 10px; border-radius: 10px; font-size: 14px;
 }
 input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--red); }
 
 .list { display: flex; flex-direction: column; gap: 10px; }
 .entry {
@@ -288,5 +293,15 @@ canvas { width: 100%; height: auto; background: var(--panel2); border-radius: 10
     --on-red: #ffffff;
     --danger-bg: #991b1b;
     --warn: #b45309;
+  }
+}
+/* Ninguna animación es imprescindible: si el sistema pide reducir movimiento,
+ * se desactivan transiciones y desplazamientos suaves (RC-37). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -23,6 +23,20 @@ export function esc(s) {
   }[c]));
 }
 
+/** Muestra u oculta el error de un formulario y sincroniza `aria-invalid` en
+ *  los campos que lo describen (`aria-describedby`). Los avisos que no son
+ *  errores (p. ej. «correo enviado») deben seguir usando `textContent`. */
+export function setFieldError(errEl, message) {
+  if (!errEl) return;
+  errEl.textContent = message || '';
+  if (!errEl.id) return;
+  const fields = document.querySelectorAll(`[aria-describedby~="${errEl.id}"]`);
+  for (const field of fields) {
+    if (message) field.setAttribute('aria-invalid', 'true');
+    else field.removeAttribute('aria-invalid');
+  }
+}
+
 /** Aplica por CSSOM el ancho de las barras dinámicas de presupuesto: la CSP
  *  (style-src 'self') prohíbe los atributos style inline. */
 export function applyDynamicStyles(root) {

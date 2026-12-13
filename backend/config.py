@@ -12,4 +12,4 @@ VERSION = os.environ.get("NEVERRED_VERSION", "2.8.0")
 # Debe coincidir con NEVERRED_BUILD en app.js y con styles.css?v= en
 # index.html; /api/health lo publica para detectar carcasas mezcladas (RC-05).
 # Súbelo al cambiar cualquier asset de la carcasa (ver docs/ops/releases.md).
-SHELL = "2026-12-12.1"
+SHELL = "2026-12-12.2"

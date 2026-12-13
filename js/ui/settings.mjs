@@ -1,4 +1,6 @@
 /* NeverRed — sesiones activas y cambio de contraseña. */
+import { setFieldError } from '../core/util.mjs';
+
 export function createSettings(ctx) {
   const sessionsModal = document.getElementById('sessionsModal');
   const passwordModal = document.getElementById('passwordModal');
@@ -40,14 +42,14 @@ export function createSettings(ctx) {
     document.getElementById('btnPassword').addEventListener('click', () => {
       document.getElementById('pwCurrent').value = '';
       document.getElementById('pwNew').value = '';
-      document.getElementById('pwError').textContent = '';
+      setFieldError(document.getElementById('pwError'), '');
       ctx.openModal(passwordModal);
       document.getElementById('pwCurrent').focus();
     });
     document.getElementById('btnCancelPw').addEventListener('click', () => ctx.closeModal(passwordModal));
     document.getElementById('btnSavePw').addEventListener('click', async () => {
       const err = document.getElementById('pwError');
-      err.textContent = '';
+      setFieldError(err, '');
       try {
         const res = await fetch(ctx.api('/api/password'), {
           method: 'POST',
@@ -58,10 +60,10 @@ export function createSettings(ctx) {
           }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) { err.textContent = data.error || 'No se pudo cambiar la contraseña.'; return; }
+        if (!res.ok) { setFieldError(err, data.error || 'No se pudo cambiar la contraseña.'); return; }
         ctx.closeModal(passwordModal);
         await ctx.showAlert('Contraseña cambiada. Las demás sesiones se han cerrado.', 'Contraseña');
-      } catch { err.textContent = 'Sin conexión con el servidor.'; }
+      } catch { setFieldError(err, 'Sin conexión con el servidor.'); }
     });
 
     ctx.dialogs.registerModal(sessionsModal, passwordModal);
