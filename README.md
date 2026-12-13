@@ -228,6 +228,10 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   restaurar). Desde la cabecera puedes descargarlas o restaurarlas con
   confirmación. Se conservan 20 por usuario y 5 MB por usuario; el total del
   servidor se limita a 64 MB. «Borrar todo» vacía también el historial.
+- **Accesibilidad**: objetivo WCAG 2.1 AAA en los pares de contraste críticos
+  (7:1 para texto), foco visible y atrapado en diálogos, enlace de salto,
+  pestañas y modales con patrón ARIA, errores anunciados con `aria-invalid`,
+  tablas con cabeceras `scope` y alternativa textual a los gráficos.
 
 ## Capturas
 
@@ -245,6 +249,30 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   céntimos enteros y el servidor rechaza el resto en lugar de redondearlo.
 - Activo y Gasto son de naturaleza **deudora** (suben por el debe); Pasivo, Patrimonio e Ingreso, **acreedora** (suben por el haber).
 - Ecuación verificada en vivo: `Activo = Pasivo + Patrimonio + (Ingresos − Gastos)`.
+
+## Accesibilidad
+
+La interfaz se revisa contra **WCAG 2.1 AA/AAA** con comprobaciones estáticas y
+manuales:
+
+- **Contraste**: `frontend/tests/contrast.test.mjs` lee los dos bloques `:root`
+  (tema oscuro y claro) y exige 7:1 en texto y estados, además de 3:1 en los
+  bordes que delimitan controles.
+- **Teclado y foco**: las pestañas siguen el patrón ARIA, los diálogos atrapan
+  `Tab`, `Escape` los cierra, el foco vuelve al disparador y el contenido de
+  fondo queda `inert` mientras el acceso está abierto. Hay enlace «Saltar al
+  contenido».
+- **Formularios**: etiquetas asociadas, errores con `role="alert"`,
+  `aria-describedby` y `aria-invalid` en los campos afectados.
+- **Gráficos**: los SVG tienen nombre accesible; los canvas son decorativos
+  (`aria-hidden`) y sus datos equivalentes están en tablas o resúmenes.
+- **Movimiento**: `prefers-reduced-motion` desactiva animaciones y transiciones.
+- **Sin color exclusivo**: los estados llevan texto o símbolo además del color.
+
+Queda pendiente la validación manual con **VoiceOver + Safari** (macOS),
+**NVDA + Firefox/Chrome** (Windows), zoom al 200 % y la app empaquetada. Las
+exclusiones AAA no aplicables (lengua de signos, alternativa sin CSS) se
+documentan en el informe de auditoría.
 
 ## Estructura
 
@@ -391,10 +419,10 @@ python3 backend/tests/test_integrity.py # diagnóstico de datos: 19 tests
 python3 backend/tests/test_diagnose.py  # CLI de diagnóstico: 10 tests
 python3 backend/tests/test_migrate.py   # migración y copia previa: 19 tests
 python3 backend/tests/test_snapshots.py # historial de versiones: 18 tests
-node --test frontend/tests/*.test.mjs   # frontal: 68 tests ESM (contabilidad, mercado, simuladores, SW, carcasa, historial y accesibilidad; sin dependencias)
+node --test frontend/tests/*.test.mjs   # frontal: 74 tests ESM (contabilidad, mercado, simuladores, SW, carcasa, historial y accesibilidad; sin dependencias)
 ```
 
-Total: **270** (202 backend + 68 frontal). Además el selftest de Windows (28) corre en su máquina.
+Total: **276** (202 backend + 74 frontal). Además el selftest de Windows (28) corre en su máquina.
 
 ## Releases (automáticas con GitHub Actions)
 

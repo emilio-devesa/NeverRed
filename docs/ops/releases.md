@@ -14,7 +14,7 @@
      refresca la carcasa si no coincide.
    - Subir `SHELL`, `NEVERRED_BUILD` y `styles.css?v=` siempre que cambie
      cualquier asset de la carcasa, aunque no cambie la versión.
-   - Subir `CACHE` en `sw.js` (por ejemplo `neverred-v14`) si cambian la
+   - Subir `CACHE` en `sw.js` (por ejemplo `neverred-v15`) si cambian la
      carcasa o el propio service worker. Sin esto se puede servir CSS viejo
      con HTML nuevo.
 
@@ -43,7 +43,7 @@
    python3 packaging/windows/selftest.py
    ```
 
-   Estado actual: **202** backend + **68** frontal + **28** selftest.
+   Estado actual: **202** backend + **74** frontal + **28** selftest.
 
 4. **Migración de datos (solo si cambia el formato):** con el servidor
    detenido, revisar y migrar los importes al formato en céntimos (2.9.0):
