@@ -83,6 +83,38 @@ directamente. Aunque se enlace a `0.0.0.0`, el panel y
 `/api/sink-summary` solo responden a clientes cuya IP de origen sea
 loopback (además de exigir `Host` de loopback).
 
+### Copia de seguridad: exportación
+
+`GET /api/sink-export` descarga un JSON con **todos** los lotes, identidades y
+estadísticas del monitor (no solo las 100 instalaciones que muestra el panel),
+en orden determinista. Cabeceras: `application/json`, `Content-Disposition:
+attachment`, `Cache-Control: no-store`. La ruta exige loopback, `Host` de
+loopback y `Origin`/`Referer` propio si el navegador los envía.
+
+```json
+{
+  "format": "neverred-sink",
+  "format_version": 1,
+  "panel_version": "2.9.1",
+  "exported_at": "2026-12-14T18:30:00Z",
+  "counts": {"batches": 1, "identities": 1, "stats": 1},
+  "batches": [{"install_id": "...", "day": "2026-12-13", "hour": "10",
+               "event": "vista_diario", "count": 3, "version": "2.9.0",
+               "platform": "macOS", "updated_at": 1765631400}],
+  "identities": [{"install_id": "...", "pubkey": "ssh-ed25519 ...",
+                  "status": "approved", "first_seen": 1, "updated_at": 1}],
+  "stats": [{"install_id": "...", "total_sends": 12, "total_fails": 1,
+             "version": "2.9.0", "updated_at": 1}]
+}
+```
+
+El fichero no contiene tokens, pero sí `install_id` y claves públicas: es
+seudónimo, no anónimo, y debe guardarse como dato sensible.
+
+```bash
+curl -s http://127.0.0.1:8140/api/sink-export -o neverred-sink.json
+```
+
 **Hardening del panel (desde `d0e69ab`, 2026-10-24):** el panel no tiene
 login, así que sus tres rutas de control (panel, `/api/sink-summary` y
 `/api/sink-identity`) ejecutan tres defensas, por este orden:
