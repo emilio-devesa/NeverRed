@@ -69,15 +69,94 @@ python3 backend/telemetry_sink.py --host 127.0.0.1 --port 8140
 El dashboard muestra totales, picos por día/hora, funciones, versiones,
 plataformas, fallos medios e instalaciones pendientes/aprobadas/vetadas. Los
 totales se agregan en SQL y el listado de instalaciones se limita a las 100
-más recientes (el encabezado muestra el total real).
+más recientes (el encabezado muestra el total real). Las fichas de datos son
+`<details>` nativos: se pliegan con ratón o teclado y no necesitan JavaScript.
+El pie muestra la versión del panel (`PANEL_VERSION`, también publicada como
+`panel_version` en `/api/sink-summary`), que se sube junto con la release.
+Los rankings se ordenan por nombre, total o porcentaje desde enlaces GET
+(`sort_event`, `sort_version` y `sort_platform`, con valores como
+`name:asc` o `count:desc`), sin JavaScript. Las instalaciones se ordenan por
+nombre o por actividad reciente (`sort_install`). El orden es compartible por
+URL y un valor inválido cae al orden por defecto.
 Debe escucharse en loopback o en una red privada, nunca expuesto
 directamente. Aunque se enlace a `0.0.0.0`, el panel y
 `/api/sink-summary` solo responden a clientes cuya IP de origen sea
 loopback (además de exigir `Host` de loopback).
 
+### Copia de seguridad: exportación
+
+`GET /api/sink-export` descarga un JSON con **todos** los lotes, identidades y
+estadísticas del monitor (no solo las 100 instalaciones que muestra el panel),
+en orden determinista. Cabeceras: `application/json`, `Content-Disposition:
+attachment`, `Cache-Control: no-store`. La ruta exige loopback, `Host` de
+loopback y `Origin`/`Referer` propio si el navegador los envía.
+
+```json
+{
+  "format": "neverred-sink",
+  "format_version": 1,
+  "panel_version": "2.9.1",
+  "exported_at": "2026-12-14T18:30:00Z",
+  "counts": {"batches": 1, "identities": 1, "stats": 1},
+  "batches": [{"install_id": "...", "day": "2026-12-13", "hour": "10",
+               "event": "vista_diario", "count": 3, "version": "2.9.0",
+               "platform": "macOS", "updated_at": 1765631400}],
+  "identities": [{"install_id": "...", "pubkey": "ssh-ed25519 ...",
+                  "status": "approved", "first_seen": 1, "updated_at": 1}],
+  "stats": [{"install_id": "...", "total_sends": 12, "total_fails": 1,
+             "version": "2.9.0", "updated_at": 1}]
+}
+```
+
+El fichero no contiene tokens, pero sí `install_id` y claves públicas: es
+seudónimo, no anónimo, y debe guardarse como dato sensible.
+
+```bash
+curl -s http://127.0.0.1:8140/api/sink-export -o neverred-sink.json
+```
+
+### Copia de seguridad: importación
+
+`POST /api/sink-import` **solo añade**: nunca sobrescribe lotes, estadísticas ni
+estados de identidades existentes. Reimportar la misma copia no duplica nada
+(las claves primarias son `install_id` para identidades y estadísticas y
+`(install_id, day, hour, event)` para lotes); los choques se cuentan como
+«ya existentes». Los lotes y estadísticas que falten sí se recuperan.
+
+Las identidades de la copia entran **siempre en `pending`**, aunque el fichero
+diga `approved` o `rejected`: la aprobación es una decisión manual del
+operador. Mientras sigan pendientes, la app emisora no podrá enviar datos
+nuevos, pero los lotes históricos recuperados sí aparecen en el panel (la
+filtración por aprobación ocurre en la ingesta, no en la consulta).
+
+Entradas admitidas, todas con token CSRF:
+
+- **Fichero** (`multipart/form-data`, campo `backup`) o **pegado** (campo
+  `payload`) desde la ficha «Copia de seguridad». Responden `303` al panel con
+  el resumen de la importación en la URL (`imported=1&bi=…&bs=…&ii=…&is=…&si=…&ss=…`).
+- **API JSON** (`application/json` con el mismo cuerpo que exporta la copia y
+  `X-CSRF-Token`). Responde `{"ok": true, "inserted": {...}, "skipped": {...}}`.
+- `application/x-www-form-urlencoded` con `csrf` y `payload` para el pegado sin
+  fichero.
+
+Orden de defensas: loopback, `Host` de loopback, `Origin`/`Referer` propio y
+token CSRF (el token va en el formulario o en `X-CSRF-Token`). Límites: cuerpo
+de 8 MiB (`413` por encima), 200 000 lotes, 20 000 identidades y 20 000 filas
+de estadísticas. Un único campo inválido rechaza la copia entera con `400` y un
+mensaje concreto: la validación completa ocurre antes de abrir la transacción,
+y la escritura es `BEGIN IMMEDIATE` + rollback ante cualquier error.
+
+```bash
+CSRF=$(curl -s http://127.0.0.1:8140/api/sink-summary | python3 -c "import json,sys; print(json.load(sys.stdin)['csrf'])")
+curl -s -X POST http://127.0.0.1:8140/api/sink-import \
+  -H 'Content-Type: application/json' -H "X-CSRF-Token: $CSRF" \
+  --data-binary @neverred-sink.json
+```
+
 **Hardening del panel (desde `d0e69ab`, 2026-10-24):** el panel no tiene
-login, así que sus tres rutas de control (panel, `/api/sink-summary` y
-`/api/sink-identity`) ejecutan tres defensas, por este orden:
+login, así que sus cinco rutas de control (panel, `/api/sink-summary`,
+`/api/sink-identity`, `/api/sink-export` y `/api/sink-import`) ejecutan tres
+defensas, por este orden:
 1. **Host e IP de origen de loopback obligatorios** — mata el DNS-rebinding
    (el rebinding pide por el dominio del atacante) y evita que un cliente de
    la red lea el panel aunque el sink se enlace a `0.0.0.0`;
@@ -118,10 +197,11 @@ instalación de la app esté abierta:
 - **Relay público** (`telemetry_relay.py`, loopback 127.0.0.1:8082):
   servicio independiente, pequeño, que SOLO retransmite
   `POST /api/telemetry-ingest` y `/api/telemetry-enroll` al monitor
-  (Authorization intacta; el monitor revalida todo). El dashboard y
-  `/api/sink-identity` (aprobar/vetar) **no se exponen**: el proxy de
-  Tailscale entra como 127.0.0.1 y el control «Solo local.» del monitor
-  vendría de menos — por eso no sale por el funnel. Rate-limit por IP
+  (Authorization intacta; el monitor revalida todo). El dashboard,
+  `/api/sink-identity` (aprobar/vetar) y `/api/sink-export`/`/api/sink-import`
+  **no se exponen**: el proxy de Tailscale entra como 127.0.0.1 y el control
+  «Solo local.» del monitor vendría de menos — por eso no sale por el funnel.
+  Rate-limit por IP
   con `X-Forwarded-For` (60 en 600 s, `NEVERRED_RELAY_RATE_MAX/WINDOW`,
   fail-closed) y prefijo de camino por `NEVERRED_RELAY_PREFIX`
   (`/telemetry`).

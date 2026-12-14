@@ -7,7 +7,7 @@ DB_PATH = os.environ.get(
     "NEVERRED_DB",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "neverred.db"),
 )
-VERSION = os.environ.get("NEVERRED_VERSION", "2.9.0")
+VERSION = os.environ.get("NEVERRED_VERSION", "2.9.1")
 # Identificador de la carcasa (assets del frontal), independiente de VERSION.
 # Debe coincidir con NEVERRED_BUILD en app.js y con styles.css?v= en
 # index.html; /api/health lo publica para detectar carcasas mezcladas (RC-05).

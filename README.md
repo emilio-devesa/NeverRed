@@ -411,7 +411,7 @@ Exportar JSON manual. Tests:
 ```bash
 python3 backend/tests/test_server.py   # backend: 56 tests (solo stdlib)
 python3 backend/tests/test_market.py    # mercado: 20 tests (sin red, con mock)
-python3 backend/tests/test_telemetry_forward.py   # forward: 17 tests
+python3 backend/tests/test_telemetry_forward.py   # forward: 29 tests
 python3 backend/tests/test_telemetry_pairing.py   # emparejamiento: 19 tests
 python3 backend/tests/test_integration.py   # integración HTTP: 2 tests
 python3 backend/tests/test_money.py     # céntimos y formato de datos: 10 tests
@@ -423,7 +423,7 @@ python3 backend/tests/test_packaging.py # empaquetados con todos los módulos: 1
 node --test frontend/tests/*.test.mjs   # frontal: 74 tests ESM (contabilidad, mercado, simuladores, SW, carcasa, historial y accesibilidad; sin dependencias)
 ```
 
-Total: **277** (203 backend + 74 frontal). Además el selftest de Windows (28) corre en su máquina.
+Total: **291** (217 backend + 74 frontal). Además el selftest de Windows (28) corre en su máquina.
 
 ## Releases (automáticas con GitHub Actions)
 
