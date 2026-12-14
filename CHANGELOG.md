@@ -33,7 +33,7 @@ frontal. No requiere migración ni invalidación de caché del service worker.
   las identidades/estadísticas a 20 000. Las identidades importadas quedan
   siempre pendientes de aprobación manual. El panel muestra el resumen de lo
   añadido y de lo ya existente.
-- **Tests:** backend 213, frontal 74 y selftest de Windows 28: **315 en
+- **Tests:** backend 217, frontal 74 y selftest de Windows 28: **319 en
   total**, todas en verde.
 
 ## v2.9.0 — integridad contable, snapshots y accesibilidad

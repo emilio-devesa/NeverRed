@@ -423,7 +423,7 @@ python3 backend/tests/test_packaging.py # empaquetados con todos los módulos: 1
 node --test frontend/tests/*.test.mjs   # frontal: 74 tests ESM (contabilidad, mercado, simuladores, SW, carcasa, historial y accesibilidad; sin dependencias)
 ```
 
-Total: **287** (213 backend + 74 frontal). Además el selftest de Windows (28) corre en su máquina.
+Total: **291** (217 backend + 74 frontal). Además el selftest de Windows (28) corre en su máquina.
 
 ## Releases (automáticas con GitHub Actions)
 

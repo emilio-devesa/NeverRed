@@ -445,13 +445,21 @@ class ForwardCase(unittest.TestCase):
                 block = block[:block.index("</details>")]
                 return html, block[block.index("<div class=ranking>"):]
 
+            _, rows_default = rows_for("")
+            color_default = re.search(
+                r"<span class=name>sort-aaa</span><span class=bar>"
+                r"<i style='width:[0-9.]+%;background:([^']+)'",
+                rows_default).group(1)
+
             html, rows = rows_for("?sort_version=name:asc")
             self.assertLess(rows.index("sort-aaa"), rows.index("sort-zzz"))
             match = re.search(
                 r"<span class=name>sort-aaa</span><span class=bar>"
-                r"<i style='width:([0-9.]+)%", rows)
+                r"<i style='width:([0-9.]+)%;background:([^']+)'", rows)
             self.assertIsNotNone(match)
             self.assertEqual(match.group(1), "11.1")
+            # La fila reordenada conserva el color que tenía por defecto.
+            self.assertEqual(match.group(2), color_default)
             self.assertIn("aria-current=true", html)
             self.assertIn("sort_version=count%3Adesc", html)
 
@@ -637,6 +645,42 @@ class ForwardCase(unittest.TestCase):
         finally:
             con.close()
 
+    def test_panel_escapa_version_importada(self):
+        """Una versión con etiquetas entra como dato y sale escapada."""
+        iid = "importado-xss-0007"
+        token = sink.csrf_issue()
+        payload = {
+            "format": sink.EXPORT_FORMAT,
+            "format_version": sink.EXPORT_FORMAT_VERSION,
+            "counts": {"batches": 1, "identities": 0, "stats": 0},
+            "batches": [{"install_id": iid, "day": "2099-05-01", "hour": "08",
+                         "event": "vista_inicio", "count": 1,
+                         "version": "<img src=x>", "platform": "macOS",
+                         "updated_at": 1}],
+            "identities": [],
+            "stats": [],
+        }
+        try:
+            st, _, _ = self._post_raw("/api/sink-import",
+                                      json.dumps(payload).encode(),
+                                      "application/json",
+                                      {"X-CSRF-Token": token})
+            self.assertEqual(st, 200)
+            import urllib.request
+            with urllib.request.urlopen(
+                    "http://127.0.0.1:%d/" % self.port) as r:
+                html = r.read().decode()
+            self.assertNotIn("<img src=x>", html)
+            self.assertIn("&lt;img src=x&gt;", html)
+        finally:
+            con = sink.db()
+            try:
+                con.execute("DELETE FROM sink_batches WHERE install_id = ?",
+                            (iid,))
+                con.commit()
+            finally:
+                con.close()
+
     def test_import_formulario_multipart_y_textarea(self):
         """La ficha acepta fichero o pegado y redirige con el resumen."""
         iid = "importado-form-0003"
@@ -712,6 +756,12 @@ class ForwardCase(unittest.TestCase):
                                    "Origin": "http://evil.example"})
         self.assertEqual(st, 403)
 
+        st, _, _ = self._post_raw("/api/sink-import", b"basura",
+                                  "multipart/form-data; boundary=x",
+                                  {"X-CSRF-Token": token})
+        self.assertEqual(st, 400)
+        self.assertIsNone(sink._multipart_fields(b"x",
+                                                 "multipart/form-data\r\nX: y"))
         st, _, _ = self._post_raw("/api/sink-import", b"{no json",
                                   "application/json",
                                   {"X-CSRF-Token": token})
@@ -741,6 +791,16 @@ class ForwardCase(unittest.TestCase):
                 ("importado-def-0005",)).fetchone())
         finally:
             con.close()
+
+    def test_tarta_conserva_orden_y_colores(self):
+        """La tarta y la leyenda mantienen el orden descendente original."""
+        pairs = [("b", 2), ("a", 5)]
+        svg = sink.pie_svg(pairs)
+        self.assertLess(svg.index("b: 2"), svg.index("a: 5"))
+        self.assertLess(svg.index(sink.PALETTE[0]), svg.index(sink.PALETTE[1]))
+        # Ordenar las filas no reconstruye la tarta ni cambia sus colores.
+        ordenado = sink._sorted_pairs(pairs, "name", "asc")
+        self.assertEqual([p[0] for p in ordenado], ["a", "b"])
 
     def test_export_vacio(self):
         """El formato también es válido sin ninguna fila."""
@@ -867,6 +927,11 @@ class ForwardCase(unittest.TestCase):
             block = block[:block.index("</details>")]
             rows = block[block.index("<div class=ranking>"):]
             self.assertLess(rows.index(ids[0][:12]), rows.index(ids[1][:12]))
+            # Las cuatro fichas de datos (funciones, versiones, plataformas e
+            # instalaciones) van en <details> abiertos.
+            self.assertGreaterEqual(html.count("<details class=block open>"), 4)
+            self.assertIn("<summary><span class=chev aria-hidden=true>▸</span>"
+                          "<h2>Instalaciones (", html)
         finally:
             con.executemany("DELETE FROM sink_identities WHERE install_id = ?",
                             [(iid,) for iid in ids])
