@@ -18,6 +18,7 @@ import hmac
 import json
 import math
 import os
+import re
 import secrets
 import shutil
 import sqlite3
@@ -27,7 +28,7 @@ import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import telemetry_common as _tc  # noqa: E402 — contrato App/Monitor
@@ -228,6 +229,15 @@ PANEL_VERSION = "2.9.0"
 # sube solo si cambia el contrato del JSON de forma incompatible.
 EXPORT_FORMAT = "neverred-sink"
 EXPORT_FORMAT_VERSION = 1
+# Importación: límites explícitos para no aceptar un fichero arbitrario.
+IMPORT_MAX_BYTES = 8 * 1024 * 1024
+IMPORT_MAX_BATCHES = 200_000
+IMPORT_MAX_IDENTITIES = 20_000
+IMPORT_MAX_STATS = 20_000
+_IMPORT_STATUSES = ("pending", "approved", "rejected")
+_IMPORT_TS_MAX = 4 * 10 ** 9   # epoch con holgura (año ~2096)
+_IMPORT_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_IMPORT_HOUR_RE = re.compile(r"^([01]\d|2[0-3])$")
 
 
 def pie_svg(pairs, size=180):
@@ -328,6 +338,187 @@ def export_payload(con):
     }
 
 
+def _import_int(value, field, high=None):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError("Campo inválido: %s." % field)
+    if high is not None and value > high:
+        raise ValueError("Campo fuera de rango: %s." % field)
+    return value
+
+
+def _import_text(value, field, limit):
+    if not isinstance(value, str):
+        raise ValueError("Campo inválido: %s." % field)
+    if len(value) > limit or any(ord(c) < 32 for c in value):
+        raise ValueError("Campo inválido: %s." % field)
+    return value
+
+
+def clean_import(payload):
+    """Valida la copia completa antes de escribir nada.
+
+    Devuelve tuplas listas para `INSERT OR IGNORE`; las identidades se
+    normalizan a `pending` aunque el fichero traiga otro estado.
+    """
+    if not isinstance(payload, dict):
+        raise ValueError("La copia no es un objeto JSON.")
+    if payload.get("format") != EXPORT_FORMAT:
+        raise ValueError("Formato de copia no reconocido.")
+    if payload.get("format_version") != EXPORT_FORMAT_VERSION or isinstance(
+            payload.get("format_version"), bool):
+        raise ValueError("Versión de formato de copia no soportada.")
+    for key, limit in (("batches", IMPORT_MAX_BATCHES),
+                       ("identities", IMPORT_MAX_IDENTITIES),
+                       ("stats", IMPORT_MAX_STATS)):
+        rows = payload.get(key)
+        if not isinstance(rows, list):
+            raise ValueError("Falta la lista %s." % key)
+        if len(rows) > limit:
+            raise ValueError("Demasiadas filas en %s." % key)
+    counts = payload.get("counts")
+    if counts is not None:
+        if not isinstance(counts, dict):
+            raise ValueError("Contadores de copia inválidos.")
+        for key in ("batches", "identities", "stats"):
+            if key in counts and counts[key] != len(payload[key]):
+                raise ValueError("Los contadores de la copia no coinciden.")
+
+    batches = []
+    for n, row in enumerate(payload["batches"], 1):
+        if not isinstance(row, dict):
+            raise ValueError("Lote inválido en la fila %d." % n)
+        iid = row.get("install_id")
+        if not isinstance(iid, str) or not _tc.INSTALL_ID_RE.match(iid):
+            raise ValueError("install_id inválido en el lote %d." % n)
+        day = row.get("day")
+        if not isinstance(day, str) or not _IMPORT_DAY_RE.match(day):
+            raise ValueError("Fecha inválida en el lote %d." % n)
+        hour = row.get("hour")
+        if not isinstance(hour, str) or not _IMPORT_HOUR_RE.match(hour):
+            raise ValueError("Hora inválida en el lote %d." % n)
+        event = row.get("event")
+        if not isinstance(event, str) or event not in TELEMETRY_EVENTS:
+            raise ValueError("Evento no catalogado en el lote %d." % n)
+        count = _import_int(row.get("count"), "count", _tc.COUNT_MAX)
+        version = _import_text(row.get("version", ""), "version", 16)
+        platform = row.get("platform", "desconocida")
+        if not isinstance(platform, str):
+            raise ValueError("Plataforma inválida en el lote %d." % n)
+        batches.append((iid, day, hour, event, count, version,
+                        _norm_platform(platform),
+                        _import_int(row.get("updated_at", 0), "updated_at",
+                                    _IMPORT_TS_MAX)))
+
+    identities = []
+    for n, row in enumerate(payload["identities"], 1):
+        if not isinstance(row, dict):
+            raise ValueError("Identidad inválida en la fila %d." % n)
+        iid = row.get("install_id")
+        if not isinstance(iid, str) or not _tc.INSTALL_ID_RE.match(iid):
+            raise ValueError("install_id inválido en la identidad %d." % n)
+        pubkey = row.get("pubkey", "")
+        if not isinstance(pubkey, str) or (pubkey and
+                                          not _tc.PUBKEY_RE.match(pubkey)):
+            raise ValueError("Clave pública inválida en la identidad %d." % n)
+        if row.get("status", "pending") not in _IMPORT_STATUSES:
+            raise ValueError("Estado inválido en la identidad %d." % n)
+        # Nunca se restaura approved/rejected: la aprobación es manual.
+        identities.append((iid, pubkey, "pending",
+                           _import_int(row.get("first_seen", 0), "first_seen",
+                                       _IMPORT_TS_MAX),
+                           _import_int(row.get("updated_at", 0), "updated_at",
+                                       _IMPORT_TS_MAX)))
+
+    stats = []
+    for n, row in enumerate(payload["stats"], 1):
+        if not isinstance(row, dict):
+            raise ValueError("Estadística inválida en la fila %d." % n)
+        iid = row.get("install_id")
+        if not isinstance(iid, str) or not _tc.INSTALL_ID_RE.match(iid):
+            raise ValueError("install_id inválido en las estadísticas %d." % n)
+        stats.append((iid,
+                      _import_int(row.get("total_sends", 0), "total_sends",
+                                  10 ** 12),
+                      _import_int(row.get("total_fails", 0), "total_fails",
+                                  10 ** 12),
+                      _import_text(row.get("version", ""), "version", 16),
+                      _import_int(row.get("updated_at", 0), "updated_at",
+                                  _IMPORT_TS_MAX)))
+    return {"batches": batches, "identities": identities, "stats": stats}
+
+
+def _table_counts(con):
+    return {key: con.execute("SELECT COUNT(*) FROM %s" % key).fetchone()[0]
+            for key in ("sink_batches", "sink_identities", "sink_stats")}
+
+
+def apply_import(con, data):
+    """Fusión aditiva y atómica: lo existente manda y nada se sobrescribe."""
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        before = _table_counts(con)
+        con.executemany(
+            "INSERT INTO sink_batches (install_id, day, hour, event,"
+            " count, version, platform, updated_at) VALUES (?,?,?,?,?,?,?,?)"
+            " ON CONFLICT DO NOTHING",
+            data["batches"])
+        con.executemany(
+            "INSERT INTO sink_identities (install_id, pubkey, status,"
+            " first_seen, updated_at) VALUES (?,?,?,?,?)"
+            " ON CONFLICT DO NOTHING",
+            data["identities"])
+        con.executemany(
+            "INSERT INTO sink_stats (install_id, total_sends,"
+            " total_fails, version, updated_at) VALUES (?,?,?,?,?)"
+            " ON CONFLICT DO NOTHING",
+            data["stats"])
+        after = _table_counts(con)
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    inserted = {"batches": after["sink_batches"] - before["sink_batches"],
+                "identities": after["sink_identities"] - before["sink_identities"],
+                "stats": after["sink_stats"] - before["sink_stats"]}
+    skipped = {key: len(data[key]) - inserted[key]
+               for key in ("batches", "identities", "stats")}
+    return {"inserted": inserted, "skipped": skipped}
+
+
+def _multipart_fields(raw, ctype):
+    """Campos de un formulario multipart, en memoria y con tope de partes."""
+    if "\r" in ctype or "\n" in ctype:
+        return None
+    from email.parser import BytesParser
+    from email.policy import default as default_policy
+    try:
+        msg = BytesParser(policy=default_policy).parsebytes(
+            b"Content-Type: " + ctype.encode("latin-1")
+            + b"\r\nMIME-Version: 1.0\r\n\r\n" + raw)
+    except Exception:
+        return None
+    if not msg.is_multipart():
+        return None
+    fields = {}
+    for n, part in enumerate(msg.iter_parts()):
+        if n >= 10:
+            return None
+        name = part.get_param("name", header="content-disposition")
+        if not name or name in fields:
+            return None
+        fields[name] = part.get_payload(decode=True) or b""
+    return fields
+
+
+def _import_blob(raw):
+    if isinstance(raw, str):
+        return raw
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ValueError("La copia no está en UTF-8.")
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "NeverRedSink/2"
     sys_version = ""  # sin «Python/x.y» en Server (B-12)
@@ -343,6 +534,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
@@ -410,15 +602,24 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = 0
-        if length <= 0 or length > 1_000_000:
+        cap = IMPORT_MAX_BYTES if path == "/api/sink-import" else 1_000_000
+        if length <= 0:
             return self._json(400, {"error": "Cuerpo inválido."})
+        if length > cap:
+            code = 413 if path == "/api/sink-import" else 400
+            return self._json(code, {"error": "Cuerpo demasiado grande."})
         ctype = self.headers.get("Content-Type") or ""
         try:
-            raw = self.rfile.read(length).decode("utf-8")
+            raw = self.rfile.read(length)
         except Exception:
             return self._json(400, {"error": "Cuerpo inválido."})
+        if path == "/api/sink-import":
+            return self._import(raw, ctype)
+        try:
+            raw = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            return self._json(400, {"error": "Cuerpo inválido."})
         if "urlencoded" in ctype:
-            from urllib.parse import parse_qsl
             try:
                 body = dict(parse_qsl(raw, keep_blank_values=True))
             except Exception:
@@ -554,6 +755,76 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return None
         return self._json(200, {"enroll": new})
+
+    def _import(self, raw, ctype):
+        # Misma batería que las otras rutas de control locales.
+        if not _tc.is_loopback_addr(self.client_address[0]):
+            return self._json(403, {"error": "Solo local."})
+        if not self._loopback_host() or not self._misma_origen():
+            return self._json(403, {"error": "Solicitud cruzada rechazada."})
+        lower = ctype.lower()
+        from_form = False
+        try:
+            if lower.startswith("multipart/form-data"):
+                from_form = True
+                fields = _multipart_fields(raw, ctype)
+                if fields is None:
+                    return self._json(400, {"error": "Formulario inválido."})
+                csrf = _import_blob(fields.get("csrf", b""))
+                blob = fields.get("backup") or fields.get("payload")
+                if not blob:
+                    return self._json(400, {"error": "Falta el fichero de copia."})
+                payload = json.loads(_import_blob(blob))
+            elif "application/x-www-form-urlencoded" in lower:
+                from_form = True
+                body = dict(parse_qsl(raw.decode("utf-8"),
+                                      keep_blank_values=True))
+                csrf = str(body.get("csrf") or "")
+                if not body.get("payload"):
+                    return self._json(400, {"error": "Falta el contenido de la copia."})
+                payload = json.loads(body["payload"])
+            elif "application/json" in lower:
+                payload = json.loads(raw.decode("utf-8"))
+                if not isinstance(payload, dict):
+                    raise ValueError("La copia no es un objeto JSON.")
+                csrf = (self.headers.get("X-CSRF-Token")
+                        or payload.get("csrf") or "")
+            else:
+                return self._json(415, {"error": "Tipo de contenido no admitido."})
+        except (ValueError, UnicodeDecodeError):
+            return self._json(400, {"error": "Copia inválida o no es JSON."})
+        if not csrf_check(str(csrf)):
+            if from_form:
+                return self._race403_form()
+            return self._json(403, {"error": _CSRF_MSG})
+        try:
+            data = clean_import(payload)
+        except ValueError as exc:
+            return self._json(400, {"error": str(exc)})
+        con = db()
+        try:
+            result = apply_import(con, data)
+        except sqlite3.OperationalError:
+            return self._json(503, {"error": "Base de datos ocupada; reintenta."})
+        except Exception:
+            return self._json(500, {"error": "No se pudo importar la copia."})
+        finally:
+            con.close()
+        if from_form:
+            query = urlencode({"imported": 1,
+                               "bi": result["inserted"]["batches"],
+                               "bs": result["skipped"]["batches"],
+                               "ii": result["inserted"]["identities"],
+                               "is": result["skipped"]["identities"],
+                               "si": result["inserted"]["stats"],
+                               "ss": result["skipped"]["stats"]})
+            self.send_response(303)
+            self.send_header("Location", "/?" + query)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
+        return self._json(200, {"ok": True, "inserted": result["inserted"],
+                                "skipped": result["skipped"]})
 
     def _dashboard(self):
         con = db()
@@ -695,13 +966,40 @@ class Handler(BaseHTTPRequestHandler):
                          % (nav, "".join(rows), more))
 
         def backup_section():
-            return block("Copia de seguridad", "exportación",
+            banner = ""
+            if "imported" in query:
+                def counted(key):
+                    try:
+                        value = int((query.get(key) or ["0"])[0])
+                    except (TypeError, ValueError):
+                        return 0
+                    return max(0, min(value, 10 ** 9))
+                banner = ("<p class=ok>Importación completada: %d lotes nuevos "
+                          "(%d ya existentes), %d identidades nuevas y "
+                          "pendientes (%d ya existentes), %d estadísticas "
+                          "nuevas (%d ya existentes).</p>"
+                          % (counted("bi"), counted("bs"), counted("ii"),
+                             counted("is"), counted("si"), counted("ss")))
+            form = ("<form class=importform method=post action='/api/sink-import'"
+                    " enctype='multipart/form-data'>"
+                    "%s"
+                    "<label>Archivo JSON <input type=file name=backup"
+                    " accept='.json,application/json'></label>"
+                    "<label>o pega el contenido <textarea name=payload"
+                    " rows=3></textarea></label>"
+                    "<button>Importar (solo añade)</button></form>"
+                    "<p class=muted>No sobrescribe lotes, estadísticas ni "
+                    "estados de identidades existentes. Las identidades "
+                    "importadas quedan pendientes de aprobación. Exporta antes "
+                    "de importar.</p>" % csrf_field)
+            return block("Copia de seguridad", "exportación e importación",
                          "<p><a class=btn href='/api/sink-export'>"
                          "Descargar copia (JSON)</a></p>"
                          "<p class=muted>Incluye lotes, identidades y "
                          "estadísticas del monitor. El fichero contiene "
                          "identificadores seudónimos y claves públicas: "
-                         "trátalo como dato sensible.</p>")
+                         "trátalo como dato sensible.</p>"
+                         + banner + form)
 
         html = ("""<!doctype html><html lang=es><head><meta charset=utf-8>
 <meta name=viewport content='width=device-width,initial-scale=1'>
@@ -713,7 +1011,7 @@ class Handler(BaseHTTPRequestHandler):
 font-family:system-ui,-apple-system,sans-serif;max-width:960px;margin:auto;padding:1.5em}
 header{display:flex;align-items:baseline;gap:1em;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:1em;margin-bottom:1.5em}
 header h1{margin:0;font-size:1.4em}header p{margin:0}
-.muted{color:var(--muted)}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1em}
+.muted{color:var(--muted)}.ok{color:var(--green)}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1em}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:1em}
 .card h3{margin:0 0 .2em;font-size:1.8em;color:var(--accent)}
 .card.warn h3{color:var(--red)}.card.ok h3{color:var(--green)}
@@ -740,6 +1038,9 @@ details.block>.body{padding:0 1.2em 1.2em}
 .sortbar a{color:var(--muted);text-decoration:none;border-bottom:1px dotted var(--line);padding-bottom:1px}
 .sortbar a[aria-current=true]{color:var(--accent);border-bottom-color:var(--accent)}
 .sortbar a:hover,.sortbar a:focus-visible{color:var(--text);border-bottom-color:var(--text)}
+form.importform{display:block;margin-top:1em}
+.importform label{display:block;margin:.6em 0;color:var(--muted);font-size:.85em}
+.importform input[type=file],.importform textarea{display:block;width:100%%;margin-top:.35em;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:.5em;font:inherit}
 .row{display:grid;grid-template-columns:170px 1fr 52px 56px;gap:.6em;align-items:center;padding:.28em 0;font-size:.88em}
 .row .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .num{text-align:right;font-variant-numeric:tabular-nums}
