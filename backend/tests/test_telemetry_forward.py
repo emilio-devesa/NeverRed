@@ -462,6 +462,113 @@ class ForwardCase(unittest.TestCase):
             con.commit()
             con.close()
 
+    def test_export_vacio(self):
+        """El formato también es válido sin ninguna fila."""
+        con = sqlite3.connect(":memory:")
+        con.row_factory = sqlite3.Row
+        try:
+            con.execute(
+                "CREATE TABLE sink_batches (install_id TEXT, day TEXT, hour TEXT,"
+                " event TEXT, count INTEGER, version TEXT, platform TEXT,"
+                " updated_at INTEGER)")
+            con.execute(
+                "CREATE TABLE sink_identities (install_id TEXT, pubkey TEXT,"
+                " status TEXT, first_seen INTEGER, updated_at INTEGER)")
+            con.execute(
+                "CREATE TABLE sink_stats (install_id TEXT, total_sends INTEGER,"
+                " total_fails INTEGER, version TEXT, updated_at INTEGER)")
+            payload = sink.export_payload(con)
+        finally:
+            con.close()
+        self.assertEqual(payload["format"], sink.EXPORT_FORMAT)
+        self.assertEqual(payload["format_version"], 1)
+        self.assertEqual(payload["counts"],
+                         {"batches": 0, "identities": 0, "stats": 0})
+        self.assertEqual((payload["batches"], payload["identities"],
+                          payload["stats"]), ([], [], []))
+
+    def test_export_json_y_defensas(self):
+        import re
+        import urllib.request
+        iid = "export-0001"
+        con = sink.db()
+        try:
+            con.execute(
+                "INSERT OR REPLACE INTO sink_batches (install_id, day, hour,"
+                " event, count, version, platform, updated_at)"
+                " VALUES (?,?,?,?,?,?,?,?)",
+                (iid, "2099-02-01", "10", "vista_inicio", 2, "2.9.0",
+                 "macOS", 1))
+            con.execute(
+                "INSERT OR REPLACE INTO sink_identities (install_id, pubkey,"
+                " status, first_seen, updated_at) VALUES (?,?,?,?,?)",
+                (iid, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITest", "approved",
+                 1, 1))
+            con.execute(
+                "INSERT OR REPLACE INTO sink_stats (install_id, total_sends,"
+                " total_fails, version, updated_at) VALUES (?,?,?,?,?)",
+                (iid, 7, 1, "2.9.0", 1))
+            con.commit()
+
+            with urllib.request.urlopen(
+                    "http://127.0.0.1:%d/api/sink-export" % self.port) as r:
+                raw = r.read()
+                headers = r.headers
+            payload = json.loads(raw.decode())
+            self.assertEqual(headers.get("Content-Type"),
+                             "application/json; charset=utf-8")
+            self.assertRegex(headers.get("Content-Disposition", ""),
+                             r'attachment; filename="neverred-sink-'
+                             r'\d{8}-\d{6}\.json"')
+            self.assertEqual(headers.get("Cache-Control"), "no-store")
+            self.assertEqual(payload["counts"]["batches"],
+                             len(payload["batches"]))
+            self.assertEqual(payload["counts"]["identities"],
+                             len(payload["identities"]))
+            self.assertEqual(payload["counts"]["stats"], len(payload["stats"]))
+            self.assertTrue(any(b["install_id"] == iid
+                                for b in payload["batches"]))
+            self.assertTrue(any(i["install_id"] == iid
+                                for i in payload["identities"]))
+            self.assertNotIn(b"tok-secreto-test", raw)
+            keys = [(b["install_id"], b["day"], b["hour"], b["event"])
+                    for b in payload["batches"]]
+            self.assertEqual(keys, sorted(keys))
+
+            with urllib.request.urlopen(
+                    "http://127.0.0.1:%d/" % self.port) as r:
+                html = r.read().decode()
+                self.assertEqual(r.headers.get("Cache-Control"), "no-store")
+            self.assertIn("/api/sink-export", html)
+            self.assertIn("Descargar copia (JSON)", html)
+
+            req = urllib.request.Request(
+                "http://127.0.0.1:%d/api/sink-export" % self.port,
+                headers={"Origin": "http://127.0.0.1:%d" % self.port})
+            with urllib.request.urlopen(req) as r:
+                self.assertEqual(r.status, 200)
+
+            req = urllib.request.Request(
+                "http://127.0.0.1:%d/api/sink-export" % self.port,
+                headers={"Origin": "http://evil.example"})
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req)
+            self.assertEqual(ctx.exception.code, 403)
+
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            conn.request("GET", "/api/sink-export",
+                         headers={"Host": "pagina-del-atacante.example"})
+            r = conn.getresponse()
+            r.read()
+            self.assertEqual(r.status, 403)
+            conn.close()
+        finally:
+            con.execute("DELETE FROM sink_batches WHERE install_id = ?", (iid,))
+            con.execute("DELETE FROM sink_identities WHERE install_id = ?", (iid,))
+            con.execute("DELETE FROM sink_stats WHERE install_id = ?", (iid,))
+            con.commit()
+            con.close()
+
     def test_dashboard_ordena_instalaciones(self):
         import urllib.request
         con = sink.db()

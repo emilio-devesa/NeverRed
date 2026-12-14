@@ -224,6 +224,10 @@ DASHBOARD_MAX_IDENTITIES = 100
 # vive aquí porque el monitor se despliega copiando solo este módulo y
 # telemetry_common.py, sin config.py.
 PANEL_VERSION = "2.9.0"
+# Copia de seguridad del monitor (fase 3 de 2.9.1). El número de formato se
+# sube solo si cambia el contrato del JSON de forma incompatible.
+EXPORT_FORMAT = "neverred-sink"
+EXPORT_FORMAT_VERSION = 1
 
 
 def pie_svg(pairs, size=180):
@@ -296,6 +300,32 @@ def _sorted_identities(rows, mode, direction):
     if (mode == "name") == (direction == "desc"):
         out.reverse()
     return out
+
+
+def export_payload(con):
+    """Copia completa y determinista del monitor, sin tokens ni secretos."""
+    batches = con.execute(
+        "SELECT install_id, day, hour, event, count, version, platform,"
+        " updated_at FROM sink_batches"
+        " ORDER BY install_id, day, hour, event").fetchall()
+    identities = con.execute(
+        "SELECT install_id, pubkey, status, first_seen, updated_at"
+        " FROM sink_identities ORDER BY install_id").fetchall()
+    stats = con.execute(
+        "SELECT install_id, total_sends, total_fails, version, updated_at"
+        " FROM sink_stats ORDER BY install_id").fetchall()
+    return {
+        "format": EXPORT_FORMAT,
+        "format_version": EXPORT_FORMAT_VERSION,
+        "panel_version": PANEL_VERSION,
+        "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "counts": {"batches": len(batches),
+                   "identities": len(identities),
+                   "stats": len(stats)},
+        "batches": [dict(r) for r in batches],
+        "identities": [dict(r) for r in identities],
+        "stats": [dict(r) for r in stats],
+    }
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -664,6 +694,15 @@ class Handler(BaseHTTPRequestHandler):
                          "sin perderse.%s</p>"
                          % (nav, "".join(rows), more))
 
+        def backup_section():
+            return block("Copia de seguridad", "exportación",
+                         "<p><a class=btn href='/api/sink-export'>"
+                         "Descargar copia (JSON)</a></p>"
+                         "<p class=muted>Incluye lotes, identidades y "
+                         "estadísticas del monitor. El fichero contiene "
+                         "identificadores seudónimos y claves públicas: "
+                         "trátalo como dato sensible.</p>")
+
         html = ("""<!doctype html><html lang=es><head><meta charset=utf-8>
 <meta name=viewport content='width=device-width,initial-scale=1'>
 <title>NeverRed · Telemetría beta</title>
@@ -679,7 +718,9 @@ header h1{margin:0;font-size:1.4em}header p{margin:0}
 .card h3{margin:0 0 .2em;font-size:1.8em;color:var(--accent)}
 .card.warn h3{color:var(--red)}.card.ok h3{color:var(--green)}
 .card p{margin:0;color:var(--muted);font-size:.85em}
-form{display:inline}button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:.3em .8em;cursor:pointer;font-size:.85em}button:hover{border-color:var(--accent)}
+form{display:inline}button,.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:.3em .8em;cursor:pointer;font-size:.85em}
+.btn{display:inline-block;text-decoration:none}
+button:hover,.btn:hover,button:focus-visible,.btn:focus-visible{border-color:var(--accent)}
 details.block{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);margin-top:1.2em}
 details.block>summary{display:flex;align-items:center;gap:.55em;padding:1.1em 1.2em;cursor:pointer;list-style:none;border-radius:var(--radius)}
 details.block>summary::-webkit-details-marker{display:none}
@@ -715,7 +756,7 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
 <div class=card><h3>%d</h3><p>pico en una hora%s</p></div>
 <div class=card><h3>%.2f</h3><p>fallos medios por envío · %d envíos, %d fallos</p></div>
 </div>
-%s%s%s%s
+%s%s%s%s%s
 <footer>NeverRed · panel v%s · la telemetría beta solo contiene conteos por (instalación, día, hora, evento). Sin importes, textos ni identificadores.</footer>
 </body></html>""" % (
             now_s, users,
@@ -730,8 +771,26 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
                     "sort_version"),
             section("Plataformas", [(r[0], r[1]) for r in by_platform],
                     "sort_platform"),
-            ident_section(), PANEL_VERSION))
+            ident_section(), backup_section(), PANEL_VERSION))
         return html.encode("utf-8")
+
+    def _export(self):
+        con = db()
+        try:
+            payload = export_payload(con)
+        finally:
+            con.close()
+        body = json.dumps(payload, ensure_ascii=False, indent=1).encode("utf-8")
+        name = time.strftime("neverred-sink-%Y%m%d-%H%M%S.json", time.gmtime())
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Disposition",
+                         "attachment; filename=\"%s\"" % name)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_GET(self):
         path = urlparse(self.path).path
@@ -739,6 +798,10 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
             # Rutas de control local: ni DNS-rebinding (Host) ni un cliente de
             # red (IP) deben poder leerlas, aunque el sink se enlace a 0.0.0.0.
             return self._json(403, {"error": "Host o IP no válidos."})
+        if path == "/api/sink-export":
+            if not self._misma_origen():
+                return self._json(403, {"error": "Solicitud cruzada rechazada."})
+            return self._export()
         if path == "/api/sink-summary":
             con = db()
             rows = con.execute(
@@ -756,6 +819,7 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
