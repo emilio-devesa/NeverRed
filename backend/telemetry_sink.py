@@ -220,6 +220,10 @@ PALETTE = ["#4f9cf9", "#22c55e", "#f59e0b", "#ef4444", "#a78bfa", "#14b8a6",
            "#f472b6", "#84cc16", "#f97316", "#06b6d4", "#e879f9", "#94a3b8"]
 # El panel es local y de consulta: no necesita cargar todas las instalaciones.
 DASHBOARD_MAX_IDENTITIES = 100
+# Versión del panel local. Se sube con la release (VERSION en config.py), pero
+# vive aquí porque el monitor se despliega copiando solo este módulo y
+# telemetry_common.py, sin config.py.
+PANEL_VERSION = "2.9.0"
 
 
 def pie_svg(pairs, size=180):
@@ -512,21 +516,31 @@ class Handler(BaseHTTPRequestHandler):
         csrf = csrf_issue()
         csrf_field = ("<input type=hidden name=csrf value='%s'>" % _esc(csrf))
 
+        def block(title, meta, body):
+            """Ficha colapsable nativa: sin JS y con teclado del navegador."""
+            return ("<details class=block open><summary>"
+                    "<span class=chev aria-hidden=true>▸</span>"
+                    "<h2>%s</h2><span class='meta muted'>%s</span></summary>"
+                    "<div class=body>%s</div></details>"
+                    % (_esc(title), _esc(meta), body))
+
         def section(title, pairs):
             if not pairs:
-                return ("<section><h2>%s</h2><p class=muted>Sin datos todavía.</p>"
-                        "</section>" % _esc(title))
-            top = pairs[0][1] or 1
+                return block(title, "sin datos",
+                             "<p class=muted>Sin datos todavía.</p>")
+            top = max(v for _, v in pairs) or 1
+            total = sum(v for _, v in pairs) or 1
             rows = "".join(
                 "<div class=row><span class=name>%s</span>"
                 "<span class=bar><i style='width:%.1f%%;background:%s'></i></span>"
                 "<span class=num>%d</span><span class=pct muted>%.1f%%</span></div>"
                 % (_esc(lab), 100 * v / top, PALETTE[i % len(PALETTE)], v,
-                   100 * v / (sum(v for _, v in pairs) or 1))
+                   100 * v / total)
                 for i, (lab, v) in enumerate(pairs))
-            return ("<section><h2>%s</h2><div class=cols><div>%s</div>"
-                    "<div class=ranking>%s</div></div></section>"
-                    % (_esc(title), pie_svg(pairs, 200), rows))
+            return block(title, "%d entradas" % len(pairs),
+                         "<div class=cols><div>%s</div>"
+                         "<div class=ranking>%s</div></div>"
+                         % (pie_svg(pairs, 200), rows))
 
         def ident_section():
             if not ident_total:
@@ -563,10 +577,14 @@ class Handler(BaseHTTPRequestHandler):
                             % (_esc(iid[:12]), _esc(status), _esc(fp + " · " + seen), acts))
             more = (" Mostrando las %d más recientes." % DASHBOARD_MAX_IDENTITIES
                     if ident_total > len(identities) else "")
-            return ("<section><h2>Instalaciones (%d)</h2><div class=ranking>%s</div>"
-                    "<p class=muted>Solo las aprobadas cuentan en las estadísticas. "
-                    "Lo pendiente se queda en la app emisora sin perderse.%s</p></section>"
-                    % (ident_total, "".join(rows), more))
+            meta = ("%d mostradas" % len(identities)
+                    if ident_total > len(identities) else "%d entradas" % ident_total)
+            return block("Instalaciones (%d)" % ident_total, meta,
+                         "<div class=ranking>%s</div>"
+                         "<p class=muted>Solo las aprobadas cuentan en las "
+                         "estadísticas. Lo pendiente se queda en la app emisora "
+                         "sin perderse.%s</p>"
+                         % ("".join(rows), more))
 
         html = ("""<!doctype html><html lang=es><head><meta charset=utf-8>
 <meta name=viewport content='width=device-width,initial-scale=1'>
@@ -584,8 +602,17 @@ header h1{margin:0;font-size:1.4em}header p{margin:0}
 .card.warn h3{color:var(--red)}.card.ok h3{color:var(--green)}
 .card p{margin:0;color:var(--muted);font-size:.85em}
 form{display:inline}button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:.3em .8em;cursor:pointer;font-size:.85em}button:hover{border-color:var(--accent)}
-section{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:1.2em;margin-top:1.2em}
-section h2{margin:0 0 1em;font-size:1.05em}
+details.block{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);margin-top:1.2em}
+details.block>summary{display:flex;align-items:center;gap:.55em;padding:1.1em 1.2em;cursor:pointer;list-style:none;border-radius:var(--radius)}
+details.block>summary::-webkit-details-marker{display:none}
+details.block>summary::marker{content:""}
+details.block>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+details.block>summary h2{margin:0;font-size:1.05em}
+details.block>summary .meta{margin-left:auto;font-size:.8em}
+details.block .chev{display:inline-block;color:var(--muted);transition:transform .15s}
+details.block[open] .chev{transform:rotate(90deg)}
+details.block>.body{padding:0 1.2em 1.2em}
+@media (prefers-reduced-motion:reduce){details.block .chev{transition:none}}
 .cols{display:flex;gap:2em;flex-wrap:wrap;align-items:flex-start}
 .cols ul{list-style:none;padding:0;margin:.6em 0;font-size:.85em}
 .cols li{margin:.25em 0;color:var(--muted)}.cols li strong{color:var(--text)}
@@ -607,7 +634,7 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
 <div class=card><h3>%.2f</h3><p>fallos medios por envío · %d envíos, %d fallos</p></div>
 </div>
 %s%s%s%s
-<footer>NeverRed · la telemetría beta solo contiene conteos por (instalación, día, hora, evento). Sin importes, textos ni identificadores.</footer>
+<footer>NeverRed · panel v%s · la telemetría beta solo contiene conteos por (instalación, día, hora, evento). Sin importes, textos ni identificadores.</footer>
 </body></html>""" % (
             now_s, users,
             peak_day[1] if peak_day else 0,
@@ -618,7 +645,7 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
             section("Funciones más empleadas", [(r[0], r[1]) for r in by_event]),
             section("Versiones", [(r[0] or "?", r[1]) for r in by_version]),
             section("Plataformas", [(r[0], r[1]) for r in by_platform]),
-            ident_section()))
+            ident_section(), PANEL_VERSION))
         return html.encode("utf-8")
 
     def do_GET(self):
@@ -636,6 +663,7 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
             con.close()
             return self._json(200, {"batches": [dict(r) for r in rows],
                                     "stats": [dict(r) for r in stats],
+                                    "panel_version": PANEL_VERSION,
                                     "csrf": csrf_issue()})
         if path != "/":
             return self._json(404, {"error": "Ruta no encontrada."})
