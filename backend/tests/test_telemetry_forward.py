@@ -386,6 +386,106 @@ class ForwardCase(unittest.TestCase):
         # versiones deben subir juntas para no olvidar el bump.
         self.assertEqual(sink.PANEL_VERSION, server.VERSION)
 
+    def test_orden_pares_y_parametros(self):
+        pairs = [("b", 2), ("a", 5), ("c", 1)]
+        self.assertEqual([p[0] for p in sink._sorted_pairs(pairs, "name", "asc")],
+                         ["a", "b", "c"])
+        self.assertEqual([p[0] for p in sink._sorted_pairs(pairs, "name", "desc")],
+                         ["c", "b", "a"])
+        self.assertEqual([p[0] for p in sink._sorted_pairs(pairs, "count", "desc")],
+                         ["a", "b", "c"])
+        self.assertEqual([p[0] for p in sink._sorted_pairs(pairs, "count", "asc")],
+                         ["c", "b", "a"])
+        self.assertEqual([p[0] for p in sink._sorted_pairs(pairs, "pct", "desc")],
+                         ["a", "b", "c"])
+        default = ("count", "desc")
+        self.assertEqual(sink._sort_state({}, "sort_x", sink._RANK_SORTS, default),
+                         default)
+        self.assertEqual(
+            sink._sort_state({"sort_x": ["otro:desc"]}, "sort_x",
+                             sink._RANK_SORTS, default), default)
+        self.assertEqual(
+            sink._sort_state({"sort_x": ["name:desc"]}, "sort_x",
+                             sink._RANK_SORTS, default), ("name", "desc"))
+        self.assertEqual(
+            sink._sort_state({"sort_x": ["count"]}, "sort_x",
+                             sink._RANK_SORTS, default), ("count", "desc"))
+
+    def test_dashboard_ordena_versiones(self):
+        """Orden por nombre/total y barras relativas al máximo real."""
+        import re
+        import urllib.request
+        iid = "sortvers-0001"
+        con = sink.db()
+        try:
+            con.execute(
+                "INSERT OR REPLACE INTO sink_batches (install_id, day, hour,"
+                " event, count, version, platform, updated_at)"
+                " VALUES (?,?,?,?,?,?,?,?)",
+                (iid, "2099-01-01", "00", "vista_inicio", 1, "sort-aaa",
+                 "macOS", 1))
+            con.execute(
+                "INSERT OR REPLACE INTO sink_batches (install_id, day, hour,"
+                " event, count, version, platform, updated_at)"
+                " VALUES (?,?,?,?,?,?,?,?)",
+                (iid, "2099-01-01", "00", "vista_diario", 9, "sort-zzz",
+                 "macOS", 1))
+            con.commit()
+
+            def rows_for(query):
+                with urllib.request.urlopen(
+                        "http://127.0.0.1:%d/%s" % (self.port, query)) as r:
+                    html = r.read().decode()
+                block = html[html.index("<h2>Versiones</h2>"):]
+                block = block[:block.index("</details>")]
+                return html, block[block.index("<div class=ranking>"):]
+
+            html, rows = rows_for("?sort_version=name:asc")
+            self.assertLess(rows.index("sort-aaa"), rows.index("sort-zzz"))
+            match = re.search(
+                r"<span class=name>sort-aaa</span><span class=bar>"
+                r"<i style='width:([0-9.]+)%", rows)
+            self.assertIsNotNone(match)
+            self.assertEqual(match.group(1), "11.1")
+            self.assertIn("aria-current=true", html)
+            self.assertIn("sort_version=count%3Adesc", html)
+
+            _, rows = rows_for("?sort_version=count:desc")
+            self.assertLess(rows.index("sort-zzz"), rows.index("sort-aaa"))
+
+            # Un valor inválido no rompe ni se refleja: cae al orden por total.
+            html, rows = rows_for("?sort_version=otro:desc")
+            self.assertLess(rows.index("sort-zzz"), rows.index("sort-aaa"))
+            self.assertNotIn("otro:desc", html)
+        finally:
+            con.execute("DELETE FROM sink_batches WHERE install_id = ?", (iid,))
+            con.commit()
+            con.close()
+
+    def test_dashboard_ordena_instalaciones(self):
+        import urllib.request
+        con = sink.db()
+        ids = ("sortinst-a-0001", "sortinst-z-0002")
+        try:
+            for i, iid in enumerate(ids):
+                con.execute(
+                    "INSERT OR REPLACE INTO sink_identities (install_id, pubkey,"
+                    " status, first_seen, updated_at) VALUES (?,?,?,?,?)",
+                    (iid, "", "approved", 1, 100 + i))
+            con.commit()
+            with urllib.request.urlopen(
+                    "http://127.0.0.1:%d/?sort_install=name:asc" % self.port) as r:
+                html = r.read().decode()
+            block = html[html.index("<h2>Instalaciones"):]
+            block = block[:block.index("</details>")]
+            rows = block[block.index("<div class=ranking>"):]
+            self.assertLess(rows.index(ids[0][:12]), rows.index(ids[1][:12]))
+        finally:
+            con.executemany("DELETE FROM sink_identities WHERE install_id = ?",
+                            [(iid,) for iid in ids])
+            con.commit()
+            con.close()
+
     def test_dashboard_limita_instalaciones(self):
         """R-02: el panel no carga un número ilimitado de instalaciones."""
         iid_old = "dashcap-oldest-0001"

@@ -27,7 +27,7 @@ import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import telemetry_common as _tc  # noqa: E402 — contrato App/Monitor
@@ -255,6 +255,47 @@ def pie_svg(pairs, size=180):
         % (PALETTE[i % len(PALETTE)], _esc(lab), v, 100 * v / total)
         for i, (lab, v) in enumerate(pairs))
     return "\n".join(out) + "<ul>%s</ul>" % legend
+
+
+# Orden de los listados: servidor, sin JS. El porcentaje se calcula dentro de
+# cada lista; como todas las listas suman el mismo total, su orden coincide con
+# el del total, pero se ofrece igualmente para que la interfaz sea coherente.
+_RANK_SORTS = ("name", "count", "pct")
+_INSTALL_SORTS = ("name", "recent")
+
+
+def _sort_state(query, key, modes, default):
+    """(modo, dirección) validados; cualquier valor raro cae al defecto."""
+    raw = str((query.get(key) or [""])[0])
+    mode, _, direction = raw.partition(":")
+    if mode not in modes:
+        return default
+    if direction not in ("asc", "desc"):
+        direction = "asc" if mode == "name" else "desc"
+    return mode, direction
+
+
+def _sorted_pairs(pairs, mode, direction):
+    """Copia ordenada de [(etiqueta, valor)] con desempate estable."""
+    if mode == "name":
+        out = sorted(pairs, key=lambda p: (str(p[0]).casefold(), -p[1]))
+    else:
+        out = sorted(pairs, key=lambda p: (-p[1], str(p[0]).casefold()))
+    if (mode == "name") == (direction == "desc"):
+        out.reverse()
+    return out
+
+
+def _sorted_identities(rows, mode, direction):
+    """Copia ordenada de identidades por nombre o por actividad reciente."""
+    if mode == "name":
+        out = sorted(rows, key=lambda r: str(r["install_id"]).casefold())
+    else:
+        out = sorted(rows, key=lambda r: (r["updated_at"] or 0,
+                                          str(r["install_id"])))
+    if (mode == "name") == (direction == "desc"):
+        out.reverse()
+    return out
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -511,6 +552,7 @@ class Handler(BaseHTTPRequestHandler):
         sends, fails = stats[0], stats[1]
         mean = (fails / sends) if sends else 0
         now_s = time.strftime("%d/%m/%Y %H:%M")
+        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
         # Un token por render: los formularios del panel lo llevan oculto y
         # /api/sink-identity lo exige (ver _identity_action).
         csrf = csrf_issue()
@@ -524,29 +566,62 @@ class Handler(BaseHTTPRequestHandler):
                     "<div class=body>%s</div></details>"
                     % (_esc(title), _esc(meta), body))
 
-        def section(title, pairs):
+        def sort_nav(key, modes, title, labels, default):
+            """Enlaces GET de orden; el modo activo se anuncia sin depender
+            solo del color y se puede invertir pulsándolo otra vez."""
+            mode, direction = _sort_state(query, key, modes, default)
+            links = []
+            for candidate in modes:
+                active = candidate == mode
+                if active:
+                    new_dir = "desc" if direction == "asc" else "asc"
+                    arrow = " ▲" if direction == "asc" else " ▼"
+                else:
+                    new_dir = "asc" if candidate == "name" else "desc"
+                    arrow = ""
+                params = {k: list(v) for k, v in query.items()}
+                params[key] = ["%s:%s" % (candidate, new_dir)]
+                href = "/?" + urlencode(params, doseq=True)
+                links.append("<a href='%s'%s>%s%s</a>"
+                             % (_esc(href), " aria-current=true" if active else "",
+                                _esc(labels[candidate]), arrow))
+            return ("<nav class=sortbar aria-label='Ordenar %s'>%s</nav>"
+                    % (_esc(title), " ".join(links)))
+
+        def section(title, pairs, key):
             if not pairs:
                 return block(title, "sin datos",
                              "<p class=muted>Sin datos todavía.</p>")
+            mode, direction = _sort_state(query, key, _RANK_SORTS,
+                                          ("count", "desc"))
+            ordered = _sorted_pairs(pairs, mode, direction)
             top = max(v for _, v in pairs) or 1
             total = sum(v for _, v in pairs) or 1
+            # La tarta conserva el orden descendente y sus colores; las filas
+            # pueden ir en otro orden sin cambiar la leyenda.
+            colors = {lab: PALETTE[i % len(PALETTE)]
+                      for i, (lab, _) in enumerate(pairs)}
             rows = "".join(
                 "<div class=row><span class=name>%s</span>"
                 "<span class=bar><i style='width:%.1f%%;background:%s'></i></span>"
                 "<span class=num>%d</span><span class=pct muted>%.1f%%</span></div>"
-                % (_esc(lab), 100 * v / top, PALETTE[i % len(PALETTE)], v,
-                   100 * v / total)
-                for i, (lab, v) in enumerate(pairs))
+                % (_esc(lab), 100 * v / top, colors[lab], v, 100 * v / total)
+                for lab, v in ordered)
+            nav = sort_nav(key, _RANK_SORTS, title,
+                           {"name": "Nombre", "count": "Total",
+                            "pct": "Porcentaje"}, ("count", "desc"))
             return block(title, "%d entradas" % len(pairs),
-                         "<div class=cols><div>%s</div>"
+                         "%s<div class=cols><div>%s</div>"
                          "<div class=ranking>%s</div></div>"
-                         % (pie_svg(pairs, 200), rows))
+                         % (nav, pie_svg(pairs, 200), rows))
 
         def ident_section():
             if not ident_total:
                 return ""
+            mode, direction = _sort_state(query, "sort_install", _INSTALL_SORTS,
+                                          ("recent", "desc"))
             rows = []
-            for r in identities:
+            for r in _sorted_identities(identities, mode, direction):
                 iid, status = r["install_id"], r["status"]
                 key = (r["pubkey"] or "").split()
                 fp = key[1][-12:] if len(key) > 1 else "?"
@@ -579,12 +654,15 @@ class Handler(BaseHTTPRequestHandler):
                     if ident_total > len(identities) else "")
             meta = ("%d mostradas" % len(identities)
                     if ident_total > len(identities) else "%d entradas" % ident_total)
+            nav = sort_nav("sort_install", _INSTALL_SORTS, "Instalaciones",
+                           {"name": "Nombre", "recent": "Recientes"},
+                           ("recent", "desc"))
             return block("Instalaciones (%d)" % ident_total, meta,
-                         "<div class=ranking>%s</div>"
+                         "%s<div class=ranking>%s</div>"
                          "<p class=muted>Solo las aprobadas cuentan en las "
                          "estadísticas. Lo pendiente se queda en la app emisora "
                          "sin perderse.%s</p>"
-                         % ("".join(rows), more))
+                         % (nav, "".join(rows), more))
 
         html = ("""<!doctype html><html lang=es><head><meta charset=utf-8>
 <meta name=viewport content='width=device-width,initial-scale=1'>
@@ -617,6 +695,10 @@ details.block>.body{padding:0 1.2em 1.2em}
 .cols ul{list-style:none;padding:0;margin:.6em 0;font-size:.85em}
 .cols li{margin:.25em 0;color:var(--muted)}.cols li strong{color:var(--text)}
 .ranking{flex:1;min-width:260px}
+.sortbar{display:flex;gap:.9em;flex-wrap:wrap;margin:0 0 .9em;font-size:.8em}
+.sortbar a{color:var(--muted);text-decoration:none;border-bottom:1px dotted var(--line);padding-bottom:1px}
+.sortbar a[aria-current=true]{color:var(--accent);border-bottom-color:var(--accent)}
+.sortbar a:hover,.sortbar a:focus-visible{color:var(--text);border-bottom-color:var(--text)}
 .row{display:grid;grid-template-columns:170px 1fr 52px 56px;gap:.6em;align-items:center;padding:.28em 0;font-size:.88em}
 .row .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .num{text-align:right;font-variant-numeric:tabular-nums}
@@ -642,9 +724,12 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
             peak_hour[2] if peak_hour else 0,
             " · %s %sh" % (_esc(peak_hour[0]), _esc(peak_hour[1])) if peak_hour else "",
             mean, sends, fails,
-            section("Funciones más empleadas", [(r[0], r[1]) for r in by_event]),
-            section("Versiones", [(r[0] or "?", r[1]) for r in by_version]),
-            section("Plataformas", [(r[0], r[1]) for r in by_platform]),
+            section("Funciones más empleadas",
+                    [(r[0], r[1]) for r in by_event], "sort_event"),
+            section("Versiones", [(r[0] or "?", r[1]) for r in by_version],
+                    "sort_version"),
+            section("Plataformas", [(r[0], r[1]) for r in by_platform],
+                    "sort_platform"),
             ident_section(), PANEL_VERSION))
         return html.encode("utf-8")
 
