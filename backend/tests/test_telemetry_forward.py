@@ -377,6 +377,11 @@ class ForwardCase(unittest.TestCase):
         self.assertGreaterEqual(html.count("<details class=block open>"), 3)
         self.assertIn("panel v" + sink.PANEL_VERSION, html)
         self.assertIn("</footer>", html)
+        # Un único campo oculto por formulario (el token va una sola vez).
+        form = html[html.index("<form class=importform"):]
+        form = form[:form.index("</form>")]
+        self.assertEqual(form.count("name=csrf"), 1)
+        self.assertNotIn("value='<input", html)
 
     def test_resumen_publica_version_panel(self):
         st, body = sink_call(self.port, "/api/sink-summary")
@@ -460,6 +465,281 @@ class ForwardCase(unittest.TestCase):
         finally:
             con.execute("DELETE FROM sink_batches WHERE install_id = ?", (iid,))
             con.commit()
+            con.close()
+
+    @staticmethod
+    def _backup(iid, status="approved"):
+        """Copia mínima y válida con un lote, una identidad y unas stats."""
+        return {
+            "format": sink.EXPORT_FORMAT,
+            "format_version": sink.EXPORT_FORMAT_VERSION,
+            "panel_version": sink.PANEL_VERSION,
+            "exported_at": "2026-12-14T00:00:00Z",
+            "counts": {"batches": 1, "identities": 1, "stats": 1},
+            "batches": [{"install_id": iid, "day": "2099-03-01", "hour": "09",
+                         "event": "vista_inicio", "count": 4,
+                         "version": "2.9.0", "platform": "macOS",
+                         "updated_at": 10}],
+            "identities": [{"install_id": iid, "pubkey": "", "status": status,
+                            "first_seen": 5, "updated_at": 10}],
+            "stats": [{"install_id": iid, "total_sends": 4, "total_fails": 0,
+                       "version": "2.9.0", "updated_at": 10}],
+        }
+
+    def _post_raw(self, path, body, ctype, headers=None):
+        """POST sin seguir redirecciones: devuelve (estado, cabeceras, cuerpo)."""
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("POST", path, body=body,
+                     headers=dict({"Content-Type": ctype}, **(headers or {})))
+        r = conn.getresponse()
+        data = r.read()
+        result = (r.status, dict(r.getheaders()), data)
+        conn.close()
+        return result
+
+    def test_clean_import_valida(self):
+        """El fichero se valida entero antes de escribir una sola fila."""
+        ok = self._backup("validacion-0001")
+
+        def falla(payload, needle):
+            with self.assertRaises(ValueError) as ctx:
+                sink.clean_import(payload)
+            self.assertIn(needle, str(ctx.exception))
+
+        falla([], "objeto JSON")
+        falla({"format": "otro", "format_version": 1}, "Formato")
+        bad = dict(ok, format_version=99)
+        falla(bad, "Versión de formato")
+        bad = dict(ok, format_version=True)
+        falla(bad, "Versión de formato")
+        bad = dict(ok, batches=None)
+        falla(bad, "Falta la lista batches")
+        bad = dict(ok, counts={"batches": 2, "identities": 1, "stats": 1})
+        falla(bad, "contadores")
+
+        for field, value, needle in (
+                ("install_id", "corto", "install_id inválido"),
+                ("count", True, "count"),
+                ("count", -1, "count"),
+                ("count", 10 ** 7, "count"),
+                ("event", "evento_inventado", "Evento no catalogado"),
+                ("day", "2099-3-1", "Fecha inválida"),
+                ("hour", "24", "Hora inválida"),
+                ("updated_at", 10 ** 12, "updated_at")):
+            row = dict(ok["batches"][0])
+            row[field] = value
+            falla(dict(ok, batches=[row]), needle)
+
+        row = dict(ok["identities"][0], status="banneado")
+        falla(dict(ok, identities=[row]), "Estado inválido")
+        row = dict(ok["identities"][0], install_id="mal id")
+        falla(dict(ok, identities=[row]), "install_id inválido")
+        row = dict(ok["stats"][0], total_sends=-1)
+        falla(dict(ok, stats=[row]), "total_sends")
+        falla(dict(ok, stats=[{"install_id": "validacion-0001"}] * 20001),
+              "Demasiadas filas")
+
+        # Una identidad aprobada en el fichero entra igualmente pendiente.
+        data = sink.clean_import(dict(ok, identities=[
+            dict(ok["identities"][0], status="approved")]))
+        self.assertEqual(data["identities"][0][2], "pending")
+
+    def test_import_json_anade_y_no_sobrescribe(self):
+        iid = "importado-0001"
+        prev = "importado-prev-0002"
+        token = sink.csrf_issue()
+        con = sink.db()
+        try:
+            con.execute(
+                "INSERT OR REPLACE INTO sink_identities (install_id, pubkey,"
+                " status, first_seen, updated_at) VALUES (?,?,?,?,?)",
+                (prev, "", "approved", 1, 1))
+            con.commit()
+        finally:
+            con.close()
+        try:
+            payload = self._backup(iid)
+            payload["identities"].append(
+                dict(payload["identities"][0], install_id=prev,
+                     status="approved"))
+            payload["counts"]["identities"] = 2
+            body = json.dumps(payload).encode()
+            st, headers, raw = self._post_raw(
+                "/api/sink-import", body, "application/json",
+                {"X-CSRF-Token": token})
+            self.assertEqual(st, 200)
+            out = json.loads(raw.decode())
+            self.assertTrue(out["ok"])
+            self.assertEqual(out["inserted"],
+                             {"batches": 1, "identities": 1, "stats": 1})
+            self.assertEqual(out["skipped"],
+                             {"batches": 0, "identities": 1, "stats": 0})
+            self.assertEqual(headers.get("Cache-Control"), "no-store")
+
+            con = sink.db()
+            try:
+                status = con.execute(
+                    "SELECT status FROM sink_identities WHERE install_id = ?",
+                    (iid,)).fetchone()[0]
+                self.assertEqual(status, "pending")
+                self.assertEqual(con.execute(
+                    "SELECT status FROM sink_identities WHERE install_id = ?",
+                    (prev,)).fetchone()[0], "approved")
+                self.assertEqual(con.execute(
+                    "SELECT count FROM sink_batches WHERE install_id = ?",
+                    (iid,)).fetchone()[0], 4)
+            finally:
+                con.close()
+
+            # Repetir la misma copia no duplica nada ni cambia estados.
+            st, _, raw = self._post_raw("/api/sink-import", body,
+                                        "application/json",
+                                        {"X-CSRF-Token": token})
+            self.assertEqual(st, 200)
+            out = json.loads(raw.decode())
+            self.assertEqual(out["inserted"],
+                             {"batches": 0, "identities": 0, "stats": 0})
+            self.assertEqual(out["skipped"],
+                             {"batches": 1, "identities": 2, "stats": 1})
+            con = sink.db()
+            try:
+                self.assertEqual(con.execute(
+                    "SELECT status FROM sink_identities WHERE install_id = ?",
+                    (prev,)).fetchone()[0], "approved")
+            finally:
+                con.close()
+        finally:
+            con = sink.db()
+            try:
+                for table in ("sink_batches", "sink_identities", "sink_stats"):
+                    con.execute("DELETE FROM %s WHERE install_id IN (?,?)"
+                                % table, (iid, prev))
+                con.commit()
+            finally:
+                con.close()
+
+    def test_import_atomico_revierte(self):
+        """Si una fila falla a mitad, la transacción entera se deshace."""
+        iid = "importado-atom-0006"
+        row = (iid, "2099-04-01", "00", "vista_inicio", 1, "", "macOS", 1)
+        con = sink.db()
+        try:
+            with self.assertRaises(sqlite3.IntegrityError):
+                sink.apply_import(con, {
+                    "batches": [row, (None,) + row[1:]],
+                    "identities": [(iid, "", "pending", 1, 1)],
+                    "stats": [(iid, 1, 0, "", 1)]})
+            for table in ("sink_batches", "sink_identities", "sink_stats"):
+                self.assertIsNone(con.execute(
+                    "SELECT 1 FROM %s WHERE install_id = ?" % table,
+                    (iid,)).fetchone(), table)
+            self.assertFalse(con.in_transaction)
+        finally:
+            con.close()
+
+    def test_import_formulario_multipart_y_textarea(self):
+        """La ficha acepta fichero o pegado y redirige con el resumen."""
+        iid = "importado-form-0003"
+        token = sink.csrf_issue()
+        boundary = "----neverredtest"
+        payload = json.dumps(self._backup(iid)).encode()
+        body = (
+            ("--%s\r\nContent-Disposition: form-data; name=\"csrf\"\r\n\r\n"
+             "%s\r\n" % (boundary, token)).encode()
+            + ("--%s\r\nContent-Disposition: form-data; name=\"backup\";"
+               " filename=\"copia.json\"\r\nContent-Type: application/json"
+               "\r\n\r\n" % boundary).encode()
+            + payload + ("\r\n--%s--\r\n" % boundary).encode())
+        try:
+            st, headers, _ = self._post_raw(
+                "/api/sink-import", body,
+                "multipart/form-data; boundary=" + boundary)
+            self.assertEqual(st, 303)
+            location = headers.get("Location") or ""
+            self.assertIn("imported=1", location)
+            self.assertIn("bi=1", location)
+            self.assertIn("ii=1", location)
+
+            import urllib.parse
+            import urllib.request
+            with urllib.request.urlopen("http://127.0.0.1:%d%s"
+                                        % (self.port, location)) as r:
+                html = r.read().decode()
+            self.assertIn("Importación completada: 1 lotes nuevos", html)
+            self.assertIn("pendientes", html)
+
+            # El pegado usa un formulario urlencoded con el campo payload.
+            iid2 = "importado-form-0004"
+            body = ("csrf=%s&payload=%s"
+                    % (token, urllib.parse.quote(
+                        json.dumps(self._backup(iid2))))).encode()
+            st, headers, _ = self._post_raw(
+                "/api/sink-import", body,
+                "application/x-www-form-urlencoded")
+            self.assertEqual(st, 303)
+            self.assertIn("bi=1", headers.get("Location") or "")
+        finally:
+            con = sink.db()
+            try:
+                for table in ("sink_batches", "sink_identities", "sink_stats"):
+                    con.execute("DELETE FROM %s WHERE install_id IN (?,?)"
+                                % table, (iid, "importado-form-0004"))
+                con.commit()
+            finally:
+                con.close()
+
+    def test_import_defensas(self):
+        body = json.dumps(self._backup("importado-def-0005")).encode()
+        token = sink.csrf_issue()
+
+        st, _, _ = self._post_raw("/api/sink-import", body,
+                                  "application/json")
+        self.assertEqual(st, 403)
+        st, _, raw = self._post_raw("/api/sink-import", body,
+                                    "application/json",
+                                    {"X-CSRF-Token": "inventado"})
+        self.assertEqual(st, 403)
+        self.assertIn("CSRF", json.loads(raw.decode())["error"])
+
+        st, _, _ = self._post_raw("/api/sink-import", body,
+                                  "application/json",
+                                  {"X-CSRF-Token": token,
+                                   "Host": "pagina-del-atacante.example"})
+        self.assertEqual(st, 403)
+        st, _, _ = self._post_raw("/api/sink-import", body,
+                                  "application/json",
+                                  {"X-CSRF-Token": token,
+                                   "Origin": "http://evil.example"})
+        self.assertEqual(st, 403)
+
+        st, _, _ = self._post_raw("/api/sink-import", b"{no json",
+                                  "application/json",
+                                  {"X-CSRF-Token": token})
+        self.assertEqual(st, 400)
+        st, _, _ = self._post_raw("/api/sink-import", body, "text/plain",
+                                  {"X-CSRF-Token": token})
+        self.assertEqual(st, 415)
+        st, _, _ = self._post_raw(
+            "/api/sink-import", b"{}", "application/json",
+            {"X-CSRF-Token": token,
+             "Content-Length": str(sink.IMPORT_MAX_BYTES + 1)})
+        self.assertEqual(st, 413)
+
+        # Una fila inválida no deja nada escrito (validación antes del commit).
+        bad = self._backup("importado-def-0005")
+        bad["batches"][0]["day"] = "ayer"
+        st, _, raw = self._post_raw("/api/sink-import",
+                                    json.dumps(bad).encode(),
+                                    "application/json",
+                                    {"X-CSRF-Token": token})
+        self.assertEqual(st, 400)
+        self.assertIn("Fecha inválida", json.loads(raw.decode())["error"])
+        con = sink.db()
+        try:
+            self.assertIsNone(con.execute(
+                "SELECT 1 FROM sink_batches WHERE install_id = ?",
+                ("importado-def-0005",)).fetchone())
+        finally:
             con.close()
 
     def test_export_vacio(self):
