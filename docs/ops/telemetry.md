@@ -73,6 +73,11 @@ más recientes (el encabezado muestra el total real). Las fichas de datos son
 `<details>` nativos: se pliegan con ratón o teclado y no necesitan JavaScript.
 El pie muestra la versión del panel (`PANEL_VERSION`, también publicada como
 `panel_version` en `/api/sink-summary`), que se sube junto con la release.
+Los rankings se ordenan por nombre, total o porcentaje desde enlaces GET
+(`sort_event`, `sort_version` y `sort_platform`, con valores como
+`name:asc` o `count:desc`), sin JavaScript. Las instalaciones se ordenan por
+nombre o por actividad reciente (`sort_install`). El orden es compartible por
+URL y un valor inválido cae al orden por defecto.
 Debe escucharse en loopback o en una red privada, nunca expuesto
 directamente. Aunque se enlace a `0.0.0.0`, el panel y
 `/api/sink-summary` solo responden a clientes cuya IP de origen sea
