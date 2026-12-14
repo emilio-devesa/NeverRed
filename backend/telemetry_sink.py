@@ -500,13 +500,16 @@ def _multipart_fields(raw, ctype):
     if not msg.is_multipart():
         return None
     fields = {}
-    for n, part in enumerate(msg.iter_parts()):
-        if n >= 10:
-            return None
-        name = part.get_param("name", header="content-disposition")
-        if not name or name in fields:
-            return None
-        fields[name] = part.get_payload(decode=True) or b""
+    try:
+        for n, part in enumerate(msg.iter_parts()):
+            if n >= 10:
+                return None
+            name = part.get_param("name", header="content-disposition")
+            if not name or name in fields:
+                return None
+            fields[name] = part.get_payload(decode=True) or b""
+    except Exception:
+        return None
     return fields
 
 
