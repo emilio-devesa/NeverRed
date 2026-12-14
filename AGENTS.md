@@ -32,7 +32,7 @@ NeverRed is a lightweight personal accounting application with a web frontend, a
 - `backend/telemetry*.py`: telemetry common contract, storage, forwarding (Ed25519 pairing), relay and sink/monitor.
 - `backend/seed_demo.py`: demo data seeder (development only).
 - `backend/tests/`: Python backend and integration tests.
-- `frontend/tests/`: Node.js tests for frontend logic, market, simulators and service worker behavior.
+- `frontend/tests/`: Node.js tests (ESM, `.mjs`) for frontend logic, shell, market, simulators and service worker behavior.
 - `sw.js`: PWA service worker and application cache.
 - `manifest.webmanifest`, `icon.svg`, `assets/`: PWA metadata and static assets.
 - `Dockerfile`, `compose.yaml`, `Caddyfile`, `.dockerignore`: container and TLS-proxy deployment.
@@ -290,10 +290,12 @@ python3 backend/tests/test_integration.py
 
 ### Frontend
 
-Use the explicit glob; passing the directory fails on Node 22 and later.
+Use the explicit glob; passing the directory fails on Node 22 and later. The
+suite is ESM (`.mjs`): there is no `package.json`, and frontend modules that must
+run in Node also use the `.mjs` extension.
 
 ```bash
-node --test frontend/tests/*.test.js
+node --test frontend/tests/*.test.mjs
 ```
 
 ### Packaging checks

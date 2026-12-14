@@ -95,7 +95,9 @@ Abre entonces **http://127.0.0.1:8000** y entra: lo primero es el inicio
 de sesión (con casilla **Recuérdame** y lista de usuarios de ese
 navegador: avatar, nombre y correo enmascarado; un clic y solo pide la
 contraseña, al estilo macOS).
-Opciones del servidor: `python3 backend/server.py --port 8001 --host 0.0.0.0`.
+Opciones del servidor: `python3 backend/server.py --port 8001 --host 127.0.0.1`.
+El servidor escucha en localhost por defecto; para exponerlo en red, ponlo
+detrás de Caddy/TLS (ver [Despliegue](#despliegue)) en lugar de abrirlo en claro.
 
 Para verla con datos de ejemplo, entra como **Demo** (último en la lista
 de acceso) —o por terminal—:
@@ -104,22 +106,26 @@ de acceso) —o por terminal—:
 python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
 ```
 
-> ⚠️ Importante: abre la app desde **http://127.0.0.1:8000**, no con doble clic en `index.html`.
-> El archivo abierto directamente (`file://`) no puede guardar en la base de datos; la propia app
-> te avisa y te ofrece el enlace correcto más un botón de reintento.
+> ⚠️ Abre siempre la app desde **http://127.0.0.1:8000**, no con doble clic en
+> `index.html`. La carcasa usa **módulos ES** (`js/main.mjs`), que el navegador no
+> carga con `file://`; abrir el archivo directamente ya no funciona y la página
+> muestra un aviso con la dirección correcta. Sin HTTP tampoco hay sesión por
+> cookie ni service worker.
 
 - La BD se crea sola en `backend/neverred.db` (tablas `users`, `sessions`, `user_data`).
 - Las contraseñas **nunca** se guardan en texto plano: hash PBKDF2-HMAC-SHA256 con sal aleatoria.
 - Las sesiones usan token aleatorio con caducidad de 30 días, servido en
   **cookie `HttpOnly` + `SameSite=Lax`** (`Secure` con TLS). En la BD solo se
   guarda el **hash SHA-256** del token; el valor en claro vive en la cookie.
-  El `Bearer` solo se usa en el modo archivo local.
+  El token nunca se expone al JavaScript del frontal.
 - **Recuperar contraseña**: enlace de un solo uso (1 h) por correo con SMTP
   estándar (`NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM`, `NEVERRED_APP_URL`).
   Sin SMTP, el enlace sale por la consola (desarrollo). En la app de
   escritorio esa consola no es visible: configura SMTP para recibir el enlace.
 - **Sesiones**: listado propio y rotación (`GET /api/sessions`,
-  `POST /api/sessions/rotate`); caducidad con `NEVERRED_SESSION_DAYS`.
+  `POST /api/sessions/rotate`). Caducan a los `NEVERRED_SESSION_DAYS` días
+  (30 por defecto) o, antes, tras `NEVERRED_SESSION_IDLE_DAYS` días sin uso
+  (7 por defecto).
 - **Autoapagado** (modo `.app`): `NEVERRED_QUIT_WHEN_IDLE=1` apaga el
   servidor al cerrar la última pestaña (`NEVERRED_IDLE_TIMEOUT`, 20 s).
 - **Auditoría**: `audit_log` registra accesos, cambios de clave, resets y borrados.
@@ -149,13 +155,54 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
   sincronización incremental (mejora futura, no incluida).
 - **Clave de Alpha Vantage**: se guarda en `market_keys` en claro dentro de la
   BD (creada con permisos `0600`). Protege las copias de seguridad: quien lea
-  un backup puede leer la clave.
+  un backup puede leer la clave. Si defines `NEVERRED_ALPHA_VANTAGE_KEY`, el
+  servidor la usa como respaldo para los usuarios que no han guardado la suya:
+  esa clave es compartida y la cuota diaria (25 peticiones/día) también, así
+  que el contador que ve cada usuario incluye el consumo de los demás.
 - **Cada usuario tiene su propia contabilidad aislada**: al registrar una cuenta nueva se parte del plan base vacío; al cerrar sesión se borran el estado en memoria y su copia local, y nadie hereda los datos de otro usuario. Si la sesión caduca (401) con cambios aún sin sincronizar, la copia local se conserva para recuperarla tras volver a entrar. Los tickers de Mercado y la clave de Alpha Vantage también son por usuario.
 - **Tu cuenta es tuya**: puedes cambiar la contraseña (cierra las demás sesiones) o eliminar tu cuenta y todos tus datos desde el pie de la app.
 - **Demo**: siempre la última en la lista de acceso; entrar crea o restablece
   sus 6 meses de datos sin pedir contraseña ni tocar a otros usuarios.
 
 > Sin el servidor en marcha (p. ej. abriendo `index.html` directamente), la pantalla de acceso avisará de que no hay conexión.
+
+## Integridad y migración de datos
+
+Los importes se guardan en **céntimos enteros** dentro de la base de datos
+(`schema_version: 2`), mientras que la API y el export/import JSON siguen en
+**decimales**: un export de esta versión se puede importar en la 2.8.0. El
+formato anterior (decimal) se sigue leyendo sin migrar, pero conviene pasarlo
+al nuevo. Detén el servidor antes de migrar y usa las utilidades incluidas:
+
+```bash
+python3 backend/diagnose_data.py --db backend/neverred.db   # informe, no escribe
+python3 backend/migrate_data.py  --db backend/neverred.db   # simulación (dry-run)
+python3 backend/migrate_data.py  --db backend/neverred.db --apply
+```
+
+- `diagnose_data.py` lista IDs duplicados (cuentas, asientos y recurrentes),
+  importes con más de dos decimales, asientos descuadrados con comparación
+  exacta y versiones de formato desconocidas. Acepta `--json` para revisar un
+  export, `--format json` para el informe en JSON y sale con código 1 si hay
+  hallazgos. El endpoint autenticado `GET /api/diagnose` devuelve lo mismo
+  para el usuario de la sesión.
+- `migrate_data.py` no escribe nada sin `--apply`. Antes de migrar crea una
+  copia en `backend/backups/` (o `--backup-dest`) y exige
+  `PRAGMA integrity_check` correcto; después migra cada usuario en su propia
+  transacción y verifica el resultado. Los IDs duplicados de asientos y
+  recurrentes se reparan con sufijos deterministas (`e1-r2`). Los subcéntimos
+  y los descuadres se preguntan uno a uno en una terminal interactiva y
+  **nunca se redondean solos**; sin terminal, ese usuario queda intacto y se
+  informa. Las cuentas duplicadas, los importes ilegibles y los formatos
+  desconocidos se listan y no se tocan.
+- Para volver atrás, restaura la copia previa: son bases SQLite completas. Un
+  blob ya migrado al formato 2 no lo entiende una versión anterior del
+  servidor, así que el export JSON (decimal) es la vía para mover datos entre
+  versiones.
+- El **historial de versiones** de la app no sustituye a una copia de
+  seguridad: las copias de `backup.py` son bases SQLite completas y los
+  snapshots son blobs por usuario que solo se gestionan desde la app.
+  «Borrar todo» elimina los snapshots del usuario.
 
 ## Qué incluye
 
@@ -176,6 +223,15 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
 - **Tus datos**: viven en la base de datos del servidor y se sincronizan con
   una caché local por usuario. Exporta/importa JSON para copia o traslado
   (la app te avisa si llevas más de 30 días sin exportar).
+- **Historial de versiones**: el servidor guarda copias del estado anterior
+  (una automática por hora como máximo, otra al importar y otra antes de
+  restaurar). Desde la cabecera puedes descargarlas o restaurarlas con
+  confirmación. Se conservan 20 por usuario y 5 MB por usuario; el total del
+  servidor se limita a 64 MB. «Borrar todo» vacía también el historial.
+- **Accesibilidad**: objetivo WCAG 2.1 AAA en los pares de contraste críticos
+  (7:1 para texto), foco visible y atrapado en diálogos, enlace de salto,
+  pestañas y modales con patrón ARIA, errores anunciados con `aria-invalid`,
+  tablas con cabeceras `scope` y alternativa textual a los gráficos.
 
 ## Capturas
 
@@ -189,16 +245,49 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
 
 - Todo asiento exige ≥ 2 líneas, importes > 0 y `Σ Debe = Σ Haber`.
 - Ninguna línea mezcla debe y haber.
+- Los importes admiten como máximo **dos decimales**: la base de datos guarda
+  céntimos enteros y el servidor rechaza el resto en lugar de redondearlo.
 - Activo y Gasto son de naturaleza **deudora** (suben por el debe); Pasivo, Patrimonio e Ingreso, **acreedora** (suben por el haber).
 - Ecuación verificada en vivo: `Activo = Pasivo + Patrimonio + (Ingresos − Gastos)`.
+
+## Accesibilidad
+
+La interfaz se revisa contra **WCAG 2.1 AA/AAA** con comprobaciones estáticas y
+manuales:
+
+- **Contraste**: `frontend/tests/contrast.test.mjs` lee los dos bloques `:root`
+  (tema oscuro y claro) y exige 7:1 en texto y estados, además de 3:1 en los
+  bordes que delimitan controles.
+- **Teclado y foco**: las pestañas siguen el patrón ARIA, los diálogos atrapan
+  `Tab`, `Escape` los cierra, el foco vuelve al disparador y el contenido de
+  fondo queda `inert` mientras el acceso está abierto. Hay enlace «Saltar al
+  contenido».
+- **Formularios**: etiquetas asociadas, errores con `role="alert"`,
+  `aria-describedby` y `aria-invalid` en los campos afectados.
+- **Gráficos**: los SVG tienen nombre accesible; los canvas son decorativos
+  (`aria-hidden`) y sus datos equivalentes están en tablas o resúmenes.
+- **Movimiento**: `prefers-reduced-motion` desactiva animaciones y transiciones.
+- **Sin color exclusivo**: los estados llevan texto o símbolo además del color.
+
+Queda pendiente la validación manual con **VoiceOver + Safari** (macOS),
+**NVDA + Firefox/Chrome** (Windows), zoom al 200 % y la app empaquetada. Las
+exclusiones AAA no aplicables (lengua de signos, alternativa sin CSS) se
+documentan en el informe de auditoría.
 
 ## Estructura
 
 ```
 index.html                — vistas + modales + acceso + registro del SW
 styles.css                — tema oscuro/claro, responsive
-app.js                    — estado, render y sincronización (sin librerías)
+js/main.mjs               — punto de entrada ESM (carga app.js)
+app.js                    — composición: contexto compartido, cableado y arranque
+js/core/                  — estado, API, sincronización, telemetría y formatos
+js/views/                 — inicio, diario, mayor, cuentas, informes y herramientas
+js/data/                  — CSV, historial, copias de seguridad y bienvenida
+js/ui/                    — modales y foco, navegación, sesiones y contraseña
+js/auth.mjs               — acceso, usuarios conocidos y ciclo de sesión
 lib/contabilidad.js       — lógica contable pura (navegador y tests node)
+lib/served.js             — marca la carcasa servida por HTTP (aviso de file://)
 icon.svg                  — icono pixelado estilo panel de bolsa
 manifest.webmanifest, sw.js — PWA instalable con carcasa offline
 backend/server.py         — API HTTP, rutas y arranque (solo stdlib)
@@ -209,10 +298,14 @@ backend/market.py         — proxy Alpha Vantage y caché por símbolo
 backend/static.py         — lista blanca, ETag/gzip y estáticos
 backend/telemetry.py      — store, forward y relay de telemetría
 backend/backup.py         — copias de la BD con retención
+backend/money.py          — importes exactos (céntimos) y formato de datos
+backend/integrity.py      — diagnóstico compartido (duplicados, descuadres…)
+backend/diagnose_data.py  — CLI de diagnóstico de solo lectura
+backend/migrate_data.py   — migración explícita al formato 2 (céntimos)
 backend/seed_demo.py      — usuario demo con 6 meses de movimientos
 backend/tests/            — suites unittest (server, market, telemetry, integración…)
 backend/neverred.db       — base de datos (se crea al arrancar; no se versiona)
-frontend/tests/           — tests node de la lógica pura (contabilidad, mercado, simuladores)
+frontend/tests/           — tests node ESM de la lógica pura, carcasa, SW y accesibilidad
 packaging/macos/          — Launcher.sh + build.sh (.app + .dmg sin dependencias)
 packaging/windows/        — launcher.py + update_run.py + build.ps1 + installer.iss (Inno Setup)
 packaging/update-common.sh — firma, descarga y versiones comunes a macOS/Linux
@@ -237,8 +330,14 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
 | GET | `/api/sessions` | Sesiones propias (sin exponer tokens) |
 | POST | `/api/sessions/rotate` | Cierra todas las sesiones salvo la actual |
-| GET | `/api/data` | Datos contables del usuario |
-| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado) |
+| GET | `/api/data` | Datos contables del usuario (importes en decimal) |
+| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales) |
+| DELETE | `/api/data` | Borra todos tus datos contables y tu historial de versiones |
+| GET | `/api/data/snapshots` | Metadatos del historial (fecha, motivo, tamaño; sin el blob) |
+| POST | `/api/data/snapshots` | `{reason: "import"}` copia explícita del estado actual antes de importar |
+| POST | `/api/data/snapshots/<id>/restore` | Restaura esa versión; exige `If-Match` con el ETag vigente y guarda antes la actual |
+| GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en el mismo JSON decimal que el export |
+| GET | `/api/diagnose` | Diagnóstico de integridad de tus datos (solo lectura) |
 | GET | `/api/market/status` | ¿Hay clave propia? + nº de tickers + cuota diaria restante |
 | POST | `/api/market/key` | `{key}` guarda tu clave personal de Alpha Vantage (solo servidor) |
 | DELETE | `/api/market/key` | Olvida tu clave de Alpha Vantage |
@@ -248,10 +347,20 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | DELETE | `/api/market/tickers?symbol=X` | Quita un ticker (la serie en caché se conserva) |
 | GET | `/api/market/history?symbol=X` | Serie diaria de cierre (~100 sesiones; sin ajustar, la ajustada es premium) + mín/máx/variación + dividendos/splits (`&refresh=1` fuerza descarga) |
 | POST | `/api/ping` | `{tab}` latido de pestaña para el autoapagado (sin auth) |
-| GET | `/api/health` | Salud del servicio → `200 {ok: true, version}` (usado por Docker) |
+| GET | `/api/health` | Salud del servicio → `200 {ok: true, version, build}` (usado por Docker) |
 | POST | `/api/telemetry` | Telemetría opt-in (solo conteos; 403 sin consentimiento) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |
 | PUT | `/api/telemetry-consent` | Activa o desactiva (desactivar borra lo acumulado) |
+
+### Carcasa, caché y versiones
+
+El identificador de carcasa `SHELL` (`backend/config.py`) es independiente de la
+versión de release. Debe coincidir con `NEVERRED_BUILD` (`app.js`) y con
+`styles.css?v=` (`index.html`): `/api/health` lo publica como `build` y el
+frontal comprueba al arrancar que la carcasa cargada es la misma que sirve el
+servidor (si no, limpia service worker y cachés y recarga). Súbelo —y también
+`CACHE` en `sw.js`— al cambiar cualquier asset de la carcasa, aunque no cambie
+la versión. `frontend/tests/shell.test.mjs` falla si los tres valores divergen.
 
 ## Despliegue
 
@@ -282,11 +391,12 @@ docker compose up -d --build
 ### Opción B — Servidor/VPS clásico
 
 ```bash
-python3 backend/server.py --host 0.0.0.0 --port 8000
+python3 backend/server.py --host 127.0.0.1 --port 8000
 ```
 
-Para producción, sirve siempre por **HTTPS**: tras un proxy con TLS automático
-(Caddy, con ejemplo listo en `Caddyfile`) o TLS directo con
+El servidor escucha en localhost; el acceso externo debe ir por un proxy con TLS
+(Caddy, con ejemplo listo en `Caddyfile`) delante de `127.0.0.1:8000`. Para
+producción, sirve siempre por **HTTPS**: tras Caddy o con TLS directo usando
 `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`, y supervísalo
 con systemd o similar. Tras Caddy, exporta `NEVERRED_TRUST_PROXY=1` para que
 el rate-limit vea la IP real de cada cliente. Copias de seguridad:
@@ -299,15 +409,21 @@ o por cron cada noche (ver cabecera del script). La app también permite
 Exportar JSON manual. Tests:
 
 ```bash
-python3 backend/tests/test_server.py   # backend: 48 tests (solo stdlib)
+python3 backend/tests/test_server.py   # backend: 56 tests (solo stdlib)
 python3 backend/tests/test_market.py    # mercado: 20 tests (sin red, con mock)
 python3 backend/tests/test_telemetry_forward.py   # forward: 17 tests
 python3 backend/tests/test_telemetry_pairing.py   # emparejamiento: 19 tests
 python3 backend/tests/test_integration.py   # integración HTTP: 2 tests
-node --test frontend/tests/*.test.js    # frontal: 45 tests (contabilidad, mercado, simuladores, SW y accesibilidad; sin dependencias)
+python3 backend/tests/test_money.py     # céntimos y formato de datos: 10 tests
+python3 backend/tests/test_integrity.py # diagnóstico de datos: 19 tests
+python3 backend/tests/test_diagnose.py  # CLI de diagnóstico: 10 tests
+python3 backend/tests/test_migrate.py   # migración y copia previa: 19 tests
+python3 backend/tests/test_snapshots.py # historial de versiones: 18 tests
+python3 backend/tests/test_packaging.py # empaquetados con todos los módulos: 1 test
+node --test frontend/tests/*.test.mjs   # frontal: 74 tests ESM (contabilidad, mercado, simuladores, SW, carcasa, historial y accesibilidad; sin dependencias)
 ```
 
-Total: **151** (106 backend + 45 frontal). Además el selftest de Windows (28) corre en su máquina.
+Total: **277** (203 backend + 74 frontal). Además el selftest de Windows (28) corre en su máquina.
 
 ## Releases (automáticas con GitHub Actions)
 
@@ -321,11 +437,11 @@ git tag -a v1.3.0 -m "NeverRed v1.3.0" && git push origin v1.3.0
 ```
 
 Antes del tag: deja el árbol limpio (`git status`) y actualiza este README si
-hay cambios visibles. Al subir versión, actualiza **los tres sitios**:
-`VERSION` en `backend/config.py`, `NEVERRED_BUILD` en `app.js` y
-`styles.css?v=X.Y.Z` en `index.html` (si no coinciden, el frontal se
-autorrefresca en bucle o sirve CSS viejo). Si cambia la carcasa o el service
-worker, sube también `CACHE` en `sw.js`.
+hay cambios visibles. La versión de release (`VERSION` en `backend/config.py`)
+y el identificador de carcasa (`SHELL` en `backend/config.py`) son distintos:
+`SHELL` debe coincidir con `NEVERRED_BUILD` en `app.js` y con
+`styles.css?v=` en `index.html` (ver [Carcasa, caché y versiones](#carcasa-caché-y-versiones)).
+Si cambia la carcasa o el service worker, sube también `CACHE` en `sw.js`.
 
 ### Telemetría de uso (beta, opcional)
 

@@ -1,0 +1,298 @@
+/* NeverRed — diario, plantillas recurrentes y modal de asiento. */
+import { NR } from '../core/nr.mjs';
+import { setFieldError } from '../core/util.mjs';
+
+export function createJournalView(ctx) {
+  const DIARIO_PAGE = 50;
+  let diarioMonth = NR.currentMonth();
+  let diarioShown = DIARIO_PAGE;
+  let diarioSig = '';
+  let editingEntryId = null;
+  const entryModal = document.getElementById('entryModal');
+
+  function entryCard(e) {
+    const { d } = ctx.entryTotal(e);
+    const lines = e.lines.map(l => {
+      const a = ctx.accById(l.accountId);
+      return `<tr><td>${ctx.esc(a ? `${a.code} · ${a.name}` : 'Cuenta eliminada')}</td><td class="num">${l.debit ? ctx.fmtNum(l.debit) : ''}</td><td class="num">${l.credit ? ctx.fmtNum(l.credit) : ''}</td></tr>`;
+    }).join('');
+    return `<article class="entry">
+      <div class="entry-head"><time>${ctx.esc(e.date)}</time><strong>${ctx.esc(e.desc)}</strong><span class="amount">${ctx.fmt(d)}</span></div>
+      <table class="entry-lines" aria-label="Líneas del asiento">${lines}</table>
+      <div class="entry-actions">
+        <button class="btn ghost small" data-edit="${ctx.esc(e.id)}">Editar</button>
+        <button class="btn ghost small" data-dupe="${ctx.esc(e.id)}">Duplicar</button>
+        <button class="btn ghost small" data-monthly="${ctx.esc(e.id)}" title="Crear plantilla mensual">↻ Mensual</button>
+        <button class="btn ghost small" data-del="${ctx.esc(e.id)}">Eliminar</button>
+      </div></article>`;
+  }
+
+  function clearDiarioFilters() {
+    document.getElementById('searchDiario').value = '';
+    document.getElementById('filterFrom').value = '';
+    document.getElementById('filterTo').value = '';
+  }
+
+  /** Salta a un mes sin repintar (lo usa quien ya va a llamar a renderAll). */
+  function jumpToMonth(ym) {
+    diarioMonth = ym;
+    clearDiarioFilters();
+  }
+
+  function setMonth(ym) {
+    jumpToMonth(ym);
+    render();
+  }
+
+  function renderRecurring() {
+    const list = ctx.state.recurring || [];
+    document.getElementById('recurringList').innerHTML = list.length ? list.map(r => {
+      const t = ctx.entryTotal({ lines: r.lines });
+      return `<div class="acc-row"><span>↻ día ${r.day}</span><span>${ctx.esc(r.desc)}</span>
+        <span class="bal">${ctx.fmt(t.d)}</span>
+        <span class="muted small">${r.lastRun ? 'generado ' + r.lastRun : 'pendiente'}</span>
+        <button class="btn ghost small" data-rec-del="${ctx.esc(r.id)}">Quitar</button></div>`;
+    }).join('') : '<p class="muted small">Sin plantillas. Usa “↻ Mensual” en cualquier asiento.</p>';
+  }
+
+  function makeMonthly(id) {
+    const e = ctx.state.entries.find(x => x.id === id);
+    if (!e || (ctx.state.recurring || []).some(r => r.desc === e.desc)) return;
+    ctx.state.recurring.push({
+      id: ctx.uid(), desc: e.desc,
+      day: Math.min(28, parseInt(e.date.slice(8), 10) || 1),
+      lines: e.lines.map(l => ({ accountId: l.accountId, debit: l.debit, credit: l.credit })),
+      lastRun: null,
+    });
+    ctx.save(); ctx.renderAll();
+  }
+
+  function render() {
+    const q = (document.getElementById('searchDiario').value || '').toLowerCase();
+    const fromEl = document.getElementById('filterFrom'), toEl = document.getElementById('filterTo');
+    const prevBtn = document.getElementById('diarioPrev'), nextBtn = document.getElementById('diarioNext');
+    const labelEl = document.getElementById('diarioMonthLabel'), todayBtn = document.getElementById('diarioToday');
+    const from = fromEl.value, to = toEl.value;
+    const sig = diarioMonth + '|' + q + '|' + from + '|' + to;
+    if (sig !== diarioSig) { diarioSig = sig; diarioShown = DIARIO_PAGE; } // filtro nuevo: desde arriba
+    // Con rango de fechas: modo propio sobre todo el histórico (puede cruzar
+    // meses); la navegación por mes se oculta y el título muestra el rango.
+    const rangeActive = !!(from || to);
+    const badMonth = e => !/^\d{4}-\d{2}$/.test(NR.monthKey(e.date)); // sin fecha válida: siempre visible
+    const base = rangeActive ? [...ctx.state.entries]
+      : [...ctx.state.entries].filter(e => NR.monthKey(e.date) === diarioMonth || badMonth(e));
+    let list = base.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+    if (from) list = list.filter(e => e.date >= from);
+    if (to) list = list.filter(e => e.date <= to);
+    if (q) list = list.filter(e => e.desc.toLowerCase().includes(q) ||
+      e.lines.some(l => (ctx.accById(l.accountId)?.name || '').toLowerCase().includes(q)));
+    const { page, rest } = NR.paginate(list, diarioShown);
+    document.getElementById('diarioList').innerHTML = list.length ? page.map(entryCard).join('') +
+      (rest ? `<button class="btn ghost" id="btnDiarioMore" type="button">Mostrar más (${rest} restantes)</button>` : '')
+      : (base.length
+        ? '<p class="muted">Sin resultados. Prueba con otro filtro o crea un asiento nuevo.</p>'
+        : (rangeActive
+          ? '<p class="muted">Sin asientos en este rango.</p>'
+          : '<p class="muted">Este mes no tiene asientos todavía.</p>'));
+    if (rangeActive) {
+      labelEl.textContent = NR.rangeLabel(from, to);
+      prevBtn.hidden = nextBtn.hidden = true;
+      todayBtn.hidden = false;
+    } else {
+      labelEl.textContent = NR.monthLabel(diarioMonth);
+      prevBtn.hidden = nextBtn.hidden = false;
+      const minM = NR.minMonth(ctx.state.entries);
+      prevBtn.disabled = !minM || diarioMonth <= minM;
+      nextBtn.disabled = diarioMonth >= NR.currentMonth();
+      todayBtn.hidden = diarioMonth === NR.currentMonth();
+    }
+    renderRecurring();
+  }
+
+  function dupeEntry(id) {
+    const e = ctx.state.entries.find(x => x.id === id);
+    if (!e) return;
+    openEntryModal({
+      desc: e.desc + ' (copia)',
+      lines: e.lines.map(l => ({ accountId: l.accountId, debit: l.debit, credit: l.credit })),
+    });
+  }
+
+  function accountOptions(selected) {
+    return ctx.state.accounts.filter(a => !a.archived).map(a =>
+      `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${ctx.esc(a.code + ' · ' + a.name + ' (' + a.type + ')')}</option>`).join('');
+  }
+
+  function firstOf(type) { return ctx.state.accounts.find(a => a.type === type && !a.archived)?.id || ''; }
+  function findAccByName(part) { return ctx.state.accounts.find(a => !a.archived && a.name.toLowerCase().includes(part))?.id || ''; }
+
+  function addLine(accountId, debit, credit) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><select aria-describedby="entryError">${accountOptions(accountId)}</select></td>
+      <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${debit || ''}" aria-describedby="entryError" /></td>
+      <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${credit || ''}" aria-describedby="entryError" /></td>
+      <td><button class="btn ghost small" title="Quitar línea">✕</button></td>`;
+    tr.querySelector('button').addEventListener('click', () => { tr.remove(); updateTotals(); });
+    tr.querySelectorAll('input,select').forEach(el => el.addEventListener('input', updateTotals));
+    document.getElementById('entryLines').appendChild(tr);
+    updateTotals();
+  }
+
+  function amountInput(el) {
+    const raw = String(el.value ?? '').trim();
+    if (!raw) return { cents: 0, ok: true };
+    // La API y el servidor aceptan como máximo dos decimales; no redondeamos
+    // en silencio lo que el usuario escribe.
+    if (!/^\d+(?:\.\d{0,2})?$/.test(raw)) return { cents: 0, ok: false };
+    return { cents: NR.toCents(raw), ok: true };
+  }
+
+  function readLines() {
+    return [...document.getElementById('entryLines').querySelectorAll('tr')].map(tr => {
+      const debit = amountInput(tr.querySelectorAll('input')[0]);
+      const credit = amountInput(tr.querySelectorAll('input')[1]);
+      return {
+        accountId: tr.querySelector('select').value,
+        debit: NR.fromCents(debit.cents),
+        credit: NR.fromCents(credit.cents),
+        invalid: !debit.ok || !credit.ok,
+      };
+    });
+  }
+
+  function updateTotals() {
+    const lines = readLines();
+    const d = NR.fromCents(lines.reduce((s, l) => s + NR.toCents(l.debit), 0));
+    const h = NR.fromCents(lines.reduce((s, l) => s + NR.toCents(l.credit), 0));
+    document.getElementById('totalDebe').textContent = ctx.fmt(d);
+    document.getElementById('totalHaber').textContent = ctx.fmt(h);
+    const err = document.getElementById('entryError');
+    if (lines.some(l => l.invalid)) {
+      setFieldError(err, 'Cada importe admite como máximo dos decimales.');
+      return;
+    }
+    setFieldError(err, d === h && d > 0 ? '' : `Debe (${ctx.fmt(d)}) ≠ Haber (${ctx.fmt(h)}). Ajusta los importes para poder guardar.`);
+  }
+
+  function openEntryModal(preset, editId) {
+    editingEntryId = editId || null;
+    document.getElementById('entryTitle').textContent = editId ? 'Editar asiento' : 'Nuevo asiento';
+    document.getElementById('entryLines').innerHTML = '';
+    setFieldError(document.getElementById('entryError'), '');
+    const e = editId ? ctx.state.entries.find(x => x.id === editId) : null;
+    document.getElementById('entryDate').value = e?.date || ctx.todayISO();
+    document.getElementById('entryDesc').value = e?.desc || preset?.desc || '';
+    if (e) e.lines.forEach(l => addLine(l.accountId, l.debit, l.credit));
+    else if (preset) preset.lines.forEach(l => addLine(l.accountId, l.debit, l.credit));
+    else { addLine(firstOf('Activo'), '', ''); addLine(firstOf('Gasto'), '', ''); }
+    ctx.openModal(entryModal);
+    document.getElementById('entryDesc').focus();
+  }
+
+  function bind() {
+    document.getElementById('diarioPrev').addEventListener('click', () => setMonth(NR.addMonths(diarioMonth, -1)));
+    document.getElementById('diarioNext').addEventListener('click', () => setMonth(NR.addMonths(diarioMonth, 1)));
+    document.getElementById('diarioToday').addEventListener('click', () => setMonth(NR.currentMonth()));
+
+    document.getElementById('diarioList').addEventListener('click', async ev => {
+      if (ev.target.id === 'btnDiarioMore') { diarioShown += DIARIO_PAGE; render(); return; }
+      const ed = ev.target.dataset.edit, del = ev.target.dataset.del, dupe = ev.target.dataset.dupe, mon = ev.target.dataset.monthly;
+      if (ed) openEntryModal(null, ed);
+      if (dupe) dupeEntry(dupe);
+      if (mon) makeMonthly(mon);
+      if (del && await ctx.showConfirm('¿Eliminar este asiento?', { title: 'Eliminar asiento', ok: 'Eliminar' })) {
+        ctx.state.entries = ctx.state.entries.filter(e => e.id !== del); ctx.save(); ctx.renderAll();
+        ctx.track('asiento_eliminado');
+      }
+    });
+    document.getElementById('recentList').addEventListener('click', ev => {
+      const ed = ev.target.dataset.edit, dupe = ev.target.dataset.dupe, mon = ev.target.dataset.monthly;
+      if (ed) { ctx.switchTab('diario'); openEntryModal(null, ed); }
+      if (dupe) dupeEntry(dupe);
+      if (mon) makeMonthly(mon);
+    });
+    ['searchDiario', 'filterFrom', 'filterTo'].forEach(id => document.getElementById(id).addEventListener('input', render));
+
+    document.getElementById('recurringList').addEventListener('click', ev => {
+      const del = ev.target.dataset.recDel;
+      if (del) { ctx.state.recurring = ctx.state.recurring.filter(r => r.id !== del); ctx.save(); ctx.renderAll(); }
+    });
+    document.getElementById('btnRunRecurring').addEventListener('click', () => {
+      const now = new Date();
+      const mk = ctx.todayISO().slice(0, 7);
+      const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      let n = 0;
+      for (const r of ctx.state.recurring || []) {
+        if (r.lastRun === mk) continue;
+        const day = String(Math.min(r.day, lastDay)).padStart(2, '0');
+        ctx.state.entries.push({
+          id: ctx.uid(), n: ctx.state.seq++, date: `${mk}-${day}`, desc: r.desc,
+          lines: r.lines.map(l => ({ accountId: l.accountId, debit: l.debit, credit: l.credit })),
+        });
+        r.lastRun = mk; n++;
+      }
+      if (!n) { ctx.showAlert('Nada pendiente: las plantillas de este mes ya están generadas.', 'Recurrentes'); return; }
+      ctx.save();
+      jumpToMonth(NR.currentMonth()); ctx.renderAll();
+      ctx.showAlert(`Generados ${n} asiento(s) del mes.`, 'Recurrentes');
+      ctx.track('recurrentes_generados', { n });
+    });
+
+    document.getElementById('btnNewEntry').addEventListener('click', () => openEntryModal());
+    document.getElementById('btnNewEntry2').addEventListener('click', () => openEntryModal());
+    document.getElementById('btnCancelEntry').addEventListener('click', () => ctx.closeModal(entryModal));
+    document.getElementById('btnAddLine').addEventListener('click', () => addLine(firstOf('Activo'), '', ''));
+    document.getElementById('btnQuickIncome').addEventListener('click', () => openEntryModal({
+      desc: 'Nómina del mes',
+      lines: [{ accountId: findAccByName('banco') || firstOf('Activo'), debit: 1500, credit: 0 },
+              { accountId: findAccByName('sueldo') || firstOf('Ingreso'), debit: 0, credit: 1500 }],
+    }));
+    document.getElementById('btnQuickExpense').addEventListener('click', () => openEntryModal({
+      desc: 'Compra supermercado',
+      lines: [{ accountId: findAccByName('comida') || firstOf('Gasto'), debit: 60, credit: 0 },
+              { accountId: findAccByName('banco') || firstOf('Activo'), debit: 0, credit: 60 }],
+    }));
+    document.getElementById('btnQuickTransfer').addEventListener('click', () => openEntryModal({
+      desc: 'Transferencia a ahorros',
+      lines: [{ accountId: findAccByName('ahorro') || firstOf('Activo'), debit: 200, credit: 0 },
+              { accountId: findAccByName('principal') || firstOf('Activo'), debit: 0, credit: 200 }],
+    }));
+    document.getElementById('btnSaveEntry').addEventListener('click', () => {
+      const date = document.getElementById('entryDate').value || ctx.todayISO();
+      const desc = document.getElementById('entryDesc').value.trim();
+      const rawLines = readLines();
+      const err = document.getElementById('entryError');
+      if (rawLines.some(l => l.invalid)) {
+        setFieldError(err, 'Cada importe admite como máximo dos decimales.');
+        return;
+      }
+      const lines = rawLines.filter(l => l.accountId && (l.debit > 0 || l.credit > 0));
+      if (!desc) { setFieldError(err, 'Pon una descripción al asiento.'); return; }
+      if (lines.length < 2) { setFieldError(err, 'La partida doble exige al menos 2 líneas con importe.'); return; }
+      if (lines.some(l => l.debit > 0 && l.credit > 0)) { setFieldError(err, 'Una misma línea no puede tener debe y haber a la vez.'); return; }
+      const dCents = lines.reduce((s, l) => s + NR.toCents(l.debit), 0);
+      const hCents = lines.reduce((s, l) => s + NR.toCents(l.credit), 0);
+      if (dCents !== hCents || dCents <= 0) {
+        setFieldError(err, `Asiento descuadrado: debe (${ctx.fmt(NR.fromCents(dCents))}) ≠ haber (${ctx.fmt(NR.fromCents(hCents))}).`);
+        return;
+      }
+      if (editingEntryId) {
+        const e = ctx.state.entries.find(x => x.id === editingEntryId);
+        Object.assign(e, { date, desc, lines });
+      } else {
+        ctx.state.entries.push({ id: ctx.uid(), n: ctx.state.seq++, date, desc, lines });
+      }
+      ctx.save(); ctx.closeModal(entryModal);
+      jumpToMonth(NR.monthKey(date)); ctx.renderAll();
+      ctx.track('asiento_creado', { n_lineas: lines.length });
+    });
+
+    ctx.dialogs.registerModal(entryModal);
+  }
+
+  return {
+    render, bind, entryCard, setMonth, jumpToMonth, clearFilters: clearDiarioFilters,
+    firstOf, findAccByName,
+    get month() { return diarioMonth; },
+  };
+}

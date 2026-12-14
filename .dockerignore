@@ -2,23 +2,28 @@
 .git/
 .github/
 
-# Datos de ejecución (nunca dentro de la imagen)
-*.db
-*-shm
-*-wal
-*-journal
-__pycache__/
-*.pyc
-.DS_Store
+# Datos de ejecución (nunca dentro de la imagen). `**/` es necesario para
+# cubrir subdirectorios: `*.db` solo coincidiría en la raíz del contexto.
+**/*.db
+**/*-shm
+**/*-wal
+**/*-journal
+**/__pycache__/
+**/*.pyc
+**/.DS_Store
+**/backups/
 
 # Secretos y documentos privados (el .gitignore no afecta a Docker)
-REPORT.*
-*-OPS.MD
-*.MD
-*.key
-market.key
-backend/install.id
-packaging/release-key
+**/REPORT.*
+**/*-OPS.MD
+**/*.MD
+**/*.key
+**/market.key
+**/install.id
+**/telemetry.conf
+**/telemetry-key*
+**/.env*
+**/release-key
 
 # Material que no se usa en tiempo de ejecución
 docs/
@@ -26,6 +31,7 @@ dist/
 packaging/
 frontend/
 backend/tests/
+e2e/
 README.md
 CHANGELOG.md
 Caddyfile

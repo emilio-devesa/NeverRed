@@ -5,23 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NeverRed — Contabilidad personal por partida doble</title>
   <meta name="description" content="NeverRed: empieza y mantén tu contabilidad personal con el sistema de doble partida. Sin números rojos." />
-  <link rel="stylesheet" href="styles.css?v=2.8.0" />
+  <link rel="stylesheet" href="styles.css?v=2026-12-12.2" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#0e1116" />
   <link rel="apple-touch-icon" href="icon.svg" />
+  <script src="lib/served.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Saltar al contenido</a>
   <!-- Acceso: bloquea la app hasta registrarse o iniciar sesión -->
   <div id="authOverlay" class="auth-overlay">
-    <div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="authTitle" aria-describedby="authHelp">
       <div class="brand">
         <img src="icon.svg" class="logo" alt="" />
         <div><h1>NeverRed</h1><p>Nunca en rojo · doble partida</p></div>
       </div>
       <h2 id="authTitle">Bienvenido a NeverRed</h2>
-      <p class="muted small">Tus datos se guardan en la base de datos de NeverRed, asociados a tu usuario.</p>
+      <p class="muted small" id="authHelp">Tus datos se guardan en la base de datos de NeverRed, asociados a tu usuario.</p>
       <div id="knownBox" hidden>
         <p class="muted small">¿Quién eres?</p>
         <div id="knownList" class="list"></div>
@@ -32,7 +33,7 @@
           <div><strong id="quickName">—</strong><br /><span class="muted small" id="quickEmail">—</span></div>
         </div>
         <form id="formQuick" class="auth-form">
-          <label>Contraseña<input type="password" id="quickPassword" placeholder="••••••••" required autocomplete="current-password" /></label>
+          <label>Contraseña<input type="password" id="quickPassword" placeholder="••••••••" required autocomplete="current-password" aria-describedby="quickError" /></label>
           <label class="check"><input type="checkbox" id="quickRemember" checked /> Recuérdame la próxima vez</label>
           <p class="error" id="quickError" role="alert"></p>
           <button class="btn primary" type="submit">Entrar</button>
@@ -45,15 +46,15 @@
         <button class="tab" id="tabRegister" type="button">Registrarse</button>
       </div>
       <form id="formRegister" class="auth-form" hidden>
-        <label>Nombre<input type="text" id="regName" placeholder="Ej. Emilio" maxlength="40" autocomplete="name" /></label>
-        <label>Correo electrónico<input type="email" id="regEmail" placeholder="tu@correo.com" required autocomplete="email" /></label>
-        <label>Contraseña (mín. 8 caracteres)<input type="password" id="regPassword" placeholder="••••••••" required minlength="8" autocomplete="new-password" /></label>
+        <label>Nombre<input type="text" id="regName" placeholder="Ej. Emilio" maxlength="40" autocomplete="name" aria-describedby="regError" /></label>
+        <label>Correo electrónico<input type="email" id="regEmail" placeholder="tu@correo.com" required autocomplete="email" aria-describedby="regError" /></label>
+        <label>Contraseña (mín. 8 caracteres)<input type="password" id="regPassword" placeholder="••••••••" required minlength="8" autocomplete="new-password" aria-describedby="regError" /></label>
         <p class="error" id="regError" role="alert"></p>
         <button class="btn primary" type="submit" id="btnRegister">Crear cuenta y entrar</button>
       </form>
       <form id="formLogin" class="auth-form">
-        <label>Correo electrónico<input type="email" id="loginEmail" placeholder="tu@correo.com" required autocomplete="email" /></label>
-        <label>Contraseña<input type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password" /></label>
+        <label>Correo electrónico<input type="email" id="loginEmail" placeholder="tu@correo.com" required autocomplete="email" aria-describedby="loginError" /></label>
+        <label>Contraseña<input type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password" aria-describedby="loginError" /></label>
         <label class="check"><input type="checkbox" id="loginRemember" checked /> Recuérdame la próxima vez</label>
         <p class="error" id="loginError" role="alert"></p>
         <button class="btn primary" type="submit" id="btnLogin">Entrar</button>
@@ -61,10 +62,11 @@
       </form>
       </div>
       <p class="muted small" id="authBackendNote">Conectando con la base de datos…</p>
-      <div id="authFileWarn" class="file-warn" hidden>
-        ⚠️ Has abierto <code>index.html</code> directamente como archivo. La forma correcta es abrir
+      <div id="authFileWarn" class="file-warn">
+        ⚠️ Los módulos ES exigen HTTP: abre
         <a href="http://127.0.0.1:8000">http://127.0.0.1:8000</a> con el servidor arrancado
-        (<code>python3 backend/server.py</code>).
+        (<code>python3 backend/server.py</code>). El modo archivo (<code>file://</code>) ya no es
+        compatible.
       </div>
       <button class="btn ghost" id="btnRetryBackend" type="button" hidden>Reintentar conexión</button>
       <button class="btn ghost" id="btnWorkOffline" type="button" hidden>Trabajar sin conexión</button>
@@ -93,6 +95,7 @@
       <span id="balanceBadge" class="badge ok" title="Cuadre contable">✓ Cuadrado</span>
       <button id="btnExport" class="btn ghost" title="Exportar datos JSON">Exportar</button>
       <button id="btnImport" class="btn ghost" title="Importar datos JSON">Importar</button>
+      <button id="btnHistory" class="btn ghost" title="Historial de versiones guardadas">Historial</button>
       <button id="btnLogout" class="btn ghost" title="Cerrar sesión">Salir</button>
       <input type="file" id="fileImport" accept=".json,application/json" hidden />
     </div>
@@ -150,7 +153,7 @@
       <div class="grid-2">
         <div class="card">
           <h3>Ingresos vs gastos · últimos 6 meses</h3>
-          <canvas id="chartFlow" width="600" height="260"></canvas>
+          <canvas id="chartFlow" width="600" height="260" aria-hidden="true"></canvas>
           <details class="small muted"><summary>Ver datos en tabla</summary><div id="chartFlowData"></div></details>
         </div>
         <div class="card">
@@ -226,8 +229,8 @@
           </div>
           <button class="btn ghost" id="mayorNext" type="button">Mes siguiente ›</button>
         </div>
-        <table class="table" id="mayorTable">
-          <thead><tr><th>Fecha</th><th>Asiento</th><th>Descripción</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th></tr></thead>
+        <table class="table" id="mayorTable" aria-label="Movimientos del libro mayor">
+          <thead><tr><th scope="col">Fecha</th><th scope="col">Asiento</th><th scope="col">Descripción</th><th scope="col" class="num">Debe</th><th scope="col" class="num">Haber</th><th scope="col" class="num">Saldo</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -286,10 +289,10 @@
         <details class="fold">
           <summary>Balance de comprobación</summary>
           <p class="muted">Suma de debe, haber y saldo por cuenta. El total debe cuadrar.</p>
-          <table class="table" id="trialTable">
-            <thead><tr><th>Cuenta</th><th>Tipo</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th></tr></thead>
+          <table class="table" id="trialTable" aria-label="Balance de comprobación">
+            <thead><tr><th scope="col">Cuenta</th><th scope="col">Tipo</th><th scope="col" class="num">Debe</th><th scope="col" class="num">Haber</th><th scope="col" class="num">Saldo</th></tr></thead>
             <tbody></tbody>
-            <tfoot><tr><th colspan="2">Totales</th><th class="num" id="trialDebe">—</th><th class="num" id="trialHaber">—</th><th class="num" id="trialSaldo">—</th></tr></tfoot>
+            <tfoot><tr><th colspan="2" scope="row">Totales</th><td class="num" id="trialDebe">—</td><td class="num" id="trialHaber">—</td><td class="num" id="trialSaldo">—</td></tr></tfoot>
           </table>
           <button class="btn ghost" id="btnCsvTrial">Descargar CSV</button>
         </details>
@@ -314,7 +317,7 @@
         <div class="card">
           <h3>Mis valores</h3>
           <div class="toolbar-row">
-            <input id="marketSymbol" type="text" placeholder="Ticker: AAPL, GOOG…" maxlength="12" autocomplete="off" />
+            <input id="marketSymbol" type="text" placeholder="Ticker: AAPL, GOOG…" maxlength="12" autocomplete="off" aria-describedby="marketError" />
             <button class="btn primary" id="btnMarketAdd" type="button">+ Añadir</button>
           </div>
           <p class="error" id="marketError" role="alert"></p>
@@ -330,7 +333,7 @@
           </div>
           <div id="marketKeyForm" hidden>
             <div class="toolbar-row">
-              <input type="password" id="marketKeyInput" placeholder="Pega tu clave de Alpha Vantage" autocomplete="off" maxlength="32" />
+              <input type="password" id="marketKeyInput" placeholder="Pega tu clave de Alpha Vantage" autocomplete="off" maxlength="32" aria-describedby="marketKeyError" />
               <button class="btn primary" id="btnMarketKeySave" type="button">Guardar clave</button>
             </div>
             <p class="error" id="marketKeyError" role="alert"></p>
@@ -342,9 +345,9 @@
           <h3>Simulador de préstamos</h3>
           <p class="muted small">Sistema francés: cuota mensual constante con TIN anual. Todo se calcula en tu navegador; nada se guarda ni se envía.</p>
           <div class="form-grid">
-            <label>Importe del préstamo<input type="number" id="loanAmount" value="120000" min="1" max="1000000000" step="100" /></label>
-            <label>TIN anual %<input type="number" id="loanRate" value="3" min="0" max="100" step="0.01" /></label>
-            <label>Plazo (años)<input type="number" id="loanYears" value="25" min="1" max="50" step="1" /></label>
+            <label>Importe del préstamo<input type="number" id="loanAmount" value="120000" min="1" max="1000000000" step="100" aria-describedby="loanError" /></label>
+            <label>TIN anual %<input type="number" id="loanRate" value="3" min="0" max="100" step="0.01" aria-describedby="loanError" /></label>
+            <label>Plazo (años)<input type="number" id="loanYears" value="25" min="1" max="50" step="1" aria-describedby="loanError" /></label>
           </div>
           <div class="modal-actions">
             <span class="spacer"></span>
@@ -352,7 +355,7 @@
           </div>
           <p class="error" id="loanError" role="alert"></p>
           <div id="loanResults"></div>
-          <canvas id="loanChart" width="600" height="160" hidden></canvas>
+          <canvas id="loanChart" width="600" height="160" hidden aria-hidden="true"></canvas>
           <details class="small muted" id="loanDetails" hidden><summary>Ver tabla año por año</summary><div id="loanTable"></div></details>
         </div>
       </div>
@@ -361,10 +364,10 @@
           <h3>Simulador de rendimientos</h3>
           <p class="muted small">Interés compuesto con capitalización mensual. Todo se calcula en tu navegador; nada se guarda ni se envía.</p>
           <div class="form-grid">
-            <label>Capital inicial<input type="number" id="yldInitial" value="10000" min="0" max="1000000000" step="100" /></label>
-            <label>Aportación mensual<input type="number" id="yldMonthly" value="200" min="0" max="10000000" step="10" /></label>
-            <label>Rentabilidad anual %<input type="number" id="yldRate" value="5" min="0" max="100" step="0.01" /></label>
-            <label>Plazo (años)<input type="number" id="yldYears" value="10" min="1" max="50" step="1" /></label>
+            <label>Capital inicial<input type="number" id="yldInitial" value="10000" min="0" max="1000000000" step="100" aria-describedby="yieldError" /></label>
+            <label>Aportación mensual<input type="number" id="yldMonthly" value="200" min="0" max="10000000" step="10" aria-describedby="yieldError" /></label>
+            <label>Rentabilidad anual %<input type="number" id="yldRate" value="5" min="0" max="100" step="0.01" aria-describedby="yieldError" /></label>
+            <label>Plazo (años)<input type="number" id="yldYears" value="10" min="1" max="50" step="1" aria-describedby="yieldError" /></label>
           </div>
           <div class="modal-actions">
             <span class="spacer"></span>
@@ -372,7 +375,7 @@
           </div>
           <p class="error" id="yieldError" role="alert"></p>
           <div id="yieldResults"></div>
-          <canvas id="yieldChart" width="600" height="160" hidden></canvas>
+          <canvas id="yieldChart" width="600" height="160" hidden aria-hidden="true"></canvas>
           <details class="small muted" id="yieldDetails" hidden><summary>Ver tabla año por año</summary><div id="yieldTable"></div></details>
         </div>
       </div>
@@ -391,17 +394,17 @@
 
   <!-- MODAL ASIENTO -->
   <div class="modal-backdrop" id="entryModal" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="entryTitle">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="entryTitle" aria-describedby="entryHelp">
       <h3 id="entryTitle">Nuevo asiento</h3>
-      <p class="muted small">Un asiento necesita al menos 2 líneas y <strong>Total debe = Total haber</strong>.</p>
+      <p class="muted small" id="entryHelp">Un asiento necesita al menos 2 líneas y <strong>Total debe = Total haber</strong>.</p>
       <div class="form-grid">
-        <label>Fecha<input type="date" id="entryDate" /></label>
-        <label class="span2">Descripción<input type="text" id="entryDesc" placeholder="Ej. Nómina enero" maxlength="120" /></label>
+        <label>Fecha<input type="date" id="entryDate" aria-describedby="entryError" /></label>
+        <label class="span2">Descripción<input type="text" id="entryDesc" placeholder="Ej. Nómina enero" maxlength="120" aria-describedby="entryError" /></label>
       </div>
-      <table class="table lines">
-        <thead><tr><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th><th></th></tr></thead>
+      <table class="table lines" aria-label="Líneas del asiento">
+        <thead><tr><th scope="col">Cuenta</th><th scope="col" class="num">Debe</th><th scope="col" class="num">Haber</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
         <tbody id="entryLines"></tbody>
-        <tfoot><tr><th>Total</th><th class="num" id="totalDebe">0,00 €</th><th class="num" id="totalHaber">0,00 €</th><th></th></tr></tfoot>
+        <tfoot><tr><th scope="row">Total</th><td class="num" id="totalDebe">0,00 €</td><td class="num" id="totalHaber">0,00 €</td><td></td></tr></tfoot>
       </table>
       <p id="entryError" class="error" role="alert"></p>
       <div class="modal-actions">
@@ -418,9 +421,9 @@
     <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
       <h3 id="accountTitle">Nueva cuenta</h3>
       <div class="form-grid">
-        <label class="span2">Nombre<input type="text" id="accName" placeholder="Ej. Banco BBVA" maxlength="60" /></label>
+        <label class="span2">Nombre<input type="text" id="accName" placeholder="Ej. Banco BBVA" maxlength="60" aria-describedby="accError" /></label>
         <label>Tipo
-          <select id="accType">
+          <select id="accType" aria-describedby="accError">
             <option value="Activo">Activo</option>
             <option value="Pasivo">Pasivo</option>
             <option value="Patrimonio">Patrimonio</option>
@@ -428,9 +431,9 @@
             <option value="Gasto">Gasto</option>
           </select>
         </label>
-        <label>Código<input type="text" id="accCode" placeholder="Ej. 572" maxlength="10" /></label>
+        <label>Código<input type="text" id="accCode" placeholder="Ej. 572" maxlength="10" aria-describedby="accError" /></label>
       </div>
-      <p id="accError" class="error"></p>
+      <p id="accError" class="error" role="alert"></p>
       <div class="modal-actions">
         <span class="spacer"></span>
         <button class="btn ghost" id="btnCancelAcc">Cancelar</button>
@@ -441,9 +444,9 @@
 
   <!-- MODAL BIENVENIDA -->
   <div class="modal-backdrop" id="welcomeModal" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle" aria-describedby="welcomeHelp">
       <h3 id="welcomeTitle">Bienvenido a NeverRed 🟢</h3>
-      <p class="muted">En 1 minuto dejamos tu contabilidad lista con un <strong>asiento de apertura</strong> (partida doble desde el minuto cero).</p>
+      <p class="muted" id="welcomeHelp">En 1 minuto dejamos tu contabilidad lista con un <strong>asiento de apertura</strong> (partida doble desde el minuto cero).</p>
       <div class="form-grid">
         <label class="span2">Tu nombre<input type="text" id="wName" placeholder="Ej. Emilio" maxlength="40" /></label>
         <label>Moneda
@@ -466,8 +469,8 @@
     <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="passwordTitle">
       <h3 id="passwordTitle">Cambiar contraseña</h3>
       <div class="form-grid">
-        <label class="span2">Contraseña actual<input type="password" id="pwCurrent" autocomplete="current-password" /></label>
-        <label class="span2">Nueva contraseña (mín. 8 caracteres)<input type="password" id="pwNew" autocomplete="new-password" /></label>
+        <label class="span2">Contraseña actual<input type="password" id="pwCurrent" autocomplete="current-password" aria-describedby="pwError" /></label>
+        <label class="span2">Nueva contraseña (mín. 8 caracteres)<input type="password" id="pwNew" autocomplete="new-password" aria-describedby="pwError" /></label>
       </div>
       <p id="pwError" class="error" role="alert"></p>
       <div class="modal-actions">
@@ -485,7 +488,7 @@
       <div id="resetStepEmail">
         <p class="muted small">Te enviaremos un enlace válido durante 1 hora.</p>
         <div class="form-grid">
-          <label class="span2">Correo electrónico<input type="email" id="resetEmail" autocomplete="email" /></label>
+          <label class="span2">Correo electrónico<input type="email" id="resetEmail" autocomplete="email" aria-describedby="resetError" /></label>
         </div>
         <p id="resetError" class="error" role="alert"></p>
         <div class="modal-actions">
@@ -497,7 +500,7 @@
       <div id="resetStepNew" hidden>
         <p class="muted small">Escribe tu nueva contraseña.</p>
         <div class="form-grid">
-          <label class="span2">Nueva contraseña (mín. 8 caracteres)<input type="password" id="resetNew" autocomplete="new-password" /></label>
+          <label class="span2">Nueva contraseña (mín. 8 caracteres)<input type="password" id="resetNew" autocomplete="new-password" aria-describedby="resetError2" /></label>
         </div>
         <p id="resetError2" class="error" role="alert"></p>
         <div class="modal-actions">
@@ -508,11 +511,25 @@
     </div>
   </div>
 
+  <!-- MODAL HISTORIAL DE VERSIONES (P-F2) -->
+  <div class="modal-backdrop" id="historyModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="historyTitle" aria-describedby="historyHelp">
+      <h3 id="historyTitle">Historial de versiones</h3>
+      <p class="muted small" id="historyHelp">Copias guardadas en el servidor: una automática por hora como máximo, al importar y antes de restaurar. Se conservan 20 por usuario (5 MB) y 64 MB en total; «Borrar todo» vacía también el historial.</p>
+      <div id="historyList" class="list"></div>
+      <p id="historyError" class="error" role="alert"></p>
+      <div class="modal-actions">
+        <span class="spacer"></span>
+        <button class="btn ghost" id="btnCloseHistory">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL SESIONES -->
   <div class="modal-backdrop" id="sessionsModal" hidden>
-    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="sessionsTitle">
+    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="sessionsTitle" aria-describedby="sessionsHelp">
       <h3 id="sessionsTitle">Sesiones activas</h3>
-      <p class="muted small">Dispositivos donde tu cuenta está abierta. Puedes cerrar todas salvo esta.</p>
+      <p class="muted small" id="sessionsHelp">Dispositivos donde tu cuenta está abierta. Puedes cerrar todas salvo esta.</p>
       <div id="sessionsList" class="list"></div>
       <p id="sessionsError" class="error" role="alert"></p>
       <div class="modal-actions">
@@ -525,9 +542,9 @@
 
   <!-- MODAL TELEMETRÍA -->
   <div class="modal-backdrop" id="telemetryModal" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="telemetryTitle">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="telemetryTitle" aria-describedby="telemetryHelp">
       <h3 id="telemetryTitle">Telemetría de uso (beta)</h3>
-      <p class="muted small">Si la activas, la app registra qué funciones usas: solo conteos anónimos (p. ej. cuántas veces abres cada vista), guardados en tu propio servidor. Nunca importes, textos ni nombres. Puedes desactivarla cuando quieras; al hacerlo se borra lo registrado.</p>
+      <p class="muted small" id="telemetryHelp">Si la activas, la app registra qué funciones usas: solo conteos anónimos (p. ej. cuántas veces abres cada vista), guardados en tu propio servidor. Nunca importes, textos ni nombres. Puedes desactivarla cuando quieras; al hacerlo se borra lo registrado.</p>
       <label class="acc-row"><input type="checkbox" id="telemetryToggle" /> <span>Activar registro de uso</span></label>
       <p class="muted small" id="telemetryState">Estado: desactivada.</p>
       <div class="modal-actions">
@@ -541,9 +558,9 @@
 
   <!-- MODAL CONSENTIMIENTO TELEMETRÍA (primer arranque) -->
   <div class="modal-backdrop" id="consentModal" hidden>
-    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
+    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="consentTitle" aria-describedby="consentHelp">
       <h3 id="consentTitle">Ayúdanos a mejorar NeverRed</h3>
-      <p class="muted small">¿Registramos qué funciones usas? Solo conteos anónimos (p. ej. "diario: 12 veces"), guardados en tu servidor. Nunca importes, textos ni nombres. Puedes cambiarlo cuando quieras en el pie → Telemetría.</p>
+      <p class="muted small" id="consentHelp">¿Registramos qué funciones usas? Solo conteos anónimos (p. ej. "diario: 12 veces"), guardados en tu servidor. Nunca importes, textos ni nombres. Puedes cambiarlo cuando quieras en el pie → Telemetría.</p>
       <div class="modal-actions">
         <button class="btn ghost" id="btnConsentNo">Ahora no</button>
         <span class="spacer"></span>
@@ -554,14 +571,14 @@
 
   <!-- MODAL CSV -->
   <div class="modal-backdrop" id="csvModal" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="csvTitle">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="csvTitle" aria-describedby="csvHelp">
       <h3 id="csvTitle">Importar movimientos del banco (CSV)</h3>
-      <p class="muted small">Una fila por movimiento: <code>fecha; descripción; importe</code>. Fecha <code>dd/mm/aaaa</code> o <code>aaaa-mm-dd</code>; importe con coma o punto (negativo = pago, positivo = cobro).</p>
+      <p class="muted small" id="csvHelp">Una fila por movimiento: <code>fecha; descripción; importe</code>. Fecha <code>dd/mm/aaaa</code> o <code>aaaa-mm-dd</code>; importe con coma o punto (negativo = pago, positivo = cobro).</p>
       <div class="form-grid">
-        <label class="span2">Archivo CSV<input type="file" id="csvFileInput" accept=".csv,text/csv" /></label>
-        <label>Cuenta del banco<select id="csvBank"></select></label>
-        <label>Cuenta para cobros (+)<select id="csvIncome"></select></label>
-        <label class="span2">Cuenta para pagos (−)<select id="csvExpense"></select></label>
+        <label class="span2">Archivo CSV<input type="file" id="csvFileInput" accept=".csv,text/csv" aria-describedby="csvError" /></label>
+        <label>Cuenta del banco<select id="csvBank" aria-describedby="csvError"></select></label>
+        <label>Cuenta para cobros (+)<select id="csvIncome" aria-describedby="csvError"></select></label>
+        <label class="span2">Cuenta para pagos (−)<select id="csvExpense" aria-describedby="csvError"></select></label>
       </div>
       <p id="csvError" class="error" role="alert"></p>
       <div id="csvPreview" class="list"></div>
@@ -604,7 +621,7 @@
       <h3 id="promptTitle">Confirmar</h3>
       <p id="promptText" class="pre-line"></p>
       <div class="form-grid">
-        <label class="span2">Contraseña actual<input type="password" id="promptInput" autocomplete="current-password" /></label>
+        <label class="span2">Contraseña actual<input type="password" id="promptInput" autocomplete="current-password" aria-describedby="promptError" /></label>
       </div>
       <p id="promptError" class="error" role="alert"></p>
       <div class="modal-actions">
@@ -616,6 +633,6 @@
   </div>
 
   <script src="lib/contabilidad.js"></script>
-  <script src="app.js"></script>
+  <script type="module" src="js/main.mjs"></script>
 </body>
 </html>

@@ -1,12 +1,15 @@
 // Tests del service worker sin navegador: se evalúa sw.js en un contexto vm
 // con una Cache API mínima. No usa dependencias.
-const { describe, it } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
 
-const SRC = fs.readFileSync(path.join(__dirname, '../../sw.js'), 'utf8');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+const SRC = fs.readFileSync(path.join(HERE, '../../sw.js'), 'utf8');
 const CACHE = (SRC.match(/const CACHE = '([^']+)'/) || [])[1];
 const BASE = 'http://neverred.local/';
 
@@ -44,7 +47,7 @@ function makeEnv() {
     async skipWaiting() {},
     clients: { async claim() {} },
   };
-  const sandbox = { self, caches, URL, console, Promise, setTimeout };
+  const sandbox = { self, caches, URL, Response, console, Promise, setTimeout };
   vm.createContext(sandbox);
   vm.runInContext(SRC, sandbox);
   return { store, listeners, sandbox, abs };
@@ -65,6 +68,15 @@ async function fetchThrough(env, url, res) {
   const returned = await done;
   await new Promise(r => setTimeout(r, 5));
   return returned;
+}
+
+/** Simula la red caída: el fetch del SW rechaza y entra el respaldo. */
+async function fetchOffline(env, url) {
+  env.sandbox.fetch = async () => { throw new Error('sin conexión'); };
+  let done;
+  const request = { url: env.abs(url), method: 'GET' };
+  env.listeners.fetch[0]({ request, respondWith: p => { done = p; } });
+  return done;
 }
 
 describe('service worker', () => {
@@ -93,12 +105,40 @@ describe('service worker', () => {
   it('acota la caché y conserva la carcasa', async () => {
     const env = makeEnv();
     await install(env);
-    const shell = ['/', '/index.html', '/styles.css', '/app.js', '/lib/contabilidad.js',
-      '/icon.svg', '/manifest.webmanifest'];
+    const shell = ['/', '/index.html', '/styles.css', '/app.js', '/js/main.mjs',
+      '/lib/contabilidad.js', '/lib/served.js', '/icon.svg', '/manifest.webmanifest'];
     for (let i = 0; i < 45; i++) {
       await fetchThrough(env, `/assets/foto-${i}.png`, response());
     }
     assert.equal(env.store.size, 40);
     for (const s of shell) assert.ok(env.store.has(env.abs(s)), 'falta ' + s);
+  });
+
+  it('precarga los módulos ESM y las utilidades clásicas', async () => {
+    const env = makeEnv();
+    await install(env);
+    for (const s of ['/js/main.mjs', '/lib/served.js', '/lib/contabilidad.js', '/app.js']) {
+      assert.ok(env.store.has(env.abs(s)), 'la instalación no precargó ' + s);
+    }
+  });
+
+  it('con la red caída sirve el módulo cacheado', async () => {
+    const env = makeEnv();
+    await install(env);
+    const cached = env.store.get(env.abs('/js/main.mjs'));
+    assert.ok(cached);
+    assert.equal(await fetchOffline(env, '/js/main.mjs'), cached);
+  });
+
+  it('nunca devuelve HTML para un módulo no cacheado (RC-03)', async () => {
+    const env = makeEnv();
+    await install(env);
+    for (const url of ['/js/nuevo.mjs', '/js/otro.js', '/js/futuro/modulo.mjs']) {
+      const r = await fetchOffline(env, url);
+      assert.equal(r.type, 'error', url + ' devolvió HTML en vez de un error de red');
+    }
+    // El HTML sí puede caer a la carcasa (index.html) para navegación.
+    const html = await fetchOffline(env, '/aviso.html');
+    assert.notEqual(html.type, 'error');
   });
 });

@@ -3,7 +3,15 @@
 FROM python:3.12-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
 
 WORKDIR /app
-COPY . .
+
+# Allowlist de contexto (AD-19): solo lo que la app sirve en tiempo de
+# ejecución. Nunca `COPY . .`: el contexto puede contener la BD, backups,
+# claves de mercado o configuración privada.
+COPY backend/*.py backend/
+COPY index.html styles.css app.js sw.js manifest.webmanifest icon.svg ./
+COPY lib/ lib/
+COPY js/ js/
+COPY assets/ assets/
 
 # El servidor lee HOST/PORT/NEVERRED_DB del entorno (ver backend/server.py)
 ENV HOST=0.0.0.0 \

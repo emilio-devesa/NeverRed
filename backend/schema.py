@@ -46,6 +46,14 @@ def init_db():
             updated_at INTEGER NOT NULL,
             etag TEXT NOT NULL DEFAULT ''
         );
+        CREATE TABLE IF NOT EXISTS data_snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at INTEGER NOT NULL,
+            reason TEXT NOT NULL DEFAULT 'auto',
+            etag TEXT NOT NULL DEFAULT '',
+            data TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS password_resets (
             token_hash TEXT PRIMARY KEY,
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -90,6 +98,7 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
         CREATE INDEX IF NOT EXISTS idx_resets_user ON password_resets(user_id);
         CREATE INDEX IF NOT EXISTS idx_audit_user ON audit_log(user_id);
+        CREATE INDEX IF NOT EXISTS idx_snapshots_user ON data_snapshots(user_id, created_at);
         CREATE INDEX IF NOT EXISTS idx_telemetry_user ON telemetry_events(user_id);
         CREATE INDEX IF NOT EXISTS idx_telemetry_event ON telemetry_events(event, ts);
         CREATE INDEX IF NOT EXISTS idx_telemetry_ts ON telemetry_events(ts);

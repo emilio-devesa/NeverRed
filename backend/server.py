@@ -15,6 +15,7 @@ La base de datos se crea automaticamente en backend/neverred.db.
 import hashlib
 import json
 import os
+import re
 import secrets
 import sqlite3  # re-export histórico para tests
 import threading
@@ -34,7 +35,15 @@ from auth import (
     validate_data,
     verify_password,
 )
-from config import BASE_DIR, DB_PATH, VERSION  # BASE_DIR se re-exporta para tests
+from config import BASE_DIR, DB_PATH, SHELL, VERSION  # BASE_DIR se re-exporta para tests
+from integrity import analyze_data
+from money import (
+    AmountError,
+    api_data_to_blob,
+    blob_to_api,
+    dump_blob,
+    parse_json_exact,
+)
 from market import (
     MARKET_SYMBOL_RE,
     MARKET_TTL,
@@ -71,6 +80,16 @@ SESSION_IDLE_DAYS = int(os.environ.get("NEVERRED_SESSION_IDLE_DAYS", "7"))
 # cada petición autenticada). La lectura sigue comprobando la caducidad exacta.
 SESSION_TOUCH_SECONDS = 300
 SESSION_CLEANUP_SECONDS = 300
+# Snapshots de datos (P-F2): copia automática del blob anterior como mucho una
+# vez por hora, además de las explícitas antes de importar y de restaurar.
+# Topes: 20 copias y 5 MB por usuario, 64 MB en total para el servidor. El
+# snapshot más reciente de cada usuario se conserva aunque supere el tope (una
+# sola copia no se puede dividir); el tope global puede podar copias de otros
+# usuarios y está documentado en README/docs/ops.
+SNAPSHOT_INTERVAL = 3600
+SNAPSHOT_KEEP = 20
+SNAPSHOT_BYTES = 5 * 1024 * 1024
+SNAPSHOT_GLOBAL_BYTES = 64 * 1024 * 1024
 # Rate-limit anti fuerza bruta (en memoria): intentos por IP y ventana
 RATE_MAX = int(os.environ.get("NEVERRED_RATE_MAX", "10"))
 RATE_WINDOW = int(os.environ.get("NEVERRED_RATE_WINDOW", "600"))
@@ -350,6 +369,76 @@ def audit(action, user_id=None, detail=""):
         pass
 
 
+# ---------------- Snapshots de datos (P-F2) ----------------
+def _blob_has_data(blob):
+    """Un estado sin cuentas ni asientos no merece una copia (ruido inútil)."""
+    return bool(isinstance(blob, dict) and (blob.get("accounts") or blob.get("entries")))
+
+
+def _snapshot_meta(row):
+    size = row["size"] if "size" in row.keys() else len(row["data"])
+    return {"id": row["id"], "created_at": row["created_at"],
+            "reason": row["reason"], "size": size}
+
+
+def _prune_snapshots(con, user_id):
+    """Aplica los topes de retención. Los más recientes mandan."""
+    rows = con.execute(
+        "SELECT id, length(CAST(data AS BLOB)) AS size FROM data_snapshots"
+        " WHERE user_id = ? ORDER BY created_at DESC, id DESC", (user_id,)
+    ).fetchall()
+    drop, kept = [], 0
+    for i, row in enumerate(rows):
+        # i == 0: el más reciente no se poda nunca, aunque él solo supere los
+        # 5 MB; una única copia no se puede dividir y sigue siendo válida.
+        if i and (i >= SNAPSHOT_KEEP or kept + row["size"] > SNAPSHOT_BYTES):
+            drop.append(row["id"])
+            continue
+        kept += row["size"]
+    if drop:
+        con.executemany("DELETE FROM data_snapshots WHERE id = ?", [(i,) for i in drop])
+    total = con.execute(
+        "SELECT COALESCE(SUM(length(CAST(data AS BLOB))), 0) FROM data_snapshots").fetchone()[0]
+    if total <= SNAPSHOT_GLOBAL_BYTES:
+        return
+    rows = con.execute(
+        "SELECT id, length(CAST(data AS BLOB)) AS size FROM data_snapshots"
+        " ORDER BY created_at DESC, id DESC").fetchall()
+    drop, kept = [], 0
+    for i, row in enumerate(rows):
+        if i and kept + row["size"] > SNAPSHOT_GLOBAL_BYTES:
+            drop.append(row["id"])
+            continue
+        kept += row["size"]
+    if drop:
+        con.executemany("DELETE FROM data_snapshots WHERE id = ?", [(i,) for i in drop])
+
+
+def _take_snapshot(con, user_id, reason, payload, etag, now):
+    """Guarda el blob indicado. Devuelve el id o None si no hay nada útil."""
+    if not payload:
+        return None
+    try:
+        blob = json.loads(payload)
+    except Exception:
+        return None
+    if not _blob_has_data(blob):
+        return None
+    con.execute(
+        "INSERT INTO data_snapshots (user_id, created_at, reason, etag, data)"
+        " VALUES (?,?,?,?,?)",
+        (user_id, now, reason, etag or etag_of(blob), payload))
+    _prune_snapshots(con, user_id)
+    return con.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+
+
+def _snapshot_due(con, user_id, now):
+    last = con.execute(
+        "SELECT MAX(created_at) FROM data_snapshots WHERE user_id = ?",
+        (user_id,)).fetchone()[0]
+    return last is None or now - last >= SNAPSHOT_INTERVAL
+
+
 APP_URL = os.environ.get("NEVERRED_APP_URL", "http://127.0.0.1:8000").rstrip("/")
 RESET_TTL = int(os.environ.get("NEVERRED_RESET_TTL", "3600"))
 SESSION_COOKIE = "nr_session"
@@ -532,16 +621,13 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         return proto + "://" + host
 
     def _cors_headers(self):
-        # Solo CORS al propio origen (comparación exacta, puerto incluido) y al
-        # modo archivo local (Origin: null, que usa Bearer y nunca cookies).
-        # Cualquier otro origen no recibe cabeceras y el navegador lo bloquea.
+        # Solo CORS al propio origen (comparación exacta, puerto incluido).
+        # Cualquier otro origen (incluido `null`) no recibe cabeceras y el
+        # navegador lo bloquea. La carcasa ya no admite file:// (RC-06).
         origin = self.headers.get("Origin") or ""
         allowed = None
-        if origin == "null":
-            allowed = "null"
-        elif origin:
-            if origin == self._own_origin():
-                allowed = origin
+        if origin and origin == self._own_origin():
+            allowed = origin
         if allowed:
             self.send_header("Access-Control-Allow-Origin", allowed)
             self.send_header("Vary", "Origin")
@@ -594,7 +680,7 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             return auth[len("Bearer "):].strip() or None
         return None
 
-    def _read_json(self):
+    def _read_json(self, exact=False):
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -607,6 +693,8 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         try:
             raw = self.rfile.read(length)
             self._body_read = True
+            if exact:
+                return parse_json_exact(raw.decode("utf-8"))
             return json.loads(raw.decode("utf-8"))
         except Exception:
             self._body_read = True
@@ -870,6 +958,7 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             return self._send_json(403, {"error": "La contraseña no es correcta."})
         con = db()
         con.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
+        con.execute("DELETE FROM data_snapshots WHERE user_id = ?", (user["id"],))
         con.execute("DELETE FROM user_data WHERE user_id = ?", (user["id"],))
         con.execute("DELETE FROM market_tickers WHERE user_id = ?", (user["id"],))
         con.execute("DELETE FROM market_keys WHERE user_id = ?", (user["id"],))
@@ -1092,12 +1181,12 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             user_id = user["id"]
             con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                         (hash_password(DEMO_PASSWORD), user_id))
+        blob = api_data_to_blob(data)
         con.execute(
             "INSERT INTO user_data (user_id, data, updated_at, etag) VALUES (?,?,?,?) "
             "ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,"
             " updated_at=excluded.updated_at, etag=excluded.etag",
-            (user_id, json.dumps(data, ensure_ascii=False), int(time.time()),
-             etag_of(data)))
+            (user_id, dump_blob(blob), int(time.time()), etag_of(blob)))
         # La demo es efímera: ni tickers ni clave sobreviven al restablecido.
         con.execute("DELETE FROM market_tickers WHERE user_id = ?", (user_id,))
         con.execute("DELETE FROM market_keys WHERE user_id = ?", (user_id,))
@@ -1115,32 +1204,65 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             return self._send_json(401, {"error": "Sesión no válida."})
         con = db()
         row = con.execute(
+            "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
+        ).fetchone()
+        con.close()
+        try:
+            blob = json.loads(row["data"]) if row else {}
+            data = blob_to_api(blob)
+            etag = row["etag"] or etag_of(blob)
+        except AmountError as exc:
+            return self._send_json(500, {"error": str(exc)})
+        except Exception:
+            data, etag = {}, etag_of({})
+        self._extra = {"ETag": etag}
+        self._send_json(200, {"data": data})
+
+    def _api_diagnose(self):
+        """Diagnóstico de solo lectura de los datos del usuario autenticado."""
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        con = db()
+        row = con.execute(
             "SELECT data FROM user_data WHERE user_id = ?", (user["id"],)
         ).fetchone()
         con.close()
         try:
-            data = json.loads(row["data"]) if row else {}
+            blob = parse_json_exact(row["data"]) if row else {}
         except Exception:
-            data = {}
-        self._extra = {"ETag": etag_of(data)}
-        self._send_json(200, {"data": data})
+            return self._send_json(500, {"error": "Datos almacenados ilegibles."})
+        self._send_json(200, analyze_data(blob))
 
     def _api_put_data(self):
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
-        body = self._read_json()
+        body = self._read_json(exact=True)
         err = validate_data(body)
         if err:
             return self._send_json(400, {"error": err})
-        # Serialización canónica única: el mismo texto sirve para el hash y
-        # para guardar (el orden de claves JSON no cambia el contenido).
-        payload = json.dumps(body, ensure_ascii=False, sort_keys=True)
-        new_etag = hashlib.sha256(payload.encode()).hexdigest()[:32]
+        try:
+            # La API sigue siendo decimal; se guarda el blob en céntimos.
+            blob = api_data_to_blob(body)
+        except AmountError as exc:
+            return self._send_json(400, {"error": str(exc)})
+        payload = dump_blob(blob)
+        new_etag = etag_of(blob)
         want = self.headers.get("If-Match")
         now = int(time.time())
         con = db()
+        previous = con.execute(
+            "SELECT data, etag FROM user_data WHERE user_id = ?",
+            (user["id"],)).fetchone()
         try:
+            # Copia automática (AD-14): el estado que se va a sobrescribir,
+            # como mucho una vez por hora. Si el PUT acaba en conflicto, el
+            # rollback deshace también la copia. La importación explícita usa
+            # POST /api/data/snapshots antes de pisar los datos (RC-19).
+            if previous is not None and _snapshot_due(con, user["id"], now):
+                _take_snapshot(con, user["id"], "auto",
+                               previous["data"], previous["etag"], now)
             if want:
                 # UPDATE condicional atómico: si otro hilo o equipo ya cambió
                 # el ETag, rowcount es 0 y se responde 409 con la copia vigente.
@@ -1150,7 +1272,7 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
                     (payload, now, new_etag, user["id"], want))
                 if cur.rowcount == 0:
                     row = con.execute(
-                        "SELECT data FROM user_data WHERE user_id=?",
+                        "SELECT data, etag FROM user_data WHERE user_id=?",
                         (user["id"],)).fetchone()
                     if row is None:
                         # Sin fila previa no hay conflicto posible: se crea.
@@ -1162,10 +1284,11 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
                     else:
                         con.rollback()
                         try:
-                            current = json.loads(row["data"])
+                            stored = json.loads(row["data"])
+                            current = blob_to_api(stored)
                         except Exception:
-                            current = {}
-                        cur_etag = etag_of(current)
+                            stored, current = {}, {}
+                        cur_etag = row["etag"] or etag_of(stored)
                         if cur_etag == want:
                             # La columna etag estaba desincronizada (fila
                             # antigua): se repara comparando el dato real.
@@ -1200,6 +1323,176 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             con.close()
         self._extra = {"ETag": new_etag}
         self._send_json(200, {"ok": True, "etag": new_etag})
+
+    # -- snapshots de datos (P-F2) --
+    def _api_snapshots(self):
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        con = db()
+        rows = con.execute(
+            "SELECT id, created_at, reason, length(CAST(data AS BLOB)) AS size FROM data_snapshots"
+            " WHERE user_id = ? ORDER BY created_at DESC, id DESC", (user["id"],)
+        ).fetchall()
+        con.close()
+        self._send_json(200, {"snapshots": [_snapshot_meta(r) for r in rows]})
+
+    def _api_snapshot_create(self):
+        """Copia explícita del estado actual (importación, RC-19)."""
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        body = self._read_json() or {}
+        if not isinstance(body, dict):
+            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
+        reason = str(body.get("reason") or "import").strip().lower()
+        if reason != "import":
+            return self._send_json(400, {"error": "Motivo de copia no válido."})
+        con = db()
+        row = con.execute(
+            "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
+        ).fetchone()
+        now = int(time.time())
+        snap_id = _take_snapshot(con, user["id"], reason,
+                                 row["data"] if row else None,
+                                 row["etag"] if row else None, now)
+        con.commit()
+        con.close()
+        if snap_id is None:
+            return self._send_json(200, {"ok": True, "created": False})
+        audit("snapshot_create", user["id"], reason)
+        self._send_json(200, {"ok": True, "created": True,
+                              "snapshot": {"id": snap_id, "created_at": now,
+                                           "reason": reason}})
+
+    def _api_snapshot_restore(self, snap_id):
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        want = (self.headers.get("If-Match") or "").strip()
+        if not want:
+            return self._send_json(428, {
+                "error": "Falta la versión actual de los datos (If-Match)."
+                         " Recarga la página e inténtalo de nuevo."})
+        con = db()
+        snap = con.execute(
+            "SELECT * FROM data_snapshots WHERE id = ? AND user_id = ?",
+            (snap_id, user["id"])).fetchone()
+        if snap is None:
+            con.close()
+            return self._send_json(404, {"error": "Esa versión no existe."})
+        cur = con.execute(
+            "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
+        ).fetchone()
+        try:
+            cur_blob = json.loads(cur["data"]) if cur else {}
+            cur_etag = (cur["etag"] or etag_of(cur_blob)) if cur else etag_of({})
+        except Exception:
+            cur_blob, cur_etag = {}, etag_of({})
+        if want != cur_etag:
+            try:
+                current = blob_to_api(cur_blob)
+            except Exception:
+                current = {}
+            con.close()
+            self._extra = {"ETag": cur_etag}
+            return self._send_json(409, {
+                "error": "Los datos cambiaron desde que abriste el historial."
+                         " Recarga la página e inténtalo de nuevo.",
+                "server": current, "etag": cur_etag})
+        try:
+            blob = parse_json_exact(snap["data"])
+            api = blob_to_api(blob)
+        except Exception:
+            con.close()
+            return self._send_json(500, {"error": "La copia guardada no es legible."})
+        if not _blob_has_data(blob):
+            con.close()
+            return self._send_json(
+                500, {"error": "La copia guardada no contiene datos contables."})
+        if validate_data(api):
+            con.close()
+            return self._send_json(
+                500, {"error": "La copia guardada no supera la validación contable."})
+        now = int(time.time())
+        # Siempre se guarda el estado actual antes de restaurar (AD-14); si la
+        # restauración falla a mitad, el rollback deja intacto el estado.
+        if cur is not None:
+            _take_snapshot(con, user["id"], "restore", cur["data"], cur["etag"], now)
+        payload = dump_blob(blob)
+        new_etag = etag_of(blob)  # ETag nuevo: el anterior deja de ser válido (RC-21)
+        if cur is None:
+            # Sin fila previa el ETag de referencia es el de un estado vacío.
+            res = con.execute(
+                "INSERT INTO user_data (user_id, data, updated_at, etag)"
+                " VALUES (?,?,?,?) ON CONFLICT(user_id) DO NOTHING",
+                (user["id"], payload, now, new_etag))
+        else:
+            # UPDATE condicional atómico: si otro equipo cambió los datos entre
+            # la lectura y la escritura, no se restaura y se responde 409.
+            res = con.execute(
+                "UPDATE user_data SET data=?, updated_at=?, etag=?"
+                " WHERE user_id = ? AND etag = ?",
+                (payload, now, new_etag, user["id"], cur_etag))
+        if res.rowcount == 0:
+            con.rollback()  # deshace también la copia 'restore'
+            row = con.execute(
+                "SELECT data, etag FROM user_data WHERE user_id = ?",
+                (user["id"],)).fetchone()
+            try:
+                latest = json.loads(row["data"]) if row else {}
+                latest_etag = (row["etag"] or etag_of(latest)) if row else etag_of({})
+                current = blob_to_api(latest)
+            except Exception:
+                latest_etag, current = etag_of({}), {}
+            con.close()
+            self._extra = {"ETag": latest_etag}
+            return self._send_json(409, {
+                "error": "Los datos cambiaron desde que abriste el historial."
+                         " Recarga la página e inténtalo de nuevo.",
+                "server": current, "etag": latest_etag})
+        con.commit()
+        con.close()
+        audit("snapshot_restore", user["id"], snap_id)
+        self._extra = {"ETag": new_etag}
+        self._send_json(200, {"ok": True, "etag": new_etag})
+
+    def _api_snapshot_download(self, snap_id):
+        """JSON decimal importable, con el mismo contrato que el export."""
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        con = db()
+        snap = con.execute(
+            "SELECT created_at, data FROM data_snapshots WHERE id = ? AND user_id = ?",
+            (snap_id, user["id"])).fetchone()
+        con.close()
+        if snap is None:
+            return self._send_json(404, {"error": "Esa versión no existe."})
+        try:
+            body = dict(blob_to_api(parse_json_exact(snap["data"])))
+        except Exception:
+            return self._send_json(500, {"error": "La copia guardada no es legible."})
+        body["schema_version"] = 2
+        body["amount_unit"] = "decimal"
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime(snap["created_at"]))
+        self._extra = {
+            "Content-Disposition":
+                'attachment; filename="neverred-version-%s.json"' % stamp}
+        self._send_json(200, body)
+
+    def _api_delete_data(self):
+        """«Borrar todo» (RC-18): datos y snapshots se borran juntos o nada."""
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        con = db()
+        con.execute("DELETE FROM data_snapshots WHERE user_id = ?", (user["id"],))
+        con.execute("DELETE FROM user_data WHERE user_id = ?", (user["id"],))
+        con.commit()
+        con.close()
+        audit("wipe", user["id"])
+        self._send_json(200, {"ok": True, "etag": etag_of({})})
 
     def _api_market_status(self):
         user = self._auth_user()
@@ -1351,13 +1644,21 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802 - firma de la stdlib
         path = urlparse(self.path).path
         if path == "/api/health":
-            return self._send_json(200, {"ok": True, "version": VERSION})
+            return self._send_json(
+                200, {"ok": True, "version": VERSION, "build": SHELL})
         if path == "/api/sessions":
             return self._api_sessions()
         if path == "/api/me":
             return self._api_me()
         if path == "/api/data":
             return self._api_get_data()
+        if path == "/api/data/snapshots":
+            return self._api_snapshots()
+        m = re.match(r"^/api/data/snapshots/(\d+)/download$", path)
+        if m:
+            return self._api_snapshot_download(int(m.group(1)))
+        if path == "/api/diagnose":
+            return self._api_diagnose()
         if path == "/api/market/status":
             return self._api_market_status()
         if path == "/api/market/tickers":
@@ -1411,6 +1712,11 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             return self._api_forward_now()
         if path == "/api/demo":
             return self._api_demo()
+        if path == "/api/data/snapshots":
+            return self._api_snapshot_create()
+        m = re.match(r"^/api/data/snapshots/(\d+)/restore$", path)
+        if m:
+            return self._api_snapshot_restore(int(m.group(1)))
         if path == "/api/export-log":
             return self._api_export_log()
         if path == "/api/market/key":
@@ -1432,6 +1738,8 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
     def do_DELETE(self):  # noqa: N802 - firma de la stdlib
         if urlparse(self.path).path == "/api/account":
             return self._api_delete_account()
+        if urlparse(self.path).path == "/api/data":
+            return self._api_delete_data()
         if urlparse(self.path).path == "/api/market/key":
             return self._api_market_key_del()
         if urlparse(self.path).path == "/api/market/tickers":

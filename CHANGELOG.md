@@ -1,5 +1,60 @@
 # NeverRed — Historial de cambios
 
+## v2.9.0 — integridad contable, snapshots y accesibilidad
+Publicado el 2026-12-13. Cierra el ciclo de la auditoría 2.8.0 con las
+correcciones de bajo riesgo, la contabilidad en céntimos, el frontal ESM,
+el historial de versiones y la accesibilidad AAA. La API mantiene el
+contrato decimal con dos cifras y las bases 2.8.0 siguen abriendo: la
+migración a céntimos es opcional (`backend/migrate_data.py`) y, al guardar,
+los datos se reescriben ya en el formato 2. Abrir `index.html` como archivo
+local deja de funcionar: la app debe servirse por HTTP (lanzador, Docker o
+`backend/server.py`).
+
+- **Correcciones de bajo riesgo (S-09, S-10, U-06, U-07, W-03, W-05,
+  W-06):** contexto Docker sin bases ni secretos, CI también en ramas de
+  desarrollo con selftest y comprobaciones estáticas, contraste AAA en el
+  tema claro, notas de release publicadas solo en loopback, foco atrapado
+  en el acceso y restaurado al cerrar los modales, `.tmp` de backup en
+  `0600` y variables de sesión documentadas.
+- **Contabilidad en céntimos (D-11, D-12, RC-43):** los importes se
+  guardan como enteros de céntimos con `schema_version: 2`; la API sigue
+  devolviendo decimales y el export v2 se puede importar en 2.8.0. Se
+  rechazan importes con más de dos decimales e IDs de asiento o recurrente
+  duplicados. `backend/diagnose_data.py` y `GET /api/diagnose` permiten
+  revisar los datos sin escribir.
+- **Migración explícita:** `backend/migrate_data.py` hace dry-run por
+  defecto, exige `--apply`, crea y verifica una copia previa, migra cada
+  usuario en su transacción y pregunta los subcéntimos y descuadres uno a
+  uno; nunca redondea solo y deja intacto lo que no puede resolver.
+- **Frontal ESM (A-04):** `app.js` queda como raíz de composición y la
+  lógica se reparte en 21 módulos (`js/core`, `js/views`, `js/data` y
+  `js/ui`), con `js/main.mjs` como entrada. `/js/` se sirve con el MIME
+  correcto, el service worker precarga la carcasa completa y hay fallback
+  sin HTML. Se retira la apertura por `file://` y el CORS `Origin: null`.
+- **Historial de versiones (P-F2):** `data_snapshots` guarda copias en el
+  servidor: una automática como mucho cada hora y otra explícita antes de
+  importar. La restauración exige `If-Match`, guarda el estado actual y
+  devuelve un ETag nuevo; cada copia se puede descargar en JSON decimal.
+  Se conservan 20 copias y 5 MB por usuario (64 MB globales), con poda de
+  las más antiguas. «Borrar todo» usa `DELETE /api/data` atómico y vacía
+  datos e historial juntos.
+- **Accesibilidad AAA (P-F6):** gráficos con nombre accesible, canvas
+  decorativos con los datos equivalentes en tablas, cabeceras `scope` y
+  `aria-label` en las tablas, errores de formulario con
+  `aria-describedby`/`aria-invalid`, diálogos descritos, utilidad
+  `.sr-only` y `prefers-reduced-motion` para desactivar animaciones.
+  Queda pendiente la validación manual con VoiceOver/NVDA y en la app
+  empaquetada.
+- **Empaquetados (macOS, Linux y Windows):** los tres scripts copian
+  `money.py` e `integrity.py`, que el servidor importa desde la fase de
+  céntimos; sin ellos el paquete arrancaba y fallaba con
+  `ModuleNotFoundError`. `backend/tests/test_packaging.py` importa `server`
+  con exactamente los módulos declarados por cada script y falla si una
+  lista se queda corta. Este fix llegó después del primer tag: `v2.9.0` se
+  recreó sobre el árbol corregido.
+- **Tests:** backend 203, frontal 74 y selftest de Windows 28: **305 en
+  total**, todas en verde.
+
 ## v2.8.0 — integridad, endurecimiento y accesibilidad
 Publicado el 2026-12-08. Cierra las tres fases del plan de la auditoría de
 la 2.7.0 (P1/P2/P3) sin cambios de contrato de API ni de formato de datos.

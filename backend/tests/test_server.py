@@ -16,6 +16,7 @@ import unittest.mock
 import urllib.request
 import urllib.error
 import gzip
+import hashlib
 import http.client
 
 # BD temporal ANTES de importar el servidor (lee el entorno al importar)
@@ -101,6 +102,8 @@ class ServerCase(unittest.TestCase):
         st, _, body = call(self.port, "/api/health")
         self.assertEqual(st, 200)
         self.assertTrue(body["ok"])
+        # Identificador de carcasa (RC-05): independiente de la versión.
+        self.assertEqual(body.get("build"), server.SHELL)
 
     def test_500_framing(self):
         orig = server.Handler.do_GET
@@ -370,9 +373,9 @@ class ServerCase(unittest.TestCase):
         self.assertIsNone(h.get("Access-Control-Allow-Origin"))
         _, h, _ = call(self.port, "/api/health", origin="http://localhost:%d" % self.port)
         self.assertIsNone(h.get("Access-Control-Allow-Origin"))
-        # Modo archivo local: respuesta literal "null" (nunca "*").
+        # `null` (file://, iframes sandbox) ya no se permite (RC-06).
         _, h, _ = call(self.port, "/api/health", origin="null")
-        self.assertEqual(h.get("Access-Control-Allow-Origin"), "null")
+        self.assertIsNone(h.get("Access-Control-Allow-Origin"))
         _, h, _ = call(self.port, "/api/health", origin="https://maligno.example")
         self.assertIsNone(h.get("Access-Control-Allow-Origin"))
 
@@ -380,7 +383,9 @@ class ServerCase(unittest.TestCase):
         # Lo que la app necesita se sirve…
         for path, ctype in (("/", "text/html"), ("/app.js", "javascript"),
                             ("/styles.css", "text/css"), ("/sw.js", "javascript"),
+                            ("/js/main.mjs", "javascript"),
                             ("/lib/contabilidad.js", "javascript"),
+                            ("/lib/served.js", "javascript"),
                             ("/assets/avatars/a.svg", "image/svg+xml"),
                             ("/manifest.webmanifest", "manifest+json")):
             st, h, body = get_raw(self.port, path)
@@ -389,7 +394,7 @@ class ServerCase(unittest.TestCase):
             self.assertGreater(len(body), 0, path)
         # …y lo que no está en la lista blanca no se expone.
         for path in ("/REPORT.MD", "/README.md", "/Dockerfile", "/.dockerignore",
-                     "/packaging/linux/build.sh", "/frontend/tests/market.test.js",
+                     "/packaging/linux/build.sh", "/frontend/tests/market.test.mjs",
                      "/docs/NeverRed-Inicio.jpeg"):
             st, _, _ = get_raw(self.port, path)
             self.assertEqual(st, 404, path)
@@ -1160,6 +1165,151 @@ class ServerCase(unittest.TestCase):
             r.read()
         finally:
             c.close()
+
+
+    def test_formato_centimos_interno_y_decimal_api(self):
+        """D-11b: el blob guarda céntimos; la API sigue devolviendo decimales."""
+        tok = mkuser(self.port, "centimos")
+        st, _, _ = call(self.port, "/api/data", "PUT", VALID_DATA, token=tok)
+        self.assertEqual(st, 200)
+        st, _, got = call(self.port, "/api/data", token=tok)
+        self.assertEqual(st, 200)
+        self.assertEqual(got["data"]["entries"][0]["lines"][0]["debit"], 100)
+        con = sqlite3.connect(os.environ["NEVERRED_DB"])
+        row = con.execute(
+            "SELECT data FROM user_data WHERE user_id ="
+            " (SELECT id FROM users WHERE email = ?)", ("centimos@t.local",)
+        ).fetchone()
+        con.close()
+        blob = json.loads(row[0])
+        self.assertEqual(blob["schema_version"], 2)
+        self.assertEqual(blob["entries"][0]["lines"][0]["debit"], 10000)
+        self.assertNotIsInstance(blob["entries"][0]["lines"][0]["debit"], float)
+
+    def test_rechaza_subcentimos(self):
+        """D-11b: más de dos decimales se rechazan, no se redondean."""
+        tok = mkuser(self.port, "subcent")
+        bad = json.loads(json.dumps(VALID_DATA))
+        bad["entries"][0]["lines"][0]["debit"] = 1.005
+        st, _, body = call(self.port, "/api/data", "PUT", bad, token=tok)
+        self.assertEqual(st, 400)
+        self.assertIn("decimales", body["error"])
+        bad = json.loads(json.dumps(VALID_DATA))
+        bad["budgets"] = {"a1": 10.001}
+        st, _, _ = call(self.port, "/api/data", "PUT", bad, token=tok)
+        self.assertEqual(st, 400)
+
+    def test_rechaza_ids_duplicados_d12(self):
+        """D-12: IDs duplicados de asientos y plantillas se rechazan."""
+        tok = mkuser(self.port, "dups12")
+        bad = json.loads(json.dumps(VALID_DATA))
+        bad["entries"].append(json.loads(json.dumps(bad["entries"][0])))
+        st, _, body = call(self.port, "/api/data", "PUT", bad, token=tok)
+        self.assertEqual(st, 400)
+        self.assertIn("duplicado", body["error"])
+        rec = {"id": "r1", "desc": "Alquiler", "day": 5,
+               "lines": [{"accountId": "a1", "debit": 10, "credit": 0},
+                         {"accountId": "a1", "debit": 0, "credit": 10}]}
+        bad = json.loads(json.dumps(VALID_DATA))
+        bad["recurring"] = [rec, json.loads(json.dumps(rec))]
+        st, _, body = call(self.port, "/api/data", "PUT", bad, token=tok)
+        self.assertEqual(st, 400)
+        self.assertIn("duplicado", body["error"])
+
+    def test_rechaza_version_o_unidad_no_soportada(self):
+        """RC-43: no se aceptan versiones de formato superiores."""
+        tok = mkuser(self.port, "version")
+        bad = json.loads(json.dumps(VALID_DATA))
+        bad["schema_version"] = 3
+        st, _, _ = call(self.port, "/api/data", "PUT", bad, token=tok)
+        self.assertEqual(st, 400)
+        bad = json.loads(json.dumps(VALID_DATA))
+        bad["amount_unit"] = "cents"
+        st, _, _ = call(self.port, "/api/data", "PUT", bad, token=tok)
+        self.assertEqual(st, 400)
+        ok = json.loads(json.dumps(VALID_DATA))
+        ok["schema_version"] = 2
+        ok["amount_unit"] = "decimal"
+        st, _, _ = call(self.port, "/api/data", "PUT", ok, token=tok)
+        self.assertEqual(st, 200)
+
+    def test_api_diagnose_requiere_sesion(self):
+        st, _, _ = call(self.port, "/api/diagnose")
+        self.assertEqual(st, 401)
+
+    def test_api_diagnose_datos_limpios(self):
+        tok = mkuser(self.port, "diagok")
+        st, _, _ = call(self.port, "/api/data", "PUT", VALID_DATA, token=tok)
+        self.assertEqual(st, 200)
+        st, _, rep = call(self.port, "/api/diagnose", token=tok)
+        self.assertEqual(st, 200)
+        self.assertTrue(rep["ok"])
+        self.assertEqual(rep["schema_version"], 2)
+        self.assertEqual(rep["duplicate_ids"], [])
+
+    def test_api_diagnose_detecta_y_no_muta(self):
+        """D-11a: el diagnóstico lista problemas y no modifica la BD."""
+        tok = mkuser(self.port, "diagdup")
+        con = sqlite3.connect(os.environ["NEVERRED_DB"])
+        uid = con.execute("SELECT id FROM users WHERE email = ?",
+                          ("diagdup@t.local",)).fetchone()[0]
+        legacy = {
+            "accounts": [{"id": "a1", "code": "572", "name": "Banco",
+                          "type": "Activo"}],
+            "entries": [
+                {"id": "e1", "date": "2026-01-15", "desc": "Uno",
+                 "lines": [{"accountId": "a1", "debit": 1.005, "credit": 0},
+                           {"accountId": "a1", "debit": 0, "credit": 1.005}]},
+                {"id": "e1", "date": "2026-01-16", "desc": "Dos",
+                 "lines": [{"accountId": "a1", "debit": 99.99, "credit": 0},
+                           {"accountId": "a1", "debit": 0, "credit": 100}]},
+            ],
+            "seq": 3,
+        }
+        raw = json.dumps(legacy)
+        con.execute(
+            "UPDATE user_data SET data=?, updated_at=?, etag=? WHERE user_id=?",
+            (raw, int(time.time()), "x", uid))
+        con.commit()
+        con.close()
+        st, _, rep = call(self.port, "/api/diagnose", token=tok)
+        self.assertEqual(st, 200)
+        self.assertFalse(rep["ok"])
+        self.assertEqual(len(rep["duplicate_ids"]), 1)
+        self.assertEqual(rep["duplicate_ids"][0]["kind"], "entry")
+        self.assertEqual(len(rep["subcent_amounts"]), 2)
+        self.assertEqual(len(rep["unbalanced_entries"]), 1)
+        # Sin mutaciones: el diagnóstico es de solo lectura.
+        con = sqlite3.connect(os.environ["NEVERRED_DB"])
+        after = con.execute("SELECT data, etag FROM user_data WHERE user_id = ?",
+                            (uid,)).fetchone()
+        con.close()
+        self.assertEqual(after[0], raw)
+        self.assertEqual(after[1], "x")
+
+    def test_datos_legados_siguen_leyendose(self):
+        """RC-43: una fila v1 se sirve igual y su ETag sigue siendo válido."""
+        tok = mkuser(self.port, "legado")
+        con = sqlite3.connect(os.environ["NEVERRED_DB"])
+        uid = con.execute("SELECT id FROM users WHERE email = ?",
+                          ("legado@t.local",)).fetchone()[0]
+        legacy = dict(VALID_DATA)
+        raw = json.dumps(legacy, sort_keys=True)
+        etag = hashlib.sha256(raw.encode()).hexdigest()[:32]
+        con.execute(
+            "UPDATE user_data SET data=?, updated_at=?, etag=? WHERE user_id=?",
+            (raw, int(time.time()), etag, uid))
+        con.commit()
+        con.close()
+        st, headers, got = call(self.port, "/api/data", token=tok)
+        self.assertEqual(st, 200)
+        self.assertEqual(headers.get("ETag"), etag)
+        self.assertEqual(got["data"]["entries"][0]["lines"][0]["debit"], 100)
+        st, _, _ = call(self.port, "/api/data", "PUT", VALID_DATA, token=tok,
+                        if_match=etag)
+        self.assertEqual(st, 200)
+        st, _, got = call(self.port, "/api/data", token=tok)
+        self.assertEqual(got["data"]["entries"][0]["lines"][0]["debit"], 100)
 
 
 if __name__ == "__main__":

@@ -20,10 +20,12 @@ rm -rf "$DIR"
 mkdir -p "$DIR/app/backend" "$DIR/app/lib"
 cp index.html styles.css app.js icon.svg manifest.webmanifest sw.js "$DIR/app/"
 cp -R assets "$DIR/app/assets"
-cp lib/contabilidad.js "$DIR/app/lib/"
+cp -R js "$DIR/app/js"
+cp lib/contabilidad.js lib/served.js "$DIR/app/lib/"
 cp backend/server.py backend/auth.py backend/config.py backend/market.py \
   backend/schema.py backend/static.py backend/telemetry.py \
-  backend/telemetry_common.py backend/telemetry_forward.py "$DIR/app/backend/"
+  backend/telemetry_common.py backend/telemetry_forward.py \
+  backend/integrity.py backend/money.py "$DIR/app/backend/"
 cp packaging/linux/AppRun packaging/linux/check-update.sh "$DIR/"
 cp packaging/update-common.sh "$DIR/"
 # Destino de telemetría del build (vacío = local pura; ver build.sh de macOS).

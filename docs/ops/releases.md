@@ -6,19 +6,24 @@
 
 ## Checklist
 
-1. **Versión en los tres sitios:**
-   - `VERSION` en `backend/config.py`
-   - `NEVERRED_BUILD` en `app.js`
-   - `styles.css?v=X.Y.Z` en `index.html`
+1. **Carcasa y versión son identificadores distintos:**
+   - `VERSION` en `backend/config.py` — versión de release (`X.Y.Z`).
+   - `SHELL` en `backend/config.py` — identificador de carcasa; debe ser el
+     mismo que `NEVERRED_BUILD` en `app.js` y que `styles.css?v=` en
+     `index.html`. `/api/health` lo publica como `build` y el frontal
+     refresca la carcasa si no coincide.
+   - Subir `SHELL`, `NEVERRED_BUILD` y `styles.css?v=` siempre que cambie
+     cualquier asset de la carcasa, aunque no cambie la versión.
+   - Subir `CACHE` en `sw.js` (por ejemplo `neverred-v15`) si cambian la
+     carcasa o el propio service worker. Sin esto se puede servir CSS viejo
+     con HTML nuevo.
 
-   Si cambia la carcasa o el service worker, subir también `CACHE` en
-   `sw.js` (por ejemplo `neverred-v8`). Sin esto se puede servir CSS viejo
-   con HTML nuevo.
+   `frontend/tests/shell.test.mjs` falla si los tres valores divergen.
 
 2. **CHANGELOG:** añadir una entrada `## vX.Y.Z — resumen` en
    `CHANGELOG.md`. El workflow de release la usa para las notas.
 
-3. **Tests (5 suites backend + frontal):**
+3. **Tests (suites backend + frontal + selftest):**
 
    ```bash
    python3 backend/tests/test_server.py
@@ -26,12 +31,37 @@
    python3 backend/tests/test_telemetry_forward.py
    python3 backend/tests/test_telemetry_pairing.py
    python3 backend/tests/test_integration.py
-   node --test frontend/tests/*.test.js
+   python3 backend/tests/test_docker_context.py
+   python3 backend/tests/test_backup.py
+   python3 backend/tests/test_release_notes.py
+   python3 backend/tests/test_docs_env.py
+   python3 backend/tests/test_money.py
+   python3 backend/tests/test_integrity.py
+   python3 backend/tests/test_diagnose.py
+   python3 backend/tests/test_migrate.py
+   python3 backend/tests/test_packaging.py
+   node --test frontend/tests/*.test.mjs
+   python3 packaging/windows/selftest.py
    ```
 
-   Estado actual: 48 + 20 + 17 + 19 + 2 backend y 45 frontal = **151**.
+   Estado actual: **203** backend + **74** frontal + **28** selftest.
 
-4. **Commit y tag:**
+4. **Migración de datos (solo si cambia el formato):** con el servidor
+   detenido, revisar y migrar los importes al formato en céntimos (2.9.0):
+
+   ```bash
+   python3 backend/diagnose_data.py --db backend/neverred.db
+   python3 backend/migrate_data.py  --db backend/neverred.db            # dry-run
+   python3 backend/migrate_data.py  --db backend/neverred.db --apply
+   ```
+
+   `--apply` crea una copia verificada en `backend/backups/` antes de tocar
+   nada. Los subcéntimos y descuadres se resuelven por terminal y nunca se
+   redondean solos; si aparecen cuentas duplicadas o datos ilegibles, el
+   usuario se deja intacto y hay que revisarlo a mano. Restaurar la copia es
+   el rollback (un blob v2 no lo lee una versión anterior del servidor).
+
+5. **Commit y tag:**
 
    ```bash
    git add -A
@@ -41,7 +71,7 @@
    git push origin vX.Y.Z
    ```
 
-5. **Workflows del tag:** Release, DMG macOS, AppImage Linux y Windows.
+6. **Workflows del tag:** Release, DMG macOS, AppImage Linux y Windows.
    Comprobar que los cuatro terminan en `success` y que la Release adjunta el
    `.dmg`, el `.AppImage`, los zips de Windows y el instalador
    `NeverRed-setup-<v>.exe` (más sus `.sig`, añadidos a mano tras firmar).
@@ -49,7 +79,7 @@
    Si un workflow de empaquetado falla porque su imagen de runner se retiró,
    lánzalo a mano (`workflow_dispatch`) indicando el tag; no hay que moverlo.
 
-6. **Landing de la web (rama `docs`):** la portada no se genera desde el
+7. **Landing de la web (rama `docs`):** la portada no se genera desde el
    tag. Actualizar a mano en `docs/index.md` el badge de versión y la
    tarjeta de novedades de la nueva release, y comprobar que el enlace
    apunta a `releases/tag/vX.Y.Z`. Si solo cambia la web, no hace falta
@@ -110,6 +140,29 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 -SinkUrl ''
 ```
 
 Verificar en un paquete instalado que `telemetry.conf` contiene lo esperado.
+
+## Verificación del contexto Docker
+
+El contexto de build tiene dos barreras: la allowlist de `COPY` en
+`Dockerfile` y los patrones `**/` de `.dockerignore`. El test
+`backend/tests/test_docker_context.py` comprueba ambas sin necesitar Docker.
+
+Con Docker instalado, validar con ficheros señuelo en una copia aislada:
+
+```bash
+mkdir -p backend/backups
+printf 'x' > backend/neverred.db
+printf 'x' > backend/backups/x.db
+printf 'x' > backend/market.key
+printf 'x' > backend/telemetry.conf
+printf 'x' > backend/telemetry-key
+docker build -t neverred-context-test .
+docker run --rm --entrypoint sh neverred-context-test -c \
+  'find /app \( -name "*.db" -o -name "market.key" -o -name "telemetry.conf" -o -name "telemetry-key*" \) -print'
+```
+
+La salida no debe listar ningún señuelo. Borrar los señuelos al terminar y no
+ejecutar la prueba sobre la base de datos de uso real.
 
 ## Límites conocidos de este equipo
 
