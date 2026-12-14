@@ -1,5 +1,41 @@
 # NeverRed — Historial de cambios
 
+## v2.9.1 — panel de telemetría plegable, ordenable y con copias
+Publicado el 2026-12-14. Mejora solo el monitor local de telemetría
+(`backend/telemetry_sink.py`): no cambia el esquema de la base de datos, el
+contrato de la API de la app, la telemetría que envía el cliente ni el
+frontal. No requiere migración ni invalidación de caché del service worker.
+
+- **Fichas colapsables:** las cuatro secciones de datos pasan a `<details>`
+  nativos abiertos por defecto, con `<summary>` enfocable, indicador `▸`,
+  foco visible y respeto a `prefers-reduced-motion`. Sin JavaScript.
+- **Versión del panel:** el pie muestra `PANEL_VERSION` y
+  `/api/sink-summary` la publica como `panel_version`, para saber qué código
+  está desplegado sin abrir el módulo.
+- **Listados ordenables:** funciones, versiones y plataformas se ordenan por
+  nombre, total o porcentaje con enlaces GET (`sort_event`, `sort_version`,
+  `sort_platform`); las instalaciones, por nombre o actividad reciente
+  (`sort_install`). El estado activo se anuncia con `aria-current` y una
+  flecha, el enlace conserva el resto de parámetros, el orden es compartible
+  por URL y un valor inválido cae al orden por defecto. La tarta y sus
+  colores no cambian; las barras se escalan sobre el máximo real.
+- **Exportación completa:** `GET /api/sink-export` descarga como adjunto un
+  JSON `neverred-sink` v1 con todos los lotes, identidades y estadísticas
+  (no solo las 100 instalaciones visibles), en orden determinista y con
+  `Cache-Control: no-store`. No incluye tokens, pero sí identificadores
+  seudónimos y claves públicas.
+- **Importación aditiva:** `POST /api/sink-import` acepta fichero,
+  contenido pegado o API JSON, siempre con token CSRF y las mismas defensas
+  de loopback y origen que el resto del panel. Solo añade: nunca sobrescribe
+  lotes, estadísticas ni estados existentes, y reimportar la misma copia no
+  duplica nada. Valida la copia completa antes de escribir, escribe en una
+  transacción con rollback y limita el cuerpo a 8 MiB, los lotes a 200 000 y
+  las identidades/estadísticas a 20 000. Las identidades importadas quedan
+  siempre pendientes de aprobación manual. El panel muestra el resumen de lo
+  añadido y de lo ya existente.
+- **Tests:** backend 213, frontal 74 y selftest de Windows 28: **315 en
+  total**, todas en verde.
+
 ## v2.9.0 — integridad contable, snapshots y accesibilidad
 Publicado el 2026-12-13. Cierra el ciclo de la auditoría 2.8.0 con las
 correcciones de bajo riesgo, la contabilidad en céntimos, el frontal ESM,

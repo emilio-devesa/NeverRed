@@ -224,7 +224,7 @@ DASHBOARD_MAX_IDENTITIES = 100
 # Versión del panel local. Se sube con la release (VERSION en config.py), pero
 # vive aquí porque el monitor se despliega copiando solo este módulo y
 # telemetry_common.py, sin config.py.
-PANEL_VERSION = "2.9.0"
+PANEL_VERSION = "2.9.1"
 # Copia de seguridad del monitor (fase 3 de 2.9.1). El número de formato se
 # sube solo si cambia el contrato del JSON de forma incompatible.
 EXPORT_FORMAT = "neverred-sink"
