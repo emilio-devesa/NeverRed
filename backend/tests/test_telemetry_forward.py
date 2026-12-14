@@ -365,6 +365,27 @@ class ForwardCase(unittest.TestCase):
                        "Versiones", "Plataformas", "<svg"):
             self.assertIn(needle, html)
 
+    def test_dashboard_fichas_colapsables_y_version(self):
+        """Fase 1 de 2.9.1: fichas nativas abiertas y versión en el pie."""
+        import urllib.request
+        with urllib.request.urlopen(
+                "http://127.0.0.1:%d/" % self.port) as r:
+            html = r.read().decode()
+        for title in ("Funciones más empleadas", "Versiones", "Plataformas"):
+            self.assertIn("<summary><span class=chev aria-hidden=true>▸</span>"
+                          "<h2>%s</h2>" % title, html)
+        self.assertGreaterEqual(html.count("<details class=block open>"), 3)
+        self.assertIn("panel v" + sink.PANEL_VERSION, html)
+        self.assertIn("</footer>", html)
+
+    def test_resumen_publica_version_panel(self):
+        st, body = sink_call(self.port, "/api/sink-summary")
+        self.assertEqual(st, 200)
+        self.assertEqual(body.get("panel_version"), sink.PANEL_VERSION)
+        # El monitor no importa config.py, pero en el repositorio ambas
+        # versiones deben subir juntas para no olvidar el bump.
+        self.assertEqual(sink.PANEL_VERSION, server.VERSION)
+
     def test_dashboard_limita_instalaciones(self):
         """R-02: el panel no carga un número ilimitado de instalaciones."""
         iid_old = "dashcap-oldest-0001"
