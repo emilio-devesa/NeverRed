@@ -42,6 +42,16 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "NeverRedStoreTests"
+               BuildableName = "NeverRedStoreTests"
+               BlueprintName = "NeverRedStoreTests"
+               ReferencedContainer = "container:NeverRedKit">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "NeverRedUITests"
                BuildableName = "NeverRedUITests"
                BlueprintName = "NeverRedUITests"

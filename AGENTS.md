@@ -42,13 +42,13 @@ The rewrite specification is `~/Desktop/NeverRed/NeverRed-v3.0.0.md`, outside th
 - `Config/`: build settings (`Shared`, `iOS` and `macOS` `.xcconfig`) and the Mac entitlements. Change settings here, not in the Xcode editor.
 - `NeverRedKit/`: single local Swift package with the shared modules and their tests.
   - `NeverRedCore`: accounting domain. Imports no UI framework and performs no disk or network access.
+  - `NeverRedStore`: document on the device, snapshots and recovery. `LedgerStore` is the only code that touches those files.
   - `NeverRedUI`: SwiftUI views and the String Catalog.
 - `scripts/check.sh`: complete local check (see section 9).
 - `scripts/generate-fixtures.sh`: regenerates the parity cases of `NeverRedKit/Tests/NeverRedCoreTests/Fixtures` by running the 2.9.1 code from the `v2.9.1` tag. It needs Node.js and Python 3.
 
 Add these modules to `NeverRedKit` in the phase that needs them, not before:
 
-- `NeverRedStore`: local persistence, snapshots and recovery.
 - `NeverRedMarket`: Alpha Vantage client, cache and quota.
 - `NeverRedTelemetry`: consent, queue, aggregation, signing and sending.
 
@@ -71,6 +71,21 @@ Consequences to take into account:
 - Use only capabilities available to a free Apple ID. If a feature needs a paid membership, report it before implementing it.
 - macOS blocks the downloaded DMG until the user authorizes the app in System Settings. Document the steps and never suggest disabling Gatekeeper globally.
 - The Mac app has no automatic updates. Adding an updater requires approval and a signature check that fails closed.
+
+### Storage decisions
+
+Approved on 2026-12-15 with phase F2. Do not change them without approval.
+
+- **Stored format:** `format: "neverred-ledger"`, its own `version` and `amountUnit: "cents"`. It is not the export format. 2.9.1 data is converted only when importing it (phase F4).
+- **Data directory:** `io.github.emilio-devesa.neverred` inside Application Support, so that it never matches the one of 2.9.1.
+- **Snapshots kept:** the latest 20, the last one of each of the latest 30 days and the last one of each of the latest 12 months, up to 50 MB. 2.9.1 keeps only 20 copies and 5 MB.
+  - Only days and months that have snapshots count, so a wrong clock does not erase the history.
+  - If they do not all fit, the space is shared between recent, daily and monthly snapshots. The newest one is always kept.
+- **Snapshot failures:** a failed automatic snapshot does not stop a save, but it is reported. Importing and restoring do stop.
+- **Damaged data:** the app opens the latest valid snapshot, reports its date and keeps the damaged file. Without a valid snapshot it never starts over without confirmation.
+- **Data that cannot be read yet or comes from a newer version:** it is not damaged data. Do not recover or overwrite it.
+- **Second instance on the Mac:** it reports that the app is already open and does not load the data.
+- **File protection on the iPhone:** until the first unlock after a restart. Review it when testing on a real device.
 
 ### Intentional differences from 2.9.1
 

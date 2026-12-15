@@ -10,11 +10,18 @@ let package = Package(
     platforms: [.iOS("27.3"), .macOS("27.3")],
     products: [
         .library(name: "NeverRedCore", targets: ["NeverRedCore"]),
+        .library(name: "NeverRedStore", targets: ["NeverRedStore"]),
         .library(name: "NeverRedUI", targets: ["NeverRedUI"]),
     ],
     targets: [
         // Dominio contable: sin interfaz, disco ni red.
         .target(name: "NeverRedCore", swiftSettings: strict),
+        // Datos en el dispositivo: guardado, copias y recuperación.
+        .target(
+            name: "NeverRedStore",
+            dependencies: ["NeverRedCore"],
+            swiftSettings: strict
+        ),
         // Vistas SwiftUI y textos compartidos por iPhone y Mac.
         .target(
             name: "NeverRedUI",
@@ -27,6 +34,11 @@ let package = Package(
             dependencies: ["NeverRedCore"],
             // Casos generados por scripts/generate-fixtures.sh.
             resources: [.copy("Fixtures")],
+            swiftSettings: strict
+        ),
+        .testTarget(
+            name: "NeverRedStoreTests",
+            dependencies: ["NeverRedStore"],
             swiftSettings: strict
         ),
         .testTarget(
