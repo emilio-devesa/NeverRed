@@ -31,19 +31,22 @@
             let navigator = model.navigator
             let food = try model.ledger.id("601")
             let sections: [Navigator.Section] = [
-                .reports, .home, .accounts, .reports, .journal, .accounts, .home,
+                .reports, .home, .tools, .accounts, .reports, .tools, .journal, .accounts, .home,
             ]
             for section in sections {
                 navigator.accountsPath = [.account(food)]
                 navigator.journalPath = [.recurring]
                 navigator.reportsPath = [.trialBalance, .account(food)]
+                navigator.toolsPath = [.loan]
                 navigator.section = section
                 try await Task.sleep(for: .milliseconds(60))
                 navigator.accountsPath = [.budgets]
                 navigator.reportsPath = [.evolution]
+                navigator.toolsPath = [.savings]
                 try await Task.sleep(for: .milliseconds(60))
                 navigator.accountsPath = []
                 navigator.reportsPath = []
+                navigator.toolsPath = []
                 try await Task.sleep(for: .milliseconds(60))
             }
             #expect(navigator.section == .home)

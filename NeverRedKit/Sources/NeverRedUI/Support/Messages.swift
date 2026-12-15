@@ -29,6 +29,19 @@ extension MoneyInputError {
     }
 }
 
+extension SimulationIssue {
+    var message: LocalizedStringResource {
+        switch self {
+        case .amount(let error): error.message
+        case .simulation(.amountOutOfRange): .issueSimulationAmount
+        case .simulation(.contributionOutOfRange): .issueSimulationContribution
+        case .rate, .simulation(.rateOutOfRange): .issueSimulationRate
+        case .years, .simulation(.yearsOutOfRange): .issueSimulationYears
+        case .simulation(.resultTooLarge): .issueSimulationLarge
+        }
+    }
+}
+
 extension LedgerError {
     func message(_ currency: CurrencyCode) -> LocalizedStringResource {
         switch self {

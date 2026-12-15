@@ -7,6 +7,8 @@ extension Color {
     // daltonismo. El verde y el rojo de la 2.9.1 se confunden entre sí.
     static let income = Color.blue
     static let expenses = Color.orange
+    static let simulationBase = Color.blue
+    static let simulationTop = Color.orange
     static let accountSeries: [Color] = [.blue, .orange, .purple, .teal, .pink]
 }
 
@@ -170,6 +172,51 @@ struct EvolutionChart: View {
         case .others: Text(.evolutionOthers)
         case .total: Text(group.totalName)
         }
+    }
+}
+
+/// Barras apiladas por año de una simulación, con las cifras de uno.
+struct YearlyChart: View {
+    let years: [SimulatedYear]
+    let base: LocalizedStringResource
+    let top: LocalizedStringResource
+    let total: LocalizedStringResource
+    let label: LocalizedStringResource
+
+    @State private var selection: String?
+
+    var body: some View {
+        if let shown = years.first(where: { $0.id == selection }) ?? years.last {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(.simulationYear(year: shown.number)).font(.headline)
+                    .accessibilityIdentifier("simulation.year")
+                chart
+            }
+            SeriesRow(color: .simulationBase, amount: shown.base) { Text(base) }
+            SeriesRow(color: .simulationTop, amount: shown.top) { Text(top) }
+            AmountRow(total, shown.total).fontWeight(.semibold)
+        }
+    }
+
+    private var chart: some View {
+        Chart(years) { year in
+            bar(year, year.base, .simulationBase)
+            bar(year, year.top, .simulationTop)
+        }
+        .chartXAxis {
+            AxisMarks(values: years.axisYears) { _ in AxisValueLabel() }
+        }
+        .modifier(AmountAxis())
+        .modifier(PointSelection(selection: $selection))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(label))
+        .accessibilityIdentifier("simulation.chart")
+    }
+
+    private func bar(_ year: SimulatedYear, _ amount: Money, _ color: Color) -> some ChartContent {
+        BarMark(x: .value("year", year.id), y: .value("amount", amount.plotted))
+            .foregroundStyle(color)
+            .opacity(selection == nil || selection == year.id ? 1 : 0.4)
     }
 }
 

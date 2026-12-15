@@ -117,6 +117,52 @@ function ledgerCase(name, entries, { today, days, months }) {
   };
 }
 
+const euros = c => c / 100;
+
+/** Cada simulación con sus datos. `result` es null si la 2.9.1 los rechaza. */
+function loanCase(amount, rate, years) {
+  const q = NR.loanQuote(euros(amount), rate, years);
+  return {
+    amount, rate, years,
+    result: q && {
+      monthly: cents(q.monthly), total: cents(q.total), interest: cents(q.interest),
+      years: q.schedule.map(y => [y.year, cents(y.capital), cents(y.interest)]),
+    },
+  };
+}
+function savingsCase(initial, monthly, rate, years) {
+  const g = NR.yieldGrowth(euros(initial), euros(monthly), rate, years);
+  return {
+    initial, monthly, rate, years,
+    result: g && {
+      contributed: cents(g.invested), value: cents(g.final), gain: cents(g.gain),
+      years: g.yearly.map(y => [y.year, cents(y.invested), cents(y.value)]),
+    },
+  };
+}
+
+function simulationCases() {
+  const r = random(457);
+  const loans = [
+    [12000000, 3, 25], [1200000, 0, 1], [20000000, 2.35, 30], [10000, 7.3, 50], [1, 5, 1],
+    [100000000000, 100, 50], [100000000000, 0, 50], [33333, 0.01, 7], [1999999, 100, 1],
+    [0, 3, 25], [-500, 3, 25], [100000000001, 3, 25],
+    [100000, -0.01, 5], [100000, 100.01, 5], [100000, 3, 0], [100000, 3, 51],
+  ];
+  const savings = [
+    [1000000, 20000, 5, 10], [500000, 10000, 0, 3], [0, 0, 5, 1], [0, 5000, 7.25, 40],
+    [100000000000, 1000000000, 10, 20], [1, 1, 0.01, 50],
+    [-1, 10000, 5, 10], [100000000001, 0, 5, 10], [100000, -1, 5, 10], [0, 1000000001, 5, 10],
+    [100000, 10000, -0.01, 10], [100000, 10000, 100.01, 10], [100000, 10000, 5, 0], [100000, 10000, 5, 51],
+  ];
+  for (let i = 0; i < 60; i++) {
+    const rate = () => r.below(1500) / 100;
+    loans.push([1 + r.below(50000000), rate(), 1 + r.below(50)]);
+    savings.push([r.below(10000000), r.below(200000), rate(), 1 + r.below(50)]);
+  }
+  return { loans: loans.map(c => loanCase(...c)), savings: savings.map(c => savingsCase(...c)) };
+}
+
 const months = ['2023-01', '2023-12', '2024-01', '2024-02', '2024-03', '2024-12', '1999-12', '2100-02'];
 process.stdout.write(JSON.stringify({
   source: 'v2.9.1 lib/contabilidad.js',
@@ -124,6 +170,7 @@ process.stdout.write(JSON.stringify({
     .map(text => ({ text, cents: cents(text) })),
   months: months.flatMap(ym => [-13, -12, -1, 0, 1, 12, 25]
     .map(n => ({ month: ym, offset: n, result: NR.addMonths(ym, n) }))),
+  simulations: simulationCases(),
   monthEnds: months.map(ym => ({ month: ym, end: NR.monthEnd(ym) })),
   ledgers: [
     ledgerCase('bordes', edgeEntries(), {

@@ -16,7 +16,7 @@
 
 NeverRed is a personal double-entry accounting application. This branch contains the native SwiftUI app for iPhone and Mac. Accounting data lives only on the device: there is no server, no user accounts and no synchronization.
 
-Out of scope for this branch: HTTP backend, web frontend, Docker, Windows and Linux packaging, and the telemetry monitor (sink, relay and panel).
+Out of scope for this branch: HTTP backend, web frontend, Docker, Windows and Linux packaging, the telemetry monitor (sink, relay and panel), and the import of bank CSV files. The last one was discarded on 2026-12-15, although 2.9.1 and the specification include it.
 
 ### Repository branches
 
@@ -92,9 +92,10 @@ Approved on 2026-12-15 with phase F2. Do not change them without approval.
 
 Approved on 2026-12-15 with phase F3. Do not change them without approval.
 
-- **Sections:** Inicio, Diario, Cuentas and Informes, as tabs on the iPhone and a sidebar on the Mac. Herramientas will be the fifth. The ledger of an account opens by tapping the account; it is not a section.
+- **Sections:** Inicio, Diario, Cuentas, Informes and Herramientas, as tabs on the iPhone and a sidebar on the Mac. The ledger of an account opens by tapping the account; it is not a section.
 - **Budgets and recurring entries:** budgets are inside Cuentas, with warnings in Inicio. Recurring entries are inside Diario.
 - **Reports:** Informes shows the results and the balance sheet. Evolución and the trial balance open from it.
+- **Simulators:** Herramientas has the loan and yield simulators, approved with phase F4b. They give the same figures as 2.9.1. What is typed in them is kept only while the app is open.
 - **Charts:** Swift Charts, always with the figures below. On the iPhone a point is chosen by tapping, or by holding and dragging; on the Mac, with the pointer or a click.
 - **Navigation:** every section uses the same route type, `Navigator.Route`. With different types, SwiftUI closes the Mac app when changing sections. `NavigationTests.swift` covers it.
 - **Adding entries:** quick (expense, income or transfer, starting without an amount) and full (debit and credit lines).
@@ -117,7 +118,7 @@ Approved on 2026-12-15 with phase F4a. Do not change them without approval.
 
 ### Intentional differences from 2.9.1
 
-Approved on 2026-12-15 with phases F1, F3a, F3b, F3c and F4a. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift`, `AppModelTests.swift`, `AccountsTests.swift`, `ReportsTests.swift`, `ExportCoderTests.swift` and `DataTests.swift` cover them, except the chart colors. They are not parity failures: do not restore the old behavior.
+Approved on 2026-12-15 with phases F1, F3a, F3b, F3c, F4a and F4b. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift`, `AppModelTests.swift`, `AccountsTests.swift`, `ReportsTests.swift`, `ExportCoderTests.swift`, `DataTests.swift`, `SimulationsTests.swift`, `SimulationDraftTests.swift` and `JourneyTests.swift` cover them, except the chart colors. They are not parity failures: do not restore the old behavior.
 
 - **Order within a day:** by entry number. 2.9.1 uses the identifier, which is random. Only the intermediate running balances of that day change.
 - **Typed amounts:** `12,50`, `12.50` and `1.234,56` are valid. `1.234` is rejected as ambiguous, and scientific notation is not accepted.
@@ -125,7 +126,7 @@ Approved on 2026-12-15 with phases F1, F3a, F3b, F3c and F4a. `DifferencesTests.
 - **Maximum amount:** 9,999,999,999,999.99 per line, which survives an export to 2.9.1 without losing cents.
 - **Monthly balance sheet:** cumulative balances at the end of the month. 2.9.1 adds up only the movements of that month.
 - **Charts:** they use the local day and month, not UTC.
-- **Chart colors:** income in blue and expenses in orange. 2.9.1 uses green and red, which are confused with color blindness.
+- **Chart colors:** income in blue and expenses in orange, and the same two colors in the simulators. 2.9.1 uses green and red, which are confused with color blindness.
 - **Accounts in Evolución:** accounts at zero for the whole period are not drawn, and from the sixth on they are grouped as «Otras cuentas». 2.9.1 draws all of them and repeats colors from the ninth.
 - **Budget warning:** from exactly 80 % everywhere. 2.9.1 warns from 79.5 % in the reports. The percentage is truncated, so it never shows 80 % before the warning.
 - **Deleting an account used by a template:** it is archived, as when it has entries.
@@ -139,6 +140,9 @@ Approved on 2026-12-15 with phases F1, F3a, F3b, F3c and F4a. `DifferencesTests.
 - **Archived accounts:** they are visible and can be restored. 2.9.1 hides them and cannot restore them.
 - **Welcome screen:** shown only on first use. 2.9.1 shows it whenever there are no entries.
 - **Budgets without effect:** those of missing or non-expense accounts are not imported. 2.9.1 keeps them without using them.
+- **Simulators without a button:** they calculate while typing. 2.9.1 has a «Calcular» button.
+- **Empty percentage in a simulator:** it is an error. 2.9.1 takes it as 0 %.
+- **Huge simulator results:** above the maximum amount, the app says that the result is too large. 2.9.1 shows figures of up to 30 digits.
 
 ### Coexistence with 2.9.1
 

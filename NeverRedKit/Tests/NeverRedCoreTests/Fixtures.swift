@@ -19,10 +19,48 @@ struct AccountingFixture: Decodable {
         let end: String
     }
 
+    struct Simulations: Decodable {
+        let loans: [LoanCase]
+        let savings: [SavingsCase]
+    }
+
     let amounts: [Amount]
     let months: [MonthOffset]
     let monthEnds: [MonthEnd]
+    let simulations: Simulations
     let ledgers: [LedgerFixture]
+}
+
+/// Cada año es `[número, capital o aportado, intereses o valor]`.
+struct LoanCase: Decodable, CustomTestStringConvertible {
+    struct Result: Decodable {
+        let monthly: Int64
+        let total: Int64
+        let interest: Int64
+        let years: [[Int64]]
+    }
+    let amount: Int64
+    let rate: Double
+    let years: Int
+    let result: Result?
+
+    var testDescription: String { "\(amount) al \(rate) %, \(years) años" }
+}
+
+struct SavingsCase: Decodable, CustomTestStringConvertible {
+    struct Result: Decodable {
+        let contributed: Int64
+        let value: Int64
+        let gain: Int64
+        let years: [[Int64]]
+    }
+    let initial: Int64
+    let monthly: Int64
+    let rate: Double
+    let years: Int
+    let result: Result?
+
+    var testDescription: String { "\(initial) + \(monthly) al \(rate) %, \(years) años" }
 }
 
 struct LedgerFixture: Decodable, CustomTestStringConvertible {

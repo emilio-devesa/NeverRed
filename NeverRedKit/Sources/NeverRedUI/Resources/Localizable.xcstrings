@@ -2503,6 +2503,61 @@
         }
       }
     },
+    "issue.simulation.amount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El importe puede ser, como máximo, de mil millones."
+          }
+        }
+      }
+    },
+    "issue.simulation.contribution" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La aportación mensual puede ser, como máximo, de diez millones."
+          }
+        }
+      }
+    },
+    "issue.simulation.large" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El resultado es demasiado grande para mostrarlo."
+          }
+        }
+      }
+    },
+    "issue.simulation.rate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe un porcentaje de 0 a 100, como 3,25."
+          }
+        }
+      }
+    },
+    "issue.simulation.years" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe el plazo en años enteros, de 1 a 50."
+          }
+        }
+      }
+    },
     "issue.template.exists" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2700,6 +2755,127 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abriendo tus datos…"
+          }
+        }
+      }
+    },
+    "loan.amount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importe"
+          }
+        }
+      }
+    },
+    "loan.chart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gráfica del capital y los intereses de cada año. Debajo están las cifras."
+          }
+        }
+      }
+    },
+    "loan.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuota mensual constante (sistema francés), sin comisiones ni seguros."
+          }
+        }
+      }
+    },
+    "loan.interest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intereses"
+          }
+        }
+      }
+    },
+    "loan.interestTotal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intereses totales"
+          }
+        }
+      }
+    },
+    "loan.monthly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuota mensual"
+          }
+        }
+      }
+    },
+    "loan.principal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capital devuelto"
+          }
+        }
+      }
+    },
+    "loan.rate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interés anual (TIN)"
+          }
+        }
+      }
+    },
+    "loan.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simulador de préstamos"
+          }
+        }
+      }
+    },
+    "loan.total" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total pagado"
+          }
+        }
+      }
+    },
+    "loan.yearly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuota anual"
           }
         }
       }
@@ -3286,6 +3462,116 @@
         }
       }
     },
+    "savings.chart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gráfica de lo aportado y la ganancia acumulada hasta cada año. Debajo están las cifras."
+          }
+        }
+      }
+    },
+    "savings.contributed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total aportado"
+          }
+        }
+      }
+    },
+    "savings.gain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganancia"
+          }
+        }
+      }
+    },
+    "savings.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interés compuesto cada mes, con la misma rentabilidad todos los años. Sin comisiones, impuestos ni inflación."
+          }
+        }
+      }
+    },
+    "savings.initial" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capital inicial"
+          }
+        }
+      }
+    },
+    "savings.monthly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aportación mensual"
+          }
+        }
+      }
+    },
+    "savings.rate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rentabilidad anual"
+          }
+        }
+      }
+    },
+    "savings.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simulador de rendimientos"
+          }
+        }
+      }
+    },
+    "savings.value" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valor final"
+          }
+        }
+      }
+    },
+    "savings.yearValue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valor"
+          }
+        }
+      }
+    },
     "section.accounts" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3330,6 +3616,17 @@
         }
       }
     },
+    "section.tools" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herramientas"
+          }
+        }
+      }
+    },
     "settings.profile" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3359,6 +3656,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Los ajustes estarán disponibles cuando abras tu contabilidad."
+          }
+        }
+      }
+    },
+    "simulation.chart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por años"
+          }
+        }
+      }
+    },
+    "simulation.help.pointer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasa el puntero por la gráfica, o haz clic, para ver las cifras de otro año."
+          }
+        }
+      }
+    },
+    "simulation.help.touch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca la gráfica para ver las cifras de otro año."
+          }
+        }
+      }
+    },
+    "simulation.result" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resultado"
+          }
+        }
+      }
+    },
+    "simulation.table" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Año por año"
+          }
+        }
+      }
+    },
+    "simulation.term" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plazo"
+          }
+        }
+      }
+    },
+    "simulation.year" : {
+      "comment" : "year: número de año, empezando por 1",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Año %(year)lld"
+          }
+        }
+      }
+    },
+    "simulation.years" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "años"
+          }
+        }
+      }
+    },
+    "tools.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cálculos orientativos: no son asesoramiento financiero. Nada de lo que escribas aquí entra en tu contabilidad."
           }
         }
       }

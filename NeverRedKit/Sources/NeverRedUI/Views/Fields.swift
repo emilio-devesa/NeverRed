@@ -1,32 +1,82 @@
 import NeverRedCore
 import SwiftUI
 
-/// Campo para escribir un importe, con la divisa a la vista.
-struct AmountField: View {
+/// Campo para escribir una cifra, con su unidad a la vista.
+private struct FigureField: View {
     let title: LocalizedStringResource
     @Binding var text: String
-    let currency: CurrencyCode
+    let prompt: String
+    let unit: Text
+    var isWhole = false
+    /// Al entrar se selecciona todo, para que escribir sustituya el valor. Sin
+    /// esto, tocar el campo deja el cursor delante y «3» pasa a ser «53».
+    var replacesOnFocus = false
 
-    @Environment(\.locale) private var locale
+    @FocusState private var isFocused: Bool
+    @State private var selection: TextSelection?
 
     var body: some View {
         LabeledContent {
             HStack {
-                TextField(text: $text, prompt: Text(verbatim: "0\(locale.amountSeparator)00")) {
+                TextField(text: $text, selection: $selection, prompt: Text(verbatim: prompt)) {
                     Text(title)
+                }
+                .focused($isFocused)
+                .onChange(of: isFocused) {
+                    guard replacesOnFocus, isFocused else { return }
+                    selection = TextSelection(range: text.startIndex..<text.endIndex)
                 }
                 .labelsHidden()
                 .multilineTextAlignment(.trailing)
                 #if os(iOS)
-                    .keyboardType(.decimalPad)
+                    .keyboardType(isWhole ? .numberPad : .decimalPad)
                 #endif
-                Text(verbatim: currency.value)
+                unit
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
         } label: {
             Text(title)
         }
+    }
+}
+
+/// Campo para escribir un importe, con la divisa a la vista.
+struct AmountField: View {
+    let title: LocalizedStringResource
+    @Binding var text: String
+    let currency: CurrencyCode
+    var replacesOnFocus = false
+
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        FigureField(
+            title: title, text: $text, prompt: "0\(locale.amountSeparator)00",
+            unit: Text(verbatim: currency.value), replacesOnFocus: replacesOnFocus)
+    }
+}
+
+/// Campo para escribir un tanto por ciento.
+struct PercentageField: View {
+    let title: LocalizedStringResource
+    @Binding var text: String
+
+    var body: some View {
+        FigureField(
+            title: title, text: $text, prompt: "0", unit: Text(verbatim: "%"),
+            replacesOnFocus: true)
+    }
+}
+
+/// Campo para escribir un plazo en años enteros.
+struct YearsField: View {
+    @Binding var text: String
+
+    var body: some View {
+        FigureField(
+            title: .simulationTerm, text: $text, prompt: "0", unit: Text(.simulationYears),
+            isWhole: true, replacesOnFocus: true)
     }
 }
 

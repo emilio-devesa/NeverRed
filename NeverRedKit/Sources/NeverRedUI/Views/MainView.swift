@@ -30,6 +30,11 @@ struct MainView: View {
             } label: {
                 Label(.sectionReports, systemImage: "chart.bar")
             }
+            Tab(value: Navigator.Section.tools) {
+                SectionStack(path: $navigator.toolsPath) { ToolsView() }
+            } label: {
+                Label(.sectionTools, systemImage: "function")
+            }
         }
         .tabViewStyle(.sidebarAdaptable)
         .modifier(FileActions(request: $navigator.fileRequest))
@@ -83,6 +88,8 @@ private struct SectionStack<Root: View>: View {
                 case .recurring: RecurringView()
                 case .evolution: EvolutionView()
                 case .trialBalance: TrialBalanceView()
+                case .loan: LoanView()
+                case .savings: SavingsView()
                 }
             }
         }

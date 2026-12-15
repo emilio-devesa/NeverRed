@@ -273,6 +273,71 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["2 movimientos"].waitForExistence(timeout: 5))
     }
 
+    /// Los simuladores calculan al escribir y no tocan la contabilidad.
+    func testSimulators() throws {
+        let app = launch()
+        XCTAssertTrue(element("welcome.start", in: app).waitForExistence(timeout: 10))
+        finishWelcome(in: app)
+        app.tabBars.buttons["Herramientas"].tap()
+        XCTAssertTrue(app.navigationBars["Herramientas"].waitForExistence(timeout: 5))
+        capture("51 herramientas")
+
+        tap("tools.loan", in: app)
+        XCTAssertTrue(app.navigationBars["Simulador de préstamos"].waitForExistence(timeout: 5))
+        XCTAssertTrue(figure("569,05", in: app).exists)
+        capture("52 prestamo")
+        replace("loan.rate", with: "0", in: app)
+        XCTAssertTrue(figure("400,00", in: app).waitForExistence(timeout: 5))
+        replace("loan.years", with: "51", in: app)
+        XCTAssertTrue(element("issue", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(element("simulation.chart", in: app).exists)
+        capture("53 plazo no valido")
+        replace("loan.amount", with: "60000", in: app)
+        replace("loan.years", with: "5", in: app)
+        XCTAssertTrue(figure("1000,00", in: app).waitForExistence(timeout: 5))
+
+        // Tocar la gráfica cambia el año que se ve.
+        let chart = element("simulation.chart", in: app)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
+            forDuration: 0.1,
+            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+        let year = element("simulation.year", in: app)
+        XCTAssertEqual(year.label, "Año 5")
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertNotEqual(year.label, "Año 5")
+        capture("54 grafica del prestamo")
+
+        // Lo escrito se conserva al salir y volver.
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("tools.savings", in: app)
+        XCTAssertTrue(figure("47.526,56", in: app).waitForExistence(timeout: 5))
+        capture("55 rendimiento")
+        app.swipeUp()
+        capture("56 grafica del rendimiento")
+        app.swipeUp()
+        capture("57 tabla")
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("tools.loan", in: app)
+        XCTAssertTrue(figure("1000,00", in: app).waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Diario"].tap()
+        XCTAssertTrue(app.staticTexts["1 asiento"].waitForExistence(timeout: 5))
+    }
+
+    /// Cifra en pantalla. El espacio antes del símbolo no es uno normal.
+    private func figure(_ amount: String, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", amount)).firstMatch
+    }
+
+    /// En los simuladores, entrar en un campo y escribir sustituye lo que tenía.
+    private func replace(_ identifier: String, with text: String, in app: XCUIApplication) {
+        let field = app.textFields.matching(identifier: identifier).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), identifier)
+        field.tap()
+        field.typeText(text)
+        XCTAssertEqual(field.value as? String, text)
+    }
+
     /// Exportar a Archivos, cambiar algo, importar, volver a la copia y borrar.
     func testBackupImportRestoreAndErase() throws {
         let app = launch()
@@ -421,6 +486,14 @@ final class JourneyTests: XCTestCase {
         tap("reports.evolution", in: app)
         XCTAssertTrue(app.navigationBars["Evolución"].waitForExistence(timeout: 5))
         capture("18 evolucion")
+        app.tabBars.buttons["Herramientas"].tap()
+        tap("tools.savings", in: app)
+        XCTAssertTrue(element("savings.initial", in: app).waitForExistence(timeout: 5))
+        capture("20 simulador")
+        let simulation = element("simulation.chart", in: app)
+        for _ in 0..<8 where !(simulation.exists && simulation.isHittable) { app.swipeUp() }
+        XCTAssertTrue(simulation.isHittable)
+        capture("20 grafica del simulador")
         app.tabBars.buttons["Inicio"].tap()
         for _ in 0..<8 where !app.buttons["Ajustes"].isHittable { app.swipeDown() }
         app.buttons["Ajustes"].tap()
@@ -466,6 +539,16 @@ final class JourneyTests: XCTestCase {
         try app.performAccessibilityAudit(for: Self.audits)
         tap("reports.evolution", in: app)
         XCTAssertTrue(element("evolution.chart", in: app).waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit(for: Self.audits)
+        app.tabBars.buttons["Herramientas"].tap()
+        XCTAssertTrue(app.navigationBars["Herramientas"].waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit(for: Self.audits)
+        tap("tools.loan", in: app)
+        XCTAssertTrue(app.navigationBars["Simulador de préstamos"].waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit(for: Self.audits)
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("tools.savings", in: app)
+        XCTAssertTrue(app.navigationBars["Simulador de rendimientos"].waitForExistence(timeout: 5))
         try app.performAccessibilityAudit(for: Self.audits)
     }
 }

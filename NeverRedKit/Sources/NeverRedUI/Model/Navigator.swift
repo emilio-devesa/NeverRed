@@ -10,6 +10,7 @@ final class Navigator {
         case journal
         case accounts
         case reports
+        case tools
     }
 
     /// Pantallas interiores de las secciones.
@@ -23,6 +24,8 @@ final class Navigator {
         case recurring
         case evolution
         case trialBalance
+        case loan
+        case savings
     }
 
     /// Hoja abierta para crear o cambiar algo.
@@ -63,8 +66,12 @@ final class Navigator {
     var journalPath: [Route] = []
     var accountsPath: [Route] = []
     var reportsPath: [Route] = []
+    var toolsPath: [Route] = []
     /// Mes de los informes; `nil` es todo el libro.
     var reportMonth: CalendarMonth?
+    // Lo escrito en los simuladores dura mientras la app está abierta.
+    var loan = LoanDraft()
+    var savings = SavingsDraft()
 
     init(month: CalendarMonth) {
         journal = JournalFilter(month: month)
@@ -87,6 +94,7 @@ final class Navigator {
         journalPath = []
         accountsPath = []
         reportsPath = []
+        toolsPath = []
     }
 
     /// Deja todo como al abrir la app por primera vez.
@@ -97,6 +105,8 @@ final class Navigator {
         fileRequest = nil
         journal = JournalFilter(month: month)
         reportMonth = nil
+        loan = LoanDraft()
+        savings = SavingsDraft()
     }
 
     /// Abre Presupuestos desde cualquier sección.
