@@ -93,6 +93,8 @@ Approved on 2026-12-15 with phase F2. Do not change them without approval.
 Approved on 2026-12-15 with phase F3. Do not change them without approval.
 
 - **Sections:** Inicio, Diario, Cuentas and Informes, as tabs on the iPhone and a sidebar on the Mac. Herramientas will be the fifth. The ledger of an account opens by tapping the account; it is not a section.
+- **Budgets and recurring entries:** budgets are inside Cuentas, with warnings in Inicio. Recurring entries are inside Diario.
+- **Navigation:** every section uses the same route type, `Navigator.Route`. With different types, SwiftUI closes the Mac app when changing sections. `NavigationTests.swift` covers it.
 - **Adding entries:** quick (expense, income or transfer, starting without an amount) and full (debit and credit lines).
 - **Currencies:** EUR, USD, MXN and GBP. Changing the currency only changes the symbol.
 - **Appearance:** standard Apple controls and colors, with automatic light and dark themes.
@@ -100,7 +102,7 @@ Approved on 2026-12-15 with phase F3. Do not change them without approval.
 
 ### Intentional differences from 2.9.1
 
-Approved on 2026-12-15 with phases F1 and F3a. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift` and `AppModelTests.swift` cover them. They are not parity failures: do not restore the old behavior.
+Approved on 2026-12-15 with phases F1, F3a and F3b. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift`, `AppModelTests.swift` and `AccountsTests.swift` cover them. They are not parity failures: do not restore the old behavior.
 
 - **Order within a day:** by entry number. 2.9.1 uses the identifier, which is random. Only the intermediate running balances of that day change.
 - **Typed amounts:** `12,50`, `12.50` and `1.234,56` are valid. `1.234` is rejected as ambiguous, and scientific notation is not accepted.
@@ -110,11 +112,14 @@ Approved on 2026-12-15 with phases F1 and F3a. `DifferencesTests.swift`, `MoneyT
 - **Charts:** they use the local day and month, not UTC.
 - **Budget warning:** from exactly 80 % everywhere. 2.9.1 warns from 79.5 % in the reports. The percentage is truncated, so it never shows 80 % before the warning.
 - **Deleting an account used by a template:** it is archived, as when it has entries.
-- **New templates:** pending is a valid state. 2.9.1 stores `lastRun: null`, which its own server rejects.
+- **New templates:** the month of the source entry counts as generated. 2.9.1 leaves it pending and generates that entry again.
+- **Templates never generated:** pending is a valid state. 2.9.1 stores `lastRun: null`, which its own server rejects.
 - **Clock moved back:** recurring entries are not generated for a month earlier than the last one generated. 2.9.1 generates them again.
 - **Changing the type of an expense account:** it loses its budget. 2.9.1 keeps it without using it.
 - **Opening entry with more debts than money:** the difference goes to the debit side of Capital inicial. 2.9.1 omits that line and the entry does not balance.
 - **Editing an entry with an archived account:** the account is kept. 2.9.1 may replace it with another one silently.
+- **Account movements:** newest first. 2.9.1 shows the oldest first. The running balances are the same.
+- **Archived accounts:** they are visible and can be restored. 2.9.1 hides them and cannot restore them.
 - **Welcome screen:** shown only on first use. 2.9.1 shows it whenever there are no entries.
 
 ### Coexistence with 2.9.1

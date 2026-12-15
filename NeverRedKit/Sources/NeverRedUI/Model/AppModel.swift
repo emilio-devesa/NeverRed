@@ -33,6 +33,7 @@ public final class AppModel {
     }
 
     enum ChangeError: Error, Equatable {
+        case draft(DraftIssue)
         case ledger(LedgerError)
         case store(StoreError)
     }
@@ -48,7 +49,7 @@ public final class AppModel {
     private let currentTimeZone: @Sendable () -> TimeZone
     private var isStarting = false
     private var isStartingOver = false
-    private var lastChange: Task<ChangeError?, Never>?
+    private var lastChange: Task<Void, Never>?
 
     /// - Parameter store: `nil` si el sistema no da una carpeta de datos.
     init(
@@ -151,35 +152,37 @@ public final class AppModel {
     // MARK: Cambios
 
     /// Aplica un cambio y lo guarda. Los cambios van de uno en uno, en orden.
-    func change(
-        _ body: @escaping (inout LedgerDocument) throws(LedgerError) -> Void
-    ) async throws(ChangeError) {
+    @discardableResult
+    func change<Value: Sendable>(
+        _ body: @escaping (inout LedgerDocument) throws(LedgerError) -> Value
+    ) async throws(ChangeError) -> Value {
         let previous = lastChange
-        let task = Task { () -> ChangeError? in
-            _ = await previous?.value
+        let task = Task { () -> Result<Value, ChangeError> in
+            await previous?.value
             return await apply(body)
         }
-        lastChange = task
-        if let error = await task.value { throw error }
+        lastChange = Task { _ = await task.value }
+        return try await task.value.get()
     }
 
-    private func apply(
-        _ body: (inout LedgerDocument) throws(LedgerError) -> Void
-    ) async -> ChangeError? {
-        guard phase == .ready, let store else { return .store(.notOpen) }
+    private func apply<Value>(
+        _ body: (inout LedgerDocument) throws(LedgerError) -> Value
+    ) async -> Result<Value, ChangeError> {
+        guard phase == .ready, let store else { return .failure(.store(.notOpen)) }
         var updated = document
+        let value: Value
         do {
-            try body(&updated)
+            value = try body(&updated)
         } catch {
-            return .ledger(error)
+            return .failure(.ledger(error))
         }
         do {
             let result = try await store.save(updated)
             document = updated
             if result.isSnapshotMissing { notice = .snapshotMissing }
-            return nil
+            return .success(value)
         } catch {
-            return .store(error)
+            return .failure(.store(error))
         }
     }
 }
@@ -198,6 +201,17 @@ extension AppModel.Obstacle {
 // MARK: - Cambios de cada pantalla
 
 extension AppModel {
+    /// Guarda un borrador como asiento nuevo o en lugar del indicado.
+    func save(_ draft: some SavableDraft, replacing id: Entry.ID?) async throws(ChangeError) {
+        let content: BalancedLines
+        do {
+            content = try draft.content()
+        } catch {
+            throw .draft(error)
+        }
+        try await saveEntry(id, day: draft.day, description: draft.description, content: content)
+    }
+
     /// Crea un asiento, o cambia el indicado, y muestra su mes en el diario.
     func saveEntry(
         _ id: Entry.ID?, day: CalendarDay, description: String, content: BalancedLines
@@ -224,5 +238,83 @@ extension AppModel {
             document.profileName = name.trimmed
             document.currency = currency
         }
+    }
+
+    // MARK: Cuentas
+
+    /// Crea una cuenta o cambia la indicada, que sigue archivada si lo estaba.
+    func saveAccount(_ draft: AccountDraft, replacing id: Account.ID?) async throws(ChangeError) {
+        try await change { document throws(LedgerError) in
+            if let id {
+                guard let current = document.ledger.account(id) else { throw .unknownAccount(id) }
+                try document.ledger.updateAccount(
+                    draft.account(id: id, isArchived: current.isArchived))
+            } else {
+                try document.ledger.addAccount(draft.account(id: .random(), isArchived: false))
+            }
+        }
+    }
+
+    /// Borra la cuenta o, si algo la usa, la archiva.
+    @discardableResult
+    func removeAccount(_ id: Account.ID) async throws(ChangeError) -> Ledger.AccountRemoval {
+        let result = try await change { document throws(LedgerError) in
+            try document.ledger.removeAccount(id)
+        }
+        if result == .removed { navigator.accountsPath.removeAll { $0 == .account(id) } }
+        return result
+    }
+
+    func restoreAccount(_ id: Account.ID) async throws(ChangeError) {
+        try await change { document throws(LedgerError) in
+            guard let current = document.ledger.account(id) else { throw .unknownAccount(id) }
+            try document.ledger.updateAccount(
+                AccountDraft(current).account(id: id, isArchived: false))
+        }
+    }
+
+    /// Devuelve cuántas cuentas del plan base faltaban.
+    func addMissingBaseAccounts() async throws(ChangeError) -> Int {
+        try await change { document throws(LedgerError) in
+            try document.ledger.addMissingBaseAccounts().count
+        }
+    }
+
+    /// Guarda el límite mensual. Vacío o cero lo quita.
+    func saveBudget(_ draft: BudgetDraft, for id: Account.ID) async throws(ChangeError) {
+        let limit: Money?
+        do {
+            limit = try draft.limit()
+        } catch {
+            throw .draft(error)
+        }
+        try await change { document throws(LedgerError) in
+            try document.ledger.setBudget(limit, for: id)
+        }
+    }
+
+    // MARK: Recurrentes
+
+    func repeatMonthly(_ id: Entry.ID) async throws(ChangeError) -> RecurringTemplate {
+        try await change { document throws(LedgerError) in
+            try document.ledger.addTemplate(from: id)
+        }
+    }
+
+    func removeTemplate(_ id: RecurringTemplate.ID) async throws(ChangeError) {
+        try await change { document throws(LedgerError) in
+            try document.ledger.removeTemplate(id)
+        }
+    }
+
+    /// Genera los asientos pendientes del mes en curso y dice cuántos son.
+    func generateRecurring() async throws(ChangeError) -> Int {
+        refreshToday()
+        let month = today.month
+        let count = try await change { document throws(LedgerError) in
+            try document.ledger.generateRecurring(in: month).count
+        }
+        if count > 0 { navigator.showInJournal(today) }
+        return count
     }
 }

@@ -14,6 +14,7 @@ struct HomeView: View {
         List {
             Section { QuickButtons() }
             Section { figures }
+            BudgetAlerts()
             Section {
                 EquationView(totals: model.ledger.typeTotals())
             } header: {

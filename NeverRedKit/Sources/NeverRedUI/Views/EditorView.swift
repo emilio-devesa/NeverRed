@@ -1,7 +1,7 @@
 import NeverRedCore
 import SwiftUI
 
-/// Hoja para crear o cambiar un asiento.
+/// Hoja para crear o cambiar un asiento, una cuenta o un presupuesto.
 struct EditorView: View {
     let editor: Navigator.Editor
 
@@ -32,6 +32,16 @@ struct EditorView: View {
                     entry: entry, day: entry.day, description: entry.description,
                     separator: locale.amountSeparator),
                 editing: entry.id)
+        case .newAccount:
+            AccountForm(draft: AccountDraft(), editing: nil)
+        case .account(let account):
+            AccountForm(draft: AccountDraft(account), editing: account)
+        case .budget(let account):
+            BudgetForm(
+                account: account,
+                draft: BudgetDraft(
+                    amount: model.ledger.budgets[account.id]?
+                        .inputText(separator: locale.amountSeparator) ?? ""))
         }
     }
 }
@@ -71,7 +81,12 @@ private struct QuickEntryView: View {
                 DayPicker(title: .entryDate, day: $draft.day)
             }
         }
-        .modifier(EntryForm(title: draft.kind.title, draft: draft, height: 300))
+        .modifier(
+            SheetForm(title: draft.kind.title, issue: draft.issue, height: 300) {
+                () async throws(AppModel.ChangeError) in
+                try await model.save(draft, replacing: nil)
+            }
+        )
         .onAppear { isAmountFocused = true }
     }
 
@@ -142,7 +157,12 @@ private struct EntryView: View {
                 Text(.entryTotals)
             }
         }
-        .modifier(EntryForm(title: title, draft: draft, editing: editing))
+        .modifier(
+            SheetForm(title: title, issue: draft.issue, height: 460) {
+                () async throws(AppModel.ChangeError) in
+                try await model.save(draft, replacing: editing)
+            }
+        )
     }
 
     private func position(of line: EntryDraft.Line) -> Int {
@@ -185,79 +205,6 @@ private struct TotalRow: View {
                 .monospacedDigit()
         } label: {
             Text(title)
-        }
-    }
-}
-
-/// Parte común de los dos editores: aviso, botones y guardado. Si el guardado
-/// falla, la hoja sigue abierta con lo escrito.
-private struct EntryForm<Draft: SavableDraft>: ViewModifier {
-    let title: LocalizedStringResource
-    let draft: Draft
-    var editing: Entry.ID?
-    /// Alto de la hoja en el Mac. En el iPhone ocupa la pantalla.
-    var height: CGFloat = 460
-
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var problem: LocalizedStringResource?
-    @State private var isSaving = false
-
-    func body(content form: Content) -> some View {
-        form
-            .formStyle(.grouped)
-            .safeAreaInset(edge: .bottom) {
-                if let message = problem ?? issue?.message(model.document.currency) {
-                    IssueText(message)
-                        .font(.callout)
-                        .padding(.horizontal)
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity)
-                        .background(.bar)
-                }
-            }
-            .navigationTitle(Text(title))
-            #if os(iOS)
-                .navigationBarTitleDisplayMode(.inline)
-            #else
-                .frame(width: 480, height: height)
-            #endif
-            .interactiveDismissDisabled()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(.actionCancel) { dismiss() }
-                        .disabled(isSaving)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(.actionSave, action: save)
-                        .disabled(issue != nil || isSaving)
-                        .accessibilityIdentifier("entry.save")
-                }
-            }
-    }
-
-    private var issue: DraftIssue? { draft.issue }
-
-    private func save() {
-        problem = nil
-        let content: BalancedLines
-        do {
-            content = try draft.content()
-        } catch {
-            problem = error.message(model.document.currency)
-            return
-        }
-        let (day, description) = (draft.day, draft.description)
-        isSaving = true
-        Task {
-            do throws(AppModel.ChangeError) {
-                try await model.saveEntry(
-                    editing, day: day, description: description, content: content)
-                dismiss()
-            } catch {
-                problem = error.message(model.document.currency)
-            }
-            isSaving = false
         }
     }
 }

@@ -60,6 +60,19 @@ struct StartingLedgerTests {
         #expect(throws: LedgerError.amountTooLarge) { try start(cash: maximum, bank: maximum) }
     }
 
+    @Test func missingBaseAccountsAreAdded() throws {
+        var ledger = try start(cash: 100)
+        #expect(try ledger.addMissingBaseAccounts().isEmpty)
+        let cash = try #require(ledger.accounts.first { $0.code == "570" })
+        let health = try #require(ledger.accounts.first { $0.code == "604" })
+        // Archivada: sigue existiendo, así que no se repite ni se recupera.
+        #expect(try ledger.removeAccount(cash.id) == .archived)
+        #expect(try ledger.removeAccount(health.id) == .removed)
+        #expect(try ledger.addMissingBaseAccounts().map(\.code) == ["604"])
+        #expect(ledger.accounts.count == 13)
+        #expect(ledger.account(cash.id)?.isArchived == true)
+    }
+
     @Test func todayAlwaysGivesADay() throws {
         let now = try Date("2026-12-14T23:30:00Z", strategy: .iso8601)
         let madrid = try #require(TimeZone(identifier: "Europe/Madrid"))

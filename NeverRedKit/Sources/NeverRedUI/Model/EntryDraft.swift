@@ -5,6 +5,7 @@ import NeverRedStore
 /// Por qué un borrador todavía no se puede guardar.
 enum DraftIssue: Error, Equatable {
     case missingDescription
+    case missingAccountName
     case missingAccount
     case missingAmount
     case sameAccount
@@ -201,8 +202,11 @@ extension String {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
     var hasText: Bool { !trimmed.isEmpty }
 
+    /// Contiene ese texto, sin distinguir mayúsculas ni acentos.
+    func matches(_ query: String) -> Bool { localizedStandardContains(query.trimmed) }
+
     /// Importe escrito, o `nil` si el campo está vacío.
-    fileprivate func optionalMoney() throws(DraftIssue) -> Money? {
+    func optionalMoney() throws(DraftIssue) -> Money? {
         do {
             return try Money(userInput: self)
         } catch .empty {

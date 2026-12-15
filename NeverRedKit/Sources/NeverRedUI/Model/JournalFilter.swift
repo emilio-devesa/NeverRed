@@ -13,7 +13,7 @@ struct JournalFilter: Equatable {
     var range: DayRange?
     var query = ""
 
-    var isSearching: Bool { !trimmedQuery.isEmpty }
+    var isSearching: Bool { query.hasText }
 
     /// Asientos del más reciente al más antiguo.
     func entries(in ledger: Ledger) -> [Entry] {
@@ -33,22 +33,17 @@ struct JournalFilter: Equatable {
         return first...last
     }
 
-    private var trimmedQuery: String {
-        query.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
     private func isInPeriod(_ day: CalendarDay) -> Bool {
         if let range { return range.first <= day && day <= range.last }
         return day.month == month
     }
 
-    /// Busca en la descripción y en los nombres de las cuentas, sin distinguir
-    /// mayúsculas ni acentos.
+    /// Busca en la descripción y en los nombres de las cuentas.
     private func matches(_ entry: Entry, _ names: [Account.ID: String]) -> Bool {
         guard isSearching else { return true }
-        return entry.description.localizedStandardContains(trimmedQuery)
+        return entry.description.matches(query)
             || entry.lines.contains {
-                names[$0.account]?.localizedStandardContains(trimmedQuery) == true
+                names[$0.account]?.matches(query) == true
             }
     }
 }

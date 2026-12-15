@@ -189,7 +189,10 @@ extension Ledger {
 // MARK: - Plantillas recurrentes
 
 extension Ledger {
-    /// Crea una plantilla mensual pendiente a partir de un asiento.
+    /// Crea una plantilla mensual a partir de un asiento.
+    ///
+    /// El mes del asiento cuenta como generado, porque el propio asiento ya es
+    /// el de ese mes. La 2.9.1 lo dejaba pendiente y lo duplicaba.
     ///
     /// Como en la 2.9.1, no admite dos plantillas con la misma descripción.
     @discardableResult
@@ -204,7 +207,7 @@ extension Ledger {
         let template = try RecurringTemplate(
             id: id, description: entry.description,
             dayOfMonth: min(entry.day.day, RecurringTemplate.validDays.upperBound),
-            content: entry.content)
+            content: entry.content, lastGenerated: entry.day.month)
         templates.append(template)
         return template
     }

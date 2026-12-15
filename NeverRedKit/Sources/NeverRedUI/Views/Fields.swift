@@ -30,6 +30,22 @@ struct AmountField: View {
     }
 }
 
+/// Importe con la divisa del libro y cifras alineadas.
+struct AmountText: View {
+    private let amount: Money
+
+    @Environment(AppModel.self) private var model
+
+    init(_ amount: Money) {
+        self.amount = amount
+    }
+
+    var body: some View {
+        Text(verbatim: amount.formatted(model.document.currency))
+            .monospacedDigit()
+    }
+}
+
 struct CurrencyPicker: View {
     @Binding var selection: CurrencyCode
 

@@ -1,6 +1,441 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "account.actions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acciones"
+          }
+        }
+      }
+    },
+    "account.all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todo"
+          }
+        }
+      }
+    },
+    "account.archive" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivar"
+          }
+        }
+      }
+    },
+    "account.archived" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuenta archivada"
+          }
+        }
+      }
+    },
+    "account.balance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo actual"
+          }
+        }
+      }
+    },
+    "account.closing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo final"
+          }
+        }
+      }
+    },
+    "account.code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Código"
+          }
+        }
+      }
+    },
+    "account.code.example" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opcional. Ej. 574"
+          }
+        }
+      }
+    },
+    "account.delete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar cuenta"
+          }
+        }
+      }
+    },
+    "account.delete.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar esta cuenta?"
+          }
+        }
+      }
+    },
+    "account.delete.text" : {
+      "comment" : "name: código y nombre de la cuenta",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%(name)@» no tiene asientos. No se puede deshacer."
+          }
+        }
+      }
+    },
+    "account.edit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar cuenta"
+          }
+        }
+      }
+    },
+    "account.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin movimientos"
+          }
+        }
+      }
+    },
+    "account.monthly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por mes"
+          }
+        }
+      }
+    },
+    "account.movements" : {
+      "comment" : "Número de movimientos que se ven",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%(count)lld movimiento"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%(count)lld movimientos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "account.name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre"
+          }
+        }
+      }
+    },
+    "account.name.example" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ej. Cuenta conjunta"
+          }
+        }
+      }
+    },
+    "account.nature.credit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aumenta por el haber."
+          }
+        }
+      }
+    },
+    "account.nature.debit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aumenta por el debe."
+          }
+        }
+      }
+    },
+    "account.new" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nueva cuenta"
+          }
+        }
+      }
+    },
+    "account.opening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo inicial"
+          }
+        }
+      }
+    },
+    "account.period" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Periodo"
+          }
+        }
+      }
+    },
+    "account.restore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recuperar"
+          }
+        }
+      }
+    },
+    "account.running" : {
+      "comment" : "amount: saldo de la cuenta después del movimiento",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo %(amount)@"
+          }
+        }
+      }
+    },
+    "account.search" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descripción"
+          }
+        }
+      }
+    },
+    "account.type" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tipo"
+          }
+        }
+      }
+    },
+    "account.type.budget" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dejará de ser de gasto y perderá su presupuesto."
+          }
+        }
+      }
+    },
+    "account.type.warning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta cuenta ya tiene asientos: al cambiar el tipo cambian su saldo y todos los informes."
+          }
+        }
+      }
+    },
+    "accounts.archived" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivadas"
+          }
+        }
+      }
+    },
+    "accounts.archived.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pueden elegir en asientos nuevos, pero siguen contando en todos los totales."
+          }
+        }
+      }
+    },
+    "accounts.basePlan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recuperar plan base"
+          }
+        }
+      }
+    },
+    "accounts.basePlan.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir las que falten"
+          }
+        }
+      }
+    },
+    "accounts.basePlan.added" : {
+      "comment" : "Cuentas base que faltaban",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se ha añadido %(count)lld cuenta."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se han añadido %(count)lld cuentas."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "accounts.basePlan.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Añadir las cuentas del plan base que falten?"
+          }
+        }
+      }
+    },
+    "accounts.basePlan.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No falta ninguna cuenta del plan base."
+          }
+        }
+      }
+    },
+    "accounts.basePlan.text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No cambia tus cuentas ni tus asientos. Si cambiaste el nombre o el código de una cuenta base, se añadirá otra con los originales."
+          }
+        }
+      }
+    },
+    "accounts.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin cuentas"
+          }
+        }
+      }
+    },
     "action.cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -52,6 +487,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aceptar"
+          }
+        }
+      }
+    },
+    "action.repeat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repetir cada mes"
           }
         }
       }
@@ -206,6 +652,164 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tus datos están dañados"
+          }
+        }
+      }
+    },
+    "budget.alerts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presupuestos al límite"
+          }
+        }
+      }
+    },
+    "budget.all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver presupuestos"
+          }
+        }
+      }
+    },
+    "budget.edit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar presupuesto"
+          }
+        }
+      }
+    },
+    "budget.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay cuentas de gasto"
+          }
+        }
+      }
+    },
+    "budget.exceeded" : {
+      "comment" : "amount: exceso sobre el límite",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Superado por %(amount)@"
+          }
+        }
+      }
+    },
+    "budget.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca una cuenta para fijar su límite mensual. Avisa desde el 80 %."
+          }
+        }
+      }
+    },
+    "budget.limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Límite mensual"
+          }
+        }
+      }
+    },
+    "budget.limit.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déjalo vacío para quitar el límite."
+          }
+        }
+      }
+    },
+    "budget.month" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presupuesto de este mes"
+          }
+        }
+      }
+    },
+    "budget.spent" : {
+      "comment" : "spent: gastado este mes, sin límite fijado",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%(spent)@"
+          }
+        }
+      }
+    },
+    "budget.spentOf" : {
+      "comment" : "Gastado este mes y límite",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%(spent)@ de %(limit)@"
+          }
+        }
+      }
+    },
+    "budget.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presupuestos"
+          }
+        }
+      }
+    },
+    "budget.unlimited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin límite"
+          }
+        }
+      }
+    },
+    "budget.used" : {
+      "comment" : "percentage: de 0 a 100",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%(percentage)lld %% usado"
           }
         }
       }
@@ -677,6 +1281,17 @@
         }
       }
     },
+    "issue.account.name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta el nombre de la cuenta."
+          }
+        }
+      }
+    },
     "issue.amount.ambiguous" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -772,6 +1387,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El origen y el destino son la misma cuenta."
+          }
+        }
+      }
+    },
+    "issue.template.exists" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya hay un asiento recurrente con esa descripción."
           }
         }
       }
@@ -1165,6 +1791,212 @@
         }
       }
     },
+    "recurring.added" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se repetirá cada mes"
+          }
+        }
+      }
+    },
+    "recurring.added.text" : {
+      "comment" : "day: día del mes, de 1 a 28",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El día %(day)lld. El mes de este asiento ya cuenta como hecho."
+          }
+        }
+      }
+    },
+    "recurring.day" : {
+      "comment" : "day: día del mes, de 1 a 28",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El día %(day)lld"
+          }
+        }
+      }
+    },
+    "recurring.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin asientos recurrentes"
+          }
+        }
+      }
+    },
+    "recurring.empty.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantén pulsado un asiento del diario, o usa el clic derecho en el Mac, y elige «Repetir cada mes»."
+          }
+        }
+      }
+    },
+    "recurring.generate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generar pendientes"
+          }
+        }
+      }
+    },
+    "recurring.generate.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crea los asientos de este mes que falten. Repetirlo no los duplica."
+          }
+        }
+      }
+    },
+    "recurring.generated" : {
+      "comment" : "Asientos recurrentes generados",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se ha creado %(count)lld asiento."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se han creado %(count)lld asientos."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "recurring.nothing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada pendiente este mes"
+          }
+        }
+      }
+    },
+    "recurring.pending" : {
+      "comment" : "Asientos recurrentes sin generar este mes",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%(count)lld pendiente"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%(count)lld pendientes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "recurring.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dejar de repetir"
+          }
+        }
+      }
+    },
+    "recurring.remove.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Dejar de repetir este asiento?"
+          }
+        }
+      }
+    },
+    "recurring.remove.text" : {
+      "comment" : "description: descripción de la plantilla",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%(description)@» no se generará más. Los asientos ya creados se conservan."
+          }
+        }
+      }
+    },
+    "recurring.status.done" : {
+      "comment" : "month: último mes generado, como «diciembre de 2026»",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hecho: %(month)@"
+          }
+        }
+      }
+    },
+    "recurring.status.pending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendiente"
+          }
+        }
+      }
+    },
+    "recurring.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asientos recurrentes"
+          }
+        }
+      }
+    },
     "save.diskFull" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1194,6 +2026,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se ha guardado"
+          }
+        }
+      }
+    },
+    "section.accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuentas"
           }
         }
       }
@@ -1238,6 +2081,116 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajustes"
+          }
+        }
+      }
+    },
+    "type.asset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activo"
+          }
+        }
+      }
+    },
+    "type.asset.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que tienes: efectivo, bancos, ahorros."
+          }
+        }
+      }
+    },
+    "type.equity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Patrimonio"
+          }
+        }
+      }
+    },
+    "type.equity.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que tenías al empezar."
+          }
+        }
+      }
+    },
+    "type.expense" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gasto"
+          }
+        }
+      }
+    },
+    "type.expense.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En qué se va el dinero."
+          }
+        }
+      }
+    },
+    "type.income" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingreso"
+          }
+        }
+      }
+    },
+    "type.income.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De dónde viene el dinero que ganas."
+          }
+        }
+      }
+    },
+    "type.liability" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasivo"
+          }
+        }
+      }
+    },
+    "type.liability.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que debes: tarjetas, préstamos."
           }
         }
       }

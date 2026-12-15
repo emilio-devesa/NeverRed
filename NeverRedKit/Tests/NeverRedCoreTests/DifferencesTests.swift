@@ -107,14 +107,24 @@ struct DifferencesTests {
     }
 
     /// La 2.9.1 guardaba una marca vacía que su propio servidor rechazaba.
-    @Test func newTemplateIsPending() throws {
+    /// Aquí es un estado válido: lo tienen las plantillas nunca generadas.
+    @Test func templateWithoutMarkIsPending() throws {
+        let template = try RecurringTemplate(
+            id: .random(), description: "a", dayOfMonth: 1,
+            content: transfer(1, to: "comida", from: "banco"))
+        #expect(template.lastGenerated == nil)
+        #expect(template.isPending(in: try month("2026-12")))
+    }
+
+    /// La 2.9.1 volvía a generar el asiento del que salía la plantilla.
+    @Test func sourceEntryCountsAsGenerated() throws {
         var ledger = try sampleLedger()
         let entry = try ledger.addEntry(
             day: day("2026-12-01"), description: "a",
             content: transfer(1, to: "comida", from: "banco"))
-        let template = try ledger.addTemplate(from: entry.id)
-        #expect(template.lastGenerated == nil)
-        #expect(template.isPending(in: try month("2026-12")))
+        #expect(try ledger.addTemplate(from: entry.id).lastGenerated?.iso == "2026-12")
+        #expect(try ledger.generateRecurring(in: month("2026-12")).isEmpty)
+        #expect(try ledger.generateRecurring(in: month("2027-01")).count == 1)
     }
 
     /// La 2.9.1 comparaba solo si el mes era distinto: con el reloj atrasado

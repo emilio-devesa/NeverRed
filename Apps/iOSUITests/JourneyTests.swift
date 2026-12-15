@@ -72,11 +72,11 @@ final class JourneyTests: XCTestCase {
         capture("02 inicio")
 
         tap("home.quick-expense", in: app)
-        XCTAssertFalse(app.buttons["entry.save"].isEnabled)
+        XCTAssertFalse(app.buttons["sheet.save"].isEnabled)
         type("12,50", into: "quick.amount", in: app)
         type("Pan y leche", into: "entry.description", in: app)
         capture("03 gasto")
-        app.buttons["entry.save"].tap()
+        app.buttons["sheet.save"].tap()
 
         // El espacio antes del símbolo no es uno normal: se busca solo la cifra.
         let balance = app.staticTexts.matching(
@@ -99,7 +99,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Editar asiento"].waitForExistence(timeout: 5))
         capture("05 editor")
         type("1", into: "entry.amount", in: app)
-        XCTAssertFalse(app.buttons["entry.save"].isEnabled)
+        XCTAssertFalse(app.buttons["sheet.save"].isEnabled)
         XCTAssertTrue(element("issue", in: app).exists)
         app.buttons["Cancelar"].tap()
 
@@ -136,6 +136,79 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(entry.waitForExistence(timeout: 5))
     }
 
+    /// Presupuesto con aviso en Inicio, movimientos de una cuenta y recurrentes.
+    func testAccountsBudgetsAndRecurring() throws {
+        let app = launch()
+        XCTAssertTrue(element("welcome.start", in: app).waitForExistence(timeout: 10))
+        finishWelcome(in: app)
+        tap("home.quick-expense", in: app)
+        type("90", into: "quick.amount", in: app)
+        type("Compra", into: "entry.description", in: app)
+        app.buttons["sheet.save"].tap()
+
+        // Presupuesto de 100 para una cuenta con 90 gastados.
+        app.tabBars.buttons["Cuentas"].tap()
+        XCTAssertTrue(app.navigationBars["Cuentas"].waitForExistence(timeout: 5))
+        capture("21 cuentas")
+        tap("accounts.budgets", in: app)
+        tap("budget.601", in: app)
+        type("100", into: "budget.limit", in: app)
+        app.buttons["sheet.save"].tap()
+        let warning = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS '90' AND label CONTAINS 'usado'")
+        ).firstMatch
+        XCTAssertTrue(warning.waitForExistence(timeout: 5))
+        capture("22 presupuestos")
+        app.tabBars.buttons["Inicio"].tap()
+        XCTAssertTrue(app.staticTexts["Presupuestos al límite"].waitForExistence(timeout: 5))
+        capture("23 aviso")
+        let seeBudgets = app.buttons["Ver presupuestos"]
+        for _ in 0..<6 where !seeBudgets.isHittable { app.swipeUp() }
+        seeBudgets.tap()
+        XCTAssertTrue(app.navigationBars["Presupuestos"].waitForExistence(timeout: 5))
+
+        // Cuenta nueva: se crea y se elimina.
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("accounts.add", in: app)
+        XCTAssertFalse(app.buttons["sheet.save"].isEnabled)
+        type("Cuenta nueva", into: "account.name", in: app)
+        capture("24 cuenta nueva")
+        app.buttons["sheet.save"].tap()
+        let created = app.staticTexts["Cuenta nueva"]
+        XCTAssertTrue(created.waitForExistence(timeout: 5))
+        created.tap()
+        tap("account.actions", in: app)
+        app.buttons["Eliminar cuenta"].tap()
+        app.buttons["Eliminar"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Cuentas"].waitForExistence(timeout: 5))
+        XCTAssertTrue(created.waitForNonExistence(timeout: 5))
+
+        // Movimientos del banco, que al tener asientos se archiva.
+        app.staticTexts["Banco cuenta principal"].tap()
+        XCTAssertTrue(app.staticTexts["2 movimientos"].waitForExistence(timeout: 5))
+        app.buttons["Por mes"].tap()
+        XCTAssertTrue(app.staticTexts["Saldo inicial"].waitForExistence(timeout: 5))
+        capture("25 movimientos")
+        tap("account.actions", in: app)
+        app.buttons["Archivar"].tap()
+        XCTAssertTrue(app.staticTexts["Cuenta archivada"].waitForExistence(timeout: 5))
+
+        // Recurrente: el mes del asiento ya cuenta como hecho.
+        app.tabBars.buttons["Diario"].tap()
+        let entry = app.buttons.containing(
+            NSPredicate(format: "label CONTAINS 'Compra'")
+        ).firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        entry.press(forDuration: 1)
+        app.buttons["Repetir cada mes"].firstMatch.tap()
+        XCTAssertTrue(app.alerts["Se repetirá cada mes"].waitForExistence(timeout: 5))
+        app.alerts.buttons["Aceptar"].tap()
+        tap("journal.recurring", in: app)
+        XCTAssertTrue(app.staticTexts["Nada pendiente este mes"].waitForExistence(timeout: 5))
+        XCTAssertFalse(element("recurring.generate", in: app).exists)
+        capture("26 recurrentes")
+    }
+
     /// Las mismas pantallas en oscuro y con la letra más grande.
     func testDarkModeAndLargestText() throws {
         XCUIDevice.shared.appearance = .dark
@@ -148,12 +221,18 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Hola"].waitForExistence(timeout: 5))
         capture("12 inicio")
         tap("home.quick-expense", in: app)
-        XCTAssertTrue(app.buttons["entry.save"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["sheet.save"].waitForExistence(timeout: 5))
         capture("13 gasto")
         app.buttons["Cancelar"].tap()
         app.tabBars.buttons["Diario"].tap()
         XCTAssertTrue(app.navigationBars["Diario"].waitForExistence(timeout: 5))
         capture("14 diario")
+        app.tabBars.buttons["Cuentas"].tap()
+        XCTAssertTrue(app.navigationBars["Cuentas"].waitForExistence(timeout: 5))
+        capture("15 cuentas")
+        tap("accounts.budgets", in: app)
+        XCTAssertTrue(app.navigationBars["Presupuestos"].waitForExistence(timeout: 5))
+        capture("16 presupuestos")
     }
 
     /// Auditoría de accesibilidad de Xcode en cada pantalla.
@@ -168,11 +247,17 @@ final class JourneyTests: XCTestCase {
         finishWelcome(in: app)
         try app.performAccessibilityAudit(for: Self.audits)
         tap("home.new", in: app)
-        XCTAssertTrue(app.buttons["entry.save"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["sheet.save"].waitForExistence(timeout: 5))
         try app.performAccessibilityAudit(for: Self.audits)
         app.buttons["Cancelar"].tap()
         app.tabBars.buttons["Diario"].tap()
         XCTAssertTrue(app.navigationBars["Diario"].waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit(for: Self.audits)
+        app.tabBars.buttons["Cuentas"].tap()
+        XCTAssertTrue(app.navigationBars["Cuentas"].waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit(for: Self.audits)
+        app.staticTexts["Banco cuenta principal"].tap()
+        XCTAssertTrue(element("account.actions", in: app).waitForExistence(timeout: 5))
         try app.performAccessibilityAudit(for: Self.audits)
     }
 }

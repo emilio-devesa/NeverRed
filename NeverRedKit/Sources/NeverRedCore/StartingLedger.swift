@@ -40,6 +40,19 @@ extension Account {
 }
 
 extension Ledger {
+    /// Añade las cuentas del plan base que falten y las devuelve.
+    ///
+    /// Como en la 2.9.1, una cuenta falta si ninguna tiene su código y su
+    /// nombre. No cambia ni recupera las que ya existen.
+    @discardableResult
+    public mutating func addMissingBaseAccounts() throws(LedgerError) -> [Account] {
+        let missing = try Account.basePlan().filter { base in
+            !accounts.contains { $0.code == base.code && $0.name == base.name }
+        }
+        for account in missing { try addAccount(account) }
+        return missing
+    }
+
     /// Libro nuevo con el plan base y, si hay saldos, un asiento de apertura.
     ///
     /// La diferencia entre lo que se tiene y lo que se debe va a Capital

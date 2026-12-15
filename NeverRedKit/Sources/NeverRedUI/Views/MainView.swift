@@ -10,14 +10,19 @@ struct MainView: View {
         @Bindable var navigator = model.navigator
         TabView(selection: $navigator.section) {
             Tab(value: Navigator.Section.home) {
-                NavigationStack { HomeView() }
+                SectionStack(path: $navigator.homePath) { HomeView() }
             } label: {
                 Label(.sectionHome, systemImage: "house")
             }
             Tab(value: Navigator.Section.journal) {
-                NavigationStack { JournalView() }
+                SectionStack(path: $navigator.journalPath) { JournalView() }
             } label: {
                 Label(.sectionJournal, systemImage: "book")
+            }
+            Tab(value: Navigator.Section.accounts) {
+                SectionStack(path: $navigator.accountsPath) { AccountsView() }
+            } label: {
+                Label(.sectionAccounts, systemImage: "list.bullet.rectangle")
             }
         }
         .tabViewStyle(.sidebarAdaptable)
@@ -53,6 +58,24 @@ struct MainView: View {
             model.notice != nil && model.navigator.editor == nil
         } set: {
             if !$0 { model.notice = nil }
+        }
+    }
+}
+
+/// Navegación de una sección.
+private struct SectionStack<Root: View>: View {
+    @Binding var path: [Navigator.Route]
+    @ViewBuilder let root: Root
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            root.navigationDestination(for: Navigator.Route.self) { route in
+                switch route {
+                case .account(let id): AccountDetailView(id: id)
+                case .budgets: BudgetsView()
+                case .recurring: RecurringView()
+                }
+            }
         }
     }
 }

@@ -13,6 +13,8 @@ struct LocalizationTests {
         #expect(String(localized: .homeGreeting(name: "Ana")) == "Hola, Ana")
         #expect(String(localized: .journalCount(count: 1)) == "1 asiento")
         #expect(String(localized: .journalCount(count: 2)) == "2 asientos")
+        #expect(String(localized: .budgetUsed(percentage: 80)) == "80 % usado")
+        #expect(String(localized: .recurringGenerated(count: 1)) == "Se ha creado 1 asiento.")
     }
 
     @Test func everyProblemHasAMessage() throws {
@@ -24,6 +26,7 @@ struct LocalizationTests {
             .missingDescription, .missingAccount, .missingAmount, .sameAccount,
             .amount(.ambiguousSeparator), .amount(.tooManyDecimals), .amount(.tooLarge),
             .amount(.malformed), .amount(.negative), .ledger(.tooFewLines),
+            .missingAccountName, .ledger(.templateAlreadyExists(.random())),
         ]
         let texts = issues.map { String(localized: $0.message(.euro)) }
         #expect(Set(texts).count == issues.count)

@@ -20,6 +20,7 @@ struct JournalView: View {
                     DayPicker(title: .journalFrom, day: rangeBinding(range, \.first))
                     DayPicker(title: .journalTo, day: rangeBinding(range, \.last))
                 }
+                RecurringLink()
             }
             if entries.isEmpty {
                 emptyMessage(navigator.journal)

@@ -65,6 +65,8 @@ struct EntryActions: ViewModifier {
     @Environment(AppModel.self) private var model
     @State private var isConfirming = false
     @State private var problem: LocalizedStringResource?
+    @State private var template: RecurringTemplate?
+    @State private var isShowingTemplate = false
 
     func body(content: Content) -> some View {
         content
@@ -73,12 +75,15 @@ struct EntryActions: ViewModifier {
                     model.navigator.editor = .edit(entry)
                 }
                 Button(.actionDuplicate, systemImage: "plus.square.on.square", action: duplicate)
+                Button(.actionRepeat, systemImage: "repeat", action: repeatMonthly)
                 Divider()
                 deleteButton
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 deleteButton
                 Button(.actionDuplicate, systemImage: "plus.square.on.square", action: duplicate)
+                Button(.actionRepeat, systemImage: "repeat", action: repeatMonthly)
+                    .tint(.indigo)
             }
             .confirmationDialog(
                 Text(.entryDeleteConfirm), isPresented: $isConfirming, titleVisibility: .visible
@@ -91,17 +96,13 @@ struct EntryActions: ViewModifier {
                         description: entry.description,
                         amount: entry.total.formatted(model.document.currency)))
             }
+            .failureAlert($problem)
             .alert(
-                Text(.saveFailedTitle),
-                isPresented: Binding {
-                    problem != nil
-                } set: {
-                    if !$0 { problem = nil }
-                }
-            ) {
+                Text(.recurringAdded), isPresented: $isShowingTemplate, presenting: template
+            ) { _ in
                 Button(.actionOk) {}
-            } message: {
-                if let problem { Text(problem) }
+            } message: { template in
+                Text(.recurringAddedText(day: template.dayOfMonth))
             }
     }
 
@@ -113,6 +114,17 @@ struct EntryActions: ViewModifier {
 
     private func duplicate() {
         model.navigator.editor = .duplicate(entry)
+    }
+
+    private func repeatMonthly() {
+        Task {
+            do throws(AppModel.ChangeError) {
+                template = try await model.repeatMonthly(entry.id)
+                isShowingTemplate = true
+            } catch {
+                problem = error.message(model.document.currency)
+            }
+        }
     }
 
     private func delete() {
