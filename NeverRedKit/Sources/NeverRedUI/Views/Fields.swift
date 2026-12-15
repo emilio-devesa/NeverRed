@@ -46,6 +46,61 @@ struct AmountText: View {
     }
 }
 
+/// Concepto con su importe.
+struct AmountRow: View {
+    private let title: LocalizedStringResource
+    private let amount: Money
+
+    init(_ title: LocalizedStringResource, _ amount: Money) {
+        self.title = title
+        self.amount = amount
+    }
+
+    var body: some View {
+        AdaptiveRow {
+            Text(title)
+        } trailing: {
+            AmountText(amount)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Elige entre todo el libro (`nil`) y un mes.
+struct PeriodPicker: View {
+    @Binding var month: CalendarMonth?
+
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Picker(selection: isMonthly) {
+            Text(.accountAll).tag(false)
+            Text(.accountMonthly).tag(true)
+        } label: {
+            Text(.accountPeriod)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        if let month {
+            MonthBar(
+                month: Binding {
+                    month
+                } set: {
+                    self.month = $0
+                }, today: model.today.month,
+                months: JournalFilter.months(in: model.ledger, today: model.today))
+        }
+    }
+
+    private var isMonthly: Binding<Bool> {
+        Binding {
+            month != nil
+        } set: {
+            month = $0 ? model.today.month : nil
+        }
+    }
+}
+
 struct CurrencyPicker: View {
     @Binding var selection: CurrencyCode
 
@@ -78,16 +133,11 @@ struct AccountPicker: View {
                 Text(.entryAccountNone).tag(Account.ID?.none)
             }
             ForEach(accounts) { account in
-                label(for: account).tag(Optional(account.id))
+                account.label.tag(Optional(account.id))
             }
         } label: {
             Text(title)
         }
-    }
-
-    private func label(for account: Account) -> Text {
-        account.isArchived
-            ? Text(.entryAccountArchived(name: account.title)) : Text(verbatim: account.title)
     }
 }
 
@@ -155,4 +205,9 @@ struct AdaptiveRow<Leading: View, Trailing: View>: View {
 
 extension Account {
     var title: String { code.isEmpty ? name : "\(code) · \(name)" }
+
+    /// Código y nombre, y si está archivada.
+    var label: Text {
+        isArchived ? Text(.entryAccountArchived(name: title)) : Text(verbatim: title)
+    }
 }

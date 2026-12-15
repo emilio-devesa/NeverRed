@@ -261,7 +261,7 @@ extension AppModel {
         let result = try await change { document throws(LedgerError) in
             try document.ledger.removeAccount(id)
         }
-        if result == .removed { navigator.accountsPath.removeAll { $0 == .account(id) } }
+        if result == .removed { navigator.close(id) }
         return result
     }
 

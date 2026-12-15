@@ -1,0 +1,284 @@
+import Charts
+import NeverRedCore
+import SwiftUI
+
+extension Color {
+    // Colores del sistema elegidos y ordenados para que se distingan con
+    // daltonismo. El verde y el rojo de la 2.9.1 se confunden entre sí.
+    static let income = Color.blue
+    static let expenses = Color.orange
+    static let accountSeries: [Color] = [.blue, .orange, .purple, .teal, .pink]
+}
+
+/// Ingresos y gastos de los últimos 6 meses, con las cifras de un mes.
+struct FlowSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var selection: String?
+
+    var body: some View {
+        let flows = model.ledger.monthlyFlows(through: model.today.month)
+        Section {
+            if flows.allSatisfy({ $0.income == .zero && $0.expenses == .zero }) {
+                Text(.flowEmpty).foregroundStyle(.secondary)
+            } else {
+                if let shown = flows.first(where: { $0.id == selection }) ?? flows.last {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(verbatim: shown.month.formatted()).font(.headline)
+                        chart(flows)
+                    }
+                    figures(shown)
+                }
+                DisclosureGroup {
+                    ForEach(flows.reversed()) { flow in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: flow.month.formatted()).font(.headline)
+                            AmountRow(.reportIncome, flow.income)
+                            AmountRow(.reportExpenses, flow.expenses)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                } label: {
+                    Text(.flowTable)
+                }
+            }
+        } header: {
+            Text(.flowTitle)
+        }
+    }
+
+    private func chart(_ flows: [MonthlyFlow]) -> some View {
+        Chart(flows) { flow in
+            bar(flow, "income", flow.income, .income)
+            bar(flow, "expenses", flow.expenses, .expenses)
+        }
+        .chartXAxis {
+            AxisMarks { value in
+                AxisValueLabel(collisionResolution: .greedy) {
+                    if let id = value.as(String.self),
+                        let flow = flows.first(where: { $0.id == id })
+                    {
+                        Text(verbatim: flow.month.shortName())
+                    }
+                }
+            }
+        }
+        .modifier(AmountAxis())
+        .modifier(PointSelection(selection: $selection))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(.flowChart))
+        .accessibilityIdentifier("home.chart")
+    }
+
+    private func bar(
+        _ flow: MonthlyFlow, _ kind: String, _ amount: Money, _ color: Color
+    ) -> some ChartContent {
+        BarMark(x: .value("month", flow.id), y: .value("amount", amount.plotted))
+            .position(by: .value("kind", kind))
+            .foregroundStyle(color)
+            .cornerRadius(3)
+            .opacity(selection == nil || selection == flow.id ? 1 : 0.4)
+    }
+
+    @ViewBuilder
+    private func figures(_ flow: MonthlyFlow) -> some View {
+        SeriesRow(color: .income, amount: flow.income) { Text(.reportIncome) }
+        SeriesRow(color: .expenses, amount: flow.expenses) { Text(.reportExpenses) }
+    }
+}
+
+/// Saldos de los últimos 180 días, con las cifras del día elegido.
+struct EvolutionChart: View {
+    let evolution: Evolution
+    let group: BalanceSeries.Group
+
+    @Environment(AppModel.self) private var model
+    @State private var selection: Int?
+
+    var body: some View {
+        let last = evolution.days.count - 1
+        let shown = min(max(selection ?? last, 0), last)
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: evolution.days[shown].formatted()).font(.headline)
+                .accessibilityIdentifier("evolution.day")
+            chart(shown: shown, last: last)
+        }
+        ForEach(evolution.lines) { line in
+            SeriesRow(
+                color: color(of: line.id), isDashed: line.id == .total,
+                amount: line.balances[shown]
+            ) {
+                name(of: line.id).fontWeight(line.id == .total ? .semibold : nil)
+            }
+        }
+    }
+
+    private func chart(shown: Int, last: Int) -> some View {
+        Chart {
+            ForEach(evolution.lines) { line in
+                ForEach(evolution.days.indices, id: \.self) { index in
+                    LineMark(
+                        x: .value("day", index),
+                        y: .value("balance", line.balances[index].plotted),
+                        series: .value("account", String(describing: line.id)))
+                }
+                .foregroundStyle(color(of: line.id))
+                .lineStyle(StrokeStyle(lineWidth: 2, dash: line.id == .total ? [6, 3] : []))
+                if selection != nil {
+                    PointMark(
+                        x: .value("day", shown),
+                        y: .value("balance", line.balances[shown].plotted)
+                    )
+                    .foregroundStyle(color(of: line.id))
+                }
+            }
+            if selection != nil {
+                RuleMark(x: .value("day", shown))
+                    .foregroundStyle(Color.secondary)
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+            }
+        }
+        .chartXScale(domain: 0...max(last, 1))
+        .chartXAxis {
+            AxisMarks(values: evolution.monthStarts) { value in
+                AxisGridLine()
+                AxisValueLabel(collisionResolution: .greedy) {
+                    if let index = value.as(Int.self) {
+                        Text(verbatim: evolution.days[index].month.shortName())
+                    }
+                }
+            }
+        }
+        .modifier(AmountAxis())
+        .modifier(PointSelection(selection: $selection))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(.evolutionChart))
+        .accessibilityIdentifier("evolution.chart")
+    }
+
+    private func color(of line: Evolution.Kind) -> Color {
+        switch line {
+        case .account:
+            evolution.lines.firstIndex { $0.id == line }.map { Color.accountSeries[$0] } ?? .gray
+        case .others: .gray
+        case .total: .primary
+        }
+    }
+
+    private func name(of line: Evolution.Kind) -> Text {
+        switch line {
+        case .account(let id): model.ledger.account(id)?.label ?? Text(verbatim: "")
+        case .others: Text(.evolutionOthers)
+        case .total: Text(group.totalName)
+        }
+    }
+}
+
+extension BalanceSeries.Group {
+    var totalName: LocalizedStringResource {
+        switch self {
+        case .assets: .homeNetWorth
+        case .liabilities: .evolutionTotalLiabilities
+        }
+    }
+}
+
+/// Elegir un punto de la gráfica para ver sus cifras.
+///
+/// En el iPhone se toca, o se mantiene pulsado y se arrastra, sin impedir el
+/// desplazamiento de la lista. Lo elegido se queda al levantar el dedo. En el
+/// Mac basta con pasar el puntero, y al apartarlo vuelve al último valor.
+private struct PointSelection<Value: Plottable & Sendable>: ViewModifier {
+    @Binding var selection: Value?
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+            content.chartGesture { chart in
+                SpatialTapGesture()
+                    .onEnded { select($0.location.x, in: chart) }
+                    .simultaneously(
+                        with: LongPressGesture(minimumDuration: 0.2)
+                            .sequenced(before: DragGesture(minimumDistance: 0))
+                            .onChanged {
+                                if case .second(_, let drag?) = $0 {
+                                    select(drag.location.x, in: chart)
+                                }
+                            })
+            }
+        #else
+            content.chartOverlay { chart in
+                GeometryReader { geometry in
+                    let start = chart.plotFrame.map { geometry[$0].minX } ?? 0
+                    Color.clear
+                        .contentShape(.rect)
+                        .onTapGesture { select($0.x - start, in: chart) }
+                        .onContinuousHover { phase in
+                            switch phase {
+                            case .active(let point): select(point.x - start, in: chart)
+                            case .ended: selection = nil
+                            }
+                        }
+                }
+            }
+        #endif
+    }
+
+    private func select(_ position: CGFloat, in chart: ChartProxy) {
+        if let value = chart.value(atX: position, as: Value.self) { selection = value }
+    }
+}
+
+/// Eje de importes y alto común de las gráficas.
+private struct AmountAxis: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @ScaledMetric private var height = 200.0
+
+    func body(content: Content) -> some View {
+        content
+            .chartYAxis {
+                AxisMarks { value in
+                    AxisGridLine()
+                    AxisValueLabel {
+                        if let amount = value.as(Double.self) {
+                            Text(verbatim: amount.axisText(model.document.currency))
+                        }
+                    }
+                }
+            }
+            .frame(height: min(height, 320))
+            // Con letra mayor, los ejes no dejan sitio a la gráfica. Las cifras
+            // de debajo sí crecen.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+/// Leyenda y cifra de una serie. El texto no lleva el color de la línea.
+private struct SeriesRow<Name: View>: View {
+    let color: Color
+    var isDashed = false
+    let amount: Money
+    @ViewBuilder let name: Name
+
+    var body: some View {
+        AdaptiveRow {
+            HStack(spacing: 8) {
+                Line()
+                    .stroke(color, style: StrokeStyle(lineWidth: 4, dash: isDashed ? [5, 3] : []))
+                    .frame(width: 18, height: 4)
+                    .accessibilityHidden(true)
+                name
+            }
+        } trailing: {
+            AmountText(amount)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private struct Line: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path { path in
+                path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            }
+        }
+    }
+}

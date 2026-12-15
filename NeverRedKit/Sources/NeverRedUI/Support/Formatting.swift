@@ -55,4 +55,21 @@ extension CalendarMonth {
             locale: locale, calendar: Calendar(identifier: .gregorian), timeZone: .gmt)
         return firstDay.date(in: .gmt).formatted(style.month(.wide).year())
     }
+
+    /// «dic», para los ejes de las gráficas.
+    func shortName(locale: Locale = .autoupdatingCurrent) -> String {
+        let style = Date.FormatStyle(
+            locale: locale, calendar: Calendar(identifier: .gregorian), timeZone: .gmt)
+        return firstDay.date(in: .gmt).formatted(style.month(.abbreviated))
+    }
+}
+
+extension Double {
+    /// Marca de un eje de importes. Las muy grandes se abrevian para que quepan.
+    func axisText(_ currency: CurrencyCode, locale: Locale = .autoupdatingCurrent) -> String {
+        let style = FloatingPointFormatStyle<Double>.Currency(code: currency.value, locale: locale)
+        return magnitude < 100_000
+            ? formatted(style.precision(.fractionLength(0...2)))
+            : formatted(style.notation(.compactName))
+    }
 }

@@ -1038,6 +1038,182 @@
         }
       }
     },
+    "evolution.assets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activos"
+          }
+        }
+      }
+    },
+    "evolution.chart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gráfica de saldos diarios. Debajo están las cifras."
+          }
+        }
+      }
+    },
+    "evolution.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin saldos en este periodo"
+          }
+        }
+      }
+    },
+    "evolution.group" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuentas"
+          }
+        }
+      }
+    },
+    "evolution.help.pointer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasa el puntero por la gráfica, o haz clic, para ver los saldos de otro día."
+          }
+        }
+      }
+    },
+    "evolution.help.touch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca la gráfica para ver los saldos de otro día."
+          }
+        }
+      }
+    },
+    "evolution.liabilities" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasivos"
+          }
+        }
+      }
+    },
+    "evolution.monthEnd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldos a fin de mes"
+          }
+        }
+      }
+    },
+    "evolution.others" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otras cuentas"
+          }
+        }
+      }
+    },
+    "evolution.period" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Últimos 180 días"
+          }
+        }
+      }
+    },
+    "evolution.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Evolución"
+          }
+        }
+      }
+    },
+    "evolution.totalLiabilities" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total de pasivos"
+          }
+        }
+      }
+    },
+    "flow.chart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gráfica de ingresos y gastos de los últimos 6 meses. Debajo están las cifras."
+          }
+        }
+      }
+    },
+    "flow.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin ingresos ni gastos en los últimos 6 meses."
+          }
+        }
+      }
+    },
+    "flow.table" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver los 6 meses"
+          }
+        }
+      }
+    },
+    "flow.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingresos y gastos"
+          }
+        }
+      }
+    },
     "home.assets" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1997,6 +2173,150 @@
         }
       }
     },
+    "report.balance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance general"
+          }
+        }
+      }
+    },
+    "report.balance.month" : {
+      "comment" : "month: mes y año, como «diciembre de 2026»",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance a fin de %(month)@"
+          }
+        }
+      }
+    },
+    "report.balanced" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activo − Pasivo = Patrimonio base + Resultado acumulado"
+          }
+        }
+      }
+    },
+    "report.cumulative" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resultado acumulado"
+          }
+        }
+      }
+    },
+    "report.equity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Patrimonio base"
+          }
+        }
+      }
+    },
+    "report.expenses" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gastos"
+          }
+        }
+      }
+    },
+    "report.income" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingresos"
+          }
+        }
+      }
+    },
+    "report.result" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resultado"
+          }
+        }
+      }
+    },
+    "report.result.even" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingresas lo mismo que gastas."
+          }
+        }
+      }
+    },
+    "report.result.negative" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gastas más de lo que ingresas."
+          }
+        }
+      }
+    },
+    "report.result.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin ingresos ni gastos."
+          }
+        }
+      }
+    },
+    "report.result.positive" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingresas más de lo que gastas."
+          }
+        }
+      }
+    },
+    "report.results" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resultados"
+          }
+        }
+      }
+    },
     "save.diskFull" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2063,6 +2383,17 @@
         }
       }
     },
+    "section.reports" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Informes"
+          }
+        }
+      }
+    },
     "settings.profile" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2081,6 +2412,51 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajustes"
+          }
+        }
+      }
+    },
+    "trial.balanced" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El debe y el haber suman lo mismo."
+          }
+        }
+      }
+    },
+    "trial.sums" : {
+      "comment" : "Sumas de una cuenta",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Debe %(debit)@ · Haber %(credit)@"
+          }
+        }
+      }
+    },
+    "trial.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance de comprobación"
+          }
+        }
+      }
+    },
+    "trial.totals" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sumas"
           }
         }
       }

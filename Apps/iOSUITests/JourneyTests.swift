@@ -209,6 +209,61 @@ final class JourneyTests: XCTestCase {
         capture("26 recurrentes")
     }
 
+    /// Gráfica de Inicio, resultados, balance, evolución y comprobación.
+    func testReports() throws {
+        let app = launch()
+        XCTAssertTrue(element("welcome.start", in: app).waitForExistence(timeout: 10))
+        finishWelcome(in: app)
+        XCTAssertFalse(element("home.chart", in: app).exists)
+        tap("home.quick-expense", in: app)
+        type("90", into: "quick.amount", in: app)
+        type("Compra", into: "entry.description", in: app)
+        app.buttons["sheet.save"].tap()
+        let chart = element("home.chart", in: app)
+        for _ in 0..<6 where !(chart.exists && chart.isHittable) { app.swipeUp() }
+        XCTAssertTrue(chart.isHittable)
+        app.swipeUp()
+        capture("31 grafica")
+
+        app.tabBars.buttons["Informes"].tap()
+        XCTAssertTrue(app.navigationBars["Informes"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Gastas más de lo que ingresas."].exists)
+        capture("32 informes")
+        app.buttons["Por mes"].tap()
+        let monthly = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH[c] 'Balance a fin de'")
+        ).firstMatch
+        XCTAssertTrue(monthly.waitForExistence(timeout: 5))
+        capture("33 informes del mes")
+
+        tap("reports.evolution", in: app)
+        XCTAssertTrue(element("evolution.chart", in: app).waitForExistence(timeout: 5))
+        capture("34 evolucion")
+        // Tocar, o mantener pulsado y arrastrar, cambia el día que se ve.
+        let shownDay = element("evolution.day", in: app)
+        let today = shownDay.label
+        let evolution = element("evolution.chart", in: app)
+        evolution.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        let tapped = shownDay.label
+        XCTAssertNotEqual(tapped, today)
+        evolution.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(
+            forDuration: 0.6,
+            thenDragTo: evolution.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)))
+        XCTAssertFalse([today, tapped].contains(shownDay.label))
+        capture("35 otro dia")
+        app.buttons["Pasivos"].tap()
+        XCTAssertTrue(app.staticTexts["Sin saldos en este periodo"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        tap("reports.trial", in: app)
+        XCTAssertTrue(
+            app.staticTexts["El debe y el haber suman lo mismo."].waitForExistence(timeout: 5))
+        capture("36 comprobacion")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Banco cuenta principal'"))
+            .firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["2 movimientos"].waitForExistence(timeout: 5))
+    }
+
     /// Las mismas pantallas en oscuro y con la letra más grande.
     func testDarkModeAndLargestText() throws {
         XCUIDevice.shared.appearance = .dark
@@ -233,6 +288,19 @@ final class JourneyTests: XCTestCase {
         tap("accounts.budgets", in: app)
         XCTAssertTrue(app.navigationBars["Presupuestos"].waitForExistence(timeout: 5))
         capture("16 presupuestos")
+        app.tabBars.buttons["Informes"].tap()
+        XCTAssertTrue(app.navigationBars["Informes"].waitForExistence(timeout: 5))
+        capture("17 informes")
+        app.tabBars.buttons["Inicio"].tap()
+        tap("home.quick-expense", in: app)
+        type("90", into: "quick.amount", in: app)
+        type("Compra", into: "entry.description", in: app)
+        app.buttons["sheet.save"].tap()
+        app.tabBars.buttons["Informes"].tap()
+        XCTAssertTrue(app.navigationBars["Informes"].waitForExistence(timeout: 5))
+        tap("reports.evolution", in: app)
+        XCTAssertTrue(app.navigationBars["Evolución"].waitForExistence(timeout: 5))
+        capture("18 evolucion")
     }
 
     /// Auditoría de accesibilidad de Xcode en cada pantalla.
@@ -258,6 +326,12 @@ final class JourneyTests: XCTestCase {
         try app.performAccessibilityAudit(for: Self.audits)
         app.staticTexts["Banco cuenta principal"].tap()
         XCTAssertTrue(element("account.actions", in: app).waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit(for: Self.audits)
+        app.tabBars.buttons["Informes"].tap()
+        XCTAssertTrue(app.navigationBars["Informes"].waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit(for: Self.audits)
+        tap("reports.evolution", in: app)
+        XCTAssertTrue(element("evolution.chart", in: app).waitForExistence(timeout: 5))
         try app.performAccessibilityAudit(for: Self.audits)
     }
 }

@@ -82,29 +82,8 @@ struct AccountDetailView: View {
 
     private func period(_ ledger: AccountLedger) -> some View {
         Section {
-            Picker(selection: isMonthly) {
-                Text(.accountAll).tag(false)
-                Text(.accountMonthly).tag(true)
-            } label: {
-                Text(.accountPeriod)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            if let month {
-                MonthBar(
-                    month: Binding {
-                        month
-                    } set: {
-                        self.month = $0
-                    }, today: model.today.month,
-                    months: JournalFilter.months(in: model.ledger, today: model.today))
-                AdaptiveRow {
-                    Text(.accountOpening)
-                } trailing: {
-                    AmountText(ledger.opening)
-                }
-                .accessibilityElement(children: .combine)
-            }
+            PeriodPicker(month: $month)
+            if month != nil { AmountRow(.accountOpening, ledger.opening) }
         }
     }
 
@@ -149,14 +128,6 @@ struct AccountDetailView: View {
             Label(.accountActions, systemImage: "ellipsis.circle")
         }
         .accessibilityIdentifier("account.actions")
-    }
-
-    private var isMonthly: Binding<Bool> {
-        Binding {
-            month != nil
-        } set: {
-            month = $0 ? model.today.month : nil
-        }
     }
 
     private func remove() {

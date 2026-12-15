@@ -94,6 +94,8 @@ Approved on 2026-12-15 with phase F3. Do not change them without approval.
 
 - **Sections:** Inicio, Diario, Cuentas and Informes, as tabs on the iPhone and a sidebar on the Mac. Herramientas will be the fifth. The ledger of an account opens by tapping the account; it is not a section.
 - **Budgets and recurring entries:** budgets are inside Cuentas, with warnings in Inicio. Recurring entries are inside Diario.
+- **Reports:** Informes shows the results and the balance sheet. Evolución and the trial balance open from it.
+- **Charts:** Swift Charts, always with the figures below. On the iPhone a point is chosen by tapping, or by holding and dragging; on the Mac, with the pointer or a click.
 - **Navigation:** every section uses the same route type, `Navigator.Route`. With different types, SwiftUI closes the Mac app when changing sections. `NavigationTests.swift` covers it.
 - **Adding entries:** quick (expense, income or transfer, starting without an amount) and full (debit and credit lines).
 - **Currencies:** EUR, USD, MXN and GBP. Changing the currency only changes the symbol.
@@ -102,7 +104,7 @@ Approved on 2026-12-15 with phase F3. Do not change them without approval.
 
 ### Intentional differences from 2.9.1
 
-Approved on 2026-12-15 with phases F1, F3a and F3b. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift`, `AppModelTests.swift` and `AccountsTests.swift` cover them. They are not parity failures: do not restore the old behavior.
+Approved on 2026-12-15 with phases F1, F3a, F3b and F3c. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift`, `AppModelTests.swift`, `AccountsTests.swift` and `ReportsTests.swift` cover them, except the chart colors. They are not parity failures: do not restore the old behavior.
 
 - **Order within a day:** by entry number. 2.9.1 uses the identifier, which is random. Only the intermediate running balances of that day change.
 - **Typed amounts:** `12,50`, `12.50` and `1.234,56` are valid. `1.234` is rejected as ambiguous, and scientific notation is not accepted.
@@ -110,6 +112,8 @@ Approved on 2026-12-15 with phases F1, F3a and F3b. `DifferencesTests.swift`, `M
 - **Maximum amount:** 9,999,999,999,999.99 per line, which survives an export to 2.9.1 without losing cents.
 - **Monthly balance sheet:** cumulative balances at the end of the month. 2.9.1 adds up only the movements of that month.
 - **Charts:** they use the local day and month, not UTC.
+- **Chart colors:** income in blue and expenses in orange. 2.9.1 uses green and red, which are confused with color blindness.
+- **Accounts in Evolución:** accounts at zero for the whole period are not drawn, and from the sixth on they are grouped as «Otras cuentas». 2.9.1 draws all of them and repeats colors from the ninth.
 - **Budget warning:** from exactly 80 % everywhere. 2.9.1 warns from 79.5 % in the reports. The percentage is truncated, so it never shows 80 % before the warning.
 - **Deleting an account used by a template:** it is archived, as when it has entries.
 - **New templates:** the month of the source entry counts as generated. 2.9.1 leaves it pending and generates that entry again.

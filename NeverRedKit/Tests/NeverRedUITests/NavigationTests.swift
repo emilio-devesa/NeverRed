@@ -30,14 +30,20 @@
             defer { window.close() }
             let navigator = model.navigator
             let food = try model.ledger.id("601")
-            for section in [Navigator.Section.home, .accounts, .journal, .accounts, .home] {
+            let sections: [Navigator.Section] = [
+                .reports, .home, .accounts, .reports, .journal, .accounts, .home,
+            ]
+            for section in sections {
                 navigator.accountsPath = [.account(food)]
                 navigator.journalPath = [.recurring]
+                navigator.reportsPath = [.trialBalance, .account(food)]
                 navigator.section = section
                 try await Task.sleep(for: .milliseconds(60))
                 navigator.accountsPath = [.budgets]
+                navigator.reportsPath = [.evolution]
                 try await Task.sleep(for: .milliseconds(60))
                 navigator.accountsPath = []
+                navigator.reportsPath = []
                 try await Task.sleep(for: .milliseconds(60))
             }
             #expect(navigator.section == .home)

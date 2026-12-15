@@ -9,6 +9,7 @@ final class Navigator {
         case home
         case journal
         case accounts
+        case reports
     }
 
     /// Pantallas interiores de las secciones.
@@ -20,6 +21,8 @@ final class Navigator {
         case account(Account.ID)
         case budgets
         case recurring
+        case evolution
+        case trialBalance
     }
 
     /// Hoja abierta para crear o cambiar algo.
@@ -51,6 +54,9 @@ final class Navigator {
     var homePath: [Route] = []
     var journalPath: [Route] = []
     var accountsPath: [Route] = []
+    var reportsPath: [Route] = []
+    /// Mes de los informes; `nil` es todo el libro.
+    var reportMonth: CalendarMonth?
 
     init(month: CalendarMonth) {
         journal = JournalFilter(month: month)
@@ -59,6 +65,12 @@ final class Navigator {
     /// Después de guardar, el diario muestra el mes del asiento.
     func showInJournal(_ day: CalendarDay) {
         journal = JournalFilter(month: day.month)
+    }
+
+    /// Cierra la pantalla de una cuenta que ya no existe, en cualquier sección.
+    func close(_ account: Account.ID) {
+        accountsPath.removeAll { $0 == .account(account) }
+        reportsPath.removeAll { $0 == .account(account) }
     }
 
     /// Abre Presupuestos desde cualquier sección.

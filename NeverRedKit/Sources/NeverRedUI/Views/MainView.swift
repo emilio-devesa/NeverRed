@@ -24,6 +24,11 @@ struct MainView: View {
             } label: {
                 Label(.sectionAccounts, systemImage: "list.bullet.rectangle")
             }
+            Tab(value: Navigator.Section.reports) {
+                SectionStack(path: $navigator.reportsPath) { ReportsView() }
+            } label: {
+                Label(.sectionReports, systemImage: "chart.bar")
+            }
         }
         .tabViewStyle(.sidebarAdaptable)
         .sheet(item: $navigator.editor) { editor in
@@ -74,6 +79,8 @@ private struct SectionStack<Root: View>: View {
                 case .account(let id): AccountDetailView(id: id)
                 case .budgets: BudgetsView()
                 case .recurring: RecurringView()
+                case .evolution: EvolutionView()
+                case .trialBalance: TrialBalanceView()
                 }
             }
         }

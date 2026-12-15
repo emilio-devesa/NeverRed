@@ -47,6 +47,17 @@ struct FormattingTests {
         #expect(try day("2026-12-31").formatted(locale: spanish) == "31 dic 2026")
         #expect(try month("2026-12").formatted(locale: spanish) == "diciembre de 2026")
         #expect(try month("2026-12").formatted(locale: american) == "December 2026")
+        #expect(try month("2026-12").shortName(locale: spanish) == "dic")
+    }
+
+    /// Las marcas del eje no se confunden entre sí ni ocupan media gráfica.
+    @Test func axisAmounts() {
+        for (value, expected) in [
+            (0.0, "0 €"), (0.5, "0,5 €"), (-1250, "-1250 €"), (12_500, "12.500 €"),
+            (2_000_000, "2 M €"),
+        ] {
+            #expect(plain(value.axisText(.euro, locale: spanish)) == expected)
+        }
     }
 
     @Test func amountSeparators() {

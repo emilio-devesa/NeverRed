@@ -62,13 +62,23 @@ extension Ledger {
         try #require(accounts.first { $0.code == code }?.id)
     }
 
+    /// Gasto en comida pagado con el banco.
     @discardableResult
     mutating func spend(_ cents: Int64, on iso: String, _ description: String) throws -> Entry {
+        try move(cents, from: "572", to: "601", on: iso, description)
+    }
+
+    /// Asiento entre dos cuentas, por sus códigos: del haber al debe.
+    @discardableResult
+    mutating func move(
+        _ cents: Int64, from credit: String, to debit: String, on iso: String,
+        _ description: String = "Asiento"
+    ) throws -> Entry {
         try addEntry(
             day: day(iso), description: description,
             content: BalancedLines([
-                EntryLine(account: id("601"), side: .debit, amount: Money(cents: cents)),
-                EntryLine(account: id("572"), side: .credit, amount: Money(cents: cents)),
+                EntryLine(account: id(debit), side: .debit, amount: Money(cents: cents)),
+                EntryLine(account: id(credit), side: .credit, amount: Money(cents: cents)),
             ]))
     }
 }
