@@ -19,7 +19,15 @@ public struct RootView: View {
             }
         }
         .environment(model)
-        .task { await model.start() }
+        #if os(iOS)
+            .background { LockCurtainAnchor(lock: model.lock).accessibilityHidden(true) }
+        #else
+            .onAppear { LockCurtain.install(for: model.lock) }
+        #endif
+        // Bloqueada, ni siquiera lee los datos.
+        .task(id: model.lock.isLocked) {
+            if !model.lock.isLocked { await model.start() }
+        }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             model.refreshToday()

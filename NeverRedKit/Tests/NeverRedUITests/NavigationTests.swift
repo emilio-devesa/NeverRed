@@ -9,7 +9,7 @@
     @testable import NeverRedUI
 
     @MainActor
-    @Suite("Navegación en el Mac")
+    @Suite("Ventanas del Mac", .serialized)
     struct NavigationTests {
         private let directory = TemporaryDirectory()
 
@@ -70,5 +70,83 @@
                 #expect(window.title == "Presupuestos")
             }
         }
+
+        /// Al bloquear, ninguna ventana queda a la vista, y al desbloquear todo
+        /// sigue como estaba, también una hoja a medias.
+        @Test func lockHidesEveryWindow() async throws {
+            let setting = OnSetting()
+            let lock = AppLock(
+                setting: setting, authenticator: DemoAuthenticator())
+            let model = AppModel(store: LedgerStore(directory: directory.url), lock: lock)
+            _ = NSApplication.shared
+            let window = NSWindow(
+                contentViewController: NSHostingController(rootView: RootView(model: model)))
+            window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+            window.orderBack(nil)
+            defer { window.close() }
+            func hidden() -> Bool {
+                window.alphaValue == 0 && window.ignoresMouseEvents
+                    && window.isExcludedFromWindowsMenu
+                    && window.contentView?.isHiddenOrHasHiddenAncestor == true
+                    && window.accessibilityTitle() == "NeverRed"
+            }
+            func curtain() -> NSWindow? {
+                NSApp.windows.first { $0.contentView is NSHostingView<LockView> && $0.isVisible }
+            }
+
+            // Al abrir: tapada y sin leer los datos.
+            try await Task.sleep(for: .milliseconds(300))
+            NotificationCenter.default.post(
+                name: NSApplication.didUpdateNotification, object: NSApp)
+            #expect(lock.isLocked && hidden())
+            #expect(model.phase == .loading)
+            #expect(curtain() != nil)
+            await lock.unlock()
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(model.phase == .welcome)
+            #expect(window.alphaValue == 1 && !window.ignoresMouseEvents)
+            #expect(!window.isExcludedFromWindowsMenu)
+            #expect(window.contentView?.isHiddenOrHasHiddenAncestor == false)
+            #expect(window.accessibilityTitle() == window.title)
+            #expect(curtain() == nil)
+
+            // Con una hoja abierta.
+            try await model.begin(with: LedgerDocument(ledger: sampleLedger()))
+            try await Task.sleep(for: .milliseconds(300))
+            model.navigator.editor = .new
+            try await Task.sleep(for: .milliseconds(900))
+            let sheet = try #require(window.attachedSheet)
+            for name in [
+                NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification,
+                NSWorkspace.screensDidSleepNotification,
+            ] {
+                await lock.unlock()
+                #expect(!hidden())
+                NSWorkspace.shared.notificationCenter.post(name: name, object: nil)
+                #expect(lock.isLocked && hidden(), "\(name.rawValue)")
+                #expect(sheet.alphaValue == 0)
+                #expect(sheet.contentView?.isHiddenOrHasHiddenAncestor == true)
+                #expect(curtain() != nil)
+            }
+
+            // Una ventana que aparece después también se esconde.
+            let late = NSWindow()
+            late.isReleasedWhenClosed = false
+            late.orderBack(nil)
+            defer { late.close() }
+            NotificationCenter.default.post(
+                name: NSApplication.didUpdateNotification, object: NSApp)
+            #expect(late.alphaValue == 0)
+
+            await lock.unlock()
+            #expect(window.alphaValue == 1 && sheet.alphaValue == 1 && late.alphaValue == 1)
+            #expect(window.attachedSheet === sheet)
+            #expect(model.navigator.editor != nil)
+            #expect(curtain() == nil)
+        }
+    }
+
+    private final class OnSetting: LockSetting {
+        var isOn = true
     }
 #endif

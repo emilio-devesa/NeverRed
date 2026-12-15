@@ -44,7 +44,18 @@ final class TestClock: Sendable {
 @MainActor
 func makeModel(_ directory: TemporaryDirectory, clock: TestClock) -> AppModel {
     AppModel(
-        store: LedgerStore(directory: directory.url), now: { clock.now }, timeZone: { .gmt })
+        store: LedgerStore(directory: directory.url), lock: makeLock(), now: { clock.now },
+        timeZone: { .gmt })
+}
+
+/// Bloqueo desactivado que no toca las preferencias ni la identificación reales.
+@MainActor
+func makeLock() -> AppLock {
+    AppLock(setting: NoLockSetting(), authenticator: DemoAuthenticator())
+}
+
+private final class NoLockSetting: LockSetting {
+    var isOn = false
 }
 
 func day(_ iso: String) throws -> CalendarDay { try #require(CalendarDay(iso: iso)) }

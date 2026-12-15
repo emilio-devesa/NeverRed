@@ -39,7 +39,7 @@ The rewrite specification is `~/Desktop/NeverRed/NeverRed-v3.0.0.md`, outside th
 
 - `NeverRed.xcodeproj`: the app targets and shared schemes `NeverRed-iOS` and `NeverRed-macOS`. Xcode detects new files in `Apps/` and `Config/` without changing the project file.
 - `Apps/iOS/`, `Apps/macOS/`: entry point and platform integration of each app.
-- `Apps/iOSUITests/`: interface tests of the iPhone app. They use a temporary store that only debug builds accept (`NEVERRED_TEST_STORE`).
+- `Apps/iOSUITests/`: interface tests of the iPhone app. They use a temporary store (`NEVERRED_TEST_STORE`) and a simulated identification (`NEVERRED_TEST_LOCK`) that only debug builds accept.
 - `Config/`: build settings (`Shared`, `iOS` and `macOS` `.xcconfig`) and the Mac entitlements. Change settings here, not in the Xcode editor.
 - `NeverRedKit/`: single local Swift package with the shared modules and their tests.
   - `NeverRedCore`: accounting domain. Imports no UI framework and performs no disk or network access.
@@ -128,9 +128,24 @@ Approved on 2026-12-15 with phase F4c. Do not change them without approval.
 - **Prices:** shown without a currency symbol. They are floating point and must never reach the ledger.
 - **Provider messages:** used only to classify the problem. They may contain the key: never show or log them, nor the request address.
 
+### Lock decisions
+
+Approved on 2026-12-15 with phase F4d. Do not change them without approval.
+
+- **iPhone:** it locks when the app opens and on returning after more than 1 minute. With the lock on, the app switcher never shows the content.
+- **Mac:** it locks when the app opens, when the screen turns off, on sleep, on user switching and with «Bloquear ahora». Switching apps does not lock it.
+- **Identification:** Face ID or Touch ID, always with the passcode or password as an alternative. Turning the lock on or off requires it.
+- **Device without a passcode or password:** the lock cannot be turned on. If it is removed later, the app opens, turns the lock off and tells the user.
+- **Storage:** in the app preferences, outside the document, the export and the snapshots. «Borrar todo» also turns it off.
+- **Locked at launch:** the data is not read until the user is identified.
+- **Covering:** the content is hidden, not closed, so what was typed is kept. It must also cover sheets, alerts and other windows, and be hidden from VoiceOver. On the Mac, open file panels are cancelled.
+- **Time away:** measured with a clock that does not depend on the device time and that includes sleep.
+- **Limits:** it hides what is on screen, it does not encrypt the data. Settings says so.
+- **Permissions:** only the Face ID usage text on the iPhone. The Mac needs no new entitlement.
+
 ### Intentional differences from 2.9.1
 
-Approved on 2026-12-15 with phases F1, F3a, F3b, F3c, F4a, F4b and F4c. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift`, `AppModelTests.swift`, `AccountsTests.swift`, `ReportsTests.swift`, `ExportCoderTests.swift`, `DataTests.swift`, `SimulationsTests.swift`, `SimulationDraftTests.swift`, `AlphaVantageTests.swift`, `MarketStoreTests.swift`, `MarketModelTests.swift` and `JourneyTests.swift` cover them, except the chart colors. They are not parity failures: do not restore the old behavior.
+Approved on 2026-12-15 with phases F1, F3a, F3b, F3c, F4a, F4b, F4c and F4d. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift`, `AppModelTests.swift`, `AccountsTests.swift`, `ReportsTests.swift`, `ExportCoderTests.swift`, `DataTests.swift`, `SimulationsTests.swift`, `SimulationDraftTests.swift`, `AlphaVantageTests.swift`, `MarketStoreTests.swift`, `MarketModelTests.swift`, `AppLockTests.swift`, `NavigationTests.swift` and `JourneyTests.swift` cover them, except the chart colors. They are not parity failures: do not restore the old behavior.
 
 - **Order within a day:** by entry number. 2.9.1 uses the identifier, which is random. Only the intermediate running balances of that day change.
 - **Typed amounts:** `12,50`, `12.50` and `1.234,56` are valid. `1.234` is rejected as ambiguous, and scientific notation is not accepted.
@@ -159,6 +174,7 @@ Approved on 2026-12-15 with phases F1, F3a, F3b, F3c, F4a, F4b and F4c. `Differe
 - **Premium market endpoint:** it is reported as an unexpected response. 2.9.1 says that the daily quota is exhausted.
 - **Impossible market prices:** negative and zero prices are discarded. 2.9.1 accepts them.
 - **Several expired symbols:** all of them are renewed on entering. 2.9.1 renews only the first one.
+- **Optional lock:** 2.9.1 has none.
 
 ### Coexistence with 2.9.1
 

@@ -202,7 +202,8 @@ struct MarketModelTests {
     private func appModel(_ market: MarketStore) -> AppModel {
         let clock = clock
         return AppModel(
-            store: LedgerStore(directory: directory.url), market: market, now: { clock.now },
+            store: LedgerStore(directory: directory.url), market: market, lock: makeLock(),
+            now: { clock.now },
             timeZone: { .gmt })
     }
 

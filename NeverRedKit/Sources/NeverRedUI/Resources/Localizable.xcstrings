@@ -2880,6 +2880,226 @@
         }
       }
     },
+    "lock.faceID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear con Face ID"
+          }
+        }
+      }
+    },
+    "lock.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido comprobar tu identidad. Vuelve a intentarlo."
+          }
+        }
+      }
+    },
+    "lock.help.mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se bloquea al abrir la app, al apagarse la pantalla, en reposo, al cambiar de usuario y con «Bloquear ahora» en el menú NeverRed. También puedes usar la contraseña del Mac."
+          }
+        }
+      }
+    },
+    "lock.help.phone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se bloquea al abrir la app y al volver después de más de un minuto. También puedes usar el código del iPhone."
+          }
+        }
+      }
+    },
+    "lock.limits.mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tapa lo que se ve, pero no cifra tus datos: quien use tu cuenta de este Mac podría leer los archivos."
+          }
+        }
+      }
+    },
+    "lock.limits.phone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tapa lo que se ve, pero no cifra tus datos."
+          }
+        }
+      }
+    },
+    "lock.now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear ahora"
+          }
+        }
+      }
+    },
+    "lock.off.text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo ya no tiene código ni contraseña. Cuando vuelvas a ponerlo, puedes activar el bloqueo en Ajustes."
+          }
+        }
+      }
+    },
+    "lock.off.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se ha quitado el bloqueo"
+          }
+        }
+      }
+    },
+    "lock.passcode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear con código"
+          }
+        }
+      }
+    },
+    "lock.password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear con contraseña"
+          }
+        }
+      }
+    },
+    "lock.reason.disable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "quitar el bloqueo"
+          }
+        }
+      }
+    },
+    "lock.reason.enable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "activar el bloqueo"
+          }
+        }
+      }
+    },
+    "lock.reason.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "abrir tu contabilidad"
+          }
+        }
+      }
+    },
+    "lock.section" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloqueo"
+          }
+        }
+      }
+    },
+    "lock.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NeverRed está bloqueada"
+          }
+        }
+      }
+    },
+    "lock.touchID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear con Touch ID"
+          }
+        }
+      }
+    },
+    "lock.unavailable.mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para usarlo, pon antes una contraseña en tu cuenta del Mac."
+          }
+        }
+      }
+    },
+    "lock.unavailable.phone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para usarlo, pon antes un código en el iPhone."
+          }
+        }
+      }
+    },
+    "lock.unlock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desbloquear"
+          }
+        }
+      }
+    },
     "market.add" : {
       "extractionState" : "manual",
       "localizations" : {

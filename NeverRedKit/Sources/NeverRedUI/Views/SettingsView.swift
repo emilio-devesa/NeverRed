@@ -41,6 +41,7 @@ struct SettingsForm: View {
                 }
             }
             DataSection(fileRequest: $fileRequest)
+            LockSection()
             EraseSection(fileRequest: $fileRequest)
         }
         .modifier(FileActions(request: $fileRequest))

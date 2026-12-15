@@ -17,9 +17,12 @@ final class JourneyTests: XCTestCase {
         XCUIDevice.shared.appearance = .light
     }
 
-    private func launch(largeText: Bool = false) -> XCUIApplication {
+    /// - Parameter lock: qué pasa con cada identificación simulada: «0» se
+    ///   cancela y «1» se acepta. Al acabarse, se acepta siempre.
+    private func launch(largeText: Bool = false, lock: String = "") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["NEVERRED_TEST_STORE"] = store
+        app.launchEnvironment["NEVERRED_TEST_LOCK"] = lock
         app.launchArguments = ["-AppleLanguages", "(es)", "-AppleLocale", "es_ES"]
         if largeText {
             app.launchArguments += [
@@ -423,6 +426,99 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(element("market.quote.BBVA.MC", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(element("market.quote.AAPL", in: app).exists)
         XCTAssertTrue(element("market.symbol", in: app).exists)
+    }
+
+    private func enableLock(in app: XCUIApplication) {
+        app.buttons["Ajustes"].tap()
+        let toggle = app.switches.matching(identifier: "settings.lock").firstMatch
+        for _ in 0..<8 where !(toggle.exists && toggle.isHittable) { app.swipeUp() }
+        toggle.switches.firstMatch.tap()
+        expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: toggle)
+        waitForExpectations(timeout: 5)
+        capture("71 ajuste")
+        app.buttons["Cancelar"].tap()
+    }
+
+    /// Bloqueo: al volver tarde y al abrir, sin perder lo que se escribía.
+    func testLock() throws {
+        var app = launch()
+        XCTAssertTrue(element("welcome.start", in: app).waitForExistence(timeout: 10))
+        finishWelcome(in: app)
+        enableLock(in: app)
+        app.terminate()
+
+        // Al abrir: la identificación se cancela y no se ve nada.
+        app = launch(lock: "00")
+        let unlock = element("lock.unlock", in: app)
+        XCTAssertTrue(unlock.waitForExistence(timeout: 10))
+        capture("72 bloqueada")
+        unlock.tap()
+        XCTAssertTrue(unlock.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
+        XCTAssertFalse(app.navigationBars.firstMatch.exists)
+        unlock.tap()
+        XCTAssertTrue(app.navigationBars["Hola, Ana"].waitForExistence(timeout: 5))
+        app.terminate()
+
+        // Con una hoja a medias. En las pruebas, el margen es de 3 segundos.
+        app = launch(lock: "10")
+        XCTAssertTrue(app.navigationBars["Hola, Ana"].waitForExistence(timeout: 10))
+        tap("home.quick-expense", in: app)
+        type("12,50", into: "quick.amount", in: app)
+        let amount = app.textFields.matching(identifier: "quick.amount").firstMatch
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        XCTAssertFalse(unlock.exists)
+
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 5)
+        app.activate()
+        XCTAssertTrue(unlock.waitForExistence(timeout: 5))
+        capture("73 bloqueada sobre una hoja")
+        XCTAssertFalse(amount.exists)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        unlock.tap()
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        XCTAssertEqual(amount.value as? String, "12,50")
+        capture("74 la hoja sigue igual")
+    }
+
+    /// La pantalla de bloqueo con la letra más grande y con la revisión de
+    /// accesibilidad de Apple.
+    func testLockAccessibility() throws {
+        var app = launch(largeText: true)
+        tap("welcome.skip", in: app)
+        XCTAssertTrue(app.navigationBars["Hola"].waitForExistence(timeout: 5))
+        enableLock(in: app)
+        app.terminate()
+        app = launch(largeText: true, lock: "00")
+        let unlock = element("lock.unlock", in: app)
+        XCTAssertTrue(unlock.waitForExistence(timeout: 10))
+        XCTAssertTrue(unlock.isHittable)
+        capture("76 bloqueada con letra grande")
+        app.terminate()
+        app = launch(lock: "00")
+        XCTAssertTrue(unlock.waitForExistence(timeout: 10))
+        try app.performAccessibilityAudit(for: Self.audits)
+    }
+
+    /// En el selector de apps no se ven los datos, aunque no esté bloqueada.
+    func testAppSwitcher() throws {
+        let app = launch()
+        XCTAssertTrue(element("welcome.start", in: app).waitForExistence(timeout: 10))
+        finishWelcome(in: app)
+        enableLock(in: app)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let bottom = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.999))
+        bottom.press(
+            forDuration: 0.1,
+            thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)),
+            withVelocity: .slow, thenHoldForDuration: 1.5)
+        Thread.sleep(forTimeInterval: 1)
+        capture("75 selector de apps")
+        XCTAssertFalse(app.navigationBars.firstMatch.exists)
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
     }
 
     /// Exportar a Archivos, cambiar algo, importar, volver a la copia y borrar.

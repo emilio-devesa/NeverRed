@@ -6,6 +6,8 @@ IPHONEOS_DEPLOYMENT_TARGET = 27.3
 TARGETED_DEVICE_FAMILY = 1
 
 INFOPLIST_KEY_UILaunchScreen_Generation = YES
+// Sin este texto, Face ID no se puede usar.
+INFOPLIST_KEY_NSFaceIDUsageDescription = Para abrir tu contabilidad si activas el bloqueo en Ajustes.
 INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
 
 // Para instalar en un iPhone, crea Config/Signing.local.xcconfig (Git lo

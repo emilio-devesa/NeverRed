@@ -47,6 +47,7 @@ public final class AppModel {
     var notice: Notice?
     let navigator: Navigator
     let market: MarketModel
+    let lock: AppLock
 
     private let store: LedgerStore?
     private let now: @Sendable () -> Date
@@ -58,8 +59,9 @@ public final class AppModel {
     /// - Parameters:
     ///   - store: `nil` si el sistema no da una carpeta de datos.
     ///   - market: cotizaciones, aparte de la contabilidad.
+    ///   - lock: bloqueo de la app; `nil` es el de este dispositivo.
     init(
-        store: LedgerStore?, market: MarketStore? = nil,
+        store: LedgerStore?, market: MarketStore? = nil, lock: AppLock? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         timeZone: @escaping @Sendable () -> TimeZone = { .current }
     ) {
@@ -70,20 +72,30 @@ public final class AppModel {
         self.today = today
         navigator = Navigator(month: today.month)
         self.market = MarketModel(store: market, now: now)
+        self.lock =
+            lock ?? AppLock(setting: DefaultsLockSetting(), authenticator: SystemAuthenticator())
     }
 
     /// Modelo con los datos reales del dispositivo.
     public static func standard() -> AppModel {
         #if DEBUG
             // Las pruebas de interfaz usan una carpeta temporal, nunca la real.
-            if let name = ProcessInfo.processInfo.environment["NEVERRED_TEST_STORE"] {
+            let environment = ProcessInfo.processInfo.environment
+            if let name = environment["NEVERRED_TEST_STORE"] {
                 let directory = FileManager.default.temporaryDirectory
                     .appending(path: "neverred-test-\(name)", directoryHint: .isDirectory)
                 // Tampoco salen a la red ni usan el llavero.
                 let market = MarketStore(
                     directory: directory, vault: FileVault(directory: directory),
                     transport: DemoTransport(), minimumGap: 0.5)
-                return AppModel(store: LedgerStore(directory: directory), market: market)
+                // Sin guion, se usa la identificación real.
+                let lock = AppLock(
+                    setting: DefaultsLockSetting(key: "lock.enabled.\(name)"),
+                    authenticator: environment["NEVERRED_TEST_LOCK"].map(DemoAuthenticator.init)
+                        ?? SystemAuthenticator(),
+                    grace: .seconds(3))
+                return AppModel(
+                    store: LedgerStore(directory: directory), market: market, lock: lock)
             }
         #endif
         guard let directory = try? LedgerStore.standardDirectory() else {
@@ -287,6 +299,7 @@ extension AppModel {
             } catch {
                 return .failure(.store(error))
             }
+            self.lock.reset()
             self.phase = .welcome
             self.document = LedgerDocument(ledger: Ledger())
             self.lastExport = nil

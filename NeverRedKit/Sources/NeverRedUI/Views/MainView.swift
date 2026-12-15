@@ -8,6 +8,7 @@ struct MainView: View {
     var body: some View {
         @Bindable var model = model
         @Bindable var navigator = model.navigator
+        @Bindable var lock = model.lock
         TabView(selection: $navigator.section) {
             Tab(value: Navigator.Section.home) {
                 SectionStack(path: $navigator.homePath) { HomeView() }
@@ -42,6 +43,16 @@ struct MainView: View {
             NavigationStack { EditorView(editor: editor) }
                 .environment(model)
         }
+        .background {
+            // Aparte, porque dos avisos en la misma vista se estorban.
+            Color.clear
+                .accessibilityHidden(true)
+                .alert(Text(.lockOffTitle), isPresented: $lock.wasTurnedOff) {
+                    Button(.actionOk) {}
+                } message: {
+                    Text(.lockOffText)
+                }
+        }
         .alert(
             Text(noticeTitle), isPresented: isShowingNotice, presenting: model.notice
         ) { _ in
@@ -67,7 +78,7 @@ struct MainView: View {
     private var isShowingNotice: Binding<Bool> {
         Binding {
             // Con una hoja abierta, el aviso espera a que se cierre.
-            model.notice != nil && model.navigator.editor == nil
+            model.notice != nil && model.navigator.editor == nil && !model.lock.wasTurnedOff
         } set: {
             if !$0 { model.notice = nil }
         }
@@ -156,6 +167,11 @@ public struct AppCommands: Commands {
                     .disabled(!canAdd)
             }
         }
+        CommandGroup(after: .appSettings) {
+            Button(.lockNow) { model.lock.lock() }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                .disabled(!model.lock.isEnabled || model.lock.isLocked)
+        }
         CommandGroup(replacing: .importExport) {
             Button(.dataImportCommand) { model.navigator.fileRequest = .importAll }
                 .disabled(!canAdd)
@@ -164,5 +180,7 @@ public struct AppCommands: Commands {
         }
     }
 
-    private var canAdd: Bool { model.phase == .ready && model.navigator.editor == nil }
+    private var canAdd: Bool {
+        model.phase == .ready && model.navigator.editor == nil && !model.lock.isLocked
+    }
 }
