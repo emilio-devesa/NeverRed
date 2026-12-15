@@ -51,7 +51,67 @@ extension AppModel.ChangeError {
         case .draft(let issue): issue.message(currency)
         case .ledger(let error): error.message(currency)
         case .store(.writeFailed(isDiskFull: true)): .saveDiskFull
+        case .store(.snapshotFailed(isDiskFull: true)): .changeSnapshotDiskFull
+        case .store(.snapshotFailed): .changeSnapshotFailed
+        case .store(.invalidSnapshot), .store(.unknownSnapshot): .changeSnapshotInvalid
         case .store: .saveFailed
+        }
+    }
+}
+
+extension Snapshot.Reason {
+    var name: LocalizedStringResource {
+        switch self {
+        case .automatic: .historyReasonAutomatic
+        case .beforeImport: .historyReasonImport
+        case .beforeRestore: .historyReasonRestore
+        }
+    }
+}
+
+extension ImportError {
+    var message: LocalizedStringResource {
+        switch self {
+        case .unreadable: .importErrorUnreadable
+        case .tooLarge: .importErrorLarge
+        case .unknownFormat: .importErrorFormat
+        case .unsupportedVersion: .importErrorVersion
+        case .unsupportedUnit: .importErrorUnit
+        case .empty: .importErrorEmpty
+        case .invalid(let item, let reason):
+            .importErrorItem(item: item.text, reason: String(localized: reason.message))
+        }
+    }
+}
+
+extension ImportError.Item {
+    /// «Asiento 3 del archivo, «Compra»». El nombre viene de un archivo ajeno:
+    /// se recorta para que no ocupe la pantalla.
+    fileprivate var text: String {
+        let (kind, name): (LocalizedStringResource, String) =
+            switch self {
+            case .account(let position, let name): (.importItemAccount(position: position), name)
+            case .entry(let position, let name): (.importItemEntry(position: position), name)
+            case .template(let position, let name): (.importItemTemplate(position: position), name)
+            case .budget(let account): (.importItemBudget, account)
+            case .currency: (.importItemCurrency, "")
+            case .ledger: (.importItemLedger, "")
+            }
+        let title = String(localized: kind)
+        return name.hasText ? "\(title), «\(name.prefix(60))»" : title
+    }
+}
+
+extension ImportError.Reason {
+    fileprivate var message: LocalizedStringResource {
+        switch self {
+        case .malformed: .importReasonMalformed
+        case .invalidDate: .importReasonDate
+        case .tooManyDecimals: .importReasonDecimals
+        case .duplicated: .importReasonDuplicated
+        case .unknownAccount: .importReasonAccount
+        // La divisa del archivo aún no se conoce; el euro solo da el símbolo.
+        case .rule(let error): error.message(.euro)
         }
     }
 }

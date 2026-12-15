@@ -46,7 +46,7 @@ The rewrite specification is `~/Desktop/NeverRed/NeverRed-v3.0.0.md`, outside th
   - `NeverRedStore`: document on the device, snapshots and recovery. `LedgerStore` is the only code that touches those files.
   - `NeverRedUI`: SwiftUI views and the String Catalog.
 - `scripts/check.sh`: complete local check (see section 9).
-- `scripts/generate-fixtures.sh`: regenerates the parity cases of `NeverRedKit/Tests/NeverRedCoreTests/Fixtures` by running the 2.9.1 code from the `v2.9.1` tag. It needs Node.js and Python 3.
+- `scripts/generate-fixtures.sh`: regenerates the parity cases in the `Fixtures` folders of `NeverRedCoreTests` and `NeverRedStoreTests` by running the 2.9.1 code from the `v2.9.1` tag. It needs Node.js, Python 3 and Xcode.
 
 Add these modules to `NeverRedKit` in the phase that needs them, not before:
 
@@ -102,9 +102,22 @@ Approved on 2026-12-15 with phase F3. Do not change them without approval.
 - **Appearance:** standard Apple controls and colors, with automatic light and dark themes.
 - **Failed saves:** the editor stays open with what was typed and shows the error. There is no "unsaved changes" state.
 
+### Data exchange decisions
+
+Approved on 2026-12-15 with phase F4a. Do not change them without approval.
+
+- **Import:** replaces everything and never merges. It validates the whole file and takes a snapshot first. The existing profile name is kept.
+- **Rejected files:** unbalanced entries, more than two decimals or amounts above the maximum reject the whole file and name the failing item. The limit is 50 MB.
+- **Version 2 without `amount_unit`:** rejected, because the amounts could be cents.
+- **Tolerated data:** budgets of missing or non-expense accounts are dropped and entries without a number are numbered, both with a notice.
+- **CSV:** `;` separator, decimal comma, BOM and neutralized formulas.
+- **Export reminder:** after 30 days, or if never exported. The date is stored in `Ledger/last-export`, outside the document.
+- **Erase everything:** two confirmations, offers exporting first and returns to the welcome screen.
+- **Mac entitlements:** only the sandbox and `files.user-selected.read-write`.
+
 ### Intentional differences from 2.9.1
 
-Approved on 2026-12-15 with phases F1, F3a, F3b and F3c. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift`, `AppModelTests.swift`, `AccountsTests.swift` and `ReportsTests.swift` cover them, except the chart colors. They are not parity failures: do not restore the old behavior.
+Approved on 2026-12-15 with phases F1, F3a, F3b, F3c and F4a. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift`, `AppModelTests.swift`, `AccountsTests.swift`, `ReportsTests.swift`, `ExportCoderTests.swift` and `DataTests.swift` cover them, except the chart colors. They are not parity failures: do not restore the old behavior.
 
 - **Order within a day:** by entry number. 2.9.1 uses the identifier, which is random. Only the intermediate running balances of that day change.
 - **Typed amounts:** `12,50`, `12.50` and `1.234,56` are valid. `1.234` is rejected as ambiguous, and scientific notation is not accepted.
@@ -125,6 +138,7 @@ Approved on 2026-12-15 with phases F1, F3a, F3b and F3c. `DifferencesTests.swift
 - **Account movements:** newest first. 2.9.1 shows the oldest first. The running balances are the same.
 - **Archived accounts:** they are visible and can be restored. 2.9.1 hides them and cannot restore them.
 - **Welcome screen:** shown only on first use. 2.9.1 shows it whenever there are no entries.
+- **Budgets without effect:** those of missing or non-expense accounts are not imported. 2.9.1 keeps them without using them.
 
 ### Coexistence with 2.9.1
 

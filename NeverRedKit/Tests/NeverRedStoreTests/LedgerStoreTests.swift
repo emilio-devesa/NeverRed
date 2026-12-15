@@ -245,6 +245,34 @@ struct LedgerStoreTests {
 
     // MARK: Una sola instancia
 
+    /// La fecha no forma parte del documento, sobrevive a un cierre y se borra
+    /// con lo demás.
+    @Test func lastExportIsRemembered() async throws {
+        do {
+            let store = try await openStore()
+            try await store.save(sampleDocument(entries: 1))
+            #expect(await store.lastExport() == nil)
+            let content = try Data(contentsOf: directory.document)
+            #expect(await store.recordExport() == clock.now)
+            #expect(try Data(contentsOf: directory.document) == content)
+            #expect(try await store.snapshots().isEmpty)
+        }
+        try await directory.waitUntilReleased()
+        let store = try await openStore()
+        #expect(await store.lastExport() == clock.now)
+        // Otra instancia, que no ha podido abrir los datos, no escribe en ellos.
+        let date = clock.now
+        clock.advance(hours: 1)
+        #expect(await makeStore(in: directory, clock: clock).recordExport() == date)
+        #expect(await store.lastExport() == date)
+        try Data("otra cosa".utf8).write(to: directory.ledger.appending(path: "last-export"))
+        #expect(await store.lastExport() == nil)
+        _ = await store.recordExport()
+        try await store.eraseAll()
+        #expect(await store.lastExport() == nil)
+        #expect(directory.allFiles().isEmpty)
+    }
+
     @Test func secondInstanceCannotOpen() async throws {
         let document = try sampleDocument(entries: 1)
         let second = makeStore(in: directory, clock: clock)

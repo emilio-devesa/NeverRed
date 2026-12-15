@@ -21,6 +21,7 @@ struct MainView: View {
             }
             Tab(value: Navigator.Section.accounts) {
                 SectionStack(path: $navigator.accountsPath) { AccountsView() }
+                    .onAppear { navigator.accountsAppeared() }
             } label: {
                 Label(.sectionAccounts, systemImage: "list.bullet.rectangle")
             }
@@ -31,6 +32,7 @@ struct MainView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+        .modifier(FileActions(request: $navigator.fileRequest))
         .sheet(item: $navigator.editor) { editor in
             NavigationStack { EditorView(editor: editor) }
                 .environment(model)
@@ -144,6 +146,12 @@ public struct AppCommands: Commands {
                 Button(kind.title) { model.navigator.editor = .quick(kind) }
                     .disabled(!canAdd)
             }
+        }
+        CommandGroup(replacing: .importExport) {
+            Button(.dataImportCommand) { model.navigator.fileRequest = .importAll }
+                .disabled(!canAdd)
+            Button(.dataExportCommand) { model.navigator.fileRequest = .exportAll }
+                .disabled(!canAdd)
         }
     }
 

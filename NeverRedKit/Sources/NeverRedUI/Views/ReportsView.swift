@@ -138,6 +138,7 @@ struct EvolutionView: View {
 /// Sumas al debe y al haber de cada cuenta con movimientos.
 struct TrialBalanceView: View {
     @Environment(AppModel.self) private var model
+    @State private var file: ExportFile?
 
     var body: some View {
         let trial = model.ledger.trialBalance()
@@ -167,6 +168,13 @@ struct TrialBalanceView: View {
             }
         }
         .navigationTitle(Text(.trialTitle))
+        .toolbar {
+            Button(.csvExport, systemImage: "square.and.arrow.up") {
+                file = .trialBalance(model.ledger, on: model.today)
+            }
+            .disabled(trial.rows.isEmpty)
+        }
+        .modifier(FileSaver(file: $file))
         #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
         #endif

@@ -149,8 +149,16 @@ struct AccountsTests {
     @Test func alertsOpenBudgets() async throws {
         let model = try await readyModel()
         model.navigator.accountsPath = [.account(try model.ledger.id("601"))]
-        await model.navigator.showBudgets().value
+        model.navigator.showBudgets()
         #expect(model.navigator.section == .accounts)
+        model.navigator.accountsAppeared()
+        #expect(model.navigator.accountsPath == [.budgets])
+        // Solo una vez: al volver a Cuentas se queda donde estaba.
+        model.navigator.accountsPath = []
+        model.navigator.accountsAppeared()
+        #expect(model.navigator.accountsPath.isEmpty)
+        // Con Cuentas ya delante no hay nada que esperar.
+        model.navigator.showBudgets()
         #expect(model.navigator.accountsPath == [.budgets])
     }
 

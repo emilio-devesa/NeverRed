@@ -66,17 +66,6 @@ struct SheetForm: ViewModifier {
 extension View {
     /// Aviso de que una acción directa, sin hoja, no se ha podido guardar.
     func failureAlert(_ problem: Binding<LocalizedStringResource?>) -> some View {
-        alert(
-            Text(.saveFailedTitle),
-            isPresented: Binding {
-                problem.wrappedValue != nil
-            } set: {
-                if !$0 { problem.wrappedValue = nil }
-            }
-        ) {
-            Button(.actionOk) {}
-        } message: {
-            if let text = problem.wrappedValue { Text(text) }
-        }
+        alert(.saveFailedTitle, isPresenting: problem)
     }
 }

@@ -36,9 +36,12 @@ xcodebuild build -quiet -project NeverRed.xcodeproj -scheme NeverRed-macOS \
 step "Permisos de la app de Mac"
 app="$build/Build/Products/Release/NeverRed.app"
 codesign --verify --strict "$app"
+# Uno por línea y ordenados: plutil no los devuelve siempre en el mismo orden.
 granted="$(codesign -d --entitlements - --xml "$app" 2>/dev/null |
-  plutil -convert json -o - -)"
-expected='{"com.apple.security.app-sandbox":true}'
+  plutil -convert json -o - - | tr -d '{}' | tr ',' '\n' | sort)"
+# Solo el aislamiento y los archivos que elige el usuario.
+expected='"com.apple.security.app-sandbox":true
+"com.apple.security.files.user-selected.read-write":true'
 if [ "$granted" != "$expected" ]; then
   printf 'Permisos inesperados: %s\n' "$granted" >&2
   exit 1

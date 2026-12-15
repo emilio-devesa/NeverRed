@@ -159,6 +159,9 @@ final class JourneyTests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(warning.waitForExistence(timeout: 5))
         capture("22 presupuestos")
+        // El aviso tiene que abrir Presupuestos aunque Cuentas no lo muestre ya.
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Cuentas"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Inicio"].tap()
         XCTAssertTrue(app.staticTexts["Presupuestos al límite"].waitForExistence(timeout: 5))
         capture("23 aviso")
@@ -259,9 +262,126 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(
             app.staticTexts["El debe y el haber suman lo mismo."].waitForExistence(timeout: 5))
         capture("36 comprobacion")
+        app.buttons["Exportar para hoja de cálculo"].tap()
+        let name = element("DOCPicker.filenameTextField", in: app)
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        XCTAssertTrue((name.value as? String ?? "").hasPrefix("neverred-balance-20"))
+        app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].buttons["Cancelar"]
+            .tap()
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Banco cuenta principal'"))
             .firstMatch.tap()
         XCTAssertTrue(app.staticTexts["2 movimientos"].waitForExistence(timeout: 5))
+    }
+
+    /// Exportar a Archivos, cambiar algo, importar, volver a la copia y borrar.
+    func testBackupImportRestoreAndErase() throws {
+        let app = launch()
+        XCTAssertTrue(element("welcome.import", in: app).waitForExistence(timeout: 10))
+        finishWelcome(in: app)
+        tap("home.quick-expense", in: app)
+        type("90", into: "quick.amount", in: app)
+        type("Compra", into: "entry.description", in: app)
+        app.buttons["sheet.save"].tap()
+        XCTAssertTrue(
+            app.staticTexts["Aún no has exportado tus datos."].waitForExistence(timeout: 5))
+        capture("41 recordatorio")
+
+        // Cancelar el panel no cuenta como exportar, y se puede volver a abrir.
+        app.buttons["Ajustes"].tap()
+        XCTAssertTrue(element("data.export", in: app).waitForExistence(timeout: 5))
+        capture("42 ajustes")
+        tap("data.export", in: app)
+        let panel = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+        XCTAssertTrue(panel.buttons["DOCPicker.actionButton"].waitForExistence(timeout: 10))
+        panel.buttons["Cancelar"].tap()
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Aún no has exportado tus datos."].exists)
+        tap("data.export", in: app)
+        let fileName = "prueba-\(store.prefix(8))"
+        let field = element("DOCPicker.filenameTextField", in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue((field.value as? String ?? "").hasPrefix("neverred-20"))
+        capture("43 exportar")
+        field.tap()
+        field.typeText(
+            String(repeating: XCUIKeyboardKey.delete.rawValue, count: 30) + fileName)
+        panel.buttons["DOCPicker.actionButton"].tap()
+        let exported = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH 'Última exportación'")
+        ).firstMatch
+        XCTAssertTrue(exported.waitForExistence(timeout: 10))
+
+        // Otro gasto, que no está en el archivo.
+        app.buttons["Cancelar"].tap()
+        XCTAssertFalse(element("home.export", in: app).exists)
+        tap("home.quick-expense", in: app)
+        type("500", into: "quick.amount", in: app)
+        type("Posterior", into: "entry.description", in: app)
+        app.buttons["sheet.save"].tap()
+        let later = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1410,00'"))
+            .firstMatch
+        let before = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1910,00'"))
+            .firstMatch
+        XCTAssertTrue(later.waitForExistence(timeout: 5))
+
+        app.buttons["Ajustes"].tap()
+        tap("data.import", in: app)
+        open(fileName, in: app)
+        XCTAssertTrue(element("import.confirm", in: app).waitForExistence(timeout: 10))
+        capture("44 importar")
+        element("import.confirm", in: app).tap()
+        XCTAssertTrue(element("import.done", in: app).waitForExistence(timeout: 5))
+        capture("45 importado")
+        element("import.done", in: app).tap()
+
+        // La copia previa tiene el segundo gasto.
+        tap("data.history", in: app)
+        let snapshot = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'Antes de importar'")
+        ).firstMatch
+        XCTAssertTrue(snapshot.waitForExistence(timeout: 5))
+        snapshot.tap()
+        XCTAssertTrue(element("history.restore", in: app).waitForExistence(timeout: 5))
+        capture("46 historial")
+        tap("history.restore", in: app)
+        let restore = app.buttons.matching(NSPredicate(format: "label == 'Restaurar esta copia'"))
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '¿Volver a la copia'"))
+                .firstMatch.waitForExistence(timeout: 5))
+        capture("47 confirmar")
+        restore.allElementsBoundByIndex.last?.tap()
+        XCTAssertTrue(app.alerts["Copia restaurada"].waitForExistence(timeout: 5))
+        app.alerts.buttons["Aceptar"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Cancelar"].tap()
+        XCTAssertTrue(later.waitForExistence(timeout: 5))
+
+        // Borrar pide dos confirmaciones y vuelve a la bienvenida.
+        app.buttons["Ajustes"].tap()
+        tap("data.erase", in: app)
+        XCTAssertTrue(app.buttons["Exportar antes"].waitForExistence(timeout: 5))
+        capture("48 borrar")
+        app.buttons["Continuar"].tap()
+        let final = app.alerts["Esto no se puede deshacer"]
+        XCTAssertTrue(final.waitForExistence(timeout: 5))
+        capture("49 borrar del todo")
+        final.buttons["Borrar todo"].tap()
+        XCTAssertTrue(element("welcome.import", in: app).waitForExistence(timeout: 5))
+
+        // Y se recupera con el archivo.
+        tap("welcome.import", in: app)
+        open(fileName, in: app)
+        XCTAssertTrue(element("import.confirm", in: app).waitForExistence(timeout: 10))
+        element("import.confirm", in: app).tap()
+        XCTAssertTrue(app.navigationBars["Hola, Ana"].waitForExistence(timeout: 5))
+        XCTAssertTrue(before.waitForExistence(timeout: 5))
+    }
+
+    /// Elige un archivo en el panel del sistema.
+    private func open(_ fileName: String, in app: XCUIApplication) {
+        let file = app.cells.matching(NSPredicate(format: "label CONTAINS %@", fileName)).firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 10), fileName)
+        file.tap()
     }
 
     /// Las mismas pantallas en oscuro y con la letra más grande.
@@ -301,6 +421,12 @@ final class JourneyTests: XCTestCase {
         tap("reports.evolution", in: app)
         XCTAssertTrue(app.navigationBars["Evolución"].waitForExistence(timeout: 5))
         capture("18 evolucion")
+        app.tabBars.buttons["Inicio"].tap()
+        for _ in 0..<8 where !app.buttons["Ajustes"].isHittable { app.swipeDown() }
+        app.buttons["Ajustes"].tap()
+        tap("data.history", in: app)
+        XCTAssertTrue(app.navigationBars["Historial de copias"].waitForExistence(timeout: 5))
+        capture("19 historial")
     }
 
     /// Auditoría de accesibilidad de Xcode en cada pantalla.
@@ -314,6 +440,14 @@ final class JourneyTests: XCTestCase {
         try app.performAccessibilityAudit(for: Self.audits)
         finishWelcome(in: app)
         try app.performAccessibilityAudit(for: Self.audits)
+        app.buttons["Ajustes"].tap()
+        XCTAssertTrue(element("data.export", in: app).waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit(for: Self.audits)
+        tap("data.history", in: app)
+        XCTAssertTrue(app.navigationBars["Historial de copias"].waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit(for: Self.audits)
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Cancelar"].tap()
         tap("home.new", in: app)
         XCTAssertTrue(app.buttons["sheet.save"].waitForExistence(timeout: 5))
         try app.performAccessibilityAudit(for: Self.audits)

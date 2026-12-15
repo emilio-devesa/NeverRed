@@ -15,6 +15,7 @@ struct HomeView: View {
             Section { QuickButtons() }
             Section { figures }
             BudgetAlerts()
+            BackupReminder()
             FlowSection()
             Section {
                 EquationView(totals: model.ledger.typeTotals())
@@ -76,6 +77,32 @@ struct HomeView: View {
                 EntryRow(entry: entry).modifier(EntryActions(entry: entry))
             }
             Button(.homeRecentAll) { model.navigator.section = .journal }
+        }
+    }
+}
+
+/// Recuerda exportar cuando hace mucho de la última vez.
+private struct BackupReminder: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.isExportDue {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let days = model.daysSinceExport {
+                        Text(.backupDays(count: days))
+                    } else {
+                        Text(.dataExportNever)
+                    }
+                    Text(.backupDevice).font(.subheadline).foregroundStyle(.secondary)
+                }
+                Button(.dataExport, systemImage: "square.and.arrow.up") {
+                    model.navigator.fileRequest = .exportAll
+                }
+                .accessibilityIdentifier("home.export")
+            } header: {
+                Text(.backupTitle)
+            }
         }
     }
 }

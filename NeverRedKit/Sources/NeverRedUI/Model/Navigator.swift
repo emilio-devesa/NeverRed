@@ -48,8 +48,16 @@ final class Navigator {
         }
     }
 
+    /// Lo que se puede hacer con los archivos desde la ventana principal.
+    enum FileRequest {
+        case exportAll
+        case importAll
+    }
+
     var section = Section.home
     var editor: Editor?
+    var fileRequest: FileRequest?
+    @ObservationIgnored private var isOpeningBudgets = false
     var journal: JournalFilter
     var homePath: [Route] = []
     var journalPath: [Route] = []
@@ -73,13 +81,41 @@ final class Navigator {
         reportsPath.removeAll { $0 == .account(account) }
     }
 
+    /// Vuelve a la pantalla principal de cada sección, porque los datos son otros.
+    func closeAll() {
+        homePath = []
+        journalPath = []
+        accountsPath = []
+        reportsPath = []
+    }
+
+    /// Deja todo como al abrir la app por primera vez.
+    func reset(month: CalendarMonth) {
+        closeAll()
+        section = .home
+        editor = nil
+        fileRequest = nil
+        journal = JournalFilter(month: month)
+        reportMonth = nil
+    }
+
     /// Abre Presupuestos desde cualquier sección.
     ///
-    /// La ruta se fija después de cambiar de sección: en el Mac, SwiftUI vacía
-    /// la de la sección en la que se entra.
-    @discardableResult
-    func showBudgets() -> Task<Void, Never> {
+    /// La ruta espera a que Cuentas aparezca: en el Mac, SwiftUI vacía la de la
+    /// sección en la que se entra y borraría la que se fijara antes.
+    func showBudgets() {
+        guard section != .accounts else {
+            accountsPath = [.budgets]
+            return
+        }
+        isOpeningBudgets = true
         section = .accounts
-        return Task { accountsPath = [.budgets] }
+    }
+
+    /// La pantalla de Cuentas ya está en su sitio.
+    func accountsAppeared() {
+        guard isOpeningBudgets else { return }
+        isOpeningBudgets = false
+        accountsPath = [.budgets]
     }
 }

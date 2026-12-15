@@ -7,6 +7,7 @@ struct WelcomeView: View {
     @State private var draft = WelcomeDraft()
     @State private var problem: LocalizedStringResource?
     @State private var isSaving = false
+    @State private var fileRequest: Navigator.FileRequest?
 
     var body: some View {
         Form {
@@ -49,8 +50,18 @@ struct WelcomeView: View {
                 if let problem { IssueText(problem) }
             }
             .disabled(isSaving)
+            Section {
+                Button(.welcomeImport, systemImage: "square.and.arrow.down") {
+                    fileRequest = .importAll
+                }
+                .accessibilityIdentifier("welcome.import")
+            } footer: {
+                Text(.welcomeImportHelp)
+            }
+            .disabled(isSaving)
         }
         .formStyle(.grouped)
+        .modifier(FileActions(request: $fileRequest))
     }
 
     private func start(_ draft: WelcomeDraft) {

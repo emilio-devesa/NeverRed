@@ -18,10 +18,13 @@ struct FailureTests {
 
     /// Deja preparados unos datos con una copia y devuelve el documento actual.
     private func prepare(_ directory: TemporaryDirectory, _ clock: TestClock) async throws {
-        let store = makeStore(in: directory, clock: clock)
-        _ = try await store.open()
-        try await store.save(sampleDocument(entries: Self.new))
-        try await store.save(sampleDocument(entries: Self.old))
+        do {
+            let store = makeStore(in: directory, clock: clock)
+            _ = try await store.open()
+            try await store.save(sampleDocument(entries: Self.new))
+            try await store.save(sampleDocument(entries: Self.old))
+        }
+        try await directory.waitUntilReleased()
         clock.advance(hours: 2)
     }
 
@@ -57,6 +60,7 @@ struct FailureTests {
                 }
             }
 
+            try await directory.waitUntilReleased()
             guard
                 case .loaded(let document) = try await makeStore(in: directory, clock: clock).open()
             else {
@@ -96,6 +100,7 @@ struct FailureTests {
             } catch {
                 continue  // El fallo ha caído en el segundo guardado.
             }
+            try await directory.waitUntilReleased()
             #expect(
                 try await makeStore(in: directory, clock: clock).open() == .loaded(old),
                 "acceso \(position)")
@@ -158,6 +163,7 @@ struct FailureTests {
                 try broken.write(to: directory.document)
                 let files = FaultyFiles(failingAt: position, mode: mode)
                 _ = try? await makeStore(in: directory, files: files, clock: clock).open()
+                try await directory.waitUntilReleased()
 
                 switch try await makeStore(in: directory, clock: clock).open() {
                 case .loaded(let document), .recovered(let document, _):
@@ -194,6 +200,7 @@ struct FailureTests {
                         succeeded = (try? await store.eraseAll()) != nil
                     }
                 }
+                try await directory.waitUntilReleased()
                 let store = makeStore(in: directory, clock: clock)
                 switch try await store.open() {
                 case .firstLaunch:

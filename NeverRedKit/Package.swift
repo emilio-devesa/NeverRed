@@ -39,6 +39,8 @@ let package = Package(
         .testTarget(
             name: "NeverRedStoreTests",
             dependencies: ["NeverRedStore"],
+            // Archivos generados por scripts/generate-fixtures.sh.
+            resources: [.copy("Fixtures")],
             swiftSettings: strict
         ),
         .testTarget(

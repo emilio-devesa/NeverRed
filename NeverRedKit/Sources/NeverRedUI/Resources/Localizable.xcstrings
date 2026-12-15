@@ -447,6 +447,17 @@
         }
       }
     },
+    "action.continue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar"
+          }
+        }
+      }
+    },
     "action.delete" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -520,6 +531,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardar"
+          }
+        }
+      }
+    },
+    "backup.days" : {
+      "comment" : "Días desde la última exportación",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Llevas %(count)lld día sin exportar una copia."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Llevas %(count)lld días sin exportar una copia."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "backup.device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus datos solo están en este dispositivo. Exporta una copia y guárdala en otro sitio."
+          }
+        }
+      }
+    },
+    "backup.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia de seguridad"
           }
         }
       }
@@ -814,6 +871,172 @@
         }
       }
     },
+    "change.snapshotDiskFull" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No queda espacio para guardar antes una copia de tu contabilidad actual, así que no se ha cambiado nada."
+          }
+        }
+      }
+    },
+    "change.snapshotFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido guardar antes una copia de tu contabilidad actual, así que no se ha cambiado nada."
+          }
+        }
+      }
+    },
+    "change.snapshotInvalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta copia está dañada o ya no existe. No se ha cambiado nada."
+          }
+        }
+      }
+    },
+    "csv.balance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo"
+          }
+        }
+      }
+    },
+    "csv.export" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar para hoja de cálculo"
+          }
+        }
+      }
+    },
+    "data.export" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar mis datos"
+          }
+        }
+      }
+    },
+    "data.export.command" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar mis datos…"
+          }
+        }
+      }
+    },
+    "data.export.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha exportado"
+          }
+        }
+      }
+    },
+    "data.export.failedText" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido crear el archivo. Tus datos no han cambiado."
+          }
+        }
+      }
+    },
+    "data.export.last" : {
+      "comment" : "date: día de la última exportación",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última exportación: %(date)@."
+          }
+        }
+      }
+    },
+    "data.export.never" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no has exportado tus datos."
+          }
+        }
+      }
+    },
+    "data.export.warning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El archivo lleva toda tu contabilidad y no va cifrado. Guárdalo en un sitio de confianza."
+          }
+        }
+      }
+    },
+    "data.import" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar un archivo"
+          }
+        }
+      }
+    },
+    "data.import.command" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar un archivo…"
+          }
+        }
+      }
+    },
+    "data.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus datos"
+          }
+        }
+      }
+    },
     "entry.account" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1038,6 +1261,105 @@
         }
       }
     },
+    "erase.command" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrar todos los datos…"
+          }
+        }
+      }
+    },
+    "erase.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Borrar todos tus datos?"
+          }
+        }
+      }
+    },
+    "erase.exportFirst" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar antes"
+          }
+        }
+      }
+    },
+    "erase.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se han podido borrar los datos. Vuelve a intentarlo."
+          }
+        }
+      }
+    },
+    "erase.final" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto no se puede deshacer"
+          }
+        }
+      }
+    },
+    "erase.final.text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se borrará toda tu contabilidad de este dispositivo. No se borran los archivos exportados ni las copias que el sistema haya hecho, como las de iCloud."
+          }
+        }
+      }
+    },
+    "erase.now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrar todo"
+          }
+        }
+      }
+    },
+    "erase.text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se borran las cuentas, los asientos y también el historial de copias. Exporta antes si quieres conservarlos."
+          }
+        }
+      }
+    },
+    "erase.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrar todos los datos"
+          }
+        }
+      }
+    },
     "evolution.assets" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1210,6 +1532,172 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ingresos y gastos"
+          }
+        }
+      }
+    },
+    "history.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay copias"
+          }
+        }
+      }
+    },
+    "history.empty.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La app guarda una copia mientras la usas, como mucho cada hora, y antes de importar o restaurar."
+          }
+        }
+      }
+    },
+    "history.export" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar esta copia"
+          }
+        }
+      }
+    },
+    "history.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido completar"
+          }
+        }
+      }
+    },
+    "history.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo están en este dispositivo: si borras la app, también se borran."
+          }
+        }
+      }
+    },
+    "history.help.mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo están en este Mac. Para tener una copia en otro sitio, expórtala."
+          }
+        }
+      }
+    },
+    "history.reason.automatic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automática"
+          }
+        }
+      }
+    },
+    "history.reason.import" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes de importar"
+          }
+        }
+      }
+    },
+    "history.reason.restore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes de restaurar"
+          }
+        }
+      }
+    },
+    "history.restore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar esta copia"
+          }
+        }
+      }
+    },
+    "history.restore.confirm" : {
+      "comment" : "date: fecha y hora de la copia",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Volver a la copia del %(date)@?"
+          }
+        }
+      }
+    },
+    "history.restore.text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu contabilidad actual se guarda antes como otra copia, así que puedes deshacerlo."
+          }
+        }
+      }
+    },
+    "history.restored" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia restaurada"
+          }
+        }
+      }
+    },
+    "history.restored.text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El estado anterior es ahora la primera copia del historial."
+          }
+        }
+      }
+    },
+    "history.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historial de copias"
           }
         }
       }
@@ -1442,6 +1930,454 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ingresos menos gastos"
+          }
+        }
+      }
+    },
+    "import.accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuentas"
+          }
+        }
+      }
+    },
+    "import.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sustituir"
+          }
+        }
+      }
+    },
+    "import.confirm.first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar"
+          }
+        }
+      }
+    },
+    "import.content" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contenido del archivo"
+          }
+        }
+      }
+    },
+    "import.currency" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Divisa"
+          }
+        }
+      }
+    },
+    "import.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datos importados"
+          }
+        }
+      }
+    },
+    "import.done.text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu contabilidad anterior está en el historial de copias, por si quieres volver."
+          }
+        }
+      }
+    },
+    "import.entries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asientos"
+          }
+        }
+      }
+    },
+    "import.error.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El archivo no contiene cuentas ni asientos."
+          }
+        }
+      }
+    },
+    "import.error.format" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No es una exportación de NeverRed, o está incompleta."
+          }
+        }
+      }
+    },
+    "import.error.item" : {
+      "comment" : "item: qué parte del archivo falla. reason: frase completa con el motivo",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%(item)@. %(reason)@"
+          }
+        }
+      }
+    },
+    "import.error.large" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El archivo es demasiado grande para ser una exportación de NeverRed."
+          }
+        }
+      }
+    },
+    "import.error.unit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El archivo no indica que sus importes sean decimales."
+          }
+        }
+      }
+    },
+    "import.error.unreadable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede leer el archivo."
+          }
+        }
+      }
+    },
+    "import.error.version" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta app no conoce la versión del archivo. Puede ser de un NeverRed más nuevo."
+          }
+        }
+      }
+    },
+    "import.first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primer asiento"
+          }
+        }
+      }
+    },
+    "import.first.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conserva la otra app hasta comprobar que los saldos coinciden."
+          }
+        }
+      }
+    },
+    "import.invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede importar este archivo"
+          }
+        }
+      }
+    },
+    "import.item.account" : {
+      "comment" : "position: lugar que ocupa en el archivo",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuenta %(position)lld del archivo"
+          }
+        }
+      }
+    },
+    "import.item.budget" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presupuesto"
+          }
+        }
+      }
+    },
+    "import.item.currency" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Divisa"
+          }
+        }
+      }
+    },
+    "import.item.entry" : {
+      "comment" : "position: lugar que ocupa en el archivo",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asiento %(position)lld del archivo"
+          }
+        }
+      }
+    },
+    "import.item.ledger" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El conjunto de asientos"
+          }
+        }
+      }
+    },
+    "import.item.template" : {
+      "comment" : "position: lugar que ocupa en el archivo",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recurrente %(position)lld del archivo"
+          }
+        }
+      }
+    },
+    "import.last" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Último asiento"
+          }
+        }
+      }
+    },
+    "import.netWorth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Patrimonio neto"
+          }
+        }
+      }
+    },
+    "import.reading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobando el archivo…"
+          }
+        }
+      }
+    },
+    "import.reason.account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa una cuenta que no está en el archivo."
+          }
+        }
+      }
+    },
+    "import.reason.date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La fecha no existe."
+          }
+        }
+      }
+    },
+    "import.reason.decimals" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hay un importe con más de dos decimales."
+          }
+        }
+      }
+    },
+    "import.reason.duplicated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su identificador está repetido."
+          }
+        }
+      }
+    },
+    "import.reason.malformed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta un dato o no es válido."
+          }
+        }
+      }
+    },
+    "import.replace" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar sustituye toda tu contabilidad actual, no la mezcla. Antes se guarda una copia en el historial."
+          }
+        }
+      }
+    },
+    "import.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar"
+          }
+        }
+      }
+    },
+    "import.untouched" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus datos no han cambiado."
+          }
+        }
+      }
+    },
+    "import.warning.budgets" : {
+      "comment" : "Presupuestos que no se importan",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se descarta %(count)lld presupuesto sin efecto: su cuenta no existe o no es de gasto."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se descartan %(count)lld presupuestos sin efecto: sus cuentas no existen o no son de gasto."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "import.warning.numbers" : {
+      "comment" : "Asientos numerados al importar",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%(count)lld asiento no tenía número y recibe uno nuevo."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%(count)lld asientos no tenían número y reciben uno nuevo."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "import.warnings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisos"
           }
         }
       }
@@ -2416,6 +3352,17 @@
         }
       }
     },
+    "settings.unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los ajustes estarán disponibles cuando abras tu contabilidad."
+          }
+        }
+      }
+    },
     "trial.balanced" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2644,6 +3591,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Indica lo que tienes y lo que debes hoy. Con eso se crea tu asiento de apertura, por partida doble desde el primer minuto."
+          }
+        }
+      }
+    },
+    "welcome.import" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar desde otro NeverRed"
+          }
+        }
+      }
+    },
+    "welcome.import.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa el archivo del botón Exportar de NeverRed 2 o de esta misma app."
           }
         }
       }

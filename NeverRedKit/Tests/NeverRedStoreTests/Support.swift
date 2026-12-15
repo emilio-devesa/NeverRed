@@ -28,6 +28,22 @@ final class TemporaryDirectory: Sendable {
             .filter { !$0.hasDirectoryPath && $0.lastPathComponent != "data.lock" }
             .map(\.lastPathComponent)
     }
+
+    /// Espera a que el almacén anterior suelte el bloqueo. Al salir de su
+    /// ámbito, un actor puede tardar un momento en liberarse.
+    func waitUntilReleased() async throws {
+        for _ in 0..<200 {
+            do {
+                _ = try InstanceLock(at: url.appending(path: "data.lock"))
+                return
+            } catch InstanceLock.Failure.busy {
+                try await Task.sleep(for: .milliseconds(10))
+            } catch {
+                return
+            }
+        }
+        Issue.record("El almacén anterior sigue abierto")
+    }
 }
 
 /// Reloj que avanza solo cuando lo pide la prueba.

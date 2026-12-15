@@ -41,6 +41,8 @@ public final class AppModel {
     private(set) var phase = Phase.loading
     private(set) var document = LedgerDocument(ledger: Ledger())
     private(set) var today: CalendarDay
+    /// Última exportación de la que se tiene constancia.
+    private(set) var lastExport: Date?
     var notice: Notice?
     let navigator: Navigator
 
@@ -100,8 +102,10 @@ public final class AppModel {
             case .firstLaunch:
                 phase = .welcome
             case .loaded(let document):
+                lastExport = await store.lastExport()
                 show(document)
             case .recovered(let document, let snapshot):
+                lastExport = await store.lastExport()
                 show(document)
                 notice = .recovered(snapshot.createdAt)
             case .unrecoverable:
@@ -156,10 +160,17 @@ public final class AppModel {
     func change<Value: Sendable>(
         _ body: @escaping (inout LedgerDocument) throws(LedgerError) -> Value
     ) async throws(ChangeError) -> Value {
+        try await enqueue { await self.apply(body) }
+    }
+
+    /// Espera a que terminen los cambios anteriores antes de empezar.
+    private func enqueue<Value: Sendable>(
+        _ operation: @escaping @MainActor () async -> Result<Value, ChangeError>
+    ) async throws(ChangeError) -> Value {
         let previous = lastChange
         let task = Task { () -> Result<Value, ChangeError> in
             await previous?.value
-            return await apply(body)
+            return await operation()
         }
         lastChange = Task { _ = await task.value }
         return try await task.value.get()
@@ -184,6 +195,109 @@ public final class AppModel {
         } catch {
             return .failure(.store(error))
         }
+    }
+}
+
+// MARK: - Copias, exportación y borrado
+
+extension AppModel {
+    /// Días sin exportar a partir de los que Inicio lo recuerda.
+    static let exportReminderDays = 30
+
+    /// Sustituye todo por el contenido de un archivo. El almacén hace antes una
+    /// copia; si no puede, no cambia nada. El nombre del perfil se conserva.
+    func replace(with imported: ImportedDocument) async throws(ChangeError) {
+        try await enqueue {
+            await self.replaceAll { store throws(StoreError) in
+                var document = imported.document
+                let name = self.document.profileName
+                if name.hasText { document.profileName = name }
+                try await store.replaceByImport(document)
+                return document
+            }
+        }
+    }
+
+    /// Importa un archivo ya comprobado: al empezar o en lugar de lo que haya.
+    func accept(_ imported: ImportedDocument) async throws(ChangeError) {
+        if phase == .welcome {
+            try await begin(with: imported.document)
+        } else {
+            try await replace(with: imported)
+        }
+    }
+
+    /// Vuelve a una copia. El estado actual queda guardado como otra.
+    func restore(_ snapshot: Snapshot) async throws(ChangeError) {
+        try await enqueue {
+            await self.replaceAll { store throws(StoreError) in try await store.restore(snapshot) }
+        }
+    }
+
+    private func replaceAll(
+        _ operation: (LedgerStore) async throws(StoreError) -> LedgerDocument
+    ) async -> Result<Void, ChangeError> {
+        guard phase == .ready, let store else { return .failure(.store(.notOpen)) }
+        do {
+            document = try await operation(store)
+        } catch {
+            return .failure(.store(error))
+        }
+        // Las pantallas abiertas pueden ser de cuentas que ya no existen.
+        navigator.closeAll()
+        return .success(())
+    }
+
+    /// Borra datos y copias, y vuelve a la bienvenida.
+    func eraseAll() async throws(ChangeError) {
+        try await enqueue { () -> Result<Void, ChangeError> in
+            guard self.phase == .ready, let store = self.store else {
+                return .failure(.store(.notOpen))
+            }
+            do throws(StoreError) {
+                try await store.eraseAll()
+            } catch {
+                return .failure(.store(error))
+            }
+            self.phase = .welcome
+            self.document = LedgerDocument(ledger: Ledger())
+            self.lastExport = nil
+            self.notice = nil
+            self.navigator.reset(month: self.today.month)
+            return .success(())
+        }
+    }
+
+    func snapshots() async throws(ChangeError) -> [Snapshot] {
+        guard let store else { throw .store(.notOpen) }
+        do {
+            return try await store.snapshots()
+        } catch {
+            throw .store(error)
+        }
+    }
+
+    func document(in snapshot: Snapshot) async throws(ChangeError) -> LedgerDocument {
+        guard let store else { throw .store(.notOpen) }
+        do {
+            return try await store.document(in: snapshot)
+        } catch {
+            throw .store(error)
+        }
+    }
+
+    func recordExport() async {
+        lastExport = await store?.recordExport()
+    }
+
+    /// Días desde la última exportación, o `nil` si no consta ninguna.
+    var daysSinceExport: Int? {
+        lastExport.map { max(0, Int(now().timeIntervalSince($0) / 86_400)) }
+    }
+
+    /// Como la 2.9.1, también avisa si nunca se ha exportado.
+    var isExportDue: Bool {
+        !ledger.entries.isEmpty && (daysSinceExport ?? .max) >= Self.exportReminderDays
     }
 }
 

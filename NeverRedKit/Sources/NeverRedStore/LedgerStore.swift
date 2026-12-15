@@ -22,6 +22,7 @@ public enum StoreOpening: Equatable, Sendable {
 ///     Ledger/data.json          documento actual
 ///     Ledger/snapshots/         copias de estados anteriores
 ///     Ledger/damaged/           documentos dañados que se conservan
+///     Ledger/last-export        cuándo se exportó por última vez
 public actor LedgerStore {
     private enum State {
         case closed
@@ -311,6 +312,28 @@ extension LedgerStore {
     }
 }
 
+// MARK: - Última exportación
+
+extension LedgerStore {
+    /// Cuándo se exportó por última vez, o `nil` si nunca o si no se sabe.
+    ///
+    /// Va aparte del documento: exportar no es un cambio en la contabilidad.
+    public func lastExport() -> Date? {
+        guard let data = try? files.contents(of: lastExportURL),
+            let seconds = Int(String(decoding: data, as: UTF8.self)), seconds > 0
+        else { return nil }
+        return Date(timeIntervalSince1970: TimeInterval(seconds))
+    }
+
+    /// Apunta una exportación terminada. Si falla, solo afecta al recordatorio.
+    public func recordExport() -> Date? {
+        guard state == .ready else { return lastExport() }
+        let seconds = Int(now().timeIntervalSince1970)
+        try? writeAtomically(Data(String(seconds).utf8), to: lastExportURL, in: dataURL)
+        return lastExport()
+    }
+}
+
 // MARK: - Borrado
 
 extension LedgerStore {
@@ -340,6 +363,7 @@ extension LedgerStore {
 extension LedgerStore {
     private var dataURL: URL { directory.appending(path: "Ledger", directoryHint: .isDirectory) }
     private var documentURL: URL { dataURL.appending(path: "data.json") }
+    private var lastExportURL: URL { dataURL.appending(path: "last-export") }
     private var snapshotsURL: URL {
         dataURL.appending(path: "snapshots", directoryHint: .isDirectory)
     }
