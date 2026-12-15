@@ -1,0 +1,6 @@
+#include "iOS.xcconfig"
+
+// Pruebas de interfaz de la app de iPhone. No se publican.
+PRODUCT_BUNDLE_IDENTIFIER = io.github.emilio-devesa.neverred.uitests
+PRODUCT_NAME = NeverRed-iOSUITests
+TEST_TARGET_NAME = NeverRed-iOS

@@ -11,7 +11,18 @@
 		B958109140791C7ABA047ADC /* NeverRedUI in Frameworks */ = {isa = PBXBuildFile; productRef = 6A3B6FF2FD3ED102E7E7AD9F /* NeverRedUI */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		A1F300000000000000000008 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AE20B8851F20798FACB3A9E1 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 01AB888D9BFE003E3AFF186B;
+			remoteInfo = "NeverRed-iOS";
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		A1F300000000000000000003 /* NeverRed-iOSUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "NeverRed-iOSUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		8F5526A4C4771B14D5E4F927 /* NeverRed.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NeverRed.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		36AB9067638AF2BD099DF10E /* NeverRed.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NeverRed.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9E623D6F03185218E31B6CBD /* NeverRedKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = NeverRedKit; sourceTree = "<group>"; };
@@ -21,6 +32,11 @@
 		F0E4B899E26406F40D90B478 /* iOS */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = iOS;
+			sourceTree = "<group>";
+		};
+		A1F300000000000000000001 /* iOSUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = iOSUITests;
 			sourceTree = "<group>";
 		};
 		5BA6EA5F8603D3BB066DB3F0 /* macOS */ = {
@@ -52,6 +68,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1F300000000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -69,6 +92,7 @@
 			isa = PBXGroup;
 			children = (
 				F0E4B899E26406F40D90B478 /* iOS */,
+				A1F300000000000000000001 /* iOSUITests */,
 				5BA6EA5F8603D3BB066DB3F0 /* macOS */,
 			);
 			path = Apps;
@@ -79,6 +103,7 @@
 			children = (
 				8F5526A4C4771B14D5E4F927 /* NeverRed.app */,
 				36AB9067638AF2BD099DF10E /* NeverRed.app */,
+				A1F300000000000000000003 /* NeverRed-iOSUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -132,6 +157,27 @@
 			productReference = 36AB9067638AF2BD099DF10E /* NeverRed.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A1F300000000000000000002 /* NeverRed-iOSUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1F300000000000000000009 /* Build configuration list for PBXNativeTarget "NeverRed-iOSUITests" */;
+			buildPhases = (
+				A1F300000000000000000004 /* Sources */,
+				A1F300000000000000000005 /* Frameworks */,
+				A1F300000000000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1F300000000000000000007 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A1F300000000000000000001 /* iOSUITests */,
+			);
+			name = "NeverRed-iOSUITests";
+			productName = "NeverRed-iOSUITests";
+			productReference = A1F300000000000000000003 /* NeverRed-iOSUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -141,6 +187,11 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2730;
 				LastUpgradeCheck = 2730;
+				TargetAttributes = {
+					A1F300000000000000000002 = {
+						TestTargetID = 01AB888D9BFE003E3AFF186B;
+					};
+				};
 			};
 			buildConfigurationList = 24D30A55335E98768D54655B /* Build configuration list for PBXProject "NeverRed" */;
 			developmentRegion = es;
@@ -161,6 +212,7 @@
 			targets = (
 				01AB888D9BFE003E3AFF186B /* NeverRed-iOS */,
 				672B9A5545D184AB10881BFB /* NeverRed-macOS */,
+				A1F300000000000000000002 /* NeverRed-iOSUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -174,6 +226,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		307C161D7CA9D9ADB4F7DD20 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1F300000000000000000006 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -197,7 +256,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1F300000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A1F300000000000000000007 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 01AB888D9BFE003E3AFF186B /* NeverRed-iOS */;
+			targetProxy = A1F300000000000000000008 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		7CCF724020131426F64D5754 /* Debug */ = {
@@ -251,6 +325,22 @@
 			};
 			name = Release;
 		};
+		A1F30000000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 2C25924EB13740759D9F2290 /* Config */;
+			baseConfigurationReferenceRelativePath = iOSUITests.xcconfig;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		A1F30000000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 2C25924EB13740759D9F2290 /* Config */;
+			baseConfigurationReferenceRelativePath = iOSUITests.xcconfig;
+			buildSettings = {
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -277,6 +367,15 @@
 			buildConfigurations = (
 				FF8C5A8599C2E893D3A9A2C0 /* Debug */,
 				35C2B841299D7FEB04129C1B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1F300000000000000000009 /* Build configuration list for PBXNativeTarget "NeverRed-iOSUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1F30000000000000000000A /* Debug */,
+				A1F30000000000000000000B /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -37,6 +37,15 @@ public struct CalendarDay: Hashable, Comparable, Sendable {
         self.init(year: year, month: month, day: day)
     }
 
+    /// Último día que se puede representar: 31 de diciembre de 9999.
+    static let last = CalendarMonth.last.lastDay
+
+    /// Como `init(containing:in:)`, pero siempre da un día. Solo difiere con un
+    /// reloj en un año imposible.
+    public static func today(at instant: Date, in timeZone: TimeZone) -> CalendarDay {
+        CalendarDay(containing: instant, in: timeZone) ?? last
+    }
+
     /// Ese día del mes, o el último si el mes es más corto.
     init(month: CalendarMonth, clampingDay day: Int) {
         self.month = month

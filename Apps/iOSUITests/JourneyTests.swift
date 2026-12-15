@@ -1,0 +1,178 @@
+import XCTest
+
+/// Recorrido por la app como lo haría una persona, con datos temporales.
+@MainActor
+final class JourneyTests: XCTestCase {
+    private static let audits: XCUIAccessibilityAuditType = [
+        .elementDetection, .hitRegion, .sufficientElementDescription, .trait,
+    ]
+
+    private let store = UUID().uuidString
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+    }
+
+    override func tearDown() async throws {
+        XCUIDevice.shared.appearance = .light
+    }
+
+    private func launch(largeText: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["NEVERRED_TEST_STORE"] = store
+        app.launchArguments = ["-AppleLanguages", "(es)", "-AppleLocale", "es_ES"]
+        if largeText {
+            app.launchArguments += [
+                "-UIPreferredContentSizeCategoryName",
+                "UICTContentSizeCategoryAccessibilityXXXL",
+            ]
+        }
+        app.launch()
+        return app
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func type(_ text: String, into identifier: String, in app: XCUIApplication) {
+        let field = app.textFields.matching(identifier: identifier).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), identifier)
+        field.tap()
+        field.typeText(text)
+    }
+
+    private func tap(_ identifier: String, in app: XCUIApplication) {
+        let button = element(identifier, in: app)
+        for _ in 0..<6 where !(button.exists && button.isHittable) { app.swipeUp() }
+        XCTAssertTrue(button.isHittable, identifier)
+        button.tap()
+    }
+
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func finishWelcome(in app: XCUIApplication) {
+        type("Ana", into: "welcome.name", in: app)
+        type("2000", into: "welcome.bank", in: app)
+        tap("welcome.start", in: app)
+        XCTAssertTrue(app.navigationBars["Hola, Ana"].waitForExistence(timeout: 5))
+    }
+
+    /// Bienvenida, un gasto, cerrar la app y encontrarlo todo al volver.
+    func testEntriesSurviveARelaunch() throws {
+        var app = launch()
+        XCTAssertTrue(element("welcome.start", in: app).waitForExistence(timeout: 10))
+        capture("01 bienvenida")
+        finishWelcome(in: app)
+        capture("02 inicio")
+
+        tap("home.quick-expense", in: app)
+        XCTAssertFalse(app.buttons["entry.save"].isEnabled)
+        type("12,50", into: "quick.amount", in: app)
+        type("Pan y leche", into: "entry.description", in: app)
+        capture("03 gasto")
+        app.buttons["entry.save"].tap()
+
+        // El espacio antes del símbolo no es uno normal: se busca solo la cifra.
+        let balance = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH '1987,50'")
+        ).firstMatch
+        XCTAssertTrue(balance.waitForExistence(timeout: 5))
+        app.terminate()
+
+        app = launch()
+        XCTAssertTrue(app.navigationBars["Hola, Ana"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Diario"].tap()
+        let entry = app.buttons.containing(
+            NSPredicate(format: "label CONTAINS 'Pan y leche' AND label CONTAINS '12,50'")
+        ).firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        capture("04 diario")
+
+        // Editar: no se puede guardar descuadrado.
+        entry.tap()
+        XCTAssertTrue(app.navigationBars["Editar asiento"].waitForExistence(timeout: 5))
+        capture("05 editor")
+        type("1", into: "entry.amount", in: app)
+        XCTAssertFalse(app.buttons["entry.save"].isEnabled)
+        XCTAssertTrue(element("issue", in: app).exists)
+        app.buttons["Cancelar"].tap()
+
+        // Borrar pide confirmación.
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        entry.swipeLeft()
+        app.buttons["Eliminar"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["¿Eliminar este asiento?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(entry.exists)
+        capture("06 borrar")
+        app.buttons.matching(NSPredicate(format: "label == 'Eliminar'")).allElementsBoundByIndex
+            .last?.tap()
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
+    }
+
+    /// La búsqueda filtra mientras se escribe, también por nombre de cuenta.
+    func testJournalSearch() throws {
+        let app = launch()
+        XCTAssertTrue(element("welcome.start", in: app).waitForExistence(timeout: 10))
+        finishWelcome(in: app)
+        app.tabBars.buttons["Diario"].tap()
+        let entry = app.buttons.containing(
+            NSPredicate(format: "label CONTAINS 'Asiento de apertura'")
+        ).firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        let field = app.searchFields.firstMatch
+        if !field.exists { app.swipeDown() }
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("zzz")
+        XCTAssertTrue(app.staticTexts["Sin resultados"].waitForExistence(timeout: 5))
+        XCTAssertFalse(entry.exists)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "CAPITAL")
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+    }
+
+    /// Las mismas pantallas en oscuro y con la letra más grande.
+    func testDarkModeAndLargestText() throws {
+        XCUIDevice.shared.appearance = .dark
+        let app = launch(largeText: true)
+        // Con esta letra, los campos quedan por debajo de la pantalla.
+        XCTAssertTrue(
+            app.staticTexts["Te damos la bienvenida a NeverRed"].waitForExistence(timeout: 10))
+        capture("11 bienvenida")
+        tap("welcome.skip", in: app)
+        XCTAssertTrue(app.navigationBars["Hola"].waitForExistence(timeout: 5))
+        capture("12 inicio")
+        tap("home.quick-expense", in: app)
+        XCTAssertTrue(app.buttons["entry.save"].waitForExistence(timeout: 5))
+        capture("13 gasto")
+        app.buttons["Cancelar"].tap()
+        app.tabBars.buttons["Diario"].tap()
+        XCTAssertTrue(app.navigationBars["Diario"].waitForExistence(timeout: 5))
+        capture("14 diario")
+    }
+
+    /// Auditoría de accesibilidad de Xcode en cada pantalla.
+    ///
+    /// No incluye el contraste ni el texto cortado: avisa de los colores y
+    /// controles estándar del sistema. Se revisan a mano en la fase F6.
+    func testAccessibilityAudit() throws {
+        continueAfterFailure = true
+        let app = launch()
+        XCTAssertTrue(element("welcome.start", in: app).waitForExistence(timeout: 10))
+        try app.performAccessibilityAudit(for: Self.audits)
+        finishWelcome(in: app)
+        try app.performAccessibilityAudit(for: Self.audits)
+        tap("home.new", in: app)
+        XCTAssertTrue(app.buttons["entry.save"].waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit(for: Self.audits)
+        app.buttons["Cancelar"].tap()
+        app.tabBars.buttons["Diario"].tap()
+        XCTAssertTrue(app.navigationBars["Diario"].waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit(for: Self.audits)
+    }
+}

@@ -25,7 +25,7 @@ let package = Package(
         // Vistas SwiftUI y textos compartidos por iPhone y Mac.
         .target(
             name: "NeverRedUI",
-            dependencies: ["NeverRedCore"],
+            dependencies: ["NeverRedCore", "NeverRedStore"],
             resources: [.process("Resources")],
             swiftSettings: strict
         ),

@@ -1,0 +1,121 @@
+import NeverRedCore
+import SwiftUI
+
+/// Secciones de la app: pestañas en el iPhone y barra lateral en el Mac.
+struct MainView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        @Bindable var navigator = model.navigator
+        TabView(selection: $navigator.section) {
+            Tab(value: Navigator.Section.home) {
+                NavigationStack { HomeView() }
+            } label: {
+                Label(.sectionHome, systemImage: "house")
+            }
+            Tab(value: Navigator.Section.journal) {
+                NavigationStack { JournalView() }
+            } label: {
+                Label(.sectionJournal, systemImage: "book")
+            }
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        .sheet(item: $navigator.editor) { editor in
+            NavigationStack { EditorView(editor: editor) }
+                .environment(model)
+        }
+        .alert(
+            Text(noticeTitle), isPresented: isShowingNotice, presenting: model.notice
+        ) { _ in
+            Button(.actionOk) { model.notice = nil }
+        } message: { notice in
+            switch notice {
+            case .recovered(let date):
+                Text(
+                    .noticeRecoveredText(
+                        date: date.formatted(date: .long, time: .shortened)))
+            case .snapshotMissing: Text(.noticeSnapshotText)
+            }
+        }
+    }
+
+    private var noticeTitle: LocalizedStringResource {
+        switch model.notice {
+        case .recovered: .noticeRecoveredTitle
+        case .snapshotMissing, nil: .noticeSnapshotTitle
+        }
+    }
+
+    private var isShowingNotice: Binding<Bool> {
+        Binding {
+            // Con una hoja abierta, el aviso espera a que se cierre.
+            model.notice != nil && model.navigator.editor == nil
+        } set: {
+            if !$0 { model.notice = nil }
+        }
+    }
+}
+
+/// Botones para crear un asiento, en un menú.
+struct AddEntryMenu: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Menu {
+            ForEach(QuickEntryDraft.Kind.allCases, id: \.self) { kind in
+                Button(kind.name, systemImage: kind.image) {
+                    model.navigator.editor = .quick(kind)
+                }
+            }
+            Divider()
+            Button(.quickFull, systemImage: "square.and.pencil") {
+                model.navigator.editor = .new
+            }
+        } label: {
+            Label(.entryAdd, systemImage: "plus")
+        }
+        .accessibilityIdentifier("entry.add")
+    }
+}
+
+extension QuickEntryDraft.Kind {
+    var name: LocalizedStringResource {
+        switch self {
+        case .expense: .quickExpense
+        case .income: .quickIncome
+        case .transfer: .quickTransfer
+        }
+    }
+
+    var image: String {
+        switch self {
+        case .expense: "arrow.up.right"
+        case .income: "arrow.down.left"
+        case .transfer: "arrow.left.arrow.right"
+        }
+    }
+}
+
+/// Menús y atajos del Mac.
+public struct AppCommands: Commands {
+    private let model: AppModel
+
+    public init(model: AppModel) {
+        self.model = model
+    }
+
+    public var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button(.entryNew) { model.navigator.editor = .new }
+                .keyboardShortcut("n")
+                .disabled(!canAdd)
+            ForEach(QuickEntryDraft.Kind.allCases, id: \.self) { kind in
+                Button(kind.title) { model.navigator.editor = .quick(kind) }
+                    .disabled(!canAdd)
+            }
+        }
+    }
+
+    private var canAdd: Bool { model.phase == .ready && model.navigator.editor == nil }
+}

@@ -39,6 +39,7 @@ The rewrite specification is `~/Desktop/NeverRed/NeverRed-v3.0.0.md`, outside th
 
 - `NeverRed.xcodeproj`: the app targets and shared schemes `NeverRed-iOS` and `NeverRed-macOS`. Xcode detects new files in `Apps/` and `Config/` without changing the project file.
 - `Apps/iOS/`, `Apps/macOS/`: entry point and platform integration of each app.
+- `Apps/iOSUITests/`: interface tests of the iPhone app. They use a temporary store that only debug builds accept (`NEVERRED_TEST_STORE`).
 - `Config/`: build settings (`Shared`, `iOS` and `macOS` `.xcconfig`) and the Mac entitlements. Change settings here, not in the Xcode editor.
 - `NeverRedKit/`: single local Swift package with the shared modules and their tests.
   - `NeverRedCore`: accounting domain. Imports no UI framework and performs no disk or network access.
@@ -87,9 +88,19 @@ Approved on 2026-12-15 with phase F2. Do not change them without approval.
 - **Second instance on the Mac:** it reports that the app is already open and does not load the data.
 - **File protection on the iPhone:** until the first unlock after a restart. Review it when testing on a real device.
 
+### Interface decisions
+
+Approved on 2026-12-15 with phase F3. Do not change them without approval.
+
+- **Sections:** Inicio, Diario, Cuentas and Informes, as tabs on the iPhone and a sidebar on the Mac. Herramientas will be the fifth. The ledger of an account opens by tapping the account; it is not a section.
+- **Adding entries:** quick (expense, income or transfer, starting without an amount) and full (debit and credit lines).
+- **Currencies:** EUR, USD, MXN and GBP. Changing the currency only changes the symbol.
+- **Appearance:** standard Apple controls and colors, with automatic light and dark themes.
+- **Failed saves:** the editor stays open with what was typed and shows the error. There is no "unsaved changes" state.
+
 ### Intentional differences from 2.9.1
 
-Approved on 2026-12-15 with phase F1. `DifferencesTests.swift`, `MoneyTests.swift` and `LedgerTests.swift` cover them. They are not parity failures: do not restore the old behavior.
+Approved on 2026-12-15 with phases F1 and F3a. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift` and `AppModelTests.swift` cover them. They are not parity failures: do not restore the old behavior.
 
 - **Order within a day:** by entry number. 2.9.1 uses the identifier, which is random. Only the intermediate running balances of that day change.
 - **Typed amounts:** `12,50`, `12.50` and `1.234,56` are valid. `1.234` is rejected as ambiguous, and scientific notation is not accepted.
@@ -102,6 +113,9 @@ Approved on 2026-12-15 with phase F1. `DifferencesTests.swift`, `MoneyTests.swif
 - **New templates:** pending is a valid state. 2.9.1 stores `lastRun: null`, which its own server rejects.
 - **Clock moved back:** recurring entries are not generated for a month earlier than the last one generated. 2.9.1 generates them again.
 - **Changing the type of an expense account:** it loses its budget. 2.9.1 keeps it without using it.
+- **Opening entry with more debts than money:** the difference goes to the debit side of Capital inicial. 2.9.1 omits that line and the entry does not balance.
+- **Editing an entry with an archived account:** the account is kept. 2.9.1 may replace it with another one silently.
+- **Welcome screen:** shown only on first use. 2.9.1 shows it whenever there are no entries.
 
 ### Coexistence with 2.9.1
 

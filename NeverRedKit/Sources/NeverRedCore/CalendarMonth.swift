@@ -12,6 +12,13 @@ public struct CalendarMonth: Hashable, Comparable, Sendable {
         self.month = month
     }
 
+    private init(knownYear year: Int, month: Int) {
+        self.year = year
+        self.month = month
+    }
+
+    static let last = CalendarMonth(knownYear: 9999, month: 12)
+
     /// Lee exactamente `AAAA-MM`.
     public init?(iso text: String) {
         let utf8 = Array(text.utf8)

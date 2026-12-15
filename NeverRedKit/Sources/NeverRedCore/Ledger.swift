@@ -17,6 +17,15 @@ public struct Ledger: Equatable, Sendable {
     /// Número del próximo asiento. No se reutilizan los de asientos borrados.
     public private(set) var nextEntryNumber: Int
 
+    /// Libro vacío, sin cuentas.
+    public init() {
+        accounts = []
+        entries = []
+        budgets = [:]
+        templates = []
+        nextEntryNumber = 1
+    }
+
     /// - Parameter nextEntryNumber: se corrige si ya lo usa algún asiento.
     public init(
         accounts: [Account] = [], entries: [Entry] = [], budgets: [Account.ID: Money] = [:],

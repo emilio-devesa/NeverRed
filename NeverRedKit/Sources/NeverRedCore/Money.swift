@@ -34,8 +34,11 @@ extension Money {
         lhs = lhs + rhs
     }
 
+}
+
+extension Money {
     /// Suma comprobada: `nil` si no cabe.
-    func adding(_ other: Money) -> Money? {
+    public func adding(_ other: Money) -> Money? {
         let (sum, overflow) = cents.addingReportingOverflow(other.cents)
         return overflow ? nil : Money(cents: sum)
     }

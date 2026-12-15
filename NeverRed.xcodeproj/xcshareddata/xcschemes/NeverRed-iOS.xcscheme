@@ -58,6 +58,16 @@
                ReferencedContainer = "container:NeverRedKit">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "A1F300000000000000000002"
+               BuildableName = "NeverRed-iOSUITests.xctest"
+               BlueprintName = "NeverRed-iOSUITests"
+               ReferencedContainer = "container:NeverRed.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction
