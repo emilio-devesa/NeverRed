@@ -1,0 +1,37 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+// Los avisos del compilador se tratan como defectos.
+let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
+
+let package = Package(
+    name: "NeverRedKit",
+    defaultLocalization: "es",
+    platforms: [.iOS("27.3"), .macOS("27.3")],
+    products: [
+        .library(name: "NeverRedCore", targets: ["NeverRedCore"]),
+        .library(name: "NeverRedUI", targets: ["NeverRedUI"]),
+    ],
+    targets: [
+        // Dominio contable: sin interfaz, disco ni red.
+        .target(name: "NeverRedCore", swiftSettings: strict),
+        // Vistas SwiftUI y textos compartidos por iPhone y Mac.
+        .target(
+            name: "NeverRedUI",
+            dependencies: ["NeverRedCore"],
+            resources: [.process("Resources")],
+            swiftSettings: strict
+        ),
+        .testTarget(
+            name: "NeverRedCoreTests",
+            dependencies: ["NeverRedCore"],
+            swiftSettings: strict
+        ),
+        .testTarget(
+            name: "NeverRedUITests",
+            dependencies: ["NeverRedUI"],
+            swiftSettings: strict
+        ),
+    ],
+    swiftLanguageModes: [.v6]
+)

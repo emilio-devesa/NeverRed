@@ -1,0 +1,16 @@
+#include "Shared.xcconfig"
+
+SDKROOT = iphoneos
+IPHONEOS_DEPLOYMENT_TARGET = 27.3
+// Solo iPhone: en iPad se ejecuta en modo compatible.
+TARGETED_DEVICE_FAMILY = 1
+
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+
+// Para instalar en un iPhone, crea Config/Signing.local.xcconfig (Git lo
+// ignora) con el equipo de tu Apple ID:
+//   DEVELOPMENT_TEAM = XXXXXXXXXX
+// No lo elijas en el editor de Xcode: quedaría escrito en el proyecto.
+CODE_SIGN_STYLE = Automatic
+#include? "Signing.local.xcconfig"

@@ -1,0 +1,15 @@
+// Ajustes comunes a las dos apps.
+
+// Única definición de la versión pública y del número de compilación.
+MARKETING_VERSION = 3.0.0
+CURRENT_PROJECT_VERSION = 1
+
+// No cambiar: los datos instalados dependen de este identificador.
+PRODUCT_BUNDLE_IDENTIFIER = io.github.emilio-devesa.neverred
+PRODUCT_NAME = NeverRed
+
+SWIFT_VERSION = 6.0
+SWIFT_TREAT_WARNINGS_AS_ERRORS = YES
+GENERATE_INFOPLIST_FILE = YES
+ALWAYS_SEARCH_USER_PATHS = NO
+ENABLE_USER_SCRIPT_SANDBOXING = YES

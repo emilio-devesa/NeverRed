@@ -1,0 +1,19 @@
+#include "Shared.xcconfig"
+
+SDKROOT = macosx
+MACOSX_DEPLOYMENT_TARGET = 27.3
+
+INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.finance
+
+// Firma local sin cuenta de Apple Developer, igual que la del DMG.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+ENABLE_HARDENED_RUNTIME = YES
+// El permiso de depuración (get-task-allow) solo va en Debug: en la versión
+// publicada dejaría que otro proceso leyera la memoria de la app.
+CODE_SIGN_INJECT_BASE_ENTITLEMENTS[config=Release] = NO
+
+// Aísla los datos en el contenedor de la app, aparte de la carpeta de 2.9.1.
+// Sin permisos de red ni de archivos hasta que una función los necesite.
+// No usar ENABLE_APP_SANDBOX: se pierde en Release con el ajuste anterior.
+CODE_SIGN_ENTITLEMENTS = Config/macOS.entitlements

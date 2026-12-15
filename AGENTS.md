@@ -35,16 +35,21 @@ The rewrite specification is `~/Desktop/NeverRed/NeverRed-v3.0.0.md`, outside th
 - When it disagrees with the code in `legacy`, the code is the evidence. Report the discrepancy and ask which behavior applies.
 - Known errors: the 5 MB snapshot limit of 2.9.1 is a total per user, not per copy, and the most recent copy is always kept; and `backend/money.py` accepts scientific notation such as `1e3`.
 
-### Planned components
+### Main components
 
-None of these exist yet. Update this list as they are created, and always inspect the actual repository before relying on it.
+- `NeverRed.xcodeproj`: the app targets and shared schemes `NeverRed-iOS` and `NeverRed-macOS`. Xcode detects new files in `Apps/` and `Config/` without changing the project file.
+- `Apps/iOS/`, `Apps/macOS/`: entry point and platform integration of each app.
+- `Config/`: build settings (`Shared`, `iOS` and `macOS` `.xcconfig`) and the Mac entitlements. Change settings here, not in the Xcode editor.
+- `NeverRedKit/`: single local Swift package with the shared modules and their tests.
+  - `NeverRedCore`: accounting domain. Imports no UI framework and performs no disk or network access.
+  - `NeverRedUI`: SwiftUI views and the String Catalog.
+- `scripts/check.sh`: complete local check (see section 9).
 
-- `NeverRedCore`: accounting domain (money, model, validation, ledger, reports, budgets, recurring entries, CSV import, export/import format). Imports no UI framework and performs no disk or network access.
+Add these modules to `NeverRedKit` in the phase that needs them, not before:
+
 - `NeverRedStore`: local persistence, snapshots and recovery.
 - `NeverRedMarket`: Alpha Vantage client, cache and quota.
 - `NeverRedTelemetry`: consent, queue, aggregation, signing and sending.
-- `NeverRedUI`: SwiftUI views shared by all platforms.
-- `NeverRedApp`: entry point, dependency wiring and platform integration.
 - `Fixtures/`: parity cases generated from the 2.9.1 code.
 
 ### Product decisions
@@ -52,7 +57,7 @@ None of these exist yet. Update this list as they are created, and always inspec
 Approved on 2026-12-15. They take precedence over the specification. Do not change them without approval.
 
 - **Platforms:** iPhone and Mac. There is no iPad design; on iPad the iPhone app runs in compatibility mode.
-- **Minimum versions:** iOS 26 and macOS 26.
+- **Minimum versions:** iOS 27.3 and macOS 27.3.
 - **Storage:** one JSON document with integer cents, written atomically. Amounts become decimal only when exporting. No SwiftData and no database.
 - **iPhone distribution:** installed from Xcode with a free Apple ID. There is no paid Apple Developer membership, App Store or TestFlight.
 - **Mac distribution:** DMG without notarization, published on GitHub.
@@ -303,23 +308,30 @@ Approval of a phase does not automatically authorize a commit, push, release, pu
 
 ## 9. Testing and verification
 
-There is no Xcode project, test suite or CI workflow in this branch yet. Update this section with the exact commands when they exist, and do not claim checks that the repository cannot run.
+There is no CI workflow yet: on 2026-12-15 GitHub offered no runner with Xcode 27.3 and macOS 27.3. Run the checks locally and add CI when a suitable runner exists.
 
 ### Toolchain
 
 - Building, testing or signing the app targets requires Xcode. Development started with Xcode 27.3; check the installed version with `xcodebuild -version`.
-- Building with a newer SDK does not prove that the app works on iOS 26 or macOS 26. Test the minimum versions or report that they were not tested.
+- Both apps need an Xcode with the 27.3 SDK or later. An older Xcode rejects the deployment target, so check the Xcode and macOS versions of the CI runner before adding or changing a job.
+- Building with a newer SDK does not prove that the app works on 27.3. Test the minimum versions or report that they were not tested.
 - The Xcode version must be fixed in CI. Check the actual configuration before relying on a version.
 
-### Expected commands
+### Commands
+
+Run the complete check before proposing a change as finished. It covers formatting, tests on the Mac and the iPhone simulator, release builds and the entitlements of the Mac app:
 
 ```bash
-swift build --package-path <package>     # Swift package
-swift test --package-path <package>      # its tests
-xcodebuild test -scheme <scheme> -destination '<destination>'
+scripts/check.sh
 ```
 
-Run the tests on both an iOS simulator and macOS when shared code changes.
+For quick iterations, run only the package tests on the Mac:
+
+```bash
+swift test --package-path NeverRedKit
+```
+
+The iPhone tests need an iOS 27.3 simulator runtime, installed with `xcodebuild -downloadPlatform iOS`.
 
 ### Legacy reference
 
@@ -424,6 +436,7 @@ Real user data must never be used as a disposable test environment.
 - Store accounting data in the app container, never in shared documents or synchronized folders. Apply iOS file protection to data, snapshots and temporary files.
 - Do not enable iCloud, Handoff or any other synchronization of accounting data. Device backups do include it: do not exclude the data directory, and tell the user that an iCloud backup carries it.
 - Store the Alpha Vantage key and the telemetry private key in the Keychain as items that stay on the device, not in `UserDefaults`, exports or logs. Verify that they remain accessible after reinstalling or updating the app on both platforms.
+- The Mac app has no signing identity. Tests on 2026-12-15 showed that an update keeps access to the sandbox container, but the data protection Keychain is unavailable (`-34018`) and reading a login Keychain item saved by the previous version blocks on a system prompt. Agree on a solution before storing any secret on the Mac, and never read the Keychain on the main thread.
 - Biometric lock must offer the system passcode as an alternative and must hide accounting content in the app switcher while locked.
 - Use `os.Logger` with private redaction. Never log amounts, descriptions, account names, the installation identifier or keys.
 - Treat imported files, market responses and telemetry responses as untrusted: validate size, structure and values before using them.
@@ -446,7 +459,7 @@ Real user data must never be used as a disposable test environment.
 ### Signing and distribution
 
 - Never access signing certificates or private keys, and never upload or publish builds as part of ordinary tasks.
-- Never commit the user's Apple ID, team identifier or provisioning profiles.
+- Never commit the user's Apple ID, team identifier or provisioning profiles. The team goes in `Config/Signing.local.xcconfig`, which Git ignores.
 - The DMG must contain only the app and what is needed to install it. Publish its SHA-256 checksum with the release, and do not present the DMG as notarized or verified by Apple.
 - Keep the privacy manifest, the documentation and the actual behavior consistent.
 
@@ -486,11 +499,11 @@ After all approved development phases are complete:
 
 Never assume that changing one version string is sufficient.
 
-The project does not exist yet. These are the expected version-related locations; replace this list with the real ones once they are created:
+The version-related locations are:
 
-- `MARKETING_VERSION`: the public version, defined in one place and shared by all targets.
-- `CURRENT_PROJECT_VERSION`: the build number, which must increase with every published build.
-- `CHANGELOG.md`: a new entry in the existing format (`## vX.Y.Z — summary`).
+- `Config/Shared.xcconfig`, `MARKETING_VERSION`: the public version of both apps.
+- `Config/Shared.xcconfig`, `CURRENT_PROJECT_VERSION`: the build number, which must increase with every published build.
+- `CHANGELOG.md`, once it exists: a new entry in the 2.9.1 format (`## vX.Y.Z — summary`).
 - `schema_version`: identifies the data format, not the app version. Change it only when the format changes.
 
 Also inspect CI and release workflows, documentation and any other reference found with a repository-wide search. Inspect the purpose of each occurrence before deciding whether it needs to change.

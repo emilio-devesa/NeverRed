@@ -1,0 +1,31 @@
+{
+  "sourceLanguage" : "es",
+  "strings" : {
+    "root.description" : {
+      "comment" : "Descripción de la pantalla inicial",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contabilidad personal por partida doble"
+          }
+        }
+      }
+    },
+    "root.title" : {
+      "comment" : "Nombre de la app en la pantalla inicial. No se traduce",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NeverRed"
+          }
+        }
+      },
+      "shouldTranslate" : false
+    }
+  },
+  "version" : "1.0"
+}
