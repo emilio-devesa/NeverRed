@@ -1,21 +1,54 @@
-# Datos de ejecución local (se regeneran solos)
+# Basura de macOS
+.DS_Store
+
+# Xcode: ajustes personales y productos de compilación
+xcuserdata/
+DerivedData/
+build/
+*.xcresult
+*.xcarchive
+*.dSYM
+*.dSYM.zip
+
+# Swift Package Manager (Package.resolved sí se versiona)
+.build/
+.swiftpm/
+
+# Paquetes generados
+dist/
+*.app
+*.ipa
+*.pkg
+*.dmg
+
+# Firma y credenciales: no subir nunca
+*.p12
+*.p8
+*.cer
+*.key
+*.mobileprovision
+*.provisionprofile
+packaging/release-key
+.env
+.env.*
+
+# Configuración local con valores reales (p. ej. destino de telemetría)
+*.local.xcconfig
+telemetry.conf
+telemetry-key*
+install.id
+
+# Datos reales: exportaciones (neverred-AAAA-MM-DD.json) y bases de datos
+neverred-[0-9]*.json
 *.db
 *-shm
 *-wal
 backend/backups/
-dist/
+
+# Restos locales de Python (versión 2.9.1)
 __pycache__/
-# Basura de macOS
-.DS_Store
-# Binario descargado por packaging/linux/build.sh (se verifica y no se versiona)
-/appimagetool
-/appimagetool.tmp
-packaging/release-key
-backend/install.id
-# Clave de Alpha Vantage (Mercado): solo vive en el servidor local, jamás en git
-market.key
-backend/market.key
-# Informe privado para inversores (no subir nunca)
+
+# Informes privados (no subir nunca)
 REPORT.MD
 REPORT.DOCX
 TELEMETRY-OPS.MD
