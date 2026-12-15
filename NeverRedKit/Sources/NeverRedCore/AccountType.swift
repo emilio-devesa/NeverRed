@@ -8,4 +8,18 @@ public enum AccountType: String, CaseIterable, Codable, Sendable {
     case equity = "Patrimonio"
     case income = "Ingreso"
     case expense = "Gasto"
+
+    /// Lado por el que aumenta el saldo de la cuenta.
+    public var normalSide: EntrySide {
+        switch self {
+        case .asset, .expense: .debit
+        case .liability, .equity, .income: .credit
+        }
+    }
+}
+
+/// Lado de un apunte: debe o haber.
+public enum EntrySide: CaseIterable, Sendable {
+    case debit
+    case credit
 }

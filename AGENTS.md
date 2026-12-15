@@ -44,13 +44,13 @@ The rewrite specification is `~/Desktop/NeverRed/NeverRed-v3.0.0.md`, outside th
   - `NeverRedCore`: accounting domain. Imports no UI framework and performs no disk or network access.
   - `NeverRedUI`: SwiftUI views and the String Catalog.
 - `scripts/check.sh`: complete local check (see section 9).
+- `scripts/generate-fixtures.sh`: regenerates the parity cases of `NeverRedKit/Tests/NeverRedCoreTests/Fixtures` by running the 2.9.1 code from the `v2.9.1` tag. It needs Node.js and Python 3.
 
 Add these modules to `NeverRedKit` in the phase that needs them, not before:
 
 - `NeverRedStore`: local persistence, snapshots and recovery.
 - `NeverRedMarket`: Alpha Vantage client, cache and quota.
 - `NeverRedTelemetry`: consent, queue, aggregation, signing and sending.
-- `Fixtures/`: parity cases generated from the 2.9.1 code.
 
 ### Product decisions
 
@@ -71,6 +71,22 @@ Consequences to take into account:
 - Use only capabilities available to a free Apple ID. If a feature needs a paid membership, report it before implementing it.
 - macOS blocks the downloaded DMG until the user authorizes the app in System Settings. Document the steps and never suggest disabling Gatekeeper globally.
 - The Mac app has no automatic updates. Adding an updater requires approval and a signature check that fails closed.
+
+### Intentional differences from 2.9.1
+
+Approved on 2026-12-15 with phase F1. `DifferencesTests.swift`, `MoneyTests.swift` and `LedgerTests.swift` cover them. They are not parity failures: do not restore the old behavior.
+
+- **Order within a day:** by entry number. 2.9.1 uses the identifier, which is random. Only the intermediate running balances of that day change.
+- **Typed amounts:** `12,50`, `12.50` and `1.234,56` are valid. `1.234` is rejected as ambiguous, and scientific notation is not accepted.
+- **Third decimal:** always rejected, never rounded.
+- **Maximum amount:** 9,999,999,999,999.99 per line, which survives an export to 2.9.1 without losing cents.
+- **Monthly balance sheet:** cumulative balances at the end of the month. 2.9.1 adds up only the movements of that month.
+- **Charts:** they use the local day and month, not UTC.
+- **Budget warning:** from exactly 80 % everywhere. 2.9.1 warns from 79.5 % in the reports. The percentage is truncated, so it never shows 80 % before the warning.
+- **Deleting an account used by a template:** it is archived, as when it has entries.
+- **New templates:** pending is a valid state. 2.9.1 stores `lastRun: null`, which its own server rejects.
+- **Clock moved back:** recurring entries are not generated for a month earlier than the last one generated. 2.9.1 generates them again.
+- **Changing the type of an expense account:** it loses its budget. 2.9.1 keeps it without using it.
 
 ### Coexistence with 2.9.1
 

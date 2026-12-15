@@ -25,6 +25,8 @@ let package = Package(
         .testTarget(
             name: "NeverRedCoreTests",
             dependencies: ["NeverRedCore"],
+            // Casos generados por scripts/generate-fixtures.sh.
+            resources: [.copy("Fixtures")],
             swiftSettings: strict
         ),
         .testTarget(
