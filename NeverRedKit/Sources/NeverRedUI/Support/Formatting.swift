@@ -65,6 +65,18 @@ extension CalendarMonth {
 }
 
 extension Double {
+    /// Precio de mercado, sin divisa: el proveedor no dice cuál es.
+    func priceText(locale: Locale = .autoupdatingCurrent) -> String {
+        formatted(.number.precision(.fractionLength(2...4)).locale(locale))
+    }
+
+    /// Variación con su signo, a partir de un tanto por ciento.
+    func changeText(locale: Locale = .autoupdatingCurrent) -> String {
+        (self / 100).formatted(
+            .percent.precision(.fractionLength(2)).sign(strategy: .always(includingZero: false))
+                .locale(locale))
+    }
+
     /// Marca de un eje de importes. Las muy grandes se abrevian para que quepan.
     func axisText(_ currency: CurrencyCode, locale: Locale = .autoupdatingCurrent) -> String {
         let style = FloatingPointFormatStyle<Double>.Currency(code: currency.value, locale: locale)

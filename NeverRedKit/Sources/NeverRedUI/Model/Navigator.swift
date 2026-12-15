@@ -1,4 +1,5 @@
 import NeverRedCore
+import NeverRedMarket
 import Observation
 
 /// Qué se está viendo. Se conserva al cambiar de sección.
@@ -26,6 +27,8 @@ final class Navigator {
         case trialBalance
         case loan
         case savings
+        case market
+        case quote(MarketSymbol)
     }
 
     /// Hoja abierta para crear o cambiar algo.
@@ -86,6 +89,11 @@ final class Navigator {
     func close(_ account: Account.ID) {
         accountsPath.removeAll { $0 == .account(account) }
         reportsPath.removeAll { $0 == .account(account) }
+    }
+
+    /// Cierra la pantalla de un valor que ya no está en la lista.
+    func close(_ symbol: MarketSymbol) {
+        toolsPath.removeAll { $0 == .quote(symbol) }
     }
 
     /// Vuelve a la pantalla principal de cada sección, porque los datos son otros.

@@ -1344,7 +1344,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se borran las cuentas, los asientos y también el historial de copias. Exporta antes si quieres conservarlos."
+            "value" : "Se borran las cuentas, los asientos, el historial de copias y la lista de Mercado con su clave. Exporta antes si quieres conservarlos."
           }
         }
       }
@@ -2880,6 +2880,426 @@
         }
       }
     },
+    "market.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir"
+          }
+        }
+      }
+    },
+    "market.add.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe el símbolo como lo usa Alpha Vantage. Cada valor gasta una consulta."
+          }
+        }
+      }
+    },
+    "market.add.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir un valor"
+          }
+        }
+      }
+    },
+    "market.currency" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precios en la divisa de cotización, que el proveedor no indica."
+          }
+        }
+      }
+    },
+    "market.damaged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La lista de valores estaba dañada y empieza vacía. Tu contabilidad no está afectada."
+          }
+        }
+      }
+    },
+    "market.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no sigues ningún valor."
+          }
+        }
+      }
+    },
+    "market.error.dailyLimit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se ha agotado la cuota diaria de tu clave. Prueba mañana."
+          }
+        }
+      }
+    },
+    "market.error.keyStorage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido leer o guardar la clave en este dispositivo."
+          }
+        }
+      }
+    },
+    "market.error.malformedKey" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clave tiene entre 8 y 32 letras sin acento o cifras."
+          }
+        }
+      }
+    },
+    "market.error.malformedSymbol" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un símbolo tiene hasta 12 letras, cifras, puntos, guiones o dos puntos."
+          }
+        }
+      }
+    },
+    "market.error.missingKey" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta la clave de Alpha Vantage."
+          }
+        }
+      }
+    },
+    "market.error.offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alpha Vantage no responde. Comprueba la conexión."
+          }
+        }
+      }
+    },
+    "market.error.rejectedKey" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alpha Vantage ha rechazado la clave. Quítala y escribe otra."
+          }
+        }
+      }
+    },
+    "market.error.storage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido leer o guardar la lista de valores."
+          }
+        }
+      }
+    },
+    "market.error.tooFast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demasiadas consultas seguidas. Espera un minuto."
+          }
+        }
+      }
+    },
+    "market.error.tooMany" : {
+      "comment" : "count: límite de la lista",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes seguir %(count)lld valores como máximo."
+          }
+        }
+      }
+    },
+    "market.error.unexpected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alpha Vantage ha dado una respuesta que la app no entiende."
+          }
+        }
+      }
+    },
+    "market.error.unknownSymbol" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alpha Vantage no tiene precios de este símbolo."
+          }
+        }
+      }
+    },
+    "market.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los precios se renuevan al entrar si tienen más de un día. Mantén pulsado un valor, o usa el clic derecho en el Mac, para ordenarlo o quitarlo."
+          }
+        }
+      }
+    },
+    "market.key" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clave"
+          }
+        }
+      }
+    },
+    "market.key.get" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conseguir una clave gratuita"
+          }
+        }
+      }
+    },
+    "market.key.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los precios los da Alpha Vantage, un servicio ajeno a NeverRed. Necesitas tu propia clave, que es gratuita y permite 25 consultas al día."
+          }
+        }
+      }
+    },
+    "market.key.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar la clave"
+          }
+        }
+      }
+    },
+    "market.key.remove.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quitar la clave?"
+          }
+        }
+      }
+    },
+    "market.key.remove.text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los precios descargados se conservan, pero no se podrán renovar hasta que escribas otra."
+          }
+        }
+      }
+    },
+    "market.key.save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar clave"
+          }
+        }
+      }
+    },
+    "market.key.storage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clave se guarda en el llavero de este iPhone y no se exporta."
+          }
+        }
+      }
+    },
+    "market.key.storage.mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clave se guarda sin cifrar en los datos de la app, en un archivo que solo puede leer tu usuario, y no se exporta."
+          }
+        }
+      }
+    },
+    "market.key.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clave de Alpha Vantage"
+          }
+        }
+      }
+    },
+    "market.move.down" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bajar"
+          }
+        }
+      }
+    },
+    "market.move.up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subir"
+          }
+        }
+      }
+    },
+    "market.privacy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se cuentan las de este dispositivo. Cada consulta envía a Alpha Vantage el símbolo y tu clave, nada de tu contabilidad."
+          }
+        }
+      }
+    },
+    "market.quotes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valores"
+          }
+        }
+      }
+    },
+    "market.refreshing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renovando los precios antiguos de uno en uno, cada 12 segundos. Es el ritmo que admite la clave gratuita."
+          }
+        }
+      }
+    },
+    "market.symbol" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Símbolo, por ejemplo AAPL"
+          }
+        }
+      }
+    },
+    "market.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mercado"
+          }
+        }
+      }
+    },
+    "market.usage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultas de hoy"
+          }
+        }
+      }
+    },
+    "market.used" : {
+      "comment" : "used: consultas hechas hoy. limit: máximo diario",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%(used)lld de %(limit)lld"
+          }
+        }
+      }
+    },
     "notice.recovered.text" : {
       "comment" : "date: fecha y hora de la copia",
       "extractionState" : "manual",
@@ -3075,6 +3495,185 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nueva transferencia"
+          }
+        }
+      }
+    },
+    "quote.change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Variación"
+          }
+        }
+      }
+    },
+    "quote.chart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gráfica de precios de cierre"
+          }
+        }
+      }
+    },
+    "quote.close" : {
+      "comment" : "date: día del último cierre",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cierre del %(date)@"
+          }
+        }
+      }
+    },
+    "quote.help.pointer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasa el puntero por la gráfica para ver otro día."
+          }
+        }
+      }
+    },
+    "quote.help.touch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca la gráfica, o mantén pulsado y arrastra, para ver otro día."
+          }
+        }
+      }
+    },
+    "quote.maximum" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Máximo"
+          }
+        }
+      }
+    },
+    "quote.minimum" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mínimo"
+          }
+        }
+      }
+    },
+    "quote.period" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En el periodo"
+          }
+        }
+      }
+    },
+    "quote.refresh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar"
+          }
+        }
+      }
+    },
+    "quote.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar"
+          }
+        }
+      }
+    },
+    "quote.sessions" : {
+      "comment" : "Sesiones de la gráfica",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%(count)lld sesión"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Últimas %(count)lld sesiones"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "quote.stale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactualizado"
+          }
+        }
+      }
+    },
+    "quote.updated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizado"
+          }
+        }
+      }
+    },
+    "quote.updating" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizando…"
+          }
+        }
+      }
+    },
+    "quote.yahoo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver en Yahoo Finanzas"
           }
         }
       }
@@ -3756,6 +4355,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cálculos orientativos: no son asesoramiento financiero. Nada de lo que escribas aquí entra en tu contabilidad."
+          }
+        }
+      }
+    },
+    "trend.down" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a la baja"
+          }
+        }
+      }
+    },
+    "trend.flat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "plana"
+          }
+        }
+      }
+    },
+    "trend.up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "al alza"
           }
         }
       }

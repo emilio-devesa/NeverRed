@@ -44,13 +44,13 @@ The rewrite specification is `~/Desktop/NeverRed/NeverRed-v3.0.0.md`, outside th
 - `NeverRedKit/`: single local Swift package with the shared modules and their tests.
   - `NeverRedCore`: accounting domain. Imports no UI framework and performs no disk or network access.
   - `NeverRedStore`: document on the device, snapshots and recovery. `LedgerStore` is the only code that touches those files.
+  - `NeverRedMarket`: Alpha Vantage client, downloaded prices, quota and the user's key. `MarketStore` is the only code that touches those files.
   - `NeverRedUI`: SwiftUI views and the String Catalog.
 - `scripts/check.sh`: complete local check (see section 9).
-- `scripts/generate-fixtures.sh`: regenerates the parity cases in the `Fixtures` folders of `NeverRedCoreTests` and `NeverRedStoreTests` by running the 2.9.1 code from the `v2.9.1` tag. It needs Node.js, Python 3 and Xcode.
+- `scripts/generate-fixtures.sh`: regenerates the parity cases in the `Fixtures` folders of `NeverRedCoreTests`, `NeverRedStoreTests` and `NeverRedMarketTests` by running the 2.9.1 code from the `v2.9.1` tag. It needs Node.js, Python 3 and Xcode.
 
-Add these modules to `NeverRedKit` in the phase that needs them, not before:
+Add this module to `NeverRedKit` in the phase that needs it, not before:
 
-- `NeverRedMarket`: Alpha Vantage client, cache and quota.
 - `NeverRedTelemetry`: consent, queue, aggregation, signing and sending.
 
 ### Product decisions
@@ -114,11 +114,23 @@ Approved on 2026-12-15 with phase F4a. Do not change them without approval.
 - **CSV:** `;` separator, decimal comma, BOM and neutralized formulas.
 - **Export reminder:** after 30 days, or if never exported. The date is stored in `Ledger/last-export`, outside the document.
 - **Erase everything:** two confirmations, offers exporting first and returns to the welcome screen.
-- **Mac entitlements:** only the sandbox and `files.user-selected.read-write`.
+- **Mac entitlements:** only the sandbox, `files.user-selected.read-write` and, since phase F4c, `network.client`.
+
+### Market decisions
+
+Approved on 2026-12-15 with phase F4c. Do not change them without approval.
+
+- **Place:** Mercado is inside Herramientas. Each user enters their own Alpha Vantage key.
+- **Key on the iPhone:** in the Keychain, as an item that stays on the device. It survives deleting the app, so a launch without any data erases it.
+- **Key on the Mac:** in an unencrypted file inside the app data, readable only by the user (`0600`) and excluded from Time Machine. The Keychain does not work without a signing identity (see section 11). The app tells the user.
+- **Refresh:** on entering Mercado, prices older than 24 hours are renewed one by one, every 12 seconds. The list has at most 20 symbols.
+- **Storage:** in `Market/`, next to `Ledger/`. It is not in the export or the snapshots. «Borrar todo» also deletes the list, the prices and the key.
+- **Prices:** shown without a currency symbol. They are floating point and must never reach the ledger.
+- **Provider messages:** used only to classify the problem. They may contain the key: never show or log them, nor the request address.
 
 ### Intentional differences from 2.9.1
 
-Approved on 2026-12-15 with phases F1, F3a, F3b, F3c, F4a and F4b. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift`, `AppModelTests.swift`, `AccountsTests.swift`, `ReportsTests.swift`, `ExportCoderTests.swift`, `DataTests.swift`, `SimulationsTests.swift`, `SimulationDraftTests.swift` and `JourneyTests.swift` cover them, except the chart colors. They are not parity failures: do not restore the old behavior.
+Approved on 2026-12-15 with phases F1, F3a, F3b, F3c, F4a, F4b and F4c. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift`, `AppModelTests.swift`, `AccountsTests.swift`, `ReportsTests.swift`, `ExportCoderTests.swift`, `DataTests.swift`, `SimulationsTests.swift`, `SimulationDraftTests.swift`, `AlphaVantageTests.swift`, `MarketStoreTests.swift`, `MarketModelTests.swift` and `JourneyTests.swift` cover them, except the chart colors. They are not parity failures: do not restore the old behavior.
 
 - **Order within a day:** by entry number. 2.9.1 uses the identifier, which is random. Only the intermediate running balances of that day change.
 - **Typed amounts:** `12,50`, `12.50` and `1.234,56` are valid. `1.234` is rejected as ambiguous, and scientific notation is not accepted.
@@ -143,6 +155,10 @@ Approved on 2026-12-15 with phases F1, F3a, F3b, F3c, F4a and F4b. `DifferencesT
 - **Simulators without a button:** they calculate while typing. 2.9.1 has a «Calcular» button.
 - **Empty percentage in a simulator:** it is an error. 2.9.1 takes it as 0 %.
 - **Huge simulator results:** above the maximum amount, the app says that the result is too large. 2.9.1 shows figures of up to 30 digits.
+- **Rejected market key:** it is reported as such. 2.9.1 says that the symbol was not found.
+- **Premium market endpoint:** it is reported as an unexpected response. 2.9.1 says that the daily quota is exhausted.
+- **Impossible market prices:** negative and zero prices are discarded. 2.9.1 accepts them.
+- **Several expired symbols:** all of them are renewed on entering. 2.9.1 renews only the first one.
 
 ### Coexistence with 2.9.1
 
@@ -507,8 +523,8 @@ Real user data must never be used as a disposable test environment.
 - Never expose credentials, API keys, personal data or private configuration in source code, logs, error messages, documentation or build artifacts.
 - Store accounting data in the app container, never in shared documents or synchronized folders. Apply iOS file protection to data, snapshots and temporary files.
 - Do not enable iCloud, Handoff or any other synchronization of accounting data. Device backups do include it: do not exclude the data directory, and tell the user that an iCloud backup carries it.
-- Store the Alpha Vantage key and the telemetry private key in the Keychain as items that stay on the device, not in `UserDefaults`, exports or logs. Verify that they remain accessible after reinstalling or updating the app on both platforms.
-- The Mac app has no signing identity. Tests on 2026-12-15 showed that an update keeps access to the sandbox container, but the data protection Keychain is unavailable (`-34018`) and reading a login Keychain item saved by the previous version blocks on a system prompt. Agree on a solution before storing any secret on the Mac, and never read the Keychain on the main thread.
+- Store the Alpha Vantage key and the telemetry private key in the Keychain as items that stay on the device, not in `UserDefaults`, exports or logs. The only exception is the Alpha Vantage key on the Mac (see «Market decisions» in section 2). Verify that they remain accessible after reinstalling or updating the app on both platforms.
+- The Mac app has no signing identity. Tests on 2026-12-15 showed that an update keeps access to the sandbox container, but the data protection Keychain is unavailable (`-34018`) and reading a login Keychain item saved by the previous version blocks on a system prompt. Agree on a solution before storing any other secret on the Mac, and never read the Keychain on the main thread.
 - Biometric lock must offer the system passcode as an alternative and must hide accounting content in the app switcher while locked.
 - Use `os.Logger` with private redaction. Never log amounts, descriptions, account names, the installation identifier or keys.
 - Treat imported files, market responses and telemetry responses as untrusted: validate size, structure and values before using them.

@@ -1,5 +1,6 @@
 import Charts
 import NeverRedCore
+import NeverRedMarket
 import SwiftUI
 
 extension Color {
@@ -220,6 +221,68 @@ struct YearlyChart: View {
     }
 }
 
+/// Cierres de un valor, con el del día elegido.
+struct PriceChart: View {
+    let series: PriceSeries
+
+    @State private var selection: Int?
+
+    var body: some View {
+        let last = series.points.count - 1
+        let shown = min(max(selection ?? last, 0), last)
+        let point = series.points[shown]
+        VStack(alignment: .leading, spacing: 10) {
+            AdaptiveRow {
+                Text(verbatim: point.day.formatted())
+            } trailing: {
+                Text(verbatim: point.close.priceText()).monospacedDigit()
+            }
+            .font(.headline)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("quote.point")
+            chart(shown: shown, last: last)
+        }
+    }
+
+    private func chart(shown: Int, last: Int) -> some View {
+        Chart {
+            ForEach(series.points.indices, id: \.self) { index in
+                LineMark(
+                    x: .value("day", index), y: .value("close", series.points[index].close))
+            }
+            .foregroundStyle(Color.blue)
+            .lineStyle(StrokeStyle(lineWidth: 2))
+            if selection != nil {
+                RuleMark(x: .value("day", shown))
+                    .foregroundStyle(Color.secondary)
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+                PointMark(
+                    x: .value("day", shown), y: .value("close", series.points[shown].close)
+                )
+                .foregroundStyle(Color.blue)
+            }
+        }
+        .chartXScale(domain: 0...max(last, 1))
+        // Desde cero no se apreciaría la variación.
+        .chartYScale(domain: .automatic(includesZero: false))
+        .chartXAxis {
+            AxisMarks(values: series.monthStarts) { value in
+                AxisGridLine()
+                AxisValueLabel(collisionResolution: .greedy) {
+                    if let index = value.as(Int.self) {
+                        Text(verbatim: series.points[index].day.month.shortName())
+                    }
+                }
+            }
+        }
+        .modifier(ValueAxis { $0.formatted(.number.precision(.fractionLength(0...4))) })
+        .modifier(PointSelection(selection: $selection))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(.quoteChart))
+        .accessibilityIdentifier("quote.chart")
+    }
+}
+
 extension BalanceSeries.Group {
     var totalName: LocalizedStringResource {
         switch self {
@@ -274,9 +337,19 @@ private struct PointSelection<Value: Plottable & Sendable>: ViewModifier {
     }
 }
 
-/// Eje de importes y alto común de las gráficas.
+/// Eje de importes, con la divisa de la contabilidad.
 private struct AmountAxis: ViewModifier {
     @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.modifier(ValueAxis { $0.axisText(model.document.currency) })
+    }
+}
+
+/// Eje vertical y alto común de las gráficas.
+private struct ValueAxis: ViewModifier {
+    let text: (Double) -> String
+
     @ScaledMetric private var height = 200.0
 
     func body(content: Content) -> some View {
@@ -285,8 +358,8 @@ private struct AmountAxis: ViewModifier {
                 AxisMarks { value in
                     AxisGridLine()
                     AxisValueLabel {
-                        if let amount = value.as(Double.self) {
-                            Text(verbatim: amount.axisText(model.document.currency))
+                        if let value = value.as(Double.self) {
+                            Text(verbatim: text(value))
                         }
                     }
                 }

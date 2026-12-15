@@ -1,5 +1,6 @@
 import Foundation
 import NeverRedCore
+import NeverRedMarket
 import NeverRedStore
 
 extension DraftIssue {
@@ -125,6 +126,25 @@ extension ImportError.Reason {
         case .unknownAccount: .importReasonAccount
         // La divisa del archivo aún no se conoce; el euro solo da el símbolo.
         case .rule(let error): error.message(.euro)
+        }
+    }
+}
+
+extension MarketError {
+    var message: LocalizedStringResource {
+        switch self {
+        case .missingKey: .marketErrorMissingKey
+        case .malformedKey: .marketErrorMalformedKey
+        case .rejectedKey: .marketErrorRejectedKey
+        case .keyStorage: .marketErrorKeyStorage
+        case .offline: .marketErrorOffline
+        case .tooFast: .marketErrorTooFast
+        case .dailyLimit: .marketErrorDailyLimit
+        case .malformedSymbol: .marketErrorMalformedSymbol
+        case .unknownSymbol: .marketErrorUnknownSymbol
+        case .tooManySymbols: .marketErrorTooMany(count: MarketContent.maximumSymbols)
+        case .unexpectedResponse: .marketErrorUnexpected
+        case .storage, .cancelled: .marketErrorStorage
         }
     }
 }

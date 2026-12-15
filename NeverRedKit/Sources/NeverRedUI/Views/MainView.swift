@@ -90,6 +90,8 @@ private struct SectionStack<Root: View>: View {
                 case .trialBalance: TrialBalanceView()
                 case .loan: LoanView()
                 case .savings: SavingsView()
+                case .market: MarketView()
+                case .quote(let symbol): QuoteView(symbol: symbol)
                 }
             }
         }

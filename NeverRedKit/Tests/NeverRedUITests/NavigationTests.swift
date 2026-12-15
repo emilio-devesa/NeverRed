@@ -1,6 +1,7 @@
 #if os(macOS)
     import AppKit
     import NeverRedCore
+    import NeverRedMarket
     import NeverRedStore
     import SwiftUI
     import Testing
@@ -30,6 +31,7 @@
             defer { window.close() }
             let navigator = model.navigator
             let food = try model.ledger.id("601")
+            let symbol = try #require(MarketSymbol("AAPL"))
             let sections: [Navigator.Section] = [
                 .reports, .home, .tools, .accounts, .reports, .tools, .journal, .accounts, .home,
             ]
@@ -46,6 +48,8 @@
                 try await Task.sleep(for: .milliseconds(60))
                 navigator.accountsPath = []
                 navigator.reportsPath = []
+                navigator.toolsPath = [.market, .quote(symbol)]
+                try await Task.sleep(for: .milliseconds(60))
                 navigator.toolsPath = []
                 try await Task.sleep(for: .milliseconds(60))
             }

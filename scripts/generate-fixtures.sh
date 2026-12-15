@@ -9,15 +9,18 @@ cd "$(dirname "$0")/.."
 tag="v2.9.1"
 output="NeverRedKit/Tests/NeverRedCoreTests/Fixtures"
 exchange="NeverRedKit/Tests/NeverRedStoreTests/Fixtures"
+market="NeverRedKit/Tests/NeverRedMarketTests/Fixtures"
 source="$(mktemp -d "${TMPDIR:-/tmp}/neverred-fixtures.XXXXXX")"
 trap 'rm -rf "${source:?}"' EXIT
 
-git archive "$tag" lib/contabilidad.js backend/auth.py backend/money.py \
+git archive "$tag" lib/contabilidad.js backend \
   js/core/constants.mjs js/data/backup.mjs | tar -x -C "$source"
 
 node scripts/fixtures/accounting.mjs "$source/lib/contabilidad.js" >"$source/accounting.json"
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/fixtures/validation.py "$source/backend" \
   >"$source/validation.json"
+PYTHONDONTWRITEBYTECODE=1 NEVERRED_DB="$source/unused.db" \
+  python3 scripts/fixtures/market.py "$source/backend" >"$source/market.json"
 
 # Archivo que exporta la app nativa, para importarlo con el código de la 2.9.1.
 NEVERRED_EXPORT_SAMPLE="$source/native.json" \
@@ -28,7 +31,8 @@ node scripts/fixtures/exchange.mjs "$source/js/data/backup.mjs" "$source/lib/con
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/fixtures/exchange.py "$source/backend" \
   <"$source/pending.json" >"$source/exchange.json"
 
-mkdir -p "$output" "$exchange"
+mkdir -p "$output" "$exchange" "$market"
 cp "$source/accounting.json" "$source/validation.json" "$output/"
 cp "$source/exchange.json" "$exchange/"
-printf 'Casos generados desde %s en %s y %s\n' "$tag" "$output" "$exchange"
+cp "$source/market.json" "$market/"
+printf 'Casos generados desde %s en %s, %s y %s\n' "$tag" "$output" "$exchange" "$market"

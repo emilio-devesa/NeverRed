@@ -338,6 +338,93 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(field.value as? String, text)
     }
 
+    private func addQuote(_ symbol: String, in app: XCUIApplication) {
+        // Después de un error, el campo conserva lo escrito.
+        let clear = String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12)
+        type(clear + symbol, into: "market.symbol", in: app)
+        tap("market.add", in: app)
+    }
+
+    private func saveKey(_ key: String, in app: XCUIApplication) {
+        let field = app.secureTextFields.matching(identifier: "market.key").firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(key)
+        tap("market.key.save", in: app)
+    }
+
+    /// Mercado con un proveedor simulado: clave, valores, detalle y quitar.
+    func testMarket() throws {
+        var app = launch()
+        XCTAssertTrue(element("welcome.start", in: app).waitForExistence(timeout: 10))
+        finishWelcome(in: app)
+        app.tabBars.buttons["Herramientas"].tap()
+        tap("tools.market", in: app)
+        XCTAssertTrue(app.navigationBars["Mercado"].waitForExistence(timeout: 5))
+        XCTAssertFalse(element("market.symbol", in: app).exists)
+        capture("61 sin clave")
+        saveKey("MALA1234", in: app)
+        XCTAssertTrue(element("market.symbol", in: app).waitForExistence(timeout: 5))
+        capture("62 sin valores")
+        addQuote("AAPL", in: app)
+        let issue = element("issue", in: app)
+        XCTAssertTrue(issue.waitForExistence(timeout: 5))
+        XCTAssertTrue(issue.label.contains("rechazado la clave"), issue.label)
+
+        tap("market.key.remove", in: app)
+        capture("62 quitar la clave")
+        app.buttons.matching(
+            NSPredicate(
+                format: "label == 'Quitar la clave' AND identifier != 'market.key.remove'")
+        ).firstMatch.tap()
+        saveKey("BUENA1234", in: app)
+        addQuote("AAPL", in: app)
+        let apple = element("market.quote.AAPL", in: app)
+        XCTAssertTrue(apple.waitForExistence(timeout: 5))
+        addQuote("BBVA.MC", in: app)
+        let bank = element("market.quote.BBVA.MC", in: app)
+        XCTAssertTrue(bank.waitForExistence(timeout: 5))
+        XCTAssertTrue(apple.label.contains("al alza"), apple.label)
+        XCTAssertTrue(bank.label.contains("a la baja"), bank.label)
+        addQuote("NADA", in: app)
+        XCTAssertTrue(issue.waitForExistence(timeout: 5))
+        capture("63 valores")
+
+        // Ordenar sin arrastrar.
+        bank.press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Subir"].waitForExistence(timeout: 5))
+        capture("64 menu")
+        app.buttons["Subir"].tap()
+        expectation(
+            for: NSPredicate { _, _ in bank.frame.minY < apple.frame.minY }, evaluatedWith: nil)
+        waitForExpectations(timeout: 5)
+
+        // Detalle, con otro día elegido en la gráfica.
+        apple.tap()
+        let chart = element("quote.chart", in: app)
+        XCTAssertTrue(chart.waitForExistence(timeout: 5))
+        let point = element("quote.point", in: app)
+        let last = point.label
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
+        XCTAssertNotEqual(point.label, last)
+        capture("65 detalle")
+        app.swipeUp()
+        capture("66 detalle, abajo")
+        app.terminate()
+
+        // La lista y la clave siguen al volver a abrir.
+        app = launch()
+        app.tabBars.buttons["Herramientas"].tap()
+        tap("tools.market", in: app)
+        XCTAssertTrue(element("market.quote.AAPL", in: app).waitForExistence(timeout: 5))
+        element("market.quote.AAPL", in: app).tap()
+        XCTAssertTrue(element("quote.chart", in: app).waitForExistence(timeout: 5))
+        tap("quote.remove", in: app)
+        XCTAssertTrue(element("market.quote.BBVA.MC", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(element("market.quote.AAPL", in: app).exists)
+        XCTAssertTrue(element("market.symbol", in: app).exists)
+    }
+
     /// Exportar a Archivos, cambiar algo, importar, volver a la copia y borrar.
     func testBackupImportRestoreAndErase() throws {
         let app = launch()
@@ -494,6 +581,18 @@ final class JourneyTests: XCTestCase {
         for _ in 0..<8 where !(simulation.exists && simulation.isHittable) { app.swipeUp() }
         XCTAssertTrue(simulation.isHittable)
         capture("20 grafica del simulador")
+        for _ in 0..<8 where !app.navigationBars.buttons.firstMatch.isHittable { app.swipeDown() }
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("tools.market", in: app)
+        saveKey("BUENA1234", in: app)
+        for _ in 0..<8 where !element("market.symbol", in: app).isHittable { app.swipeUp() }
+        addQuote("AAPL", in: app)
+        let quote = element("market.quote.AAPL", in: app)
+        for _ in 0..<8 where !(quote.exists && quote.isHittable) { app.swipeDown() }
+        capture("21 mercado")
+        quote.tap()
+        XCTAssertTrue(element("quote.chart", in: app).waitForExistence(timeout: 5))
+        capture("21 valor")
         app.tabBars.buttons["Inicio"].tap()
         for _ in 0..<8 where !app.buttons["Ajustes"].isHittable { app.swipeDown() }
         app.buttons["Ajustes"].tap()
@@ -549,6 +648,17 @@ final class JourneyTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         tap("tools.savings", in: app)
         XCTAssertTrue(app.navigationBars["Simulador de rendimientos"].waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit(for: Self.audits)
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("tools.market", in: app)
+        XCTAssertTrue(app.navigationBars["Mercado"].waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit(for: Self.audits)
+        saveKey("BUENA1234", in: app)
+        addQuote("AAPL", in: app)
+        XCTAssertTrue(element("market.quote.AAPL", in: app).waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit(for: Self.audits)
+        element("market.quote.AAPL", in: app).tap()
+        XCTAssertTrue(element("quote.chart", in: app).waitForExistence(timeout: 5))
         try app.performAccessibilityAudit(for: Self.audits)
     }
 }

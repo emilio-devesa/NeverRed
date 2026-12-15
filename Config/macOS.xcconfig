@@ -14,6 +14,7 @@ ENABLE_HARDENED_RUNTIME = YES
 CODE_SIGN_INJECT_BASE_ENTITLEMENTS[config=Release] = NO
 
 // Aísla los datos en el contenedor de la app, aparte de la carpeta de 2.9.1.
-// Sin permisos de red ni de archivos hasta que una función los necesite.
+// Otros permisos: los archivos que elige el usuario y las conexiones salientes,
+// que solo usan las cotizaciones de mercado.
 // No usar ENABLE_APP_SANDBOX: se pierde en Release con el ajuste anterior.
 CODE_SIGN_ENTITLEMENTS = Config/macOS.entitlements

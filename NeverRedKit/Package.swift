@@ -22,10 +22,16 @@ let package = Package(
             dependencies: ["NeverRedCore"],
             swiftSettings: strict
         ),
+        // Cotizaciones: proveedor, datos descargados, cuota y clave del usuario.
+        .target(
+            name: "NeverRedMarket",
+            dependencies: ["NeverRedCore"],
+            swiftSettings: strict
+        ),
         // Vistas SwiftUI y textos compartidos por iPhone y Mac.
         .target(
             name: "NeverRedUI",
-            dependencies: ["NeverRedCore", "NeverRedStore"],
+            dependencies: ["NeverRedCore", "NeverRedStore", "NeverRedMarket"],
             resources: [.process("Resources")],
             swiftSettings: strict
         ),
@@ -44,8 +50,15 @@ let package = Package(
             swiftSettings: strict
         ),
         .testTarget(
+            name: "NeverRedMarketTests",
+            dependencies: ["NeverRedMarket"],
+            // Casos generados por scripts/generate-fixtures.sh.
+            resources: [.copy("Fixtures")],
+            swiftSettings: strict
+        ),
+        .testTarget(
             name: "NeverRedUITests",
-            dependencies: ["NeverRedUI"],
+            dependencies: ["NeverRedUI", "NeverRedMarket"],
             swiftSettings: strict
         ),
     ],

@@ -1,7 +1,7 @@
 import NeverRedCore
 import SwiftUI
 
-/// Calculadoras que no leen ni cambian la contabilidad.
+/// Calculadoras y cotizaciones, que no leen ni cambian la contabilidad.
 struct ToolsView: View {
     var body: some View {
         List {
@@ -14,6 +14,10 @@ struct ToolsView: View {
                     Label(.savingsTitle, systemImage: "chart.line.uptrend.xyaxis")
                 }
                 .accessibilityIdentifier("tools.savings")
+                NavigationLink(value: Navigator.Route.market) {
+                    Label(.marketTitle, systemImage: "chart.xyaxis.line")
+                }
+                .accessibilityIdentifier("tools.market")
             } footer: {
                 Text(.toolsHelp)
             }

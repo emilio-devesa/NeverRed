@@ -1,5 +1,6 @@
 import Foundation
 import NeverRedCore
+import NeverRedMarket
 import NeverRedStore
 import Observation
 
@@ -45,6 +46,7 @@ public final class AppModel {
     private(set) var lastExport: Date?
     var notice: Notice?
     let navigator: Navigator
+    let market: MarketModel
 
     private let store: LedgerStore?
     private let now: @Sendable () -> Date
@@ -53,9 +55,12 @@ public final class AppModel {
     private var isStartingOver = false
     private var lastChange: Task<Void, Never>?
 
-    /// - Parameter store: `nil` si el sistema no da una carpeta de datos.
+    /// - Parameters:
+    ///   - store: `nil` si el sistema no da una carpeta de datos.
+    ///   - market: cotizaciones, aparte de la contabilidad.
     init(
-        store: LedgerStore?, now: @escaping @Sendable () -> Date = { Date() },
+        store: LedgerStore?, market: MarketStore? = nil,
+        now: @escaping @Sendable () -> Date = { Date() },
         timeZone: @escaping @Sendable () -> TimeZone = { .current }
     ) {
         self.store = store
@@ -64,6 +69,7 @@ public final class AppModel {
         let today = CalendarDay.today(at: now(), in: timeZone())
         self.today = today
         navigator = Navigator(month: today.month)
+        self.market = MarketModel(store: market, now: now)
     }
 
     /// Modelo con los datos reales del dispositivo.
@@ -73,10 +79,24 @@ public final class AppModel {
             if let name = ProcessInfo.processInfo.environment["NEVERRED_TEST_STORE"] {
                 let directory = FileManager.default.temporaryDirectory
                     .appending(path: "neverred-test-\(name)", directoryHint: .isDirectory)
-                return AppModel(store: LedgerStore(directory: directory))
+                // Tampoco salen a la red ni usan el llavero.
+                let market = MarketStore(
+                    directory: directory, vault: FileVault(directory: directory),
+                    transport: DemoTransport(), minimumGap: 0.5)
+                return AppModel(store: LedgerStore(directory: directory), market: market)
             }
         #endif
-        return AppModel(store: (try? LedgerStore.standardDirectory()).map(LedgerStore.init))
+        guard let directory = try? LedgerStore.standardDirectory() else {
+            return AppModel(store: nil)
+        }
+        #if os(iOS)
+            let vault = KeychainVault()
+        #else
+            let vault = FileVault(directory: directory)
+        #endif
+        return AppModel(
+            store: LedgerStore(directory: directory),
+            market: MarketStore(directory: directory, vault: vault))
     }
 
     var ledger: Ledger { document.ledger }
@@ -100,6 +120,8 @@ public final class AppModel {
         do {
             switch try await store.open() {
             case .firstLaunch:
+                // El llavero del iPhone conserva la clave aunque se borre la app.
+                try? await market.eraseAll()
                 phase = .welcome
             case .loaded(let document):
                 lastExport = await store.lastExport()
@@ -248,11 +270,17 @@ extension AppModel {
         return .success(())
     }
 
-    /// Borra datos y copias, y vuelve a la bienvenida.
+    /// Borra datos, copias y cotizaciones con su clave, y vuelve a la bienvenida.
     func eraseAll() async throws(ChangeError) {
         try await enqueue { () -> Result<Void, ChangeError> in
             guard self.phase == .ready, let store = self.store else {
                 return .failure(.store(.notOpen))
+            }
+            do {
+                // Va antes: si la clave no se puede borrar, no se da por hecho.
+                try await self.market.eraseAll()
+            } catch {
+                return .failure(.store(.writeFailed(isDiskFull: false)))
             }
             do throws(StoreError) {
                 try await store.eraseAll()
