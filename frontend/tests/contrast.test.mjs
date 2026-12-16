@@ -84,6 +84,9 @@ const PAIRS = [
   ['--red-text', '--panel'],
   ['--red-text', '--panel2'],
   ['--red-text', '--red-bg'],
+  ['--link', '--bg'],
+  ['--link', '--panel'],
+  ['--link', '--panel2'],
   ['--on-green', '--green'],
   ['--on-red', '--danger-bg'],
 ];
@@ -112,6 +115,7 @@ test('los textos usan tokens semánticos, no colores fijos', () => {
   for (const rule of [
     '.badge.ok { background: var(--green-bg); color: var(--green-text);',
     '.badge.bad { background: var(--red-bg); color: var(--red-text);',
+    '\na { color: var(--link); }',
     '.error { color: var(--red-text);',
     '.btn.primary { background: var(--green); border-color: var(--green); color: var(--on-green);',
     '.btn.danger { background: var(--danger-bg); border-color: var(--danger-bg); color: var(--on-red);',

@@ -63,6 +63,7 @@ intercambiables con la 2.9.1.
 - Gráficos con colores que se distinguen con daltonismo: ingresos en azul y
   gastos en naranja. Desde la sexta cuenta se agrupan como «Otras cuentas»
   (U-09).
+- Los enlaces de Mercado y del acceso se leen también en el tema oscuro.
 - La bienvenida solo aparece la primera vez (U-08).
 - «↻ Mensual» avisa si la plantilla ya existe, el límite de un presupuesto usa tu
   divisa y eliminar la cuenta solo culpa a la contraseña si es la causa (U-10).

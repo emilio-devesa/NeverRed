@@ -18,8 +18,10 @@
   --on-red: #ffffff;
   --danger-bg: #991b1b;
   --warn: #f59e0b;
+  --link: #7dd3fc;
 }
 * { box-sizing: border-box; }
+a { color: var(--link); }
 .skip-link {
   position: absolute; left: 12px; top: -60px; z-index: 100;
   background: var(--panel2); color: var(--text); padding: 10px 14px;
@@ -291,6 +293,7 @@ canvas { width: 100%; height: auto; background: var(--panel2); border-radius: 10
     --on-red: #ffffff;
     --danger-bg: #991b1b;
     --warn: #b45309;
+    --link: #1e40af;
   }
 }
 /* Ninguna animación es imprescindible: si el sistema pide reducir movimiento,
