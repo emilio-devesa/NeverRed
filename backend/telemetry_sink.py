@@ -219,6 +219,9 @@ def _store_aggregates(con, body, now):
 
 PALETTE = ["#4f9cf9", "#22c55e", "#f59e0b", "#ef4444", "#a78bfa", "#14b8a6",
            "#f472b6", "#84cc16", "#f97316", "#06b6d4", "#e879f9", "#94a3b8"]
+# Altas sin aprobar: cuántas se admiten a la vez y cuánto esperan.
+PENDING_MAX = 500
+PENDING_DAYS = 30
 # El panel es local y de consulta: no necesita cargar todas las instalaciones.
 DASHBOARD_MAX_IDENTITIES = 100
 # Versión del panel local. Se sube con la release (VERSION en config.py), pero
@@ -236,8 +239,7 @@ IMPORT_MAX_IDENTITIES = 20_000
 IMPORT_MAX_STATS = 20_000
 _IMPORT_STATUSES = ("pending", "approved", "rejected")
 _IMPORT_TS_MAX = 4 * 10 ** 9   # epoch con holgura (año ~2096)
-_IMPORT_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_IMPORT_HOUR_RE = re.compile(r"^([01]\d|2[0-3])$")
+_IMPORT_HOUR_RE = re.compile(r"\A([01][0-9]|2[0-3])\Z")
 
 
 def pie_svg(pairs, size=180):
@@ -391,7 +393,7 @@ def clean_import(payload):
         if not isinstance(iid, str) or not _tc.INSTALL_ID_RE.match(iid):
             raise ValueError("install_id inválido en el lote %d." % n)
         day = row.get("day")
-        if not isinstance(day, str) or not _IMPORT_DAY_RE.match(day):
+        if not _tc._real_date(day):
             raise ValueError("Fecha inválida en el lote %d." % n)
         hour = row.get("hour")
         if not isinstance(hour, str) or not _IMPORT_HOUR_RE.match(hour):
@@ -523,6 +525,7 @@ def _import_blob(raw):
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 15  # corta a quien abre la conexión y no termina de enviar (S-30)
     server_version = "NeverRedSink/2"
     sys_version = ""  # sin «Python/x.y» en Server (B-12)
 
@@ -691,6 +694,19 @@ class Handler(BaseHTTPRequestHandler):
         row = con.execute("SELECT pubkey, status FROM sink_identities"
                           " WHERE install_id = ?", (iid,)).fetchone()
         if row is None:
+            # Cualquiera puede pedir el alta: las que nadie aprueba caducan y
+            # hay un máximo en espera (S-29). Las que ya tienen datos, como las
+            # de una copia importada, esperan sin plazo.
+            con.execute("DELETE FROM sink_identities WHERE status = 'pending'"
+                        " AND updated_at < ? AND install_id NOT IN"
+                        " (SELECT install_id FROM sink_batches)",
+                        (now - PENDING_DAYS * 86400,))
+            waiting = con.execute("SELECT COUNT(*) FROM sink_identities"
+                                  " WHERE status = 'pending'").fetchone()[0]
+            if waiting >= PENDING_MAX:
+                con.commit()
+                con.close()
+                return self._json(503, {"error": "Demasiadas altas en espera."})
             try:
                 con.execute("INSERT INTO sink_identities (install_id, pubkey, status,"
                             " first_seen, updated_at) VALUES (?,?,?,?,?)",
@@ -709,8 +725,11 @@ class Handler(BaseHTTPRequestHandler):
             status = "approved"
         else:
             status = row["status"]
-        if row is not None and row["pubkey"] != pubkey:
+        if row is not None and row["pubkey"] != pubkey and row["status"] != "approved":
             # Clave cambiada: re-enrolar en pendiente (lo aprueba el coordinador).
+            # La aprobada no se toca: bastaría conocer el identificador para
+            # dejar sin servicio a su dueño (S-29). Si el cambio es legítimo,
+            # el coordinador la revoca en el panel y la App vuelve a pedir alta.
             con.execute("UPDATE sink_identities SET pubkey = ?, status = 'pending',"
                         " updated_at = ? WHERE install_id = ?",
                         (pubkey, now, iid))

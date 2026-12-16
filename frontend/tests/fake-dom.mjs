@@ -39,6 +39,9 @@ export function installDom() {
     getElementById: $, querySelector: () => null, querySelectorAll: () => [],
     addEventListener() {}, createElement: tag => { const el = makeElement(tag); created.push(el); return el; },
   };
+  globalThis.window = { addEventListener() {} };
+  globalThis.document.documentElement = makeElement('html');
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => '#000' });
   return { $, created };
 }
 
@@ -61,7 +64,7 @@ export function makeCtx(state, extra = {}) {
     typeTotals: () => NR.typeTotals(ctx.state.accounts, ctx.state.entries),
     isBooksBalanced: () => NR.isBooksBalanced(ctx.state.accounts, ctx.state.entries),
     openModal: m => { m.hidden = false; }, closeModal: m => { m.hidden = true; },
-    dialogs: { registerModal() {} },
+    dialogs: { registerModal() {}, guardModal() {} },
     showAlert: async (m, t) => { ctx.alerts.push({ message: m, title: t }); },
     showConfirm: async (m, o) => { ctx.confirms.push({ message: m, ...o }); return ctx.answers.confirm ?? true; },
     showPrompt: async () => ctx.answers.prompt ?? 'clave',

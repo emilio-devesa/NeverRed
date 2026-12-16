@@ -5,18 +5,21 @@ Detecta:
 - Importes con más de dos decimales.
 - Asientos descuadrados con comparación exacta (sin redondear).
 - Versiones de formato desconocidas o estructuras inválidas.
+- Cualquier otra cosa que `validate_data` rechazaría al guardar.
 
 No modifica nada. Lo usan el CLI `diagnose_data.py` y `GET /api/diagnose`.
 """
 import copy
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 
+from auth import repair_data, validate_data
 from money import (
     MAX_CENTS,
     TOO_BIG,
     AmountError,
     amount_decimal,
     amount_text,
+    blob_to_api,
     decimal_places,
     schema_version_of,
 )
@@ -35,6 +38,7 @@ def analyze_data(data):
         "unbalanced_entries": [],
         "invalid_amounts": [],
         "invalid_structure": [],
+        "invalid_content": [],
         "unsupported_schema": False,
     }
     if not isinstance(data, dict):
@@ -47,6 +51,8 @@ def analyze_data(data):
     if version not in (1, 2):
         report["unsupported_schema"] = True
         report["ok"] = False
+    if version == 2 and data.get("amount_unit") == "decimal":
+        version = 1  # una exportación: misma versión, pero importes decimales
 
     for kind, field in DUP_KINDS:
         items = data.get(field)
@@ -139,12 +145,68 @@ def analyze_data(data):
             if version == 1:
                 _check_subcent(report, amount, "budget", key, field="value")
 
-    report["ok"] = not any((
-        report["duplicate_ids"], report["subcent_amounts"],
-        report["unbalanced_entries"], report["invalid_amounts"],
-        report["invalid_structure"], report["unsupported_schema"],
-    ))
+    if not report["unsupported_schema"]:
+        _check_content(report, data, version)
+    report["ok"] = not _has_findings(report)
     return report
+
+
+def _has_findings(report):
+    return any(report[k] for k in (
+        "duplicate_ids", "subcent_amounts", "unbalanced_entries",
+        "invalid_amounts", "invalid_structure", "invalid_content",
+        "unsupported_schema"))
+
+
+def _check_content(report, data, version):
+    """Todo lo que el servidor rechazaría al guardar, con su sitio (D-71).
+
+    Usa el propio `validate_data`, elemento a elemento, para que el diagnóstico
+    no pueda dar por bueno lo que luego no se guarda. Lo que se corrige solo al
+    entrar (`repair_data`) no se señala, ni se repite lo ya anotado.
+    """
+    try:
+        doc = repair_data(copy.deepcopy(data))
+        if version == 2:
+            doc = blob_to_api(doc)
+        error = validate_data(doc)
+    except Exception:
+        if not _has_findings(report):
+            report["invalid_content"].append(
+                {"reason": "Los datos no se pueden convertir."})
+        return
+    if error is None:
+        return
+
+    def items(field):
+        value = doc.get(field)
+        return value if isinstance(value, list) else []
+
+    known = {str(item.get("id")) for kind in (
+        "unbalanced_entries", "invalid_amounts", "subcent_amounts",
+        "invalid_structure") for item in report[kind]}
+    ids = {a["id"] for a in items("accounts")
+           if isinstance(a, dict) and isinstance(a.get("id"), str) and a["id"]}
+    # Cuentas de referencia válidas: un fallo de la cuenta se señala una vez,
+    # no en cada asiento que la usa.
+    refs = [{"id": i, "name": "x", "type": "Activo"} for i in ids
+            if validate_data({"accounts": [{"id": i, "name": "x", "type": "Activo"}]}) is None]
+    for field, base in (("accounts", []), ("entries", refs), ("recurring", refs)):
+        for index, item in enumerate(items(field)):
+            if not isinstance(item, dict):
+                continue  # ya está en invalid_structure
+            item_id = item.get("id") or "#%d" % index
+            if field == "entries" and str(item_id) in known:
+                continue
+            probe = {"accounts": base}
+            probe[field] = [item]
+            reason = validate_data(probe)
+            if reason:
+                report["invalid_content"].append({
+                    "field": field, "index": index, "id": str(item_id),
+                    "reason": reason})
+    if not _has_findings(report):
+        report["invalid_content"].append({"reason": error})
 
 
 def _amount_for_version(raw, version):

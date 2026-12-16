@@ -20,6 +20,7 @@ directorio con un .exe abierto tampoco se renombra):
   intacta y el siguiente arranque reintentará la oferta.
 """
 import json
+import ntpath
 import os
 import re
 import shutil
@@ -112,6 +113,12 @@ def version_newer(remote, local):
     def v(s):
         return [int(x) for x in s.lstrip("v").split(".") if x.isdigit()]
     return v(remote) > v(local)
+
+
+def plain_version(tag):
+    """Versión sin la «v» de la etiqueta: es como la escribe backend/config.py."""
+    tag = str(tag or "").strip()
+    return tag[1:] if tag[:1] in ("v", "V") else tag
 
 
 def read_installed_version(root):
@@ -234,7 +241,8 @@ def verify_sig(data, file_path, sig_url):
 def is_skipped(data, remote):
     try:
         with open(os.path.join(data, "skipped_version"), encoding="utf-8") as f:
-            return f.read().strip() == remote
+            # Hasta la 2.9.2 se guardaba la etiqueta, con la «v».
+            return plain_version(f.read()) == plain_version(remote)
     except OSError:
         return False
 
@@ -278,7 +286,7 @@ def unskip_if_failed_swap(data, remote, local):
                 # proceso: leer y CERRAR antes del remove (no dentro del with).
                 skip = False
                 with open(sp, encoding="utf-8") as f:
-                    skip = f.read().strip() == remote
+                    skip = plain_version(f.read()) == plain_version(remote)
                 if skip:
                     os.remove(sp)
         except OSError:
@@ -342,7 +350,12 @@ def build_update_cmd(target, old, stage, data, relauncher, remote):
     1) para el servidor (PID del pidfile), 2) renombra la instalación actual
     a un directorio oculto hermano (`ren` en cmd exige solo el nombre, no ruta),
     3) mueve la nueva a la ruta original, 4) verifica `.update_version` y
-    relanza, 5) borra la vieja y el propio .cmd. Con vuelta atrás en 3) y 4)."""
+    relanza, 5) borra la vieja y el propio .cmd. Con vuelta atrás en 3) y 4).
+
+    El launcher y el actualizador pueden tardar en cerrarse y mientras tanto
+    Windows no deja renombrar su carpeta: el paso 2 se reintenta 20 veces. Si
+    algo falla se reabre la versión anterior. El desinstalador de Inno Setup
+    (unins*) no viaja en el ZIP, así que se conserva el de la instalación."""
     oldname = os.path.basename(old)
     cmd = os.path.join(data, "update.cmd")
     os.makedirs(data, exist_ok=True)
@@ -362,21 +375,31 @@ def build_update_cmd(target, old, stage, data, relauncher, remote):
             'del "%~4\\server.pid" >nul 2>&1\r\n'
             ":sin_pid\r\n"
             'if exist "%~2" rmdir /s /q "%~2"\r\n'
-            'ren "%~1" "%~7"\r\n'
-            'if errorlevel 1 (\r\n'
+            "set INTENTOS=0\r\n"
+            ":aparta\r\n"
+            'ren "%~1" "%~7" >nul 2>&1\r\n'
+            "if not errorlevel 1 goto apartada\r\n"
+            "set /a INTENTOS+=1\r\n"
+            "if %INTENTOS% GEQ 20 (\r\n"
             '  >>"%~4\\update.log" echo %date% %time% fallo ren a update-old\r\n'
+            '  start "" "%~1\\%~5"\r\n'
             "  exit /b 1\r\n"
             ")\r\n"
+            "ping -n 2 127.0.0.1 >nul\r\n"
+            "goto aparta\r\n"
+            ":apartada\r\n"
             'move "%~3" "%~1" >nul 2>&1\r\n'
             'if errorlevel 1 (\r\n'
             '  >>"%~4\\update.log" echo %date% %time% fallo move nueva\r\n'
             '  ren "%~2" "%~nx1"\r\n'
+            '  start "" "%~1\\%~5"\r\n'
             "  exit /b 1\r\n"
             ")\r\n"
             'if not exist "%~1\\.update_version" (\r\n'
             '  >>"%~4\\update.log" echo %date% %time% verificacion ausente\r\n'
             '  rmdir /s /q "%~1"\r\n'
             '  ren "%~2" "%~nx1"\r\n'
+            '  start "" "%~1\\%~5"\r\n'
             "  exit /b 1\r\n"
             ")\r\n"
             'set /p INST=<"%~1\\.update_version"\r\n'
@@ -384,14 +407,16 @@ def build_update_cmd(target, old, stage, data, relauncher, remote):
             '  >>"%~4\\update.log" echo %date% %time% copia no verificada %INST%\r\n'
             '  rmdir /s /q "%~1"\r\n'
             '  ren "%~2" "%~nx1"\r\n'
+            '  start "" "%~1\\%~5"\r\n'
             "  exit /b 1\r\n"
             ")\r\n"
+            'if exist "%~2\\unins*" copy /y "%~2\\unins*" "%~1\\" >nul 2>&1\r\n'
             'rmdir /s /q "%~2"\r\n'
             'del "%~1\\.update_version" >nul 2>&1\r\n'
-            'start "" "%~1\\%~5"\r\n'
             '>>"%~4\\update.log" echo %date% %time% instalada %~6\r\n'
-            'echo %~6> "%~4\\.update_ok"\r\n'
+            '>"%~4\\.update_ok" echo %~6\r\n'
             'del "%~4\\.update_pending" >nul 2>&1\r\n'
+            'start "" "%~1\\%~5"\r\n'
             '(goto) 2>nul & del "%~f0"\r\n'
         )
     return cmd
@@ -414,13 +439,27 @@ def pendiente_marker(data, target, old, stage, relauncher, remote):
         pass
 
 
-def swap_and_relaunch(cmd, data):
+def swap_command(cmd, target, old, stage, data, relauncher, remote):
+    """Línea de órdenes de update.cmd con sus siete argumentos.
+
+    Van como argumentos y no escritos en el .cmd porque así viajan en Unicode:
+    el fichero se leería en la página de códigos de la consola y una carpeta
+    de usuario con tildes dejaría de existir. Con `/s`, cmd quita solo el
+    primer y el último entrecomillado, y los interiores protegen los espacios."""
+    args = (cmd, target, old, stage, data, relauncher, remote,
+            ntpath.basename(old))
+    return 'cmd /d /s /c "%s"' % " ".join('"%s"' % a for a in args)
+
+
+def swap_and_relaunch(command, data):
     """Arranca update.cmd desvinculado y termina este proceso (el .cmd ya
     relanza la nueva; el launcher responde con 42 y sale)."""
     if os.name != "nt":
         ulog(data, "el swap real solo puede ejecutarse en Windows")
         return False
-    subprocess.Popen(["cmd", "/c", cmd],
+    # cwd fuera de la instalación: Windows no renombra una carpeta que es el
+    # directorio de trabajo de un proceso, y este la heredaría del launcher.
+    subprocess.Popen(command, cwd=data,
                      creationflags=subprocess.DETACHED_PROCESS,
                      close_fds=True)
     return True
@@ -443,6 +482,7 @@ def do_check():
         return 0
     wants_exe = os.path.isfile(os.path.join(root, "NeverRed.exe"))
     remote, asset, sig, notes = release_eval(rel, wants_exe)
+    remote = plain_version(remote)  # en adelante, siempre sin la «v»
     ulog(data, "check: release leída (remota=%s asset=%s)" % (remote, "sí" if asset else "no"))
     if not remote or not asset:
         ulog(data, "sin activo de Windows para %s" % (remote or "?"))
@@ -495,8 +535,9 @@ def do_check():
         mark_skipped(data, remote)  # evita doble oferta hasta confirmar el swap
         pendiente_marker(data, root, old, stage, relauncher, remote)
         cmd = build_update_cmd(root, old, stage, data, relauncher, remote)
-        if not swap_and_relaunch(cmd, data):
-            return 0
+        if not swap_and_relaunch(swap_command(cmd, root, old, stage, data,
+                                              relauncher, remote), data):
+            raise RuntimeError("no se pudo lanzar el intercambio")
         ulog(data, "intercambio programado para %s" % remote)
         return UPDATED_EXIT
     except Exception as e:
@@ -508,7 +549,45 @@ def do_check():
                 pass
         if stage and os.path.isdir(stage):
             shutil.rmtree(stage, ignore_errors=True)
+        # Que se vuelva a ofrecer en la próxima apertura.
+        for name in (".update_pending",) + (
+                ("skipped_version",) if is_skipped(data, remote) else ()):
+            try:
+                os.remove(os.path.join(data, name))
+            except OSError:
+                pass
+        notify_failure(remote, local)
         return 0
+
+
+def notify_failure(remote, local):
+    """Dice que la actualización ha fallado: antes solo quedaba en update.log."""
+    if os.environ.get("NEVERRED_UPDATE_CHOICE"):
+        return  # pruebas automatizadas, sin ventanas
+    exe = [sys.executable]
+    if not getattr(sys, "frozen", False):
+        exe.append(os.path.abspath(__file__))
+    try:
+        subprocess.run(
+            exe + ["--notice", remote, local], timeout=125,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+    except Exception:
+        pass
+
+
+def run_notice_inline(remote, local):
+    import tkinter as tk
+    from tkinter import messagebox
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    root.after(120000, root.destroy)
+    messagebox.showwarning(
+        "Actualización de NeverRed",
+        "No se ha podido instalar la versión %s. Sigues con la %s y tus datos "
+        "no han cambiado.\n\nPuedes instalarla a mano desde\n"
+        "https://github.com/%s/releases/latest" % (remote, local, REPO),
+        parent=root)
 
 
 def write_notes(data, notes):
@@ -601,6 +680,13 @@ def main():
             run_dialog_inline(remote, notas, local)
         except Exception:
             print("later")
+        return 0
+    if "--notice" in rest:
+        try:
+            i = rest.index("--notice")
+            run_notice_inline(rest[i + 1], rest[i + 2])
+        except Exception:
+            return 1
         return 0
     if "--check" in rest:
         return do_check()

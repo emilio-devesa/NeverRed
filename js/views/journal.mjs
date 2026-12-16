@@ -11,6 +11,7 @@ export function createJournalView(ctx) {
   let diarioShown = DIARIO_PAGE;
   let diarioSig = '';
   let editingEntryId = null;
+  let openedForm = ''; // el formulario tal como se abrió, para saber si hay cambios
   const entryModal = document.getElementById('entryModal');
 
   function entryCard(e) {
@@ -138,14 +139,32 @@ export function createJournalView(ctx) {
 
   function addLine(accountId, debit, credit) {
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td><select aria-describedby="entryError">${accountOptions(accountId)}</select></td>
-      <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${debit || ''}" aria-describedby="entryError" /></td>
-      <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${credit || ''}" aria-describedby="entryError" /></td>
+    tr.innerHTML = `<td><select aria-label="Cuenta" aria-describedby="entryError">${accountOptions(accountId)}</select></td>
+      <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${debit || ''}" aria-label="Debe" aria-describedby="entryError" /></td>
+      <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${credit || ''}" aria-label="Haber" aria-describedby="entryError" /></td>
       <td><button class="btn ghost small" title="Quitar línea">✕</button></td>`;
-    tr.querySelector('button').addEventListener('click', () => { tr.remove(); updateTotals(); });
+    tr.querySelector('button').addEventListener('click', () => { tr.remove(); nameLines(); updateTotals(); });
     tr.querySelectorAll('input,select').forEach(el => el.addEventListener('input', updateTotals));
     document.getElementById('entryLines').appendChild(tr);
+    nameLines();
     updateTotals();
+  }
+
+  /** «Debe, línea 2»: sin el número, un lector de pantalla no las distingue. */
+  function nameLines() {
+    [...document.getElementById('entryLines').querySelectorAll('tr')].forEach((tr, i) => {
+      const [debit, credit] = tr.querySelectorAll('input');
+      tr.querySelector('select').setAttribute('aria-label', `Cuenta, línea ${i + 1}`);
+      debit.setAttribute('aria-label', `Debe, línea ${i + 1}`);
+      credit.setAttribute('aria-label', `Haber, línea ${i + 1}`);
+      tr.querySelector('button').setAttribute('aria-label', `Quitar línea ${i + 1}`);
+    });
+  }
+
+  function formText() {
+    const value = el => el.value;
+    return JSON.stringify([value(document.getElementById('entryDate')), value(document.getElementById('entryDesc')),
+      [...document.getElementById('entryLines').querySelectorAll('select, input')].map(value)]);
   }
 
   function amountInput(el) {
@@ -193,8 +212,54 @@ export function createJournalView(ctx) {
     if (e) e.lines.forEach(l => addLine(l.accountId, l.debit, l.credit));
     else if (preset) preset.lines.forEach(l => addLine(l.accountId, l.debit, l.credit));
     else { addLine(firstOf('Activo'), '', ''); addLine(firstOf('Gasto'), '', ''); }
+    openedForm = formText();
     ctx.openModal(entryModal);
     document.getElementById('entryDesc').focus();
+  }
+
+  /** Crea los recurrentes que faltan. Si hay meses anteriores sin generar se
+   *  enseñan y decide el usuario: antes se perdían sin decir nada (D-73). */
+  async function runRecurring() {
+    const mk = ctx.todayISO().slice(0, 7);
+    const todo = (ctx.state.recurring || [])
+      .map(r => ({ r, months: NR.pendingMonths(r.lastRun, mk) })).filter(x => x.months.length);
+    if (!todo.length) { ctx.showAlert('Nada pendiente: las plantillas de este mes ya están generadas.', 'Recurrentes'); return; }
+    const late = todo.filter(x => x.months.length > 1);
+    let all = true;
+    if (late.length) {
+      const total = todo.reduce((s, x) => s + x.months.length, 0);
+      const detail = late.slice(0, 8).map(({ r, months }) =>
+        `· ${r.desc}: ${months.length} meses, desde ${NR.monthLabel(months[0])}`).join('\n') +
+        (late.length > 8 ? `\n· …y ${late.length - 8} plantillas más` : '');
+      const answer = await ctx.showConfirm(
+        `Hay meses anteriores sin generar:\n\n${detail}\n\nSi eliges solo el mes en curso, los anteriores no se volverán a ofrecer.`, {
+          title: 'Recurrentes pendientes', ok: total === 1 ? 'Crear' : `Crear los ${total} asientos`,
+          okClass: 'btn primary', alt: 'Solo el mes en curso',
+        });
+      if (!answer) return;
+      all = answer === true;
+    }
+    let n = 0;
+    // Por meses y no por plantillas: los números de asiento siguen las fechas.
+    const months = [...new Set(todo.flatMap(x => (all ? x.months : [mk])))].sort();
+    for (const month of months) {
+      const [year, m] = month.split('-').map(Number);
+      const lastDay = new Date(year, m, 0).getDate();
+      for (const x of todo) {
+        if (!x.months.includes(month)) continue;
+        const day = String(Math.min(x.r.day, lastDay)).padStart(2, '0');
+        ctx.state.entries.push({
+          id: ctx.uid(), n: ctx.state.seq++, date: `${month}-${day}`, desc: x.r.desc,
+          lines: x.r.lines.map(l => ({ accountId: l.accountId, debit: l.debit, credit: l.credit })),
+        });
+        n++;
+      }
+    }
+    for (const x of todo) x.r.lastRun = mk;
+    ctx.save();
+    jumpToMonth(NR.currentMonth()); ctx.renderAll();
+    ctx.showAlert(months.length > 1 ? `Generados ${n} asientos de ${months.length} meses.` : `Generados ${n} asiento(s) del mes.`, 'Recurrentes');
+    ctx.track('recurrentes_generados', { n });
   }
 
   function bind() {
@@ -225,27 +290,7 @@ export function createJournalView(ctx) {
       const del = ev.target.dataset.recDel;
       if (del) { ctx.state.recurring = ctx.state.recurring.filter(r => r.id !== del); ctx.save(); ctx.renderAll(); }
     });
-    document.getElementById('btnRunRecurring').addEventListener('click', () => {
-      const now = new Date();
-      const mk = ctx.todayISO().slice(0, 7);
-      const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      let n = 0;
-      for (const r of ctx.state.recurring || []) {
-        // Con el reloj atrasado, `lastRun` puede ser posterior al mes actual (D-40).
-        if (r.lastRun && r.lastRun >= mk) continue;
-        const day = String(Math.min(r.day, lastDay)).padStart(2, '0');
-        ctx.state.entries.push({
-          id: ctx.uid(), n: ctx.state.seq++, date: `${mk}-${day}`, desc: r.desc,
-          lines: r.lines.map(l => ({ accountId: l.accountId, debit: l.debit, credit: l.credit })),
-        });
-        r.lastRun = mk; n++;
-      }
-      if (!n) { ctx.showAlert('Nada pendiente: las plantillas de este mes ya están generadas.', 'Recurrentes'); return; }
-      ctx.save();
-      jumpToMonth(NR.currentMonth()); ctx.renderAll();
-      ctx.showAlert(`Generados ${n} asiento(s) del mes.`, 'Recurrentes');
-      ctx.track('recurrentes_generados', { n });
-    });
+    document.getElementById('btnRunRecurring').addEventListener('click', runRecurring);
 
     document.getElementById('btnNewEntry').addEventListener('click', () => openEntryModal());
     document.getElementById('btnNewEntry2').addEventListener('click', () => openEntryModal());
@@ -298,7 +343,7 @@ export function createJournalView(ctx) {
       ctx.track('asiento_creado', { n_lineas: lines.length });
     });
 
-    ctx.dialogs.registerModal(entryModal);
+    ctx.dialogs.guardModal(entryModal, () => formText() !== openedForm);
   }
 
   /** Al cerrar sesión no debe quedar ningún asiento en la página. */

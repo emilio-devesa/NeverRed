@@ -45,9 +45,8 @@ try {
     # Copia del launcher al stage para sustituir marcadores
     # (__NEVERRED_BUILD_SINK__/__NEVERRED_BUILD_TOKEN__); el source del repo queda intacto.
     Copy-Item (Join-Path $PSScriptRoot "launcher.py") (Join-Path $Stage "launcher.py")
-    if (-not $SkipExe) {
-        Copy-Item (Join-Path $PSScriptRoot "update_run.py") $Stage
-    }
+    # También con -SkipExe: el ZIP portable se actualiza con este script.
+    Copy-Item (Join-Path $PSScriptRoot "update_run.py") $Stage
     if ($SinkUrl -or $SinkToken) {
         $p = Join-Path $Stage "launcher.py"
         $c = Get-Content $p -Raw
@@ -68,7 +67,7 @@ try {
     # escribiría los módulos como UN FICHERO llamado "backend" (tipo file, no
     # dir) y el exe leería versión 0.0.0. (Pillado probando en Windows real.)
     New-Item -ItemType Directory -Force (Join-Path $ExeDir "backend") | Out-Null
-    $BackMods = "server.py","auth.py","config.py","market.py","schema.py","static.py","telemetry.py","telemetry_common.py","telemetry_forward.py","integrity.py","money.py"
+    $BackMods = "server.py","auth.py","config.py","market.py","schema.py","static.py","telemetry.py","telemetry_common.py","telemetry_forward.py","integrity.py","money.py","demo.py","routes_data.py","routes_market.py","routes_telemetry.py"
     foreach ($m in $BackMods) { Copy-Item (Join-Path $Root ("backend\" + $m)) (Join-Path $ExeDir "backend") }
     # Bundle de CAs para el actualizador: en Windows sin roots TLS modernos
     # (p. ej. XP) verifica contra este fichero junto al exe; en 10/11 el

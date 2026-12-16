@@ -4,8 +4,8 @@
 - Sirve la app estatica (index.html, styles.css, app.js).
 - API JSON con registro/login de usuarios, sesiones con token y
   persistencia de los datos contables por usuario en SQLite.
-- La configuración, el esquema, la autenticación, los estáticos, el mercado y
-  la telemetría viven en módulos hermanos; este archivo es el punto de entrada.
+- Este archivo es el punto de entrada: arranque, conexiones, límites, sesión y
+  cuentas. Las rutas de datos, mercado y telemetría están en `routes_*.py`.
 
 Uso:
     python3 backend/server.py [--port 8000]
@@ -18,11 +18,12 @@ import os
 import re
 import secrets
 import sqlite3  # re-export histórico para tests
+import ssl
 import threading
 import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse
 
 from auth import (
     EMAIL_RE,
@@ -32,46 +33,21 @@ from auth import (
     password_ok,
     public_user,
     token_hash,
-    repair_data,
-    validate_data,
     verify_password,
 )
 from config import BASE_DIR, DB_PATH, SHELL, VERSION  # BASE_DIR se re-exporta para tests
-from integrity import analyze_data
-from money import (
-    AmountError,
-    api_data_to_blob,
-    blob_to_api,
-    dump_blob,
-    parse_json,
-    parse_json_exact,
+from demo import DEMO_EMAIL, DEMO_NAME, DEMO_PASSWORD, demo_data
+from money import api_data_to_blob, dump_blob, parse_json, parse_json_exact
+from routes_data import (  # SNAPSHOT_INTERVAL y _last_valid_snapshot: para tests
+    SNAPSHOT_INTERVAL,
+    DataRoutes,
+    _last_valid_snapshot,
 )
-from market import (
-    MARKET_MAX_TICKERS,
-    MARKET_SYMBOL_RE,
-    MARKET_TTL,
-    _av_quota,
-    _market_stats,
-    clear_user_market_key,
-    market_history,
-    normalize_symbol,
-    set_user_market_key,
-    user_market_key,
-)
-from schema import CONSENT_NOTICE, db, etag_of, init_db
+from routes_market import MarketRoutes
+from routes_telemetry import TelemetryRoutes
+from schema import db, etag_of, init_db
 from static import MIME, StaticMixin  # MIME se re-exporta para tests
-from telemetry import (
-    SINK_LOCAL,
-    TELEMETRY_DAYS,
-    TELEMETRY_SINK,
-    TELEMETRY_TOKEN,
-    _validate_telemetry,
-    forward_loop,
-    forward_once,
-    forward_state,
-    identity_status,
-    relay_ingest,
-)
+from telemetry import TELEMETRY_SINK, forward_loop
 
 AUDIT_DAYS = 90
 SESSION_DAYS = int(os.environ.get("NEVERRED_SESSION_DAYS", "30"))
@@ -83,16 +59,6 @@ SESSION_IDLE_DAYS = int(os.environ.get("NEVERRED_SESSION_IDLE_DAYS", "7"))
 # cada petición autenticada). La lectura sigue comprobando la caducidad exacta.
 SESSION_TOUCH_SECONDS = 300
 SESSION_CLEANUP_SECONDS = 300
-# Snapshots de datos (P-F2): copia automática del blob anterior como mucho una
-# vez por hora, además de las explícitas antes de importar y de restaurar.
-# Topes: 20 copias y 5 MB por usuario, 64 MB en total para el servidor. El
-# snapshot más reciente de cada usuario se conserva aunque supere el tope (una
-# sola copia no se puede dividir); el tope global puede podar copias de otros
-# usuarios y está documentado en README/docs/ops.
-SNAPSHOT_INTERVAL = 3600
-SNAPSHOT_KEEP = 20
-SNAPSHOT_BYTES = 5 * 1024 * 1024
-SNAPSHOT_GLOBAL_BYTES = 64 * 1024 * 1024
 # Rate-limit anti fuerza bruta (en memoria): intentos por IP y ventana
 RATE_MAX = int(os.environ.get("NEVERRED_RATE_MAX", "10"))
 RATE_WINDOW = int(os.environ.get("NEVERRED_RATE_WINDOW", "600"))
@@ -110,7 +76,8 @@ def _rate_prune(now):
         del _rate[key]
 
 
-def rate_limited(ip):
+def rate_limited(ip, limit=None):
+    """Anota un intento de `ip` (o de otra clave) y dice si supera su límite."""
     global _rate_ops
     now = int(time.time())
     with _rate_lock:
@@ -125,12 +92,29 @@ def rate_limited(ip):
             return True  # tabla llena: fallar cerrado, nunca crecer sin tope
         count += 1
         _rate[ip] = [count, reset]
-        return count > RATE_MAX
+        return count > (RATE_MAX if limit is None else limit)
 
 
 def rate_reset(ip):
     with _rate_lock:
         _rate.pop(ip, None)
+
+
+def rate_refund(key):
+    """Devuelve un intento acertado. No borra los fallos anteriores: si lo
+    hiciera, entrar en una cuenta propia dejaría probar otras sin fin (S-22)."""
+    with _rate_lock:
+        if key in _rate and _rate[key][0] > 0:
+            _rate[key][0] -= 1
+
+
+# Fallos por cuenta, vengan de la IP que vengan. Es más alto que el de una IP
+# para que nadie deje fuera al titular desde un solo equipo.
+ACCOUNT_FACTOR = 5
+
+
+def account_key(email):
+    return "cuenta:" + token_hash(email)[:32]
 
 
 # Rate-limit propio de /api/ping (latido cada 10 s por pestaña). No comparte
@@ -167,88 +151,10 @@ _tabs_lock = threading.Lock()
 _had_tabs = False
 _start_ts = int(time.time())
 
-# Usuario de demostración (credenciales públicas y documentadas)
-DEMO_EMAIL = "demo@neverred.local"
-DEMO_PASSWORD = "DemoNeverRed2026"
-DEMO_NAME = "Demo"
-
-
-def demo_data():
-    """Genera 6 meses de contabilidad de muestra (dinámico, siempre actual)."""
-    import calendar
-    import datetime
-    import random
-    random.seed(7)
-    today = datetime.date.today()
-    months = []
-    y, m = today.year, today.month
-    for _ in range(6):
-        months.insert(0, (y, m, (y, m) == (today.year, today.month)))
-        m -= 1
-        if m == 0:
-            m, y = 12, y - 1
-    acc = [
-        ('a570', '570', 'Caja · Efectivo', 'Activo'),
-        ('a572', '572', 'Banco cuenta principal', 'Activo'),
-        ('a573', '573', 'Ahorros', 'Activo'),
-        ('a520', '520', 'Tarjeta de crédito', 'Pasivo'),
-        ('a101', '101', 'Capital inicial', 'Patrimonio'),
-        ('a700', '700', 'Sueldos y salarios', 'Ingreso'),
-        ('a701', '701', 'Ingresos extra', 'Ingreso'),
-        ('a600', '600', 'Alquiler / Vivienda', 'Gasto'),
-        ('a601', '601', 'Comida y supermercado', 'Gasto'),
-        ('a602', '602', 'Transporte', 'Gasto'),
-        ('a603', '603', 'Ocio y suscripciones', 'Gasto'),
-        ('a604', '604', 'Salud', 'Gasto'),
-        ('a605', '605', 'Suministros (luz, agua, internet)', 'Gasto'),
-    ]
-    accounts = [{'id': i, 'code': c, 'name': n, 'type': t, 'archived': False}
-                for i, c, n, t in acc]
-    entries, seq = [], [1]
-
-    def add(date, desc, pairs):
-        entries.append({'id': 'e%03d' % seq[0], 'n': seq[0], 'date': date, 'desc': desc,
-                        'lines': [{'accountId': a, 'debit': db, 'credit': cr}
-                                  for a, db, cr in pairs]})
-        seq[0] += 1
-
-    y0, m0, _ = months[0]
-    add('%04d-%02d-01' % (y0, m0), 'Asiento de apertura',
-        [('a570', 800, 0), ('a572', 3500, 0), ('a101', 0, 4300)])
-    supers = ['Mercadona semanal', 'Compra grande Carrefour', 'Frutería del barrio']
-    ocios = [('Netflix + Spotify', 15.99), ('Cena con amigos', 42.5), ('Cine', 19.0),
-             ('Concierto', 55.0), ('Escapada fin de semana', 120.0)]
-    for idx, (y, m, current) in enumerate(months):
-        last = calendar.monthrange(y, m)[1]
-        top = min(last, today.day) if current else last
-        P = lambda d: '%04d-%02d-%02d' % (y, m, min(d, top))
-        mk = '%04d-%02d' % (y, m)
-        add(P(1), 'Nómina del mes', [('a572', 2450, 0), ('a700', 0, 2450)])
-        add(P(5), 'Alquiler piso', [('a600', 850, 0), ('a572', 0, 850)])
-        add(P(3), 'Abono transporte', [('a602', 40, 0), ('a572', 0, 40)])
-        s = round(random.uniform(82, 112), 2)
-        add(P(12), 'Suministros (luz, agua, internet)', [('a605', s, 0), ('a572', 0, s)])
-        for _ in range(3):
-            g = round(random.uniform(45, 130), 2)
-            add(P(random.randint(1, top)), random.choice(supers),
-                [('a601', g, 0), ('a520', 0, g)])
-        desc, imp = random.choice(ocios)
-        add(P(random.randint(1, top)), desc, [('a603', imp, 0), ('a572', 0, imp)])
-        add(P(20), 'Transferencia a ahorros', [('a573', 200, 0), ('a572', 0, 200)])
-        deuda = round(sum(l['credit'] - l['debit'] for e in entries
-                          for l in e['lines'] if l['accountId'] == 'a520'
-                          and e['date'].startswith(mk)), 2)
-        if deuda > 0 and not current:
-            add(P(last), 'Pago tarjeta de crédito', [('a520', deuda, 0), ('a572', 0, deuda)])
-    entries.sort(key=lambda e: (e['date'], e['n']))
-    data = {'accounts': accounts, 'entries': entries, 'seq': seq[0], 'currency': 'EUR',
-            'budgets': {'a601': 350, 'a603': 120},
-            'recurring': [{'id': 'r001', 'desc': 'Alquiler piso', 'day': 5,
-                           'lastRun': '%04d-%02d' % (today.year, today.month),
-                           'lines': [{'accountId': 'a600', 'debit': 850, 'credit': 0},
-                                     {'accountId': 'a572', 'debit': 0, 'credit': 850}]}]}
-    assert validate_data({**data}) is None
-    return data
+# Ambas puertas están abiertas por defecto; en un servidor expuesto se pueden
+# cerrar. Cerrar el registro no afecta a las cuentas que ya existen.
+DEMO_ENABLED = os.environ.get("NEVERRED_DEMO", "1") != "0"
+REGISTRATION_ENABLED = os.environ.get("NEVERRED_REGISTRATION", "1") != "0"
 
 
 _log = None
@@ -372,116 +278,6 @@ def audit(action, user_id=None, detail=""):
         pass
 
 
-# ---------------- Snapshots de datos (P-F2) ----------------
-def _blob_has_data(blob):
-    """Un estado sin cuentas ni asientos no merece una copia (ruido inútil)."""
-    return bool(isinstance(blob, dict) and (blob.get("accounts") or blob.get("entries")))
-
-
-def _snapshot_meta(row):
-    size = row["size"] if "size" in row.keys() else len(row["data"])
-    return {"id": row["id"], "created_at": row["created_at"],
-            "reason": row["reason"], "size": size}
-
-
-def _prune_snapshots(con, user_id):
-    """Aplica los topes de retención. Los más recientes mandan."""
-    rows = con.execute(
-        "SELECT id, length(CAST(data AS BLOB)) AS size FROM data_snapshots"
-        " WHERE user_id = ? ORDER BY created_at DESC, id DESC", (user_id,)
-    ).fetchall()
-    drop, kept = [], 0
-    for i, row in enumerate(rows):
-        # i == 0: el más reciente no se poda nunca, aunque él solo supere los
-        # 5 MB; una única copia no se puede dividir y sigue siendo válida.
-        if i and (i >= SNAPSHOT_KEEP or kept + row["size"] > SNAPSHOT_BYTES):
-            drop.append(row["id"])
-            continue
-        kept += row["size"]
-    if drop:
-        con.executemany("DELETE FROM data_snapshots WHERE id = ?", [(i,) for i in drop])
-    total = con.execute(
-        "SELECT COALESCE(SUM(length(CAST(data AS BLOB))), 0) FROM data_snapshots").fetchone()[0]
-    if total <= SNAPSHOT_GLOBAL_BYTES:
-        return
-    rows = con.execute(
-        "SELECT id, length(CAST(data AS BLOB)) AS size FROM data_snapshots"
-        " ORDER BY created_at DESC, id DESC").fetchall()
-    drop, kept = [], 0
-    for i, row in enumerate(rows):
-        if i and kept + row["size"] > SNAPSHOT_GLOBAL_BYTES:
-            drop.append(row["id"])
-            continue
-        kept += row["size"]
-    if drop:
-        con.executemany("DELETE FROM data_snapshots WHERE id = ?", [(i,) for i in drop])
-
-
-def _take_snapshot(con, user_id, reason, payload, etag, now):
-    """Guarda el blob indicado. Devuelve el id o None si no hay nada útil."""
-    if not payload:
-        return None
-    try:
-        blob = parse_json(payload)
-    except Exception:
-        return None
-    if not _blob_has_data(blob):
-        return None
-    con.execute(
-        "INSERT INTO data_snapshots (user_id, created_at, reason, etag, data)"
-        " VALUES (?,?,?,?,?)",
-        (user_id, now, reason, etag or etag_of(blob), payload))
-    _prune_snapshots(con, user_id)
-    return con.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
-
-
-class DataUnreadable(ValueError):
-    """La fila de datos existe, pero su contenido no se puede interpretar."""
-
-
-DATA_UNREADABLE = ("Los datos guardados están dañados y no se pueden leer."
-                   " No se ha sobrescrito nada.")
-
-
-def _read_blob(payload):
-    """(blob, datos de la API). Nunca confunde datos ilegibles con vacíos."""
-    try:
-        blob = parse_json(payload)
-        if not isinstance(blob, dict):
-            raise ValueError("no es un objeto")
-        return blob, blob_to_api(blob)
-    except Exception as exc:
-        raise DataUnreadable(DATA_UNREADABLE) from exc
-
-
-def _raw_etag(row):
-    """ETag de una fila ilegible: el guardado o, si falta, el del texto."""
-    return row["etag"] or etag_of(row["data"])
-
-
-def _last_valid_snapshot(con, user_id):
-    """Metadatos de la copia más reciente que se puede restaurar, o None."""
-    rows = con.execute(
-        "SELECT id, created_at, reason, data FROM data_snapshots"
-        " WHERE user_id = ? ORDER BY created_at DESC, id DESC", (user_id,))
-    for row in rows:
-        try:
-            blob = repair_data(parse_json_exact(row["data"]))
-            if _blob_has_data(blob) and not validate_data(blob_to_api(blob)):
-                return {"id": row["id"], "created_at": row["created_at"],
-                        "reason": row["reason"]}
-        except Exception:
-            continue
-    return None
-
-
-def _snapshot_due(con, user_id, now):
-    last = con.execute(
-        "SELECT MAX(created_at) FROM data_snapshots WHERE user_id = ?",
-        (user_id,)).fetchone()[0]
-    return last is None or now - last >= SNAPSHOT_INTERVAL
-
-
 APP_URL = os.environ.get("NEVERRED_APP_URL", "http://127.0.0.1:8000").rstrip("/")
 RESET_TTL = int(os.environ.get("NEVERRED_RESET_TTL", "3600"))
 SESSION_COOKIE = "nr_session"
@@ -514,14 +310,25 @@ def _send_reset_email(to, link):
         "Si no fuiste tú, ignora este correo.\n" % link)
     port = int(os.environ.get("NEVERRED_SMTP_PORT", "587"))
     with smtplib.SMTP(host, port, timeout=15) as s:
-        s.starttls()
+        # Sin contexto, smtplib acepta cualquier certificado y entregaría las
+        # credenciales y el enlace a quien se interponga (S-25).
+        s.starttls(context=ssl.create_default_context(
+            cafile=os.environ.get("NEVERRED_SMTP_CA") or None))
         if os.environ.get("NEVERRED_SMTP_USER"):
             s.login(os.environ["NEVERRED_SMTP_USER"], os.environ.get("NEVERRED_SMTP_PASS", ""))
         s.send_message(msg)
 
 
+def _deliver_reset_email(to, link):
+    try:
+        _send_reset_email(to, link)
+    except Exception as e:
+        print("[neverred] No se pudo enviar el correo: %s" % e)
+
+
 # ---------------- Servidor HTTP ----------------
-class Handler(StaticMixin, BaseHTTPRequestHandler):
+class Handler(DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin,
+              BaseHTTPRequestHandler):
     server_version = "NeverRed/" + VERSION
     # Sin «Python/x.y» en Server: no aporta y sí revela el entorno
     # (mismo criterio que el relay y el sink; B-12). Se redefine
@@ -540,7 +347,8 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # noqa: A002 - firma de la stdlib
         if args and "/api/ping" in str(args[0]):
             return  # los latidos cada 10 s no ensucian el log
-        line = "[neverred] " + fmt % args
+        # Un enlace de recuperación no debe quedar utilizable en el log (S-26).
+        line = re.sub(r"([?&]reset=)[^&\s\"]+", r"\1***", "[neverred] " + fmt % args)
         if _log:
             _log.info(line)
         else:
@@ -651,17 +459,52 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         return self.client_address[0]
 
     # -- utilidades --
+    def _audit(self, action, user_id=None, detail=""):
+        audit(action, user_id, detail)
+
+    def _rate_limited(self, key):
+        return rate_limited(key)
+
+    def _is_https(self):
+        """¿Llega el navegador por HTTPS? Por TLS propio o, si se confía en el
+        proxy, por lo que este declare: lo último no se puede saber al
+        arrancar, así que se mira en cada petición (S-28)."""
+        if os.environ.get("NEVERRED_TRUST_PROXY") == "1":
+            proto = (getattr(self, "headers", None) or {}).get("X-Forwarded-Proto") or ""
+            proto = proto.split(",")[0].strip().lower()
+            if proto in ("http", "https"):
+                return proto == "https"
+        return COOKIE_SECURE
+
     def _own_origin(self):
         """Origen exacto de este servidor (esquema + host + puerto del Host)."""
         host = (self.headers.get("Host") or "").strip()
         if not host:
             return None
-        proto = ""
-        if os.environ.get("NEVERRED_TRUST_PROXY") == "1":
-            proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
-        if proto not in ("http", "https"):
-            proto = "https" if COOKIE_SECURE else "http"
-        return proto + "://" + host
+        return ("https" if self._is_https() else "http") + "://" + host
+
+    def _foreign_write(self):
+        """True (y responde 403) si la escritura la lanza otra web (S-33).
+
+        Manda Sec-Fetch-Site, que el navegador no deja falsificar y no depende
+        de cómo reescriba el proxy el Host. Los navegadores que no lo envían
+        (o en HTTP sin localhost) se miran por Origin, sin el esquema: tras un
+        proxy que no lo declara, aquí parecería `http`. Los programas que no
+        son un navegador no mandan ninguno de los dos y siguen funcionando.
+        """
+        site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        origin = (self.headers.get("Origin") or "").strip()
+        if site:
+            foreign = site not in ("same-origin", "none")
+        elif origin:
+            own = {(self.headers.get("Host") or "").strip().lower(),
+                   urlparse(APP_URL).netloc.lower()}
+            foreign = urlparse(origin).netloc.lower() not in own - {""}
+        else:
+            foreign = False
+        if foreign:
+            self._send_json(403, {"error": "Petición de otro sitio web rechazada."})
+        return foreign
 
     def _cors_headers(self):
         # Solo CORS al propio origen (comparación exacta, puerto incluido).
@@ -704,7 +547,7 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         parts = ["%s=%s" % (SESSION_COOKIE, token), "Path=/", "HttpOnly", "SameSite=Lax"]
         if days:
             parts.append("Max-Age=%d" % (days * 86400))
-        if COOKIE_SECURE:
+        if self._is_https():
             parts.append("Secure")
         self._cookie = "; ".join(parts)
 
@@ -738,7 +581,9 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             self._body_read = True
             if exact:
                 return parse_json_exact(raw.decode("utf-8"))
-            return parse_json(raw.decode("utf-8"))
+            body = parse_json(raw.decode("utf-8"))
+            # Los handlers leen campos: una lista o un texto no valen (D-74).
+            return body if isinstance(body, dict) else None
         except Exception:
             self._body_read = True
             return None
@@ -792,6 +637,8 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
 
     # -- API --
     def _api_register(self):
+        if not REGISTRATION_ENABLED:
+            return self._send_json(403, {"error": "El registro está cerrado en este servidor."})
         if rate_limited(self.client_ip()):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         body = self._read_json()
@@ -844,6 +691,10 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
         email = str(body.get("email") or "").strip().lower()
         password = str(body.get("password") or "")
+        if email == DEMO_EMAIL and not DEMO_ENABLED:
+            return self._send_json(403, {"error": "La demo está desactivada en este servidor."})
+        if rate_limited(account_key(email), RATE_MAX * ACCOUNT_FACTOR):
+            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         con = db()
         user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
         con.close()
@@ -864,7 +715,8 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             con.commit()
             con.close()
         audit("login", user["id"])
-        rate_reset(self.client_ip())
+        rate_refund(self.client_ip())
+        rate_refund(account_key(email))
         remember = body.get("remember", True) is not False
         token = self._new_session(user["id"], SESSION_DAYS if remember else 1)
         self._set_session_cookie(token, SESSION_DAYS if remember else 0)
@@ -879,8 +731,12 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
         current = str(body.get("current") or "")
         new = str(body.get("new") or "")
+        # Con la sesión robada se podría adivinar la contraseña (S-31).
+        if rate_limited("clave:%d" % user["id"]):
+            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         if not verify_password(current, user["password_hash"]):
             return self._send_json(403, {"error": "La contraseña actual no es correcta."})
+        rate_refund("clave:%d" % user["id"])
         if not password_ok(new):
             return self._send_json(
                 400, {"error": "La nueva contraseña debe tener entre 8 y 256 caracteres."}
@@ -947,10 +803,11 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
                 "INSERT INTO password_resets (token_hash, user_id, created_at, expires_at)"
                 " VALUES (?,?,?,?)", (th, user["id"], now, now + RESET_TTL))
             con.commit()
-            try:
-                _send_reset_email(email, "%s/?reset=%s" % (APP_URL, token))
-            except Exception as e:
-                print("[neverred] No se pudo enviar el correo: %s" % e)
+            # El token va tras `#`: el navegador no lo manda al servidor ni al
+            # proxy, así que no queda en sus registros (S-26). El correo sale
+            # en otro hilo: esperarlo delataría que la cuenta existe (S-32).
+            threading.Thread(target=_deliver_reset_email, daemon=True, args=(
+                email, "%s/#reset=%s" % (APP_URL, token))).start()
         con.close()
         if user is not None:
             audit("reset_request", user["id"])
@@ -993,9 +850,12 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         body = self._read_json()
         if not body:
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
+        if rate_limited("clave:%d" % user["id"]):
+            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         if not verify_password(str(body.get("current") or ""), user["password_hash"]):
             audit("account_delete_denied", user["id"])
             return self._send_json(403, {"error": "La contraseña no es correcta."})
+        rate_refund("clave:%d" % user["id"])
         con = db()
         con.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
         con.execute("DELETE FROM data_snapshots WHERE user_id = ?", (user["id"],))
@@ -1048,142 +908,6 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         audit("sessions_rotate", user["id"], "cerradas=%d" % cur.rowcount)
         self._send_json(200, {"ok": True, "closed": cur.rowcount})
 
-    def _api_telemetry(self):
-        # Solo store: acepta el lote si el usuario dio consentimiento y todo
-        # el lote pasa el allowlist. No hay forward a ningún sitio.
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        con = db()
-        row = con.execute("SELECT enabled FROM telemetry_consent WHERE user_id = ?",
-                          (user["id"],)).fetchone()
-        if not row or not row["enabled"]:
-            con.close()
-            return self._send_json(403, {"error": "Telemetría no activada."})
-        body = self._read_json()
-        events = body.get("events") if isinstance(body, dict) else None
-        err = _validate_telemetry(events)
-        if err:
-            con.close()
-            return self._send_json(400, {"error": err})
-        now = int(time.time())
-        con.executemany(
-            "INSERT INTO telemetry_events (ts, user_id, event, props) VALUES (?,?,?,?)",
-            [(now, user["id"], e["event"], json.dumps(e["props"], sort_keys=True))
-             for e in events])
-        con.execute("DELETE FROM telemetry_events WHERE ts <= ?", (now - TELEMETRY_DAYS * 86400,))
-        con.commit()
-        con.close()
-        self._send_json(200, {"ok": True, "received": len(events)})
-
-    def _api_telemetry_consent(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        con = db()
-        row = con.execute("SELECT enabled, asked FROM telemetry_consent WHERE user_id = ?",
-                          (user["id"],)).fetchone()
-        con.close()
-        self._send_json(200, {"enabled": bool(row and row["enabled"]),
-                              "asked": bool(row and row["asked"])})
-
-    def _api_telemetry_consent_put(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        body = self._read_json()
-        if not isinstance(body, dict) or not isinstance(body.get("enabled"), bool):
-            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        con = db()
-        con.execute(
-            "INSERT INTO telemetry_consent (user_id, enabled, asked, notice) VALUES (?,?,1,?) "
-            "ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled,"
-            " asked=1, notice=excluded.notice",
-            (user["id"], 1 if body["enabled"] else 0, CONSENT_NOTICE))
-        if not body["enabled"]:
-            # Al revocar, se borra lo acumulado: sin consentimiento no hay datos.
-            con.execute("DELETE FROM telemetry_events WHERE user_id = ?", (user["id"],))
-        con.commit()
-        con.close()
-        audit("telemetry_consent", user["id"], "enabled=%s" % body["enabled"])
-        self._send_json(200, {"ok": True, "enabled": body["enabled"]})
-
-    def _api_telemetry_summary(self):
-        # Agregado local de los últimos 30 días: lo mismo que vería el usuario
-        # en su panel; base del futuro forward (que enviaría solo esto).
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        con = db()
-        rows = con.execute(
-            "SELECT event, COUNT(*) FROM telemetry_events "
-            "WHERE user_id = ? AND ts > ? GROUP BY event ORDER BY 2 DESC",
-            (user["id"], int(time.time()) - 30 * 86400)).fetchall()
-        con.close()
-        self._send_json(200, {"summary": [{"event": e, "count": c} for e, c in rows]})
-
-    def _api_forward_status(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        st = forward_state()
-        now = int(time.time())
-        sends, fails = st["total_sends"], st["total_fails"]
-        ident = identity_status()
-        self._send_json(200, {"configured": bool(TELEMETRY_SINK),
-                              "last_ok": st["last_ok"], "fails": st["fails"],
-                              "next_retry_in": max(0, st["next_retry"] - now),
-                              "total_sends": sends, "total_fails": fails,
-                              "mean_fails": round(fails / sends, 2) if sends else 0,
-                              "enroll": ident if not TELEMETRY_TOKEN else "legacy",
-                              "enrolled": ident == "approved" or bool(TELEMETRY_TOKEN)})
-
-    def _api_ingest_relay(self, endpoint="ingest"):
-        # Las betas sin tailnet envían aquí (URL pública); se reenvía tal cual
-        # al sink local, que revalida bearer/firma + allowlist. Destino fijo a
-        # localhost: sin SSRF posible. Con rate-limit anti-spam.
-        if rate_limited(self.client_ip()):
-            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = 0
-        if length <= 0 or length > 1_000_000:
-            return self._send_json(400, {"error": "Cuerpo inválido."})
-        try:
-            raw = self.rfile.read(length)
-            self._body_read = True
-            parse_json(raw.decode("utf-8"))
-        except Exception:
-            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        code, resp = relay_ingest(
-            raw, self.headers.get("Authorization") or "",
-            os.environ.get("NEVERRED_SINK_LOCAL", "").rstrip("/") or SINK_LOCAL,
-            endpoint)
-        if code == 502:
-            return self._send_json(502, {"error": "Receptor no disponible; se reintentará."})
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(resp)))
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self._cors_headers()
-        self.end_headers()
-        self.wfile.write(resp)
-
-    def _api_enroll_relay(self):
-        # Enrolamiento hacia el sink local (mismo canal que la ingesta).
-        return self._api_ingest_relay("enroll")
-
-    def _api_forward_now(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        try:
-            status = forward_once(force=True)
-        except Exception:
-            status = {"configured": bool(TELEMETRY_SINK), "pending": -1, "sent": False}
-        self._send_json(200, status)
-
     def _api_ping(self):
         # Latido de pestaña (cada 10 s). Con rate-limit propio y generoso: es
         # público, así que sin tope sirve para inundar el proceso.
@@ -1199,6 +923,8 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
     def _api_demo(self):
         # Entrar a probar sin registrarse: crea o restablece el usuario demo
         # (credenciales públicas) con datos de muestra e inicia sesión.
+        if not DEMO_ENABLED:
+            return self._send_json(403, {"error": "La demo está desactivada en este servidor."})
         if rate_limited(self.client_ip()):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         data = demo_data()
@@ -1231,7 +957,11 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             "ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,"
             " updated_at=excluded.updated_at, etag=excluded.etag",
             (user_id, dump_blob(blob), int(time.time()), etag_of(blob)))
-        # La demo es efímera: ni tickers ni clave sobreviven al restablecido.
+        # La demo es efímera y compartida: nada de quien la usó antes puede
+        # llegar al siguiente, ni su historial ni su sesión abierta (S-24).
+        con.execute("DELETE FROM data_snapshots WHERE user_id = ?", (user_id,))
+        con.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        con.execute("DELETE FROM user_flags WHERE user_id = ?", (user_id,))
         con.execute("DELETE FROM market_tickers WHERE user_id = ?", (user_id,))
         con.execute("DELETE FROM market_keys WHERE user_id = ?", (user_id,))
         con.commit()
@@ -1242,485 +972,14 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         self._set_session_cookie(token, SESSION_DAYS)
         self._send_json(200, {"token": token, "user": public_user(user)})
 
-    def _api_get_data(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        con = db()
-        row = con.execute(
-            "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
-        ).fetchone()
-        data, etag = {}, etag_of({})
-        try:
-            if row:
-                blob, data = _read_blob(row["data"])
-                etag = row["etag"] or etag_of(blob)
-        except DataUnreadable as exc:
-            # Responder {} haría pasar unos datos dañados por una contabilidad
-            # vacía y el siguiente guardado los sobrescribiría (D-37).
-            snapshot = _last_valid_snapshot(con, user["id"])
-            con.close()
-            self._extra = {"ETag": _raw_etag(row)}
-            return self._send_json(500, {
-                "error": str(exc), "code": "data_unreadable",
-                "snapshot": snapshot})
-        con.close()
-        self._extra = {"ETag": etag}
-        self._send_json(200, {"data": data})
-
-    def _api_diagnose(self):
-        """Diagnóstico de solo lectura de los datos del usuario autenticado."""
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        con = db()
-        row = con.execute(
-            "SELECT data FROM user_data WHERE user_id = ?", (user["id"],)
-        ).fetchone()
-        con.close()
-        try:
-            blob = parse_json_exact(row["data"]) if row else {}
-        except Exception:
-            return self._send_json(500, {"error": "Datos almacenados ilegibles."})
-        self._send_json(200, analyze_data(blob))
-
-    def _api_put_data(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        body = self._read_json(exact=True)
-        err = validate_data(body)
-        if err:
-            return self._send_json(400, {"error": err})
-        try:
-            # La API sigue siendo decimal; se guarda el blob en céntimos.
-            blob = api_data_to_blob(body)
-        except AmountError as exc:
-            return self._send_json(400, {"error": str(exc)})
-        payload = dump_blob(blob)
-        new_etag = etag_of(blob)
-        want = self.headers.get("If-Match")
-        now = int(time.time())
-        con = db()
-        previous = con.execute(
-            "SELECT data, etag FROM user_data WHERE user_id = ?",
-            (user["id"],)).fetchone()
-        if previous is not None:
-            try:
-                _read_blob(previous["data"])
-            except DataUnreadable as exc:
-                con.close()
-                return self._send_json(
-                    500, {"error": str(exc), "code": "data_unreadable"})
-        try:
-            # Copia automática (AD-14): el estado que se va a sobrescribir,
-            # como mucho una vez por hora. Si el PUT acaba en conflicto, el
-            # rollback deshace también la copia. La importación explícita usa
-            # POST /api/data/snapshots antes de pisar los datos (RC-19).
-            if previous is not None and _snapshot_due(con, user["id"], now):
-                _take_snapshot(con, user["id"], "auto",
-                               previous["data"], previous["etag"], now)
-            if want:
-                # UPDATE condicional atómico: si otro hilo o equipo ya cambió
-                # el ETag, rowcount es 0 y se responde 409 con la copia vigente.
-                cur = con.execute(
-                    "UPDATE user_data SET data=?, updated_at=?, etag=?"
-                    " WHERE user_id=? AND etag=?",
-                    (payload, now, new_etag, user["id"], want))
-                if cur.rowcount == 0:
-                    row = con.execute(
-                        "SELECT data, etag FROM user_data WHERE user_id=?",
-                        (user["id"],)).fetchone()
-                    if row is None:
-                        # Sin fila previa no hay conflicto posible: se crea.
-                        con.execute(
-                            "INSERT INTO user_data"
-                            " (user_id, data, updated_at, etag) VALUES (?,?,?,?)",
-                            (user["id"], payload, now, new_etag))
-                        con.commit()
-                    else:
-                        con.rollback()
-                        try:
-                            stored = json.loads(row["data"])
-                            current = blob_to_api(stored)
-                        except Exception:
-                            stored, current = {}, {}
-                        cur_etag = row["etag"] or etag_of(stored)
-                        if cur_etag == want:
-                            # La columna etag estaba desincronizada (fila
-                            # antigua): se repara comparando el dato real.
-                            cur = con.execute(
-                                "UPDATE user_data SET data=?, updated_at=?, etag=?"
-                                " WHERE user_id=? AND data=?",
-                                (payload, now, new_etag, user["id"], row["data"]))
-                            if cur.rowcount == 0:
-                                self._extra = {"ETag": cur_etag}
-                                return self._send_json(409, {
-                                    "error": "Tus datos cambiaron en otro lugar."
-                                             " Recarga o confirma sobrescribir.",
-                                    "server": current, "etag": cur_etag})
-                            con.commit()
-                        else:
-                            self._extra = {"ETag": cur_etag}
-                            return self._send_json(409, {
-                                "error": "Tus datos cambiaron en otro lugar."
-                                         " Recarga o confirma sobrescribir.",
-                                "server": current, "etag": cur_etag})
-                else:
-                    con.commit()
-            else:
-                con.execute(
-                    "INSERT INTO user_data (user_id, data, updated_at, etag)"
-                    " VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET"
-                    " data=excluded.data, updated_at=excluded.updated_at,"
-                    " etag=excluded.etag",
-                    (user["id"], payload, now, new_etag))
-                con.commit()
-        finally:
-            con.close()
-        self._extra = {"ETag": new_etag}
-        self._send_json(200, {"ok": True, "etag": new_etag})
-
-    # -- snapshots de datos (P-F2) --
-    def _api_snapshots(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        con = db()
-        rows = con.execute(
-            "SELECT id, created_at, reason, length(CAST(data AS BLOB)) AS size FROM data_snapshots"
-            " WHERE user_id = ? ORDER BY created_at DESC, id DESC", (user["id"],)
-        ).fetchall()
-        con.close()
-        self._send_json(200, {"snapshots": [_snapshot_meta(r) for r in rows]})
-
-    def _api_snapshot_create(self):
-        """Copia explícita del estado actual (importación, RC-19)."""
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        body = self._read_json() or {}
-        if not isinstance(body, dict):
-            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        reason = str(body.get("reason") or "import").strip().lower()
-        if reason != "import":
-            return self._send_json(400, {"error": "Motivo de copia no válido."})
-        con = db()
-        row = con.execute(
-            "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
-        ).fetchone()
-        now = int(time.time())
-        snap_id = _take_snapshot(con, user["id"], reason,
-                                 row["data"] if row else None,
-                                 row["etag"] if row else None, now)
-        con.commit()
-        con.close()
-        if snap_id is None:
-            return self._send_json(200, {"ok": True, "created": False})
-        audit("snapshot_create", user["id"], reason)
-        self._send_json(200, {"ok": True, "created": True,
-                              "snapshot": {"id": snap_id, "created_at": now,
-                                           "reason": reason}})
-
-    def _api_snapshot_restore(self, snap_id):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        want = (self.headers.get("If-Match") or "").strip()
-        if not want:
-            return self._send_json(428, {
-                "error": "Falta la versión actual de los datos (If-Match)."
-                         " Recarga la página e inténtalo de nuevo."})
-        con = db()
-        snap = con.execute(
-            "SELECT * FROM data_snapshots WHERE id = ? AND user_id = ?",
-            (snap_id, user["id"])).fetchone()
-        if snap is None:
-            con.close()
-            return self._send_json(404, {"error": "Esa versión no existe."})
-        cur = con.execute(
-            "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
-        ).fetchone()
-        cur_damaged = False
-        try:
-            cur_blob = _read_blob(cur["data"])[0] if cur else {}
-            cur_etag = (cur["etag"] or etag_of(cur_blob)) if cur else etag_of({})
-        except DataUnreadable:
-            cur_blob, cur_etag, cur_damaged = {}, _raw_etag(cur), True
-        if want != cur_etag:
-            try:
-                current = blob_to_api(cur_blob)
-            except Exception:
-                current = {}
-            con.close()
-            self._extra = {"ETag": cur_etag}
-            return self._send_json(409, {
-                "error": "Los datos cambiaron desde que abriste el historial."
-                         " Recarga la página e inténtalo de nuevo.",
-                "server": current, "etag": cur_etag})
-        try:
-            # Una copia antigua puede tener lo que hoy se rechaza (D-63).
-            blob = repair_data(parse_json_exact(snap["data"]))
-            api = blob_to_api(blob)
-        except Exception:
-            con.close()
-            return self._send_json(500, {"error": "La copia guardada no es legible."})
-        if not _blob_has_data(blob):
-            con.close()
-            return self._send_json(
-                500, {"error": "La copia guardada no contiene datos contables."})
-        if validate_data(api):
-            con.close()
-            return self._send_json(
-                500, {"error": "La copia guardada no supera la validación contable."})
-        now = int(time.time())
-        # Siempre se guarda el estado actual antes de restaurar (AD-14); si la
-        # restauración falla a mitad, el rollback deja intacto el estado.
-        if cur_damaged:
-            # Se conserva el original tal cual, por si se puede recuperar algo.
-            con.execute(
-                "INSERT INTO data_snapshots (user_id, created_at, reason, etag, data)"
-                " VALUES (?,?,?,?,?)",
-                (user["id"], now, "damaged", cur_etag, cur["data"]))
-            _prune_snapshots(con, user["id"])
-        elif cur is not None:
-            _take_snapshot(con, user["id"], "restore", cur["data"], cur["etag"], now)
-        payload = dump_blob(blob)
-        new_etag = etag_of(blob)  # ETag nuevo: el anterior deja de ser válido (RC-21)
-        if cur is None:
-            # Sin fila previa el ETag de referencia es el de un estado vacío.
-            res = con.execute(
-                "INSERT INTO user_data (user_id, data, updated_at, etag)"
-                " VALUES (?,?,?,?) ON CONFLICT(user_id) DO NOTHING",
-                (user["id"], payload, now, new_etag))
-        else:
-            # UPDATE condicional atómico: si otro equipo cambió los datos entre
-            # la lectura y la escritura, no se restaura y se responde 409.
-            res = con.execute(
-                "UPDATE user_data SET data=?, updated_at=?, etag=?"
-                " WHERE user_id = ? AND " + ("data = ?" if cur_damaged else "etag = ?"),
-                (payload, now, new_etag, user["id"],
-                 cur["data"] if cur_damaged else cur_etag))
-        if res.rowcount == 0:
-            con.rollback()  # deshace también la copia 'restore'
-            row = con.execute(
-                "SELECT data, etag FROM user_data WHERE user_id = ?",
-                (user["id"],)).fetchone()
-            try:
-                latest = json.loads(row["data"]) if row else {}
-                latest_etag = (row["etag"] or etag_of(latest)) if row else etag_of({})
-                current = blob_to_api(latest)
-            except Exception:
-                latest_etag, current = etag_of({}), {}
-            con.close()
-            self._extra = {"ETag": latest_etag}
-            return self._send_json(409, {
-                "error": "Los datos cambiaron desde que abriste el historial."
-                         " Recarga la página e inténtalo de nuevo.",
-                "server": current, "etag": latest_etag})
-        con.commit()
-        con.close()
-        audit("snapshot_restore", user["id"], snap_id)
-        self._extra = {"ETag": new_etag}
-        self._send_json(200, {"ok": True, "etag": new_etag})
-
-    def _api_snapshot_download(self, snap_id):
-        """JSON decimal importable, con el mismo contrato que el export."""
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        con = db()
-        snap = con.execute(
-            "SELECT created_at, data FROM data_snapshots WHERE id = ? AND user_id = ?",
-            (snap_id, user["id"])).fetchone()
-        con.close()
-        if snap is None:
-            return self._send_json(404, {"error": "Esa versión no existe."})
-        try:
-            body = dict(blob_to_api(parse_json_exact(snap["data"])))
-        except Exception:
-            return self._send_json(500, {"error": "La copia guardada no es legible."})
-        body["schema_version"] = 2
-        body["amount_unit"] = "decimal"
-        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime(snap["created_at"]))
-        self._extra = {
-            "Content-Disposition":
-                'attachment; filename="neverred-version-%s.json"' % stamp}
-        self._send_json(200, body)
-
-    def _api_delete_data(self):
-        """«Borrar todo» (RC-18): datos y snapshots se borran juntos o nada."""
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        con = db()
-        con.execute("DELETE FROM data_snapshots WHERE user_id = ?", (user["id"],))
-        con.execute("DELETE FROM user_data WHERE user_id = ?", (user["id"],))
-        con.commit()
-        con.close()
-        audit("wipe", user["id"])
-        self._send_json(200, {"ok": True, "etag": etag_of({})})
-
-    def _api_market_status(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        con = db()
-        n = con.execute("SELECT COUNT(*) FROM market_tickers WHERE user_id = ?",
-                        (user["id"],)).fetchone()[0]
-        con.close()
-        # Ojo: jamás se devuelve la clave, solo si hay alguna configurada.
-        used, limit = _av_quota()
-        self._send_json(200, {"configured": bool(user_market_key(user["id"])),
-                              "tickers": n,
-                              "quota": None if used is None
-                              else {"used": used, "limit": limit}})
-
-    def _api_market_key(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        body = self._read_json()
-        if not body:
-            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        if set_user_market_key(user["id"], body.get("key")) is None:
-            return self._send_json(400, {"error": "Clave no válida."})
-        audit("market_key", user["id"])
-        self._send_json(200, {"ok": True, "configured": True})
-
-    def _api_market_key_del(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        clear_user_market_key(user["id"])
-        audit("market_key_del", user["id"])
-        self._send_json(200, {"ok": True, "configured": False})
-
-    def _api_market_tickers(self):
-        # Lista sin gastar cuota: usa solo la caché (last null = aún sin datos).
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        con = db()
-        rows = con.execute(
-            "SELECT t.symbol, t.added_at, c.fetched_at, c.points FROM market_tickers t "
-            "LEFT JOIN market_cache c ON c.symbol = t.symbol "
-            "WHERE t.user_id = ? ORDER BY t.position, t.added_at", (user["id"],)).fetchall()
-        con.close()
-        out = []
-        for symbol, added_at, fetched_at, points in rows:
-            item = {"symbol": symbol, "added_at": added_at, "last": None,
-                    "change_pct": None, "trend": None, "cached_at": fetched_at,
-                    "stale": True}
-            try:
-                data = json.loads(points) if points else None
-                if data and data.get("closes"):
-                    item.update(_market_stats(data["closes"]))
-                    item["events"] = data.get("events", [])
-                    item["cached_at"] = fetched_at
-                    item["stale"] = (int(time.time()) - (fetched_at or 0)) > MARKET_TTL
-            except Exception:
-                pass
-            out.append(item)
-        self._send_json(200, {"tickers": out})
-
-    def _api_market_add(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        body = self._read_json()
-        if not body:
-            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        symbol = normalize_symbol(body.get("symbol"))
-        if not MARKET_SYMBOL_RE.match(symbol):
-            return self._send_json(400, {"error": "Símbolo no válido (p. ej. AAPL, GOOG)."})
-        key = user_market_key(user["id"])
-        if not key:
-            return self._send_json(400, {"error": "Configura primero tu clave de Alpha Vantage."})
-        con = db()
-        mine = {r[0] for r in con.execute(
-            "SELECT symbol FROM market_tickers WHERE user_id = ?", (user["id"],))}
-        con.close()
-        if symbol not in mine and len(mine) >= MARKET_MAX_TICKERS:
-            return self._send_json(409, {
-                "error": "Has llegado al máximo de %d valores: quita alguno"
-                         " para añadir otro." % MARKET_MAX_TICKERS})
-        code, obj = market_history(symbol, key)
-        if code != 200:
-            return self._send_json(code, obj)
-        con = db()
-        row = con.execute("SELECT COALESCE(MAX(position), 0) FROM market_tickers "
-                          "WHERE user_id = ?", (user["id"],)).fetchone()
-        con.execute("INSERT INTO market_tickers (user_id, symbol, added_at, position)"
-                    " VALUES (?,?,?,?) "
-                    "ON CONFLICT(user_id, symbol) DO NOTHING",
-                    (user["id"], symbol, int(time.time()), (row[0] or 0) + 1))
-        con.commit()
-        con.close()
-        audit("market_add", user["id"], symbol)
-        self._send_json(200, {"ok": True, "history": obj})
-
-    def _api_market_order(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        body = self._read_json()
-        order = body.get("order") if isinstance(body, dict) else None
-        if (not isinstance(order, list) or not order
-                or any(not MARKET_SYMBOL_RE.match(normalize_symbol(s)) for s in order)):
-            return self._send_json(400, {"error": "Orden no válido."})
-        symbols = [normalize_symbol(s) for s in order]
-        if len(set(symbols)) != len(symbols):
-            return self._send_json(400, {"error": "Orden no válido."})
-        con = db()
-        mine = {r[0] for r in con.execute(
-            "SELECT symbol FROM market_tickers WHERE user_id = ?", (user["id"],))}
-        con.close()
-        if set(symbols) != mine:
-            # Ni de más (de otro usuario) ni de menos: el orden cubre los míos.
-            return self._send_json(400, {"error": "Orden no válido."})
-        con = db()
-        con.executemany("UPDATE market_tickers SET position = ? "
-                        "WHERE user_id = ? AND symbol = ?",
-                        [(i, user["id"], s) for i, s in enumerate(symbols)])
-        con.commit()
-        con.close()
-        audit("market_order", user["id"], "n=%d" % len(symbols))
-        self._send_json(200, {"ok": True})
-
-    def _api_market_del(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        qs = parse_qs(urlparse(self.path).query)
-        symbol = normalize_symbol((qs.get("symbol") or [""])[0])
-        con = db()
-        con.execute("DELETE FROM market_tickers WHERE user_id = ? AND symbol = ?",
-                    (user["id"], symbol))
-        con.commit()
-        con.close()
-        audit("market_del", user["id"], symbol)
-        self._send_json(200, {"ok": True})
-
-    def _api_market_history(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        qs = parse_qs(urlparse(self.path).query)
-        symbol = normalize_symbol((qs.get("symbol") or [""])[0])
-        force = (qs.get("refresh") or [""])[0] == "1"
-        key = user_market_key(user["id"])
-        if not key:
-            return self._send_json(400, {"error": "Configura primero tu clave de Alpha Vantage."})
-        code, obj = market_history(symbol, key, force=force)
-        self._send_json(code, obj)
 
     # -- enrutado --
     def do_GET(self):  # noqa: N802 - firma de la stdlib
         path = urlparse(self.path).path
         if path == "/api/health":
             return self._send_json(
-                200, {"ok": True, "version": VERSION, "build": SHELL})
+                200, {"ok": True, "version": VERSION, "build": SHELL,
+                      "demo": DEMO_ENABLED, "registration": REGISTRATION_ENABLED})
         if path == "/api/sessions":
             return self._api_sessions()
         if path == "/api/me":
@@ -1760,6 +1019,8 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             self._head = False
 
     def do_POST(self):  # noqa: N802 - firma de la stdlib
+        if self._foreign_write():
+            return None
         path = urlparse(self.path).path
         if path == "/api/register":
             return self._api_register()
@@ -1801,6 +1062,8 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         return self._send_json(404, {"error": "Ruta no encontrada."})
 
     def do_PUT(self):  # noqa: N802 - firma de la stdlib
+        if self._foreign_write():
+            return None
         path = urlparse(self.path).path
         if path == "/api/data":
             return self._api_put_data()
@@ -1811,6 +1074,8 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         return self._send_json(404, {"error": "Ruta no encontrada."})
 
     def do_DELETE(self):  # noqa: N802 - firma de la stdlib
+        if self._foreign_write():
+            return None
         if urlparse(self.path).path == "/api/account":
             return self._api_delete_account()
         if urlparse(self.path).path == "/api/data":
@@ -1828,10 +1093,10 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Permissions-Policy",
                          "camera=(), microphone=(), geolocation=()")
-        # HSTS solo con TLS directo: en HTTP local fijaría https:// en el
+        # HSTS solo si se llega por HTTPS: en HTTP local fijaría https:// en el
         # navegador y rompería el acceso. Sin includeSubDomains/preload para
         # no imponer política a dominios ajenos al despliegue.
-        if COOKIE_SECURE:
+        if self._is_https():
             self.send_header("Strict-Transport-Security", "max-age=31536000")
         super().end_headers()
 
@@ -1843,6 +1108,7 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             self.send_header("Connection", "close")
         self.end_headers()
 
+
 class Server(ThreadingHTTPServer):
     # Cada conexión tiene su hilo; daemon para que un cliente lento no impida
     # cerrar el proceso (el timeout de Handler corta la conexión a los 15 s).
@@ -1852,6 +1118,64 @@ class Server(ThreadingHTTPServer):
     # connects que no cabían en la cola morían con «Connection refused»
     # sin razón visible y sin registro en el servidor.
     request_queue_size = 128
+    # Tope de hilos: muy por encima de un uso normal (un navegador abre unas
+    # seis conexiones), evita que una inundación agote la memoria (S-34).
+    MAX_CONNECTIONS = 256
+    TLS_HANDSHAKE_TIMEOUT = 10
+    tls = None  # SSLContext si el servidor termina TLS
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._slots = threading.BoundedSemaphore(self.MAX_CONNECTIONS)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            if self.tls is None:
+                try:
+                    request.setblocking(False)  # este es el hilo que acepta
+                    request.sendall(b"HTTP/1.1 503 Service Unavailable\r\n"
+                                    b"Retry-After: 5\r\nContent-Length: 0\r\n"
+                                    b"Connection: close\r\n\r\n")
+                except OSError:
+                    pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            if self.tls is not None:
+                # La negociación va en el hilo de la conexión y con plazo: en
+                # el socket que acepta, un cliente mudo paraba a todos (S-23).
+                try:
+                    request.settimeout(self.TLS_HANDSHAKE_TIMEOUT)
+                    request = self.tls.wrap_socket(request, server_side=True)
+                except (OSError, ValueError):
+                    self.shutdown_request(request)
+                    return
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
+def tls_files():
+    """(cert, clave), o (None, None) si no se pide TLS. Una configuración a
+    medias detiene el arranque: seguir en HTTP mandaría las contraseñas en
+    claro a quien cree tener HTTPS (S-27)."""
+    cert = os.environ.get("NEVERRED_TLS_CERT") or None
+    key = os.environ.get("NEVERRED_TLS_KEY") or None
+    if not cert and not key:
+        return None, None
+    for name, path in (("NEVERRED_TLS_CERT", cert), ("NEVERRED_TLS_KEY", key)):
+        if not path:
+            raise SystemExit("[neverred] TLS a medias: falta %s." % name)
+        if not os.path.isfile(path):
+            raise SystemExit("[neverred] TLS: no existe el fichero de %s." % name)
+    return cert, key
 
 
 def main():
@@ -1863,6 +1187,16 @@ def main():
     # Los datos contables son sensibles: todo lo que cree este proceso
     # (BD, -wal, logs) nace solo-legible por el dueño.
     os.umask(0o077)
+    cert, key = tls_files()
+    tls = None
+    if cert:
+        global COOKIE_SECURE
+        COOKIE_SECURE = True
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        try:
+            tls.load_cert_chain(cert, key)
+        except (OSError, ValueError) as e:
+            raise SystemExit("[neverred] TLS: certificado o clave no válidos (%s)." % e)
     init_db()
     for p in (DB_PATH, DB_PATH + "-wal", DB_PATH + "-shm", DB_PATH + "-journal"):
         try:
@@ -1878,16 +1212,8 @@ def main():
     except OSError:
         pass
     srv = Server((args.host, args.port), Handler)
-    cert, key = os.environ.get("NEVERRED_TLS_CERT"), os.environ.get("NEVERRED_TLS_KEY")
-    scheme = "http"
-    if cert and key and os.path.isfile(cert) and os.path.isfile(key):
-        import ssl
-        global COOKIE_SECURE
-        COOKIE_SECURE = True
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(cert, key)
-        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
-        scheme = "https"
+    srv.tls = tls
+    scheme = "https" if tls else "http"
     print("NeverRed en {}://{}:{}  (BD: {})".format(scheme, args.host, args.port, DB_PATH))
     if QUIT_WHEN_IDLE:
         threading.Thread(target=idle_sweep, args=(srv,), daemon=True).start()

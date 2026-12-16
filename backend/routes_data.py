@@ -1,0 +1,461 @@
+"""Rutas de los datos contables y de su historial de versiones.
+
+La clase se mezcla en el `Handler` de server.py, que aporta la sesión, la
+respuesta JSON, la auditoría y los límites de intentos.
+"""
+import json
+import time
+
+from auth import repair_data, validate_data
+from integrity import analyze_data
+from money import (
+    AmountError,
+    api_data_to_blob,
+    blob_to_api,
+    dump_blob,
+    parse_json,
+    parse_json_exact,
+)
+from schema import db, etag_of
+
+# Snapshots de datos (P-F2): copia automática del blob anterior como mucho una
+# vez por hora, además de las explícitas antes de importar y de restaurar.
+# Topes: 20 copias y 5 MB por usuario, 64 MB en total para el servidor. El
+# snapshot más reciente de cada usuario se conserva aunque supere el tope (una
+# sola copia no se puede dividir); el tope global puede podar copias de otros
+# usuarios y está documentado en README/docs/ops.
+SNAPSHOT_INTERVAL = 3600
+SNAPSHOT_KEEP = 20
+SNAPSHOT_BYTES = 5 * 1024 * 1024
+SNAPSHOT_GLOBAL_BYTES = 64 * 1024 * 1024
+
+
+# ---------------- Snapshots de datos (P-F2) ----------------
+def _blob_has_data(blob):
+    """Un estado sin cuentas ni asientos no merece una copia (ruido inútil)."""
+    return bool(isinstance(blob, dict) and (blob.get("accounts") or blob.get("entries")))
+
+
+def _snapshot_meta(row):
+    size = row["size"] if "size" in row.keys() else len(row["data"])
+    return {"id": row["id"], "created_at": row["created_at"],
+            "reason": row["reason"], "size": size}
+
+
+def _prune_snapshots(con, user_id):
+    """Aplica los topes de retención. Los más recientes mandan."""
+    rows = con.execute(
+        "SELECT id, length(CAST(data AS BLOB)) AS size FROM data_snapshots"
+        " WHERE user_id = ? ORDER BY created_at DESC, id DESC", (user_id,)
+    ).fetchall()
+    drop, kept = [], 0
+    for i, row in enumerate(rows):
+        # i == 0: el más reciente no se poda nunca, aunque él solo supere los
+        # 5 MB; una única copia no se puede dividir y sigue siendo válida.
+        if i and (i >= SNAPSHOT_KEEP or kept + row["size"] > SNAPSHOT_BYTES):
+            drop.append(row["id"])
+            continue
+        kept += row["size"]
+    if drop:
+        con.executemany("DELETE FROM data_snapshots WHERE id = ?", [(i,) for i in drop])
+    total = con.execute(
+        "SELECT COALESCE(SUM(length(CAST(data AS BLOB))), 0) FROM data_snapshots").fetchone()[0]
+    if total <= SNAPSHOT_GLOBAL_BYTES:
+        return
+    rows = con.execute(
+        "SELECT id, length(CAST(data AS BLOB)) AS size FROM data_snapshots"
+        " ORDER BY created_at DESC, id DESC").fetchall()
+    drop, kept = [], 0
+    for i, row in enumerate(rows):
+        if i and kept + row["size"] > SNAPSHOT_GLOBAL_BYTES:
+            drop.append(row["id"])
+            continue
+        kept += row["size"]
+    if drop:
+        con.executemany("DELETE FROM data_snapshots WHERE id = ?", [(i,) for i in drop])
+
+
+def _take_snapshot(con, user_id, reason, payload, etag, now):
+    """Guarda el blob indicado. Devuelve el id o None si no hay nada útil."""
+    if not payload:
+        return None
+    try:
+        blob = parse_json(payload)
+    except Exception:
+        return None
+    if not _blob_has_data(blob):
+        return None
+    con.execute(
+        "INSERT INTO data_snapshots (user_id, created_at, reason, etag, data)"
+        " VALUES (?,?,?,?,?)",
+        (user_id, now, reason, etag or etag_of(blob), payload))
+    _prune_snapshots(con, user_id)
+    return con.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+
+
+class DataUnreadable(ValueError):
+    """La fila de datos existe, pero su contenido no se puede interpretar."""
+
+
+DATA_UNREADABLE = ("Los datos guardados están dañados y no se pueden leer."
+                   " No se ha sobrescrito nada.")
+
+
+def _read_blob(payload):
+    """(blob, datos de la API). Nunca confunde datos ilegibles con vacíos."""
+    try:
+        blob = parse_json(payload)
+        if not isinstance(blob, dict):
+            raise ValueError("no es un objeto")
+        return blob, blob_to_api(blob)
+    except Exception as exc:
+        raise DataUnreadable(DATA_UNREADABLE) from exc
+
+
+def _raw_etag(row):
+    """ETag de una fila ilegible: el guardado o, si falta, el del texto."""
+    return row["etag"] or etag_of(row["data"])
+
+
+def _last_valid_snapshot(con, user_id):
+    """Metadatos de la copia más reciente que se puede restaurar, o None."""
+    rows = con.execute(
+        "SELECT id, created_at, reason, data FROM data_snapshots"
+        " WHERE user_id = ? ORDER BY created_at DESC, id DESC", (user_id,))
+    for row in rows:
+        try:
+            blob = repair_data(parse_json_exact(row["data"]))
+            if _blob_has_data(blob) and not validate_data(blob_to_api(blob)):
+                return {"id": row["id"], "created_at": row["created_at"],
+                        "reason": row["reason"]}
+        except Exception:
+            continue
+    return None
+
+
+def _snapshot_due(con, user_id, now):
+    last = con.execute(
+        "SELECT MAX(created_at) FROM data_snapshots WHERE user_id = ?",
+        (user_id,)).fetchone()[0]
+    return last is None or now - last >= SNAPSHOT_INTERVAL
+
+
+class DataRoutes:
+    def _api_get_data(self):
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        con = db()
+        row = con.execute(
+            "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
+        ).fetchone()
+        data, etag = {}, etag_of({})
+        try:
+            if row:
+                blob, data = _read_blob(row["data"])
+                etag = row["etag"] or etag_of(blob)
+        except DataUnreadable as exc:
+            # Responder {} haría pasar unos datos dañados por una contabilidad
+            # vacía y el siguiente guardado los sobrescribiría (D-37).
+            snapshot = _last_valid_snapshot(con, user["id"])
+            con.close()
+            self._extra = {"ETag": _raw_etag(row)}
+            return self._send_json(500, {
+                "error": str(exc), "code": "data_unreadable",
+                "snapshot": snapshot})
+        con.close()
+        self._extra = {"ETag": etag}
+        self._send_json(200, {"data": data})
+
+    def _api_diagnose(self):
+        """Diagnóstico de solo lectura de los datos del usuario autenticado."""
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        con = db()
+        row = con.execute(
+            "SELECT data FROM user_data WHERE user_id = ?", (user["id"],)
+        ).fetchone()
+        con.close()
+        try:
+            blob = parse_json_exact(row["data"]) if row else {}
+        except Exception:
+            return self._send_json(500, {"error": "Datos almacenados ilegibles."})
+        self._send_json(200, analyze_data(blob))
+
+    def _api_put_data(self):
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        body = self._read_json(exact=True)
+        err = validate_data(body)
+        if err:
+            return self._send_json(400, {"error": err})
+        try:
+            # La API sigue siendo decimal; se guarda el blob en céntimos.
+            blob = api_data_to_blob(body)
+        except AmountError as exc:
+            return self._send_json(400, {"error": str(exc)})
+        payload = dump_blob(blob)
+        new_etag = etag_of(blob)
+        want = self.headers.get("If-Match")
+        now = int(time.time())
+        con = db()
+        previous = con.execute(
+            "SELECT data, etag FROM user_data WHERE user_id = ?",
+            (user["id"],)).fetchone()
+        if previous is not None:
+            try:
+                _read_blob(previous["data"])
+            except DataUnreadable as exc:
+                con.close()
+                return self._send_json(
+                    500, {"error": str(exc), "code": "data_unreadable"})
+        try:
+            # Copia automática (AD-14): el estado que se va a sobrescribir,
+            # como mucho una vez por hora. Si el PUT acaba en conflicto, el
+            # rollback deshace también la copia. La importación explícita usa
+            # POST /api/data/snapshots antes de pisar los datos (RC-19).
+            if previous is not None and _snapshot_due(con, user["id"], now):
+                _take_snapshot(con, user["id"], "auto",
+                               previous["data"], previous["etag"], now)
+            if want:
+                # UPDATE condicional atómico: si otro hilo o equipo ya cambió
+                # el ETag, rowcount es 0 y se responde 409 con la copia vigente.
+                cur = con.execute(
+                    "UPDATE user_data SET data=?, updated_at=?, etag=?"
+                    " WHERE user_id=? AND etag=?",
+                    (payload, now, new_etag, user["id"], want))
+                if cur.rowcount == 0:
+                    row = con.execute(
+                        "SELECT data, etag FROM user_data WHERE user_id=?",
+                        (user["id"],)).fetchone()
+                    if row is None:
+                        # Sin fila previa no hay conflicto posible: se crea.
+                        con.execute(
+                            "INSERT INTO user_data"
+                            " (user_id, data, updated_at, etag) VALUES (?,?,?,?)",
+                            (user["id"], payload, now, new_etag))
+                        con.commit()
+                    else:
+                        con.rollback()
+                        try:
+                            stored = json.loads(row["data"])
+                            current = blob_to_api(stored)
+                        except Exception:
+                            stored, current = {}, {}
+                        cur_etag = row["etag"] or etag_of(stored)
+                        if cur_etag == want:
+                            # La columna etag estaba desincronizada (fila
+                            # antigua): se repara comparando el dato real.
+                            cur = con.execute(
+                                "UPDATE user_data SET data=?, updated_at=?, etag=?"
+                                " WHERE user_id=? AND data=?",
+                                (payload, now, new_etag, user["id"], row["data"]))
+                            if cur.rowcount == 0:
+                                self._extra = {"ETag": cur_etag}
+                                return self._send_json(409, {
+                                    "error": "Tus datos cambiaron en otro lugar."
+                                             " Recarga o confirma sobrescribir.",
+                                    "server": current, "etag": cur_etag})
+                            con.commit()
+                        else:
+                            self._extra = {"ETag": cur_etag}
+                            return self._send_json(409, {
+                                "error": "Tus datos cambiaron en otro lugar."
+                                         " Recarga o confirma sobrescribir.",
+                                "server": current, "etag": cur_etag})
+                else:
+                    con.commit()
+            else:
+                con.execute(
+                    "INSERT INTO user_data (user_id, data, updated_at, etag)"
+                    " VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET"
+                    " data=excluded.data, updated_at=excluded.updated_at,"
+                    " etag=excluded.etag",
+                    (user["id"], payload, now, new_etag))
+                con.commit()
+        finally:
+            con.close()
+        self._extra = {"ETag": new_etag}
+        self._send_json(200, {"ok": True, "etag": new_etag})
+
+    # -- snapshots de datos (P-F2) --
+    def _api_snapshots(self):
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        con = db()
+        rows = con.execute(
+            "SELECT id, created_at, reason, length(CAST(data AS BLOB)) AS size FROM data_snapshots"
+            " WHERE user_id = ? ORDER BY created_at DESC, id DESC", (user["id"],)
+        ).fetchall()
+        con.close()
+        self._send_json(200, {"snapshots": [_snapshot_meta(r) for r in rows]})
+
+    def _api_snapshot_create(self):
+        """Copia explícita del estado actual (importación, RC-19)."""
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        body = self._read_json() or {}
+        if not isinstance(body, dict):
+            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
+        reason = str(body.get("reason") or "import").strip().lower()
+        if reason != "import":
+            return self._send_json(400, {"error": "Motivo de copia no válido."})
+        con = db()
+        row = con.execute(
+            "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
+        ).fetchone()
+        now = int(time.time())
+        snap_id = _take_snapshot(con, user["id"], reason,
+                                 row["data"] if row else None,
+                                 row["etag"] if row else None, now)
+        con.commit()
+        con.close()
+        if snap_id is None:
+            return self._send_json(200, {"ok": True, "created": False})
+        self._audit("snapshot_create", user["id"], reason)
+        self._send_json(200, {"ok": True, "created": True,
+                              "snapshot": {"id": snap_id, "created_at": now,
+                                           "reason": reason}})
+
+    def _api_snapshot_restore(self, snap_id):
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        want = (self.headers.get("If-Match") or "").strip()
+        if not want:
+            return self._send_json(428, {
+                "error": "Falta la versión actual de los datos (If-Match)."
+                         " Recarga la página e inténtalo de nuevo."})
+        con = db()
+        snap = con.execute(
+            "SELECT * FROM data_snapshots WHERE id = ? AND user_id = ?",
+            (snap_id, user["id"])).fetchone()
+        if snap is None:
+            con.close()
+            return self._send_json(404, {"error": "Esa versión no existe."})
+        cur = con.execute(
+            "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
+        ).fetchone()
+        cur_damaged = False
+        try:
+            cur_blob = _read_blob(cur["data"])[0] if cur else {}
+            cur_etag = (cur["etag"] or etag_of(cur_blob)) if cur else etag_of({})
+        except DataUnreadable:
+            cur_blob, cur_etag, cur_damaged = {}, _raw_etag(cur), True
+        if want != cur_etag:
+            try:
+                current = blob_to_api(cur_blob)
+            except Exception:
+                current = {}
+            con.close()
+            self._extra = {"ETag": cur_etag}
+            return self._send_json(409, {
+                "error": "Los datos cambiaron desde que abriste el historial."
+                         " Recarga la página e inténtalo de nuevo.",
+                "server": current, "etag": cur_etag})
+        try:
+            # Una copia antigua puede tener lo que hoy se rechaza (D-63).
+            blob = repair_data(parse_json_exact(snap["data"]))
+            api = blob_to_api(blob)
+        except Exception:
+            con.close()
+            return self._send_json(500, {"error": "La copia guardada no es legible."})
+        if not _blob_has_data(blob):
+            con.close()
+            return self._send_json(
+                500, {"error": "La copia guardada no contiene datos contables."})
+        if validate_data(api):
+            con.close()
+            return self._send_json(
+                500, {"error": "La copia guardada no supera la validación contable."})
+        now = int(time.time())
+        # Siempre se guarda el estado actual antes de restaurar (AD-14); si la
+        # restauración falla a mitad, el rollback deja intacto el estado.
+        if cur_damaged:
+            # Se conserva el original tal cual, por si se puede recuperar algo.
+            con.execute(
+                "INSERT INTO data_snapshots (user_id, created_at, reason, etag, data)"
+                " VALUES (?,?,?,?,?)",
+                (user["id"], now, "damaged", cur_etag, cur["data"]))
+            _prune_snapshots(con, user["id"])
+        elif cur is not None:
+            _take_snapshot(con, user["id"], "restore", cur["data"], cur["etag"], now)
+        payload = dump_blob(blob)
+        new_etag = etag_of(blob)  # ETag nuevo: el anterior deja de ser válido (RC-21)
+        if cur is None:
+            # Sin fila previa el ETag de referencia es el de un estado vacío.
+            res = con.execute(
+                "INSERT INTO user_data (user_id, data, updated_at, etag)"
+                " VALUES (?,?,?,?) ON CONFLICT(user_id) DO NOTHING",
+                (user["id"], payload, now, new_etag))
+        else:
+            # UPDATE condicional atómico: si otro equipo cambió los datos entre
+            # la lectura y la escritura, no se restaura y se responde 409.
+            res = con.execute(
+                "UPDATE user_data SET data=?, updated_at=?, etag=?"
+                " WHERE user_id = ? AND " + ("data = ?" if cur_damaged else "etag = ?"),
+                (payload, now, new_etag, user["id"],
+                 cur["data"] if cur_damaged else cur_etag))
+        if res.rowcount == 0:
+            con.rollback()  # deshace también la copia 'restore'
+            row = con.execute(
+                "SELECT data, etag FROM user_data WHERE user_id = ?",
+                (user["id"],)).fetchone()
+            try:
+                latest = json.loads(row["data"]) if row else {}
+                latest_etag = (row["etag"] or etag_of(latest)) if row else etag_of({})
+                current = blob_to_api(latest)
+            except Exception:
+                latest_etag, current = etag_of({}), {}
+            con.close()
+            self._extra = {"ETag": latest_etag}
+            return self._send_json(409, {
+                "error": "Los datos cambiaron desde que abriste el historial."
+                         " Recarga la página e inténtalo de nuevo.",
+                "server": current, "etag": latest_etag})
+        con.commit()
+        con.close()
+        self._audit("snapshot_restore", user["id"], snap_id)
+        self._extra = {"ETag": new_etag}
+        self._send_json(200, {"ok": True, "etag": new_etag})
+
+    def _api_snapshot_download(self, snap_id):
+        """JSON decimal importable, con el mismo contrato que el export."""
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        con = db()
+        snap = con.execute(
+            "SELECT created_at, data FROM data_snapshots WHERE id = ? AND user_id = ?",
+            (snap_id, user["id"])).fetchone()
+        con.close()
+        if snap is None:
+            return self._send_json(404, {"error": "Esa versión no existe."})
+        try:
+            body = dict(blob_to_api(parse_json_exact(snap["data"])))
+        except Exception:
+            return self._send_json(500, {"error": "La copia guardada no es legible."})
+        body["schema_version"] = 2
+        body["amount_unit"] = "decimal"
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime(snap["created_at"]))
+        self._extra = {
+            "Content-Disposition":
+                'attachment; filename="neverred-version-%s.json"' % stamp}
+        self._send_json(200, body)
+
+    def _api_delete_data(self):
+        """«Borrar todo» (RC-18): datos y snapshots se borran juntos o nada."""
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        con = db()
+        con.execute("DELETE FROM data_snapshots WHERE user_id = ?", (user["id"],))
+        con.execute("DELETE FROM user_data WHERE user_id = ?", (user["id"],))
+        con.commit()
+        con.close()
+        self._audit("wipe", user["id"])
+        self._send_json(200, {"ok": True, "etag": etag_of({})})

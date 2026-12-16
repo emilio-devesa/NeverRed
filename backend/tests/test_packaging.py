@@ -10,12 +10,16 @@ La prueba copia exactamente los módulos declarados por cada script a un
 directorio temporal e importa `server`, de modo que cualquier import nuevo
 que se olvide en una lista hace fallar el test.
 """
+import http.server
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -96,6 +100,198 @@ class BuildSinkTest(unittest.TestCase):
             text = (ROOT / ".github" / "workflows" / ("packaging-%s.yml" % name)
                     ).read_text(encoding="utf-8")
             self.assertIn("NEVERRED_BUILD_SINK: ${{ secrets.NEVERRED_BUILD_SINK }}", text)
+
+
+class LinuxUpdateTest(unittest.TestCase):
+    """D-68: tras actualizar, el icono de siempre abre la versión nueva.
+
+    Se ejecuta el check-update.sh real con `curl`, `ssh-keygen` y `sleep`
+    simulados: ni red ni firmas auténticas.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.app, self.data, self.bin, self.home = (
+            os.path.join(self.tmp, n) for n in ("app", "datos", "bin", "mis apps"))
+        for d in (self.app, self.data, self.bin, self.home):
+            os.mkdir(d)
+        for src in ("linux/check-update.sh", "update-common.sh"):
+            shutil.copy(ROOT / "packaging" / src, self.app)
+        self._write(os.path.join(self.app, "VERSION"), "2.9.2\n")
+        self._write(os.path.join(self.app, "update-dialog.py"), 'print("install")\n')
+        self.image = os.path.join(self.home, "NeverRed.AppImage")
+        self._write(self.image, "#!/bin/sh\necho antigua\n", 0o755)
+        self._release("2.10.0")
+        self._write(os.path.join(self.bin, "ssh-keygen"), "#!/bin/sh\nexit 0\n", 0o755)
+        self._write(os.path.join(self.bin, "sleep"), "#!/bin/sh\nexec /bin/sleep 0.2\n", 0o755)
+        # El diálogo busca tkinter: se ahorra dependiendo de que exista o no.
+        common = os.path.join(self.app, "update-common.sh")
+        with open(common, "a", encoding="utf-8") as f:
+            f.write("\nask_tk() { echo install; }\n")
+
+    def _write(self, path, text, mode=0o644):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(path, mode)
+
+    def _release(self, version, arranca=True):
+        cuerpo = ("echo %s >> '%s/abiertas'; exec /bin/sleep 2" % (version, self.tmp)
+                  if arranca else "exit 1")
+        self._write(os.path.join(self.tmp, "nueva"), "#!/bin/sh\n%s\n" % cuerpo)
+        url = "https://x.invalid/NeverRed-%s-x86_64.AppImage" % version
+        self._write(os.path.join(self.tmp, "release.json"), json.dumps({
+            "tag_name": "v" + version, "body": "n",
+            "assets": [{"browser_download_url": url},
+                       {"browser_download_url": url + ".sig"}]}))
+        self._write(os.path.join(self.bin, "curl"), """#!/bin/sh
+out=""; url=""
+while [ $# -gt 0 ]; do
+  case "$1" in -o) out="$2"; shift ;; http*) url="$1" ;; esac
+  shift
+done
+case "$url" in
+  *api.github*) [ -f '%(t)s/sin-red' ] && exit 6; cat '%(t)s/release.json' ;;
+  *.sig) echo firma > "$out" ;;
+  *) cp '%(t)s/nueva' "$out" ;;
+esac
+""" % {"t": self.tmp}, 0o755)
+
+    def _open(self):
+        env = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"],
+                   APPIMAGE=self.image)
+        env.pop("NEVERRED_NO_UPDATE", None)
+        return subprocess.run(
+            ["sh", os.path.join(self.app, "check-update.sh"), self.app, self.data],
+            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+    def _launched(self):
+        path = os.path.join(self.tmp, "abiertas")
+        for _ in range(50):
+            if os.path.exists(path):
+                break
+            time.sleep(0.05)
+        with open(path, encoding="utf-8") as f:
+            return f.read().split()
+
+    def test_sustituye_la_appimage_del_usuario(self):
+        old_download = os.path.join(self.data, "NeverRed-2.9.1-x86_64.AppImage")
+        self._write(old_download, "x")
+        self.assertEqual(self._open(), 42)
+        self.assertEqual(self._launched(), ["2.10.0"])
+        with open(self.image, encoding="utf-8") as f:
+            self.assertIn("2.10.0", f.read())
+        self.assertTrue(os.access(self.image, os.X_OK))
+        self.assertEqual(os.listdir(self.home), ["NeverRed.AppImage"])
+        self.assertFalse([n for n in os.listdir(self.data) if n.endswith(".AppImage")])
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root escribe en todo")
+    def test_sin_permiso_la_antigua_cede_el_paso(self):
+        os.chmod(self.home, 0o555)
+        self.addCleanup(os.chmod, self.home, 0o755)
+        self.assertEqual(self._open(), 42)
+        # Segunda apertura, además sin red: antes volvía a la versión antigua.
+        self._write(os.path.join(self.tmp, "sin-red"), "")
+        self.assertEqual(self._open(), 42)
+        time.sleep(0.3)
+        self.assertEqual(self._launched(), ["2.10.0", "2.10.0"])
+
+    def test_si_la_nueva_no_arranca_se_repone_la_anterior(self):
+        self._release("2.10.0", arranca=False)
+        self.assertEqual(self._open(), 0)
+        with open(self.image, encoding="utf-8") as f:
+            self.assertIn("antigua", f.read())
+        self.assertEqual(os.listdir(self.home), ["NeverRed.AppImage"])
+        self._release("2.10.0")
+        self.assertEqual(self._open(), 42, "no se volvió a ofrecer")
+
+
+class LauncherPortTest(unittest.TestCase):
+    """D-77: en el puerto puede haber otro programa, no NeverRed.
+
+    Lanzadores reales de macOS y Linux, con el servidor, el navegador y los
+    avisos sustituidos: no se abre ninguna ventana.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.bin = os.path.join(self.tmp, "bin")
+        os.mkdir(self.bin)
+        self.notes = os.path.join(self.tmp, "avisos")
+        for name in ("osascript", "zenity", "abre", "xdg-open"):
+            self._script(name, 'echo "%s $*" >> "%s"' % (name, self.notes))
+
+    def _script(self, name, body):
+        path = os.path.join(self.bin, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\n%s\n" % body)
+        os.chmod(path, 0o755)
+
+    def _serve(self, body):
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return srv.server_address[1]
+
+    def _launch(self, name, port):
+        if os.path.exists(self.notes):
+            os.remove(self.notes)
+        here = os.path.join(self.tmp, name, "Contents", "MacOS")
+        app = os.path.join(self.tmp, name, "Contents", "Resources", "app") \
+            if name == "macos" else os.path.join(here, "app")
+        os.makedirs(here, exist_ok=True)
+        os.makedirs(os.path.join(app, "backend"), exist_ok=True)
+        with open(os.path.join(app, "backend", "server.py"), "w") as f:
+            f.write("raise SystemExit('puerto ocupado')")
+        source = "macos/Launcher.sh" if name == "macos" else "linux/AppRun"
+        text = (ROOT / "packaging" / source).read_text(encoding="utf-8")
+        script = os.path.join(here, "lanzador")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(text.replace("/usr/bin/open", "abre"))
+        env = {"PATH": self.bin + os.pathsep + os.environ["PATH"],
+               "HOME": os.path.join(self.tmp, "casa"), "PORT": str(port)}
+        os.makedirs(env["HOME"], exist_ok=True)
+        code = subprocess.run(["sh", script], env=env, timeout=40,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+        try:
+            with open(self.notes, encoding="utf-8") as f:
+                return code, f.read()
+        except OSError:
+            return code, ""
+
+    def test_puerto_ocupado_por_otro_programa(self):
+        port = self._serve(b"<h1>Otro programa</h1>")
+        for name, notice in (("macos", "osascript"), ("linux", "zenity")):
+            with self.subTest(name):
+                code, notes = self._launch(name, port)
+                self.assertEqual(code, 1)
+                self.assertIn(notice, notes)
+                self.assertIn(str(port), notes)
+                self.assertNotRegex(notes, "(?m)^(abre|xdg-open) ", "se abre otro programa")
+
+    def test_si_ya_es_neverred_se_abre(self):
+        port = self._serve(b'{"ok": true, "version": "x", "build": "y"}')
+        for name, opener in (("macos", "abre"), ("linux", "xdg-open")):
+            with self.subTest(name):
+                _, notes = self._launch(name, port)
+                self.assertIn("%s http://127.0.0.1:%d" % (opener, port), notes)
+
+    def test_sin_python_se_explica(self):
+        self._script("python3", "exit 1")  # el de Apple sin herramientas
+        code, notes = self._launch("macos", 1)
+        self.assertEqual(code, 1)
+        self.assertIn("Python 3", notes)
 
 
 if __name__ == "__main__":

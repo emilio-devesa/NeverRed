@@ -4,6 +4,7 @@ La clave API nunca viaja al frontal ni al export: vive solo en este servidor
 (variable de entorno o fichero 600 junto a la BD). Cuota gratuita: 25 req/día,
 5/min → caché de 24 h por símbolo y separación mínima de 12 s entre llamadas.
 """
+import hashlib
 import json
 import math
 import os
@@ -21,7 +22,7 @@ MARKET_MAX_TICKERS = 20  # con 25 consultas al día, más no se podrían renovar
 MARKET_SYMBOL_RE = re.compile(r"^[A-Z0-9.\-:]{1,12}$")
 MARKET_KEY_RE = re.compile(r"^[A-Za-z0-9]{8,32}$")
 _market_lock = threading.Lock()
-_market_last_call = 0
+_market_calls = {}  # huella de la clave -> última consulta
 
 
 def user_market_key(user_id):
@@ -210,31 +211,47 @@ def _market_set_meta(key, value):
         con.close()
 
 
-def _av_today_key():
+def _key_mark(key):
+    """Huella corta de la clave: distingue contadores sin guardar la clave."""
+    return hashlib.sha256((key or "").encode("utf-8")).hexdigest()[:16]
+
+
+def _av_today_key(key):
     import datetime as _dt
-    # Aware (DeprecationWarning de utcnow en 3.12+); UTC fol usado para la
-    # clave diaria de cuota.
-    return "av_used_" + _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d")
+    # Aware (DeprecationWarning de utcnow en 3.12+); el día de la cuota es UTC.
+    day = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d")
+    return "av_used_%s_%s" % (day, _key_mark(key))
 
 
-def _av_count_call():
-    """Suma 1 al contador diario de llamadas (solo llamadas reales salientes)."""
+def _av_count_call(key):
+    """Suma 1 al contador de hoy de esa clave (solo llamadas reales salientes)
+    y borra los de días pasados y los valores que ya no sigue nadie (D-79)."""
+    today = _av_today_key(key)
+    con = db()
     try:
-        n = int(_market_meta(_av_today_key()) or 0)
-    except ValueError:
-        n = 0
-    _market_set_meta(_av_today_key(), str(n + 1))
+        con.execute("INSERT INTO market_meta (key, value) VALUES (?, '1') "
+                    "ON CONFLICT(key) DO UPDATE SET"
+                    " value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)", (today,))
+        day = today[:len("av_used_AAAA-MM-DD")]
+        con.execute("DELETE FROM market_meta WHERE substr(key, 1, 8) = 'av_used_'"
+                    " AND substr(key, 1, ?) != ?", (len(day), day))
+        con.execute("DELETE FROM market_cache WHERE fetched_at < ?"
+                    " AND symbol NOT IN (SELECT symbol FROM market_tickers)",
+                    (int(time.time()) - MARKET_TTL,))
+        con.commit()
+    finally:
+        con.close()
 
 
 AV_DAILY_LIMIT = 25
 
 
-def _av_quota():
-    """(used, limit) de hoy según esta instalación. La serie ajustada en
+def _av_quota(key):
+    """(used, limit) de hoy de esa clave en esta instalación. La serie ajustada en
     compact vale para claves gratuitas y premium: el tope mostrado es el
     de la cuota gratuita (25/día)."""
     try:
-        used = int(_market_meta(_av_today_key()) or 0)
+        used = int(_market_meta(_av_today_key(key)) or 0)
     except ValueError:
         used = 0
     return used, AV_DAILY_LIMIT
@@ -272,22 +289,25 @@ def market_history(symbol, key, force=False):
     fresh = bool(row and cached and now - row["fetched_at"] < MARKET_TTL)
     if cached and fresh and not force:
         return 200, _history(symbol, cached, row["fetched_at"], False)
-    global _market_last_call
+    mark = _key_mark(key)
     with _market_lock:
-        wait = MARKET_MIN_GAP - (now - _market_last_call)
+        # Pausa por clave: la consulta de un usuario no frena a otro.
+        for old in [k for k, ts in _market_calls.items() if now - ts >= MARKET_MIN_GAP]:
+            del _market_calls[old]
+        wait = MARKET_MIN_GAP - (now - _market_calls.get(mark, 0))
         if wait > 0:
             if cached:
                 return 200, _history(symbol, cached, row["fetched_at"], True,
                                      retry_after=wait)
             return 429, {"error": "Cuota de la API: reintenta en %d s." % wait,
                          "retry_after": wait}
-        _market_last_call = int(time.time())
+        _market_calls[mark] = int(time.time())
     # Ajustado en compact: 1 llamada siempre, sin sonseo premium. La cuota se
     # computa solo si la petición SALIÓ de verdad y hubo respuesta (antes se
     # sumaba también ante fallo de red/timeout, perdiendo cómputo del día).
     payload = _av_get(symbol, key)
     if payload is not None:
-        _av_count_call()
+        _av_count_call(key)
     data, err = parse_av_daily(payload)
     if err is None:
         fetched_at = int(time.time())

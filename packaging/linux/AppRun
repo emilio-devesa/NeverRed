@@ -35,8 +35,22 @@ abrir() {
   else python3 -m webbrowser "$URL" 2>/dev/null; fi
 }
 
+# ¿Responde NeverRed? Cualquier otro programa puede contestar en ese puerto.
+salud() {
+  curl -sf --max-time 2 "$URL/api/health" 2>/dev/null | grep -q '"build"'
+}
+# Al abrirla con doble clic no hay terminal donde leer un mensaje.
+avisa() {
+  echo "[neverred] $1" >&2
+  [ "${NEVERRED_NO_BROWSER:-0}" = "1" ] && return 0
+  if command -v zenity >/dev/null 2>&1; then zenity --error --title=NeverRed --text="$1" 2>/dev/null
+  elif command -v kdialog >/dev/null 2>&1; then kdialog --title NeverRed --error "$1" 2>/dev/null
+  elif command -v notify-send >/dev/null 2>&1; then notify-send NeverRed "$1" 2>/dev/null; fi
+  return 0
+}
+
 if [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF")" 2>/dev/null \
-   && curl -sf -o /dev/null "$URL/api/health" 2>/dev/null; then
+   && salud; then
   : # reutilización más abajo, tras comprobar actualizaciones
   REUSE=1
 else
@@ -60,7 +74,7 @@ if [ "$REUSE" = "1" ]; then
   exit 0
 fi
 
-if command -v python3 >/dev/null 2>&1; then PY=python3; else echo "Falta python3 en el sistema."; exit 1; fi
+if command -v python3 >/dev/null 2>&1; then PY=python3; else avisa "Falta python3 en el sistema: instálalo con el gestor de paquetes de tu distribución y vuelve a abrir NeverRed."; exit 1; fi
 export NEVERRED_DB="$DATA/neverred.db" HOST=127.0.0.1 PORT="$PORT"
 # Telemetría: destino por defecto inyectado al construir el paquete. En el
 # primer arranque se escribe telemetry.conf junto a los datos (ver Launcher.sh).
@@ -101,8 +115,14 @@ echo $SRV > "$PIDF"
 trap 'kill $SRV 2>/dev/null; rm -f "$PIDF"; exit 0' TERM INT
 i=0
 while [ $i -lt 20 ]; do
-  curl -sf -o /dev/null "$URL/api/health" 2>/dev/null && break
+  salud && break
+  kill -0 $SRV 2>/dev/null || break
   sleep 0.5; i=$((i + 1))
 done
+if ! salud; then
+  kill $SRV 2>/dev/null; rm -f "$PIDF"
+  avisa "NeverRed no ha podido arrancar. Puede que otro programa esté usando el puerto $PORT: ciérralo y vuelve a abrir NeverRed. Detalles: $DATA/server.log"
+  exit 1
+fi
 abrir
 wait $SRV

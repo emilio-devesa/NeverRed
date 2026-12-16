@@ -54,7 +54,7 @@ body {
   padding: 8px 14px; border-radius: 999px; cursor: pointer; font-size: 14px;
 }
 .tab.active, .tab:hover { color: var(--text); background: var(--panel2); border-color: var(--line); }
-.top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .badge { font-size: 12px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); }
 .badge.ok { background: var(--green-bg); color: var(--green-text); border-color: rgba(34,197,94,.4); }
 .badge.bad { background: var(--red-bg); color: var(--red-text); border-color: rgba(239,68,68,.4); }
@@ -121,14 +121,14 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--re
 .entry-lines { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
 .entry-lines td { padding: 3px 4px; border-top: 1px solid var(--line); color: var(--text); }
 .entry-lines td.num { text-align: right; font-variant-numeric: tabular-nums; }
-.entry-actions { display: flex; gap: 8px; margin-top: 8px; }
+.entry-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
 .table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .table th, .table td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; }
 .table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .table tfoot th { border-top: 2px solid var(--line); }
 
-.accounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.accounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; }
 .acc-group h3 { margin: 0 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
 .acc-row {
   display: flex; align-items: center; gap: 8px; padding: 8px 10px;
@@ -275,6 +275,14 @@ canvas { width: 100%; height: auto; background: var(--panel2); border-radius: 10
   .mayor-head { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: 1fr; }
   .form-grid .span2 { grid-column: span 1; }
+}
+/* Con la cabecera en varias filas, fijarla taparía media pantalla (U-11). */
+@media (max-width: 720px) { .topbar { position: static; } }
+/* Móvil estrecho: el mes va arriba y los botones debajo (U-11). */
+@media (max-width: 420px) {
+  .month-nav { grid-template-columns: 1fr 1fr; }
+  .month-mid { grid-column: 1 / -1; grid-row: 1; }
+  .acc-row { flex-wrap: wrap; }
 }
 @media (prefers-color-scheme: light) {
   :root {

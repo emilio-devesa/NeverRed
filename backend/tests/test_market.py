@@ -21,7 +21,8 @@ _tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 _tmp.close()
 os.environ["NEVERRED_DB"] = _tmp.name
 os.environ["NEVERRED_RATE_MAX"] = "1000"
-os.environ["NEVERRED_ALPHA_VANTAGE_KEY"] = "TESTKEY123456789"
+KEY = "TESTKEY123456789"
+os.environ["NEVERRED_ALPHA_VANTAGE_KEY"] = KEY
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import market  # noqa: E402
@@ -174,7 +175,7 @@ class MarketApiCase(unittest.TestCase):
 
     def setUp(self):
         server._rate.clear()
-        market._market_last_call = 0
+        market._market_calls.clear()
         type(self).calls.clear()
 
     def test_sin_sesion(self):
@@ -204,11 +205,11 @@ class MarketApiCase(unittest.TestCase):
             self.assertTrue(sA["configured"])
             self.assertFalse(sB["configured"])
             # B no puede añadir sin clave; A sí.
-            market._market_last_call = 0
+            market._market_calls.clear()
             st, _ = call(self.port, "/api/market/tickers", "POST",
                          {"symbol": "KEYA"}, token=tokB)
             self.assertEqual(st, 400)
-            market._market_last_call = 0
+            market._market_calls.clear()
             st, body = call(self.port, "/api/market/tickers", "POST",
                             {"symbol": "KEYA"}, token=tokA)
             self.assertEqual(st, 200, body)
@@ -222,7 +223,7 @@ class MarketApiCase(unittest.TestCase):
 
     def test_borrado_cuenta_limpia_mercado(self):
         tok = mkuser(self.port, "mkdel")
-        market._market_last_call = 0
+        market._market_calls.clear()
         st, _ = call(self.port, "/api/market/tickers", "POST",
                      {"symbol": "BYE"}, token=tok)
         self.assertEqual(st, 200)
@@ -270,7 +271,7 @@ class MarketApiCase(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertEqual(len(type(self).calls), n_calls)  # caché fresca: 0 llamadas
         # Refresh forzado con guard activo → sirve caducada marcada stale
-        market._market_last_call = int(time.time())
+        market._market_calls[market._key_mark(KEY)] = int(time.time())
         st, body = call(self.port, "/api/market/history?symbol=AAPL&refresh=1",
                         token=tok)
         self.assertEqual(st, 200)
@@ -294,7 +295,7 @@ class MarketApiCase(unittest.TestCase):
             type(self).payload = cls_payload
 
     def _with_payload(self, payload, path, *args, **kw):
-        market._market_last_call = 0
+        market._market_calls.clear()
         saved, type(self).payload = type(self).payload, payload
         try:
             return call(self.port, path, *args, **kw)
@@ -328,14 +329,14 @@ class MarketApiCase(unittest.TestCase):
     def test_la_pausa_dice_cuando_reintentar(self):
         tok = mkuser(self.port, "mktgap")
         for sym in ("COLA1", "COLA2", "COLA3"):
-            market._market_last_call = 0
+            market._market_calls.clear()
             self.assertEqual(call(self.port, "/api/market/tickers", "POST",
                                   {"symbol": sym}, token=tok)[0], 200)
         con = server.db()
         con.execute("UPDATE market_cache SET fetched_at = 1000 WHERE symbol LIKE 'COLA%'")
         con.commit()
         con.close()
-        market._market_last_call = 0
+        market._market_calls.clear()
         _, first = call(self.port, "/api/market/history?symbol=COLA1", token=tok)
         self.assertFalse(first["stale"])
         for sym in ("COLA2", "COLA3"):
@@ -343,7 +344,7 @@ class MarketApiCase(unittest.TestCase):
             self.assertEqual(st, 200)
             self.assertTrue(body["stale"])
             self.assertTrue(1 <= body["retry_after"] <= market.MARKET_MIN_GAP)
-            market._market_last_call = 0  # ha pasado la pausa
+            market._market_calls.clear()  # ha pasado la pausa
             _, body = call(self.port, "/api/market/history?symbol=" + sym, token=tok)
             self.assertFalse(body["stale"])
 
@@ -372,7 +373,7 @@ class MarketApiCase(unittest.TestCase):
         tok = mkuser(self.port, "mkt6")
         calls = type(self).calls
         calls.clear()
-        market._market_last_call = 0
+        market._market_calls.clear()
         st, body = call(self.port, "/api/market/tickers", "POST",
                         {"symbol": "DAILY"}, token=tok)
         self.assertEqual(st, 200, body)
@@ -398,10 +399,10 @@ class MarketApiCase(unittest.TestCase):
 
     def test_cuota_contador(self):
         # Autosuficiente: resetea el contador y gasta 2 llamadas.
-        market._market_set_meta(market._av_today_key(), "0")
+        market._market_set_meta(market._av_today_key(KEY), "0")
         tok = mkuser(self.port, "mktq")
         for sym in ("QUOTA", "QUOTB"):
-            market._market_last_call = 0  # el guard de cuota no pinta aquí
+            market._market_calls.clear()  # el guard de cuota no pinta aquí
             st, body = call(self.port, "/api/market/tickers", "POST",
                             {"symbol": sym}, token=tok)
             self.assertEqual(st, 200, body)
@@ -409,12 +410,49 @@ class MarketApiCase(unittest.TestCase):
         q = body["quota"]
         self.assertEqual((q["used"], q["limit"]), (2, 25))
 
+    def test_cuota_y_pausa_por_clave(self):
+        # D-79: lo que consulta un usuario ni frena ni gasta la cuota de otro.
+        toks = [mkuser(self.port, "mkq%d" % i) for i in (1, 2)]
+        for tok, key in zip(toks, ("ClavePrimera1234", "ClaveSegunda1234")):
+            call(self.port, "/api/market/key", "POST", {"key": key}, token=tok)
+        market._market_calls.clear()
+        for tok, sym in zip(toks, ("PKEYA", "PKEYB")):  # seguidas, sin esperar
+            st, body = call(self.port, "/api/market/tickers", "POST", {"symbol": sym}, token=tok)
+            self.assertEqual(st, 200, body)
+            _, body = call(self.port, "/api/market/status", token=tok)
+            self.assertEqual(body["quota"]["used"], 1)
+        con = server.db()
+        stored = "".join(r[0] for r in con.execute("SELECT key FROM market_meta"))
+        con.close()
+        self.assertNotIn("ClavePrimera", stored)
+
+    def test_limpieza_de_restos(self):
+        # D-79: 30 días de contadores y valores que ya no sigue nadie.
+        tok = mkuser(self.port, "mkclean")
+        call(self.port, "/api/market/tickers", "POST", {"symbol": "SIGUE"}, token=tok)
+        con = server.db()
+        con.executemany("INSERT INTO market_meta (key, value) VALUES (?, '3')",
+                        [("av_used_2026-01-%02d" % d,) for d in range(1, 31)])
+        con.execute("INSERT INTO market_meta (key, value) VALUES ('otra_cosa', 'x')")
+        con.execute("UPDATE market_cache SET fetched_at = 1 WHERE symbol = 'SIGUE'")
+        con.execute("INSERT INTO market_cache (symbol, fetched_at, points) VALUES ('NADIE', 1, '{}')")
+        con.commit()
+        market._av_count_call(KEY)
+        keys = [r[0] for r in con.execute("SELECT key FROM market_meta")]
+        cached = [r[0] for r in con.execute("SELECT symbol FROM market_cache")]
+        con.close()
+        self.assertFalse([k for k in keys if k.startswith("av_used_2026-01")])
+        self.assertIn(market._av_today_key(KEY), keys)
+        self.assertIn("otra_cosa", keys)
+        self.assertIn("SIGUE", cached)
+        self.assertNotIn("NADIE", cached)
+
     def test_cuota_fallo_red_no_cuenta(self):
         # Si la petición a Alpha Vantage no llega a salir (_av_get → None,
         # p. ej. timeout), el contador NO se incrementa: antes se computaba
         # siempre y un fallo de red quemaba cómputo del día.
-        market._market_set_meta(market._av_today_key(), "0")
-        market._market_last_call = 0
+        market._market_set_meta(market._av_today_key(KEY), "0")
+        market._market_calls.clear()
         orig = market._av_get
         market._av_get = lambda symbol, key: None
         try:
@@ -424,14 +462,14 @@ class MarketApiCase(unittest.TestCase):
             self.assertEqual(st, 429, body)
         finally:
             market._av_get = orig
-        used, limit = market._av_quota()
+        used, limit = market._av_quota(KEY)
         self.assertEqual(used, 0, "el fallo de red no debe computar cuota")
         self.assertEqual(limit, 25)
 
     def test_demo_limpia_mercado(self):
         # La demo es efímera: entrar restablece tickers y clave.
         tok = mkuser(self.port, "mkdemo")
-        market._market_last_call = 0
+        market._market_calls.clear()
         st, _ = call(self.port, "/api/market/tickers", "POST",
                      {"symbol": "DEMOT"}, token=tok)
         self.assertEqual(st, 200)
@@ -474,11 +512,11 @@ class MarketApiCase(unittest.TestCase):
         tokA = mkuser(self.port, "mkord1")
         tokB = mkuser(self.port, "mkord2")
         for sym in ("ORD1", "ORD2", "ORD3"):
-            market._market_last_call = 0
+            market._market_calls.clear()
             st, _ = call(self.port, "/api/market/tickers", "POST",
                          {"symbol": sym}, token=tokA)
             self.assertEqual(st, 200)
-        market._market_last_call = 0
+        market._market_calls.clear()
         st, _ = call(self.port, "/api/market/tickers", "POST",
                      {"symbol": "OTRO"}, token=tokB)
         self.assertEqual(st, 200)
@@ -515,6 +553,21 @@ class MarketApiCase(unittest.TestCase):
             self.assertEqual(st, 400)
         finally:
             os.environ["NEVERRED_ALPHA_VANTAGE_KEY"] = saved
+
+
+class MarketStatsTest(unittest.TestCase):
+    """Tendencia y extremos: la app solo usa el cálculo del servidor."""
+
+    def test_tendencia(self):
+        for last, trend in ((100.2, "up"), (99.8, "down"), (100.05, "flat"),
+                            (100, "flat"), (99.95, "flat")):
+            self.assertEqual(market._market_stats([100, last])["trend"], trend, last)
+        self.assertEqual(market._market_stats([0, 50])["trend"], "flat")
+
+    def test_extremos(self):
+        s = market._market_stats([100, 120, 90, 110])
+        self.assertEqual((s["first"], s["last"], s["min"], s["max"], s["change_pct"], s["points"]),
+                         (100, 110, 90, 120, 10, 4))
 
 
 if __name__ == "__main__":

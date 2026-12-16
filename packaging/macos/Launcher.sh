@@ -10,6 +10,16 @@ URL="http://127.0.0.1:$PORT"
 PIDF="$DATA/server.pid"
 mkdir -p "$DATA"
 
+# ¿Responde NeverRed? Cualquier otro programa puede contestar en ese puerto.
+salud() {
+  curl -sf --max-time 2 "$URL/api/health" 2>/dev/null | grep -q '"build"'
+}
+avisa() {  # $1: título; $2: texto
+  echo "[neverred] $1. $2" >&2
+  osascript -e 'on run argv' -e 'display alert (item 1 of argv) message (item 2 of argv)' \
+    -e 'end run' "$1" "$2" >/dev/null 2>&1 || true
+}
+
 # Actualizaciones: si instala una nueva, ya reabre la app y salimos
 if [ -x "$HERE/check-update.sh" ]; then
   UPD=0
@@ -18,7 +28,7 @@ if [ -x "$HERE/check-update.sh" ]; then
 fi
 
 if [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF")" 2>/dev/null \
-   && curl -sf -o /dev/null "$URL/api/health" 2>/dev/null; then
+   && salud; then
   /usr/bin/open "$URL"  # ya estaba en marcha: solo abre el navegador
   exit 0
 fi
@@ -29,6 +39,12 @@ if [ -f "$PIDF" ] && ! kill -0 "$(cat "$PIDF")" 2>/dev/null; then
 fi
 
 if command -v python3 >/dev/null 2>&1; then PY=python3; else PY=/usr/bin/python3; fi
+# En un Mac sin las herramientas de desarrollo, /usr/bin/python3 existe pero no
+# funciona: sin esta prueba la app se cerraba sin decir nada (W-11).
+if ! "$PY" -c 'import sqlite3, ssl' >/dev/null 2>&1; then
+  avisa "NeverRed necesita Python 3" "Instálalo desde python.org o escribe en Terminal: xcode-select --install. Después vuelve a abrir NeverRed."
+  exit 1
+fi
 export NEVERRED_DB="$DATA/neverred.db" HOST=127.0.0.1 PORT="$PORT"
 # Telemetría: destino por defecto inyectado al construir el paquete. En el
 # primer arranque se escribe telemetry.conf junto a los datos para que el
@@ -71,8 +87,14 @@ echo $SRV > "$PIDF"
 trap 'kill $SRV 2>/dev/null; rm -f "$PIDF"; exit 0' TERM INT
 i=0
 while [ $i -lt 20 ]; do
-  curl -sf -o /dev/null "$URL/api/health" 2>/dev/null && break
+  salud && break
+  kill -0 $SRV 2>/dev/null || break
   sleep 0.5; i=$((i + 1))
 done
+if ! salud; then
+  kill $SRV 2>/dev/null; rm -f "$PIDF"
+  avisa "NeverRed no ha podido arrancar" "Puede que otro programa esté usando el puerto $PORT. Ciérralo y vuelve a abrir NeverRed. Detalles: $DATA/server.log"
+  exit 1
+fi
 /usr/bin/open "$URL"
 wait $SRV

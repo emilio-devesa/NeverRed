@@ -32,6 +32,7 @@ cp -R assets "$RES/assets"
 cp -R js "$RES/js"
 cp lib/contabilidad.js lib/served.js "$RES/lib/"
 cp backend/server.py backend/auth.py backend/config.py backend/market.py \
+  backend/demo.py backend/routes_data.py backend/routes_market.py backend/routes_telemetry.py \
   backend/schema.py backend/static.py backend/telemetry.py \
   backend/telemetry_common.py backend/telemetry_forward.py \
   backend/integrity.py backend/money.py "$RES/backend/"

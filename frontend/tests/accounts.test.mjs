@@ -7,6 +7,8 @@ const { createDashboardView } = await import('../../js/views/dashboard.mjs');
 const { createJournalView } = await import('../../js/views/journal.mjs');
 const { createAccountsView } = await import('../../js/views/accounts.mjs');
 
+const ledger = await import('../../js/views/ledger.mjs');
+
 const setDay = iso => {
   mock.timers.reset();
   mock.timers.enable({ apis: ['Date'], now: new Date(iso + 'T12:00:00') });
@@ -120,4 +122,74 @@ test('D-46: archivar y restaurar devuelve la cuenta sin cambiar los totales', as
   ctx.views.accounts.renderBudgets();
   assert.match($('budgetsBox').innerHTML, /data-budget="casa"/);
   assert.equal(ctx.saves, 2);
+});
+
+// ---- D-73: meses sin generar ----
+const monthly = lastRun => ({ recurring: [
+  { id: 'r1', desc: 'Alquiler', day: 28, lastRun, lines: spend('x', '2026-01-01', 700).lines },
+  { id: 'r2', desc: 'Luz', day: 3, lastRun: '2026-11', lines: spend('x', '2026-01-01', 40).lines },
+], seq: 10 });
+
+for (const [answer, expected] of [
+  [true, ['10 2026-10-28', '11 2026-11-28', '12 2026-12-28', '13 2026-12-03']],
+  ['alt', ['10 2026-12-28', '11 2026-12-03']],
+  [false, []],
+]) {
+  test(`D-73: los meses que faltan se ofrecen y decide el usuario (${answer})`, async () => {
+    const { $, ctx } = open(monthly('2026-09'));
+    ctx.answers.confirm = answer;
+    await $('btnRunRecurring').click();
+    assert.match(ctx.confirms[0].message, /Alquiler: 3 meses/);
+    assert.doesNotMatch(ctx.confirms[0].message, /Luz/, 'solo le falta el mes en curso');
+    assert.equal(ctx.confirms[0].ok, 'Crear los 4 asientos');
+    assert.deepEqual(ctx.state.entries.map(e => `${e.n} ${e.date}`), expected);
+    assert.deepEqual(ctx.state.recurring.map(r => r.lastRun), answer ? ['2026-12', '2026-12'] : ['2026-09', '2026-11']);
+    if (answer) {
+      await $('btnRunRecurring').click();
+      assert.equal(ctx.state.entries.length, expected.length, 'se ha duplicado alguno');
+    }
+  });
+}
+
+test('D-73: con el mes anterior ya generado no se pregunta', async () => {
+  const { $, ctx } = open(monthly('2026-11'));
+  await $('btnRunRecurring').click();
+  assert.equal(ctx.confirms.length, 0);
+  assert.equal(ctx.state.entries.length, 2);
+  assert.deepEqual(NR.pendingMonths(undefined, '2026-12'), ['2026-12']);
+  assert.deepEqual(NR.pendingMonths('2026-11', '2027-01'), ['2026-12', '2027-01']);
+});
+
+// ---- Mayor: U-15, U-16 y D-76 ----
+test('U-15, U-16: número, descripción y contrapartida, también de una archivada', () => {
+  const { $ } = installDom();
+  const { createLedgerView } = ledger;
+  const ctx = makeCtx({
+    accounts: [account('banco', 'Activo'), account('vieja', 'Gasto', { archived: true })],
+    entries: [{ id: 'e1', n: 7, date: '2026-12-01', desc: 'Cuota', lines: [line('vieja', 5, 0), line('banco', 0, 5)] }],
+  });
+  $('mayorAccount').value = 'vieja';
+  $('mayorAccount').options = [{ value: 'banco' }, { value: 'vieja' }];
+  createLedgerView(ctx).render();
+  assert.match($('mayorAccount').innerHTML, /<optgroup label="Archivadas"><option value="vieja">/);
+  const body = $('mayorTable').querySelector('tbody').innerHTML;
+  assert.match(body, /<td>2026-12-01<\/td><td>7<\/td><td>Cuota<br \/><span[^>]*>banco<\/span><\/td>/);
+});
+
+test('D-76: el mayor pinta los últimos movimientos y conserva los saldos', () => {
+  const { $ } = installDom();
+  const entries = Array.from({ length: 1000 }, (_, i) => ({ id: 'e' + i, n: i + 1, date: '2026-12-01', desc: 'm' + i, lines: [line('banco', 1, 0), line('casa', 0, 1)] }));
+  const ctx = makeCtx({ accounts: accounts(), entries });
+  $('mayorAccount').value = 'banco';
+  $('mayorAccount').options = [{ value: 'banco' }];
+  const view = ledger.createLedgerView(ctx);
+  view.bind(); view.render();
+  const rows = () => $('mayorTable').querySelector('tbody').innerHTML.match(/<tr>/g).length;
+  const body = () => $('mayorTable').querySelector('tbody').innerHTML;
+  assert.equal(rows(), 201);
+  assert.match(body(), /Mostrar anteriores \(800 más\)/);
+  assert.match(body(), /1\.?000,00 €/);
+  assert.match($('mayorBalance').textContent, /1\.?000,00/);
+  $('mayorTable').handlers.click({ target: { id: 'btnMayorMore' } });
+  assert.equal(rows(), 401);
 });

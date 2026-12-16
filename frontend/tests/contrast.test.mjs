@@ -130,3 +130,19 @@ test('los textos usan tokens semánticos, no colores fijos', () => {
     assert.ok(CSS.includes(rule), `falta la regla esperada: ${rule}`);
   }
 });
+
+test('U-17: los gráficos usan colores del tema y se leen en los dos', () => {
+  const read = name => fs.readFileSync(path.join(HERE, '../../js/views', name), 'utf8');
+  for (const name of ['dashboard.mjs', 'tools.mjs', 'reports.mjs']) {
+    assert.ok(!/#[0-9a-fA-F]{6}/.test(read(name)), `${name} tiene un color fijo`);
+  }
+  // Trazos de la cotización: 3:1. El texto de los lienzos es `--muted`: 4,5:1.
+  for (const index of [0, 1]) {
+    const vars = { ...parseVars(rootBlocks()[0]), ...parseVars(rootBlocks()[index]) };
+    for (const token of ['--green-text', '--red-text', '--muted']) {
+      for (const bg of ['--panel', '--panel2']) {
+        assert.ok(contrast(resolve(vars, token), resolve(vars, bg)) >= 4.5, `${token} sobre ${bg}`);
+      }
+    }
+  }
+});

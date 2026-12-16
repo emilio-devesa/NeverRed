@@ -6,6 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from auth import validate_data  # noqa: E402
 from integrity import (  # noqa: E402
     analyze_data,
     fix_entry_balance,
@@ -28,6 +29,72 @@ def v1(**changes):
     data = copy.deepcopy(CLEAN_V1)
     data.update(changes)
     return data
+
+
+class LoQueElServidorRechazaTest(unittest.TestCase):
+    """D-71: el diagnóstico no puede dar por bueno lo que no se guarda."""
+
+    def _casos(self):
+        def entry(**changes):
+            e = copy.deepcopy(CLEAN_V1["entries"][0])
+            e.update(changes)
+            return v1(entries=[e])
+
+        def recurring(**changes):
+            r = {"id": "r1", "desc": "Alquiler", "day": 5,
+                 "lines": copy.deepcopy(CLEAN_V1["entries"][0]["lines"])}
+            r.update(changes)
+            return v1(recurring=[r])
+        one = [{"accountId": "a1", "debit": 1, "credit": 0}]
+        skew = one + [{"accountId": "a1", "debit": 0, "credit": 2}]
+        other = [{"accountId": "zz", "debit": 1, "credit": 0},
+                 {"accountId": "a1", "debit": 0, "credit": 1}]
+        account = CLEAN_V1["accounts"][0]
+        return {
+            "recurrente descuadrado": (recurring(lines=skew), "recurring", "r1"),
+            "recurrente con día 31": (recurring(day=31), "recurring", "r1"),
+            "recurrente con céntimos de más": (recurring(lines=[
+                {"accountId": "a1", "debit": 1.005, "credit": 0},
+                {"accountId": "a1", "debit": 0, "credit": 1.005}]), "recurring", "r1"),
+            "cuenta inexistente": (entry(lines=other), "entries", "e1"),
+            "fecha imposible": (entry(date="2026-02-30"), "entries", "e1"),
+            "sin líneas": (entry(lines=[]), "entries", "e1"),
+            "una línea": (entry(lines=one + [dict(one[0], debit=0)]), "entries", "e1"),
+            "tipo de cuenta": (v1(accounts=[dict(account, type="Otro")]), "accounts", "a1"),
+            "cuenta sin nombre": (v1(accounts=[dict(account, name=" ")]), "accounts", "a1"),
+            "divisa": (v1(currency="euros"), None, None),
+            "secuencia": (v1(seq=0), None, None),
+        }
+
+    def test_todo_lo_rechazado_aparece_y_dice_donde(self):
+        for name, (data, field, item_id) in self._casos().items():
+            with self.subTest(name):
+                self.assertIsNotNone(validate_data(copy.deepcopy(data)))
+                before = copy.deepcopy(data)
+                report = analyze_data(data)
+                self.assertEqual(data, before, "el diagnóstico es de solo lectura")
+                self.assertFalse(report["ok"])
+                found = report["invalid_content"] or report["unbalanced_entries"]
+                self.assertEqual(len(found), 1, found)
+                if field:
+                    self.assertEqual(found[0].get("field", "entries"), field)
+                    self.assertEqual(found[0]["id"], item_id)
+
+    def test_formato_interno_en_centimos(self):
+        blob = v1(schema_version=2)
+        for line in blob["entries"][0]["lines"]:
+            line["debit"], line["credit"] = int(line["debit"] * 100), int(line["credit"] * 100)
+        self.assertTrue(analyze_data(blob)["ok"])
+        blob["entries"][0]["date"] = "2026-13-01"
+        self.assertEqual(analyze_data(blob)["invalid_content"][0]["id"], "e1")
+
+    def test_una_exportacion_se_lee_en_decimales(self):
+        self.assertTrue(analyze_data(v1(schema_version=2, amount_unit="decimal"))["ok"])
+
+    def test_lo_que_se_corrige_al_entrar_no_alarma(self):
+        data = v1()
+        del data["entries"][0]["desc"]
+        self.assertTrue(analyze_data(data)["ok"])
 
 
 class AnalyzeTest(unittest.TestCase):

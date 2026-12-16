@@ -33,10 +33,17 @@ export function createSettings(ctx) {
     });
     document.getElementById('btnCloseSessions').addEventListener('click', () => ctx.closeModal(sessionsModal));
     document.getElementById('btnRotateSessions').addEventListener('click', async () => {
+      const err = document.getElementById('sessionsError');
+      err.textContent = '';
       try {
-        await fetch(ctx.api('/api/sessions/rotate'), { method: 'POST', headers: ctx.authHeaders() });
+        const res = await fetch(ctx.api('/api/sessions/rotate'), { method: 'POST', headers: ctx.authHeaders() });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          err.textContent = data.error || 'No se pudieron cerrar las demás sesiones: siguen abiertas.';
+          return;
+        }
         loadSessions();
-      } catch {}
+      } catch { err.textContent = 'Sin conexión con el servidor: las demás sesiones siguen abiertas.'; }
     });
 
     document.getElementById('btnPassword').addEventListener('click', () => {

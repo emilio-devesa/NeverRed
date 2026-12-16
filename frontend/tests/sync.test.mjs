@@ -288,3 +288,58 @@ test('D-50: recargar tras un conflicto aplica la divisa del servidor', async () 
     assert.equal(tab.store.state.user.currency, expected);
   }
 });
+
+/** Almacén del navegador que se llena: `limit` es lo máximo por clave. */
+function limitDisk(limit) {
+  const original = localStorage.setItem;
+  localStorage.setItem = (k, v) => {
+    if (String(v).length > limit.max) throw Object.assign(new Error('lleno'), { name: 'QuotaExceededError' });
+    original(k, v);
+  };
+  return () => { localStorage.setItem = original; };
+}
+
+test('D-66: si el libro deja de caber, no queda una copia atrasada que subir', async () => {
+  await sleep(60); disk.clear(); // los envíos de la prueba anterior usan el mismo almacén
+  const limit = { max: 1e9 };
+  const restore = limitDisk(limit);
+  try {
+    const tab = makeTab(server);
+    tab.edit('a');
+    await until(() => !tab.sync.hasUnsaved(), 'sincronización');
+    assert.ok(tab.store.cachedState(), 'mientras cabe hay copia');
+    // Crece desde otro equipo y esta página lo recarga sin que quepa.
+    limit.max = 400;
+    tab.store.state.accounts = Array.from({ length: 20 }, (_, i) => ({ id: 'x' + i, name: 'x' + i, type: 'Activo', code: '1' }));
+    server.commit(payloadOf(tab.store.state)); tab.sync.etag = server.etag;
+    assert.equal(tab.store.persist(), false);
+    assert.equal(tab.store.cachedState(), null, 'queda la copia antigua');
+    // Edición y recarga antes de que el servidor confirme.
+    server.mode = 'down';
+    tab.edit('nueva');
+    assert.ok(!tab.store.hasOfflinePending(), 'marca sin copia que la respalde');
+    assert.ok(tab.sync.hasUnsaved(), 'el cambio sigue pendiente');
+    await until(() => /reintentando/.test(badge()), 'reintento');
+    assert.match(document.getElementById('syncBadge').title, /no caben en este navegador/);
+    tab.edit('otra');
+    assert.equal(tab.alerts.filter(a => /no cabe/.test(a)).length, 1, 'se avisa una sola vez');
+    let stopped = false;
+    handlers.beforeunload({ preventDefault() { stopped = true; } });
+    assert.ok(stopped, 'cerrar perdería el cambio y no se pregunta');
+    tab.sync.reset();
+  } finally { restore(); }
+});
+
+test('D-66: solo se sube sin preguntar la copia que se anotó', async () => {
+  const tab = makeTab(server, { slow: { debounce: 60000 } });
+  tab.edit('a');
+  assert.ok(tab.store.canResume('v0', 'x'), 'la copia anotada y su versión');
+  assert.ok(!tab.store.canResume('v9', 'x'), 'el servidor ha cambiado');
+  const key = 'neverred_v1:7';
+  disk.set(key, JSON.stringify({ accounts: [], entries: [] }));
+  assert.ok(!tab.store.canResume('v0', 'x'), 'otra copia con la misma marca');
+  // Marca de la 2.9.2: no dice a qué copia se refiere, así que se pregunta.
+  disk.set('neverred_v1:pending:7', JSON.stringify({ owner: 'o', base: 'v0', sent: [] }));
+  assert.ok(!tab.store.canResume('v0', 'x'));
+  tab.sync.reset();
+});

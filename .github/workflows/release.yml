@@ -1,5 +1,10 @@
-# Al publicar un tag v* (p. ej. v1.0.0): construye la imagen Docker,
-# la sube a GHCR y crea la Release en GitHub con notas automáticas.
+# Al publicar un tag v* (p. ej. v1.0.0). Orden, para que no se publique nada de
+# un código que no pasa las pruebas (W-12):
+#   1. las pruebas del CI;
+#   2. la Release en borrador, con las notas del CHANGELOG;
+#   3. los paquetes (macOS, Linux, Windows) y la imagen Docker.
+# El borrador no lo ven los usuarios ni los actualizadores. Se publica a mano
+# tras firmar los paquetes (docs/ops/releases.md).
 name: Release
 
 on:
@@ -8,12 +13,102 @@ on:
       - "v*"
 
 permissions:
-  contents: write   # crear la Release
-  packages: write   # subir la imagen a GHCR
+  contents: read
 
 jobs:
-  release:
+  tests:
+    uses: ./.github/workflows/ci.yml
+
+  draft:
+    needs: tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # crear la Release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+
+      # GHCR exige el nombre en minúsculas (el repo es NeverRed)
+      - name: Nombre de imagen en minúsculas
+        run: echo "IMAGE=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+
+      - name: Notas de la versión (CHANGELOG → body de la release)
+        env:
+          TAG: ${{ github.ref_name }}
+          IMAGE: ${{ env.IMAGE }}
+        run: |
+          python3 - "$TAG" "$IMAGE" <<'PYEOF' > /tmp/release-body.md
+          import re
+          import sys
+          tag, image = sys.argv[1], sys.argv[2]
+          text = open('CHANGELOG.md', encoding='utf-8').read()
+          m = re.search(r'^## ' + re.escape(tag) + r'[ \t—-]*([^\n]*)\n(.*?)(?=^## |\Z)',
+                        text, re.S | re.M)
+          if m and m.group(2).strip():
+              title = m.group(1).strip()
+              head = '## Novedades en %s%s' % (tag, ' — ' + title if title else '')
+              notes = head + '\n' + m.group(2).strip()
+          else:
+              notes = '## Novedades en %s\nMejoras internas y correcciones.' % tag
+          dl = ('Historial completo: '
+                '[CHANGELOG.md](https://github.com/emilio-devesa/NeverRed/blob/main/CHANGELOG.md)'
+                '\n\n## Descargar 📥\n'
+                '- **macOS**: baja el `.dmg` en *Assets*\n'
+                '  (vale para Intel y Apple Silicon), arrástralo a Aplicaciones\n'
+                '  y haz doble clic. Necesita Python 3.\n'
+                '- **Windows (sin instalar nada más)**: baja `NeverRed-setup-*.exe`.\n'
+                '- **Linux**: baja el `.AppImage`, dale permiso de ejecución y haz\n'
+                '  doble clic. Necesita `python3`.\n'
+                '- **Docker** 🐳:\n'
+                '```bash\ndocker run -d --name neverred -p 127.0.0.1:8000:8000 \\\n'
+                '  -v neverred-data:/data --restart unless-stopped \\\n'
+                '  %s:%s\n```\n'
+                'Abrir **http://127.0.0.1:8000** y registrarse. La BD persiste en el volumen.\n'
+                'Para acceder desde otro equipo, publica el puerto solo detrás de un\n'
+                'proxy con TLS (Caddy): no expongas HTTP en claro a la red.\n'
+                'Demo: `python3 backend/seed_demo.py` → demo@neverred.local / DemoNeverRed2026.'
+                % (image, tag))
+          print(notes + '\n\n' + dl)
+          PYEOF
+          head -8 /tmp/release-body.md
+      - name: Release en borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Al repetir el workflow, el borrador puede existir ya.
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" \
+              --notes-file /tmp/release-body.md
+
+  macos:
+    needs: draft
+    uses: ./.github/workflows/packaging-macos.yml
+    permissions:
+      contents: write
+    secrets: inherit
+
+  linux:
+    needs: draft
+    uses: ./.github/workflows/packaging-linux.yml
+    permissions:
+      contents: write
+    secrets: inherit
+
+  windows:
+    needs: draft
+    uses: ./.github/workflows/packaging-windows.yml
+    permissions:
+      contents: write
+    secrets: inherit
+
+  docker:
+    needs: draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write   # subir la imagen a GHCR
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
 
@@ -38,78 +133,9 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest
 
-      - name: Suite del backend (completa)
-        run: |
-          set -o pipefail   # sin esto, `| tail` oculta un fallo de los tests
-          python3 backend/tests/test_server.py 2>&1 | tail -3
-          python3 backend/tests/test_market.py 2>&1 | tail -3
-          python3 backend/tests/test_telemetry_forward.py 2>&1 | tail -3
-          python3 backend/tests/test_telemetry_pairing.py 2>&1 | tail -3
-          python3 backend/tests/test_integration.py 2>&1 | tail -3
-          python3 backend/tests/test_docker_context.py 2>&1 | tail -3
-          python3 backend/tests/test_backup.py 2>&1 | tail -3
-          python3 backend/tests/test_release_notes.py 2>&1 | tail -3
-          python3 backend/tests/test_docs_env.py 2>&1 | tail -3
-          python3 backend/tests/test_money.py 2>&1 | tail -3
-          python3 backend/tests/test_integrity.py 2>&1 | tail -3
-          python3 backend/tests/test_diagnose.py 2>&1 | tail -3
-          python3 backend/tests/test_migrate.py 2>&1 | tail -3
-          python3 backend/tests/test_packaging.py 2>&1 | tail -3
-          python3 backend/tests/test_snapshots.py 2>&1 | tail -3
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "20"
-
-      - name: Tests del frontal (lógica contable)
-        run: node --test frontend/tests/*.test.mjs
-
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-
-      - name: Notas de la versión (CHANGELOG → body de la release)
-        env:
-          TAG: ${{ github.ref_name }}
-          IMAGE: ${{ env.IMAGE }}
-        run: |
-          python3 - "$TAG" "$IMAGE" <<'PYEOF' > /tmp/release-body.md
-          import re
-          import sys
-          tag, image = sys.argv[1], sys.argv[2]
-          text = open('CHANGELOG.md', encoding='utf-8').read()
-          m = re.search(r'^## ' + re.escape(tag) + r'[ \t—-]*([^\n]*)\n(.*?)(?=^## |\Z)',
-                        text, re.S | re.M)
-          if m and m.group(2).strip():
-              title = m.group(1).strip()
-              head = '## Novedades en %s%s' % (tag, ' — ' + title if title else '')
-              notes = head + '\n' + m.group(2).strip()
-          else:
-              notes = '## Novedades en %s\nMejoras internas y correcciones.' % tag
-          dl = ('Historial completo: '
-                '[CHANGELOG.md](https://github.com/emilio-devesa/NeverRed/blob/main/CHANGELOG.md)'
-                '\n\n## Descargar 📥\n'
-                '- **macOS (sin instalar nada)**: baja el `.dmg` en *Assets*\n'
-                '  (vale para Intel y Apple Silicon), arrástralo a Aplicaciones\n'
-                '  y haz doble clic.\n'
-                '- **Linux (sin instalar nada)**: baja el `.AppImage`, dale\n'
-                '  permiso de ejecución y haz doble clic.\n'
-                '- **Docker** 🐳:\n'
-                '```bash\ndocker run -d --name neverred -p 127.0.0.1:8000:8000 \\\n'
-                '  -v neverred-data:/data --restart unless-stopped \\\n'
-                '  %s:%s\n```\n'
-                'Abrir **http://127.0.0.1:8000** y registrarse. La BD persiste en el volumen.\n'
-                'Para acceder desde otro equipo, publica el puerto solo detrás de un\n'
-                'proxy con TLS (Caddy): no expongas HTTP en claro a la red.\n'
-                'Demo: `python3 backend/seed_demo.py` → demo@neverred.local / DemoNeverRed2026.'
-                % (image, tag))
-          print(notes + '\n\n' + dl)
-          PYEOF
-          head -8 /tmp/release-body.md
-
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          body_path: /tmp/release-body.md

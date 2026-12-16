@@ -1,12 +1,13 @@
 /* NeverRed — vista de inicio: saldos, gráfica de flujo y avisos de presupuesto. */
 import { NR } from '../core/nr.mjs';
 import { EXPENSE_COLOR, INCOME_COLOR } from '../core/constants.mjs';
+import { prepareCanvas, themeColor } from '../core/util.mjs';
 
 export function createDashboardView(ctx) {
   function setKpi(id, v) {
     const el = document.getElementById(id);
     el.textContent = ctx.fmt(v);
-    el.style.color = v < 0 ? 'var(--red)' : (v > 0 && id === 'kpiResult' ? 'var(--green)' : 'var(--text)');
+    el.style.color = v < 0 ? 'var(--red-text)' : (v > 0 && id === 'kpiResult' ? 'var(--green-text)' : 'var(--text)');
   }
 
   function last6Months() {
@@ -14,8 +15,9 @@ export function createDashboardView(ctx) {
   }
 
   function drawChart() {
-    const cv = document.getElementById('chartFlow'); const g = cv.getContext('2d');
-    const W = cv.width, H = cv.height; g.clearRect(0, 0, W, H);
+    const W = 600, H = 260;
+    const g = prepareCanvas(document.getElementById('chartFlow'), W, H);
+    const ink = themeColor('--muted');
     const months = last6Months();
     const data = months.map(m => {
       let inc = 0, exp = 0;
@@ -36,14 +38,14 @@ export function createDashboardView(ctx) {
       const hi = (d.inc / max) * (H - 40), he = (d.exp / max) * (H - 40);
       g.fillStyle = INCOME_COLOR; g.fillRect(x - bw - 2, H - 20 - hi, bw, hi);
       g.fillStyle = EXPENSE_COLOR; g.fillRect(x + 2, H - 20 - he, bw, he);
-      g.fillStyle = '#9aa5b4'; g.font = '11px system-ui'; g.textAlign = 'center';
+      g.fillStyle = ink; g.font = '11px system-ui'; g.textAlign = 'center';
       g.fillText(d.m, x, H - 6);
     });
-    g.fillStyle = '#9aa5b4'; g.textAlign = 'left';
+    g.fillStyle = ink; g.textAlign = 'left';
     g.fillStyle = INCOME_COLOR; g.fillRect(8, 8, 10, 10);
-    g.fillStyle = '#9aa5b4'; g.fillText('Ingresos', 22, 17);
+    g.fillStyle = ink; g.fillText('Ingresos', 22, 17);
     g.fillStyle = EXPENSE_COLOR; g.fillRect(95, 8, 10, 10);
-    g.fillStyle = '#9aa5b4'; g.fillText('Gastos', 109, 17);
+    g.fillStyle = ink; g.fillText('Gastos', 109, 17);
     document.getElementById('chartFlowData').innerHTML =
       `<table class="table" aria-label="Ingresos y gastos de los últimos 6 meses"><thead><tr><th scope="col">Mes</th><th scope="col" class="num">Ingresos</th><th scope="col" class="num">Gastos</th></tr></thead><tbody>` +
       data.map(d => `<tr><td>${d.m}</td><td class="num">${ctx.fmt(d.inc)}</td><td class="num">${ctx.fmt(d.exp)}</td></tr>`).join('') +

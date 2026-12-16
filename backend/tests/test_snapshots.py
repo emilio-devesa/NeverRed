@@ -22,6 +22,7 @@ _tmp.close()
 os.environ["NEVERRED_DB"] = _tmp.name
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import routes_data  # noqa: E402
 import server  # noqa: E402
 
 
@@ -343,7 +344,7 @@ class SnapshotsCase(unittest.TestCase):
     def test_retencion_por_usuario(self):
         token = mkuser(self.port, "retencion")
         self.put(token, data_with("base"))
-        with unittest.mock.patch.object(server, "SNAPSHOT_KEEP", 3):
+        with unittest.mock.patch.object(routes_data, "SNAPSHOT_KEEP", 3):
             for i in range(6):
                 st, _, _ = call(self.port, "/api/data/snapshots", "POST",
                                 {"reason": "import"}, token=token)
@@ -354,7 +355,7 @@ class SnapshotsCase(unittest.TestCase):
     def test_tope_de_bytes_por_usuario(self):
         token = mkuser(self.port, "bytes")
         self.put(token, data_with("base"))
-        with unittest.mock.patch.object(server, "SNAPSHOT_BYTES", 600):
+        with unittest.mock.patch.object(routes_data, "SNAPSHOT_BYTES", 600):
             for _ in range(6):
                 call(self.port, "/api/data/snapshots", "POST",
                      {"reason": "import"}, token=token)
@@ -369,7 +370,7 @@ class SnapshotsCase(unittest.TestCase):
         b = mkuser(self.port, "global_b")
         self.put(a, data_with("uno"))
         self.put(b, data_with("uno"))
-        with unittest.mock.patch.object(server, "SNAPSHOT_GLOBAL_BYTES", 600):
+        with unittest.mock.patch.object(routes_data, "SNAPSHOT_GLOBAL_BYTES", 600):
             for _ in range(3):
                 call(self.port, "/api/data/snapshots", "POST",
                      {"reason": "import"}, token=a)

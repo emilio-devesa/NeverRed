@@ -432,7 +432,7 @@ export function createCsvImport(ctx) {
       paintButton();
     });
     el('btnSaveCsv').addEventListener('click', save);
-    ctx.dialogs.registerModal(csvModal);
+    ctx.dialogs.guardModal(csvModal, () => !!parsed);
   }
 
   /** Al cerrar sesión no debe quedar ningún movimiento en la página. */

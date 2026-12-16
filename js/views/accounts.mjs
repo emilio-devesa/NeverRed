@@ -60,7 +60,7 @@ export function createAccountsView(ctx) {
       return `<div class="budget-row">
         <span class="budget-name">${ctx.esc(a.name)}<br /><span class="muted small">${ctx.fmt(s)}${b ? ' de ' + ctx.fmt(b) : ''} · ${msg}</span></span>
         <span class="budget-bar"><span class="fill ${cls}" data-w="${Math.min(100, pct)}"></span></span>
-        <input type="number" min="0" step="0.01" placeholder="Límite (${currency})" value="${b || ''}" data-budget="${ctx.esc(a.id)}" title="Límite mensual en ${currency}" />
+        <input type="number" min="0" step="0.01" placeholder="Límite (${currency})" value="${b || ''}" data-budget="${ctx.esc(a.id)}" title="Límite mensual en ${currency}" aria-label="Límite mensual de ${ctx.esc(a.name)} en ${currency}" />
       </div>`;
     }).join('') : '<p class="muted">No hay cuentas de gasto.</p>';
     applyDynamicStyles(document.getElementById('budgetsBox'));

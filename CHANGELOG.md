@@ -2,12 +2,19 @@
 
 ## v2.10.0 — importaciones seguras, cifras exactas y mercado sin sorpresas
 Corrige 28 de los 29 fallos que quedaban pendientes de la auditoría; el otro
-(W-08) solo afectaba si `main` pasaba a ser la app nativa. No cambia el formato
+(W-08) solo afectaba si `main` pasaba a ser la app nativa. Corrige también los
+hallazgos de una segunda auditoría, hecha antes de publicar. No cambia el formato
 de los datos (`schema_version: 2`) y las exportaciones siguen siendo
 intercambiables con la 2.9.1.
 
 **Qué notarás al actualizar:**
 
+- **Windows y Linux, desde la 2.9.x:** instala esta versión a mano una vez. El
+  actualizador de esas versiones no termina el cambio en Windows (D-67) y en
+  Linux tu icono seguiría abriendo la antigua (D-68). Los datos se conservan.
+- **Recurrentes:** si faltan meses por generar, se muestran y eliges si crear
+  todos o solo el mes en curso. Antes se perdían sin avisar (D-73).
+- **Escape** pregunta antes de descartar un formulario con cambios (U-12).
 - **Balance de un mes:** incluye todo lo anterior a ese mes, no solo sus
   movimientos. Las cifras de un mes pasado cambian respecto a la 2.9.x (D-41).
 - **Simulador de préstamos:** el total es exactamente el capital más los
@@ -69,8 +76,58 @@ intercambiables con la 2.9.1.
   divisa y eliminar la cuenta solo culpa a la contraseña si es la causa (U-10).
 - Este historial recupera las 22 versiones que faltaban (W-07).
 
-- **Tests:** backend 243, frontal 173 y selftest de Windows 28: **444 en
-  total**, todas en verde.
+**Datos**
+
+- Un libro que ya no cabe en el navegador no pierde asientos al recargar, y la
+  app avisa de que no habrá copia sin conexión (D-66).
+- El diagnóstico detecta todo lo que el servidor rechazaría (D-71) y la copia de
+  seguridad nunca se borra a sí misma ni pisa otra (D-72).
+- Dos avisos a la vez se muestran uno detrás de otro (D-69), y las acciones que
+  fallan lo dicen (D-70).
+
+**Móvil y accesibilidad**
+
+- Ninguna vista se sale de la pantalla a 320 px (U-11). Todos los controles tienen
+  nombre para un lector de pantalla (U-13) y las subpestañas se manejan con las
+  flechas (U-14).
+- **Mayor:** número de asiento, descripción y contrapartida en su columna (U-15),
+  cuentas archivadas (U-16) y los 200 últimos movimientos, con un botón para ver
+  los anteriores (D-76).
+- Los gráficos se leen en el tema claro (U-17) y la bienvenida ya no propone saldos
+  inventados (U-18). La app abre sin conexión también tras cerrar sesión (D-75).
+
+**Si alojas tu propio servidor**
+
+- Cambios que pueden requerir algo de tu parte:
+  - El certificado del servidor de correo se comprueba; para una autoridad propia
+    está `NEVERRED_SMTP_CA` (S-25).
+  - Con TLS a medias o sin el fichero, el servidor no arranca (S-27).
+  - Las escrituras que lanza otra web reciben un 403. Los programas que no son un
+    navegador no cambian (S-33).
+  - Tras un proxy HTTPS de confianza, la cookie lleva `Secure` (S-28).
+- Acertar una contraseña ya no borra los fallos anteriores, y hay un límite por
+  cuenta (S-22, S-31). Una conexión callada no bloquea el servidor (S-23) y hay un
+  máximo de 256 a la vez (S-34).
+- La demo borra lo del visitante anterior (S-24). Se puede desactivar con
+  `NEVERRED_DEMO=0`, y cerrar el registro con `NEVERRED_REGISTRATION=0`.
+- El enlace de recuperación no queda en los registros (S-26) ni delata si una cuenta
+  existe (S-32). Un JSON que no es un objeto ya no da un error 500 (D-74).
+- La cuota de Alpha Vantage se cuenta por clave y los restos se limpian (D-79). El
+  contenedor se marca sano también con TLS u otro puerto (D-78).
+- **Monitor de telemetría:** no se puede sustituir la clave de una instalación ya
+  aprobada (S-29) y rechaza los datos imposibles (S-30). Hay que volver a
+  desplegarlo.
+
+**Paquetes y publicación**
+
+- Si el puerto está ocupado por otro programa, la app lo dice en vez de abrirlo
+  (D-77). En macOS avisa si falta Python 3 (W-11).
+- Una versión solo se publica si pasan todas las pruebas, y primero como borrador
+  (W-12). El CI añade el recorrido en un navegador, Docker y Python 3.9 (W-13).
+- `server.py` se divide por temas, sin cambiar rutas (D-80).
+
+- **Tests:** backend 282, frontal 183 y selftest de Windows 35: **500 en
+  total**, todas en verde, más el recorrido en Chromium.
 
 ## v2.9.2 — guardado fiable, privacidad de la telemetría y cuentas archivadas
 Publicado el 2026-12-16. Versión de mantenimiento que corrige 22 fallos de

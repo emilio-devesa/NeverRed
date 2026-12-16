@@ -6,11 +6,17 @@ on:
     branches: [main, beta, 'v*-development']
   pull_request:
   workflow_dispatch:
+  # La publicación (release.yml) pasa antes por estas mismas pruebas.
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   # Job rápido: sintaxis y selftest sin esperar a la matriz nativa (AD-20).
   quick:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (Node 24)
@@ -20,10 +26,10 @@ jobs:
         with:
           node-version: "20"
       - name: Sintaxis Python
-        run: python3 -m py_compile backend/*.py backend/tests/*.py packaging/windows/selftest.py
+        run: python3 -m py_compile backend/*.py backend/tests/*.py packaging/*.py packaging/windows/*.py
       - name: Sintaxis JavaScript
         run: |
-          for f in app.js sw.js lib/*.js js/*.mjs frontend/tests/*.mjs; do
+          for f in app.js sw.js lib/*.js js/*.mjs js/*/*.mjs frontend/tests/*.mjs e2e/*.mjs; do
             node --check "$f"
           done
       - name: Sintaxis shell
@@ -36,29 +42,30 @@ jobs:
 
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.9 es la que trae macOS y usa el DMG; 3.12, la de Docker y Windows.
+        python-version: ["3.9", "3.12"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (Node 24)
         with:
-          python-version: "3.12"
-      - run: python3 backend/tests/test_server.py
-      - run: python3 backend/tests/test_market.py
-      - run: python3 backend/tests/test_telemetry_forward.py
-      - run: python3 backend/tests/test_telemetry_pairing.py
-      - run: python3 backend/tests/test_integration.py
-      - run: python3 backend/tests/test_docker_context.py
-      - run: python3 backend/tests/test_backup.py
-      - run: python3 backend/tests/test_release_notes.py
-      - run: python3 backend/tests/test_docs_env.py
-      - run: python3 backend/tests/test_money.py
-      - run: python3 backend/tests/test_integrity.py
-      - run: python3 backend/tests/test_diagnose.py
-      - run: python3 backend/tests/test_migrate.py
-      - run: python3 backend/tests/test_packaging.py
-      - run: python3 backend/tests/test_snapshots.py
+          python-version: ${{ matrix.python-version }}
+      # Todas las suites de la carpeta: una nueva no se puede quedar fuera.
+      - name: Suites del backend
+        run: |
+          set -e
+          for f in backend/tests/test_*.py; do
+            echo "::group::$f"
+            python3 "$f"
+            echo "::endgroup::"
+          done
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -67,3 +74,41 @@ jobs:
       # Glob explícito: `node --test frontend/tests/` falla en Node ≥ 22.
       # Los tests son ESM (.mjs): no hay package.json que declare el tipo.
       - run: node --test frontend/tests/*.test.mjs
+
+  # Recorrido real en Chrome (registro, guardado, móvil, accesibilidad…).
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (Node 24)
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22" # necesita el WebSocket global
+      - name: Recorrido e2e
+        run: NEVERRED_CHROME="$(command -v google-chrome)" node e2e/e2e.mjs
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+      - name: Construir la imagen
+        run: docker build -t neverred-ci .
+      - name: La comprobación de salud acierta con HTTP, otro puerto y TLS
+        run: |
+          set -e
+          mkdir tls
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost \
+            -keyout tls/k.pem -out tls/c.pem
+          chmod 755 tls && chmod 644 tls/*.pem
+          docker run -d --name http neverred-ci
+          docker run -d --name puerto -e PORT=9000 neverred-ci
+          docker run -d --name tls -v "$PWD/tls:/tls:ro" \
+            -e NEVERRED_TLS_CERT=/tls/c.pem -e NEVERRED_TLS_KEY=/tls/k.pem neverred-ci
+          sleep 5
+          for c in http puerto tls; do
+            docker exec "$c" python3 backend/healthcheck.py || { docker logs "$c"; exit 1; }
+          done

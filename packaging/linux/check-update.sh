@@ -15,6 +15,21 @@ command -v python3 >/dev/null 2>&1 || exit 0
 command -v curl >/dev/null 2>&1 || exit 0
 
 LOCAL="$(cat "$APP_DIR/VERSION" 2>/dev/null || echo 0.0.0)"
+
+# Si la AppImage del usuario no se pudo sustituir (carpeta sin permiso de
+# escritura), la versión nueva quedó en la carpeta de datos, ya verificada.
+# La antigua le cede el paso en cada apertura, también sin conexión (D-68).
+CURRENT="$DATA/.appimage_current"   # línea 1: versión; línea 2: ruta
+if [ -f "$CURRENT" ]; then
+  CURV="$(sed -n 1p "$CURRENT")"
+  CURF="$(sed -n 2p "$CURRENT")"
+  if [ -x "$CURF" ] && [ "$(version_newer "$CURV" "$LOCAL")" = "1" ]; then
+    ulog "se abre la $CURV descargada (esta AppImage es la $LOCAL)"
+    "$CURF" &
+    exit 42
+  fi
+fi
+
 JSON="$(curl -fsSL -m 15 "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null)" || exit 0
 
 EVAL="$(printf '%s' "$JSON" | release_eval .AppImage)" || exit 0
@@ -28,9 +43,8 @@ mkdir -p "$DATA"
 
 # Protocolo del intercambio (portado de Windows): si un intento anterior
 # quedó a medias (.update_pending sin .update_ok), se borra la marca de
-# «omitir versión» para que esa versión vuelva a ofertarse. Nota: en Linux
-# «instalada» significa «la AppImage nueva arrancó» (la original no se
-# sustituye en disco), así que .update_ok guarda la versión lanzada.
+# «omitir versión» para que esa versión vuelva a ofertarse. `.update_ok`
+# guarda la última versión que arrancó bien.
 PEND="$DATA/.update_pending"
 OKF="$DATA/.update_ok"
 if [ -f "$OKF" ]; then
@@ -72,25 +86,60 @@ if [ -z "$CHOICE" ]; then
   fi
 fi
 
-# Descarga la nueva AppImage, verifica su firma, la arranca y se retira.
-# Solo se marca «omitir versión» cuando la nueva está viva: si el arranque
-# falla, la versión vuelve a ofrecerse en la próxima comprobación (antes se
-# marcaba antes de arrancar y un fallo la descartaba para siempre).
+# Descarga la nueva AppImage, verifica su firma y la pone en el sitio de la
+# que abrió el usuario ($APPIMAGE lo define el propio formato AppImage): así
+# su icono de siempre abre la versión nueva. Se puede sustituir en marcha
+# porque el sistema mantiene abierto el archivo antiguo. La anterior se
+# guarda hasta comprobar que la nueva arranca.
 NEW="$DATA/$(basename "$ASSET")"
-download_signed "$ASSET" "$NEW" "$ASSET_SIG" 300 || exit 0
+download_signed "$ASSET" "$NEW" "$ASSET_SIG" 300 || { ulog "no se pudo descargar o verificar la $REMOTE"; exit 0; }
 chmod +x "$NEW"
+rm -f "$OKF"
 printf '%s\n' "$REMOTE" > "$PEND"
+
+RUN="$NEW"
+OLD=""
+TARGET="${APPIMAGE:-}"
+if [ -n "$TARGET" ] && [ -f "$TARGET" ] && [ "$TARGET" != "$NEW" ]; then
+  # La copia va primero a la misma carpeta: el cambio de nombre es atómico.
+  STAGE="$TARGET.nueva"
+  if cp "$NEW" "$STAGE" 2>/dev/null && chmod +x "$STAGE" 2>/dev/null \
+     && mv -f "$TARGET" "$TARGET.anterior" 2>/dev/null; then
+    if mv -f "$STAGE" "$TARGET" 2>/dev/null; then
+      RUN="$TARGET"
+      OLD="$TARGET.anterior"
+    else
+      mv -f "$TARGET.anterior" "$TARGET"
+    fi
+  fi
+  rm -f "$STAGE" 2>/dev/null
+fi
+
 if [ -f "$DATA/server.pid" ]; then stop_server "$DATA/server.pid"; fi
 sleep 1
-"$NEW" &
+"$RUN" &
 NPID=$!
 sleep 4
 if kill -0 "$NPID" 2>/dev/null; then
-  mark_skipped "$REMOTE"
+  if [ -n "$OLD" ]; then
+    rm -f "$OLD" "$NEW" "$CURRENT"
+    ulog "instalada la $REMOTE en $TARGET"
+  else
+    printf '%s\n%s\n' "$REMOTE" "$NEW" > "$CURRENT"
+    ulog "sin permiso para sustituir la AppImage: la $REMOTE queda en $NEW y se abrirá desde la antigua"
+    echo "[neverred] No se ha podido sustituir tu AppImage. La $REMOTE queda en: $NEW" >&2
+  fi
+  # AppImages de actualizaciones anteriores que ya no usa nadie.
+  for f in "$DATA"/NeverRed-*.AppImage; do
+    [ "$f" = "$NEW" ] || [ "$f" = "$TARGET" ] || rm -f "$f"
+  done
   printf '%s\n' "$REMOTE" > "$OKF"
+  rm -f "$PEND"
   exit 42
 fi
-# La nueva murió al arrancar: sin marca; la vieja sigue intacta en disco.
-rm -f "$PEND"
+# La nueva murió al arrancar: se repone la anterior y se volverá a ofrecer.
+[ -n "$OLD" ] && mv -f "$OLD" "$TARGET"
+rm -f "$PEND" "$NEW"
+ulog "la $REMOTE no arrancó; se conserva la $LOCAL"
 echo "[neverred] la nueva AppImage no arrancó; se conserva la $LOCAL" >&2
 exit 0

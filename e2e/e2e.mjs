@@ -498,6 +498,82 @@ async function importScenario(cdp) {
   assert(await figures() === total, 'el balance mensual no coincide con el acumulado');
 }
 
+/** Auditoría de 2.10.0: móvil, Escape, nombres accesibles y salir sin red. */
+async function interfaceScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  const hidden = id => js(`document.getElementById('${id}').hidden`);
+  const key = async name => {
+    for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: name, code: name });
+  };
+  const views = ['inicio', 'diario', 'mayor', 'cuentas', 'informes', 'herramientas'];
+
+  // U-13: ningún control se queda sin nombre, tampoco en el asiento.
+  const unnamed = async place => {
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    const bad = nodes.filter(n => !n.ignored && /^(button|textbox|searchbox|combobox|spinbutton|checkbox|Date|tab|link)$/.test(n.role?.value || '')
+      && !String(n.name?.value || '').trim());
+    assert(!bad.length, `controles sin nombre en ${place}: ${bad.map(n => n.role.value).join()}`);
+    return nodes.map(n => n.name?.value);
+  };
+  for (const view of views) {
+    await js(`document.getElementById('tab-${view}').click()`);
+    await unnamed(view);
+  }
+  await js('document.getElementById("tab-diario").click(); document.getElementById("btnNewEntry2").click()');
+  const names = await unnamed('el asiento');
+  for (const name of ['Cuenta, línea 1', 'Debe, línea 2', 'Haber, línea 2', 'Quitar línea 1']) assert(names.includes(name), `falta «${name}»`);
+
+  // U-12: Escape cierra sin cambios y pregunta si los hay.
+  await key('Escape');
+  assert(await hidden('entryModal'), 'Escape no cierra un asiento sin tocar');
+  await js('document.getElementById("btnNewEntry2").click(); document.getElementById("entryDesc").value = "A medias"');
+  await key('Escape');
+  assert(!await hidden('entryModal') && !await hidden('confirmModal'), 'Escape descarta el asiento sin preguntar');
+  await js('document.getElementById("confirmOk").click()');
+  await cdp.waitFor('document.getElementById("entryModal").hidden', 'asiento descartado');
+
+  // U-14: subpestañas con teclado.
+  await js('document.getElementById("tab-herramientas").click(); document.getElementById("subtab-mercado").focus()');
+  await key('ArrowRight');
+  assert(await js('document.getElementById("subtab-prestamos").getAttribute("aria-selected")') === 'true'
+    && !await hidden('sub-prestamos'), 'las flechas no cambian de subpestaña');
+  await key('Home');
+
+  // U-11: ninguna vista se sale de la pantalla en un móvil.
+  for (const width of [320, 375]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 2, mobile: false });
+    for (const view of views) {
+      await js(`document.getElementById('tab-${view}').click()`);
+      if (view === 'diario') { // con un asiento a la vista: su fila de botones es lo más ancho
+        for (let i = 0; i < 24 && !await js('!!document.querySelector("#diarioList .entry")'); i++) {
+          await js('document.getElementById("diarioPrev").click()');
+        }
+        assert(await js('!!document.querySelector("#diarioList .entry")'), 'no hay ningún asiento que medir');
+      }
+      const real = await js('document.documentElement.scrollWidth');
+      const wide = await js(`[...document.querySelectorAll('header *, main .view.active *, footer *')].filter(el => el.getBoundingClientRect().right > ${width} && !el.closest('.card')).map(el => el.id || el.className || el.tagName).slice(0, 5).join()`);
+      // La barra de desplazamiento también quita sitio.
+      assert(real <= await js('document.documentElement.clientWidth'), `${view} mide ${real} px en una pantalla de ${width}: ${wide}`);
+    }
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await js('document.getElementById("tab-inicio").click()');
+}
+
+/** D-75: cerrar la sesión no impide abrir la app sin conexión. */
+async function offlineAfterLogout(cdp, stopServer) {
+  const js = expr => cdp.evaluate(expr);
+  await sleep(300);
+  assert(await js('navigator.serviceWorker.getRegistrations().then(r => r.length)') === 1, 'salir elimina el service worker');
+  const keys = await js('caches.keys().then(async ks => { const out = []; for (const k of ks) for (const r of await (await caches.open(k)).keys()) out.push(r.url); return out; })');
+  assert(keys.length > 10 && !keys.some(u => u.includes('/api/')), 'la caché está vacía o tiene respuestas de la API');
+  await stopServer();
+  await js('window.antes = true');
+  await cdp.send('Page.reload');
+  await cdp.waitFor('!window.antes && document.readyState === "complete" && document.getElementById("authOverlay")?.hidden === false',
+    'pantalla de acceso sin servidor');
+}
+
 /** D-39: editar o duplicar un asiento conserva sus cuentas archivadas. */
 async function archivedScenario(cdp) {
   const js = expr => cdp.evaluate(expr);
@@ -808,6 +884,7 @@ async function run() {
     await savingScenarios(cdp, app, dataDir);
     await archivedScenario(cdp);
     await importScenario(cdp);
+    await interfaceScenario(cdp);
     await privacyScenarios(cdp, dataDir);
 
     // Salida: vuelve el acceso, el fondo queda inerte y el foco entra dentro.
@@ -821,6 +898,8 @@ async function run() {
 
     const errors = consoleErrors(cdp);
     assert(errors.length === 0, `errores de consola:\n${errors.join('\n')}`);
+
+    await offlineAfterLogout(cdp, () => stop(server)); // el último: apaga el servidor
 
     console.log('e2e OK: registro, vistas, modales, foco, asiento y cierre de sesión.');
   } catch (error) {

@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -228,4 +229,14 @@ test('el CSV del banco descarta y cuenta las fechas imposibles (D-32)', () => {
     '29/02/2028;Bien;-5,00', '15/01/2026;Nómina;1.500,25'].join('\n'));
   assert.equal(skipped.length, 4);
   assert.deepEqual(rows.map(r => [r.date, r.amount]), [['2028-02-29', -5], ['2026-01-15', 1500.25]]);
+});
+
+test('U-18: aceptar la bienvenida sin escribir nada no crea un asiento de apertura', () => {
+  const ids = { cash: 'a', bank: 'b', debt: 'd', capital: 'c' };
+  assert.deepEqual(openingLines({ cash: '', bank: '', debt: '' }, ids), []);
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  for (const id of ['wCash', 'wBank', 'wDebt']) {
+    const input = html.match(new RegExp(`<input[^>]*id="${id}"[^>]*>`))[0];
+    assert.doesNotMatch(input, /\svalue=/, `${id} trae un importe inventado`);
+  }
 });

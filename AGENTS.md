@@ -32,7 +32,8 @@ This version is in active development. Version 2.9.2, published on 2026-12-16, i
 - `v2.9.2-development`: work on 2.9.2, already integrated into `main`.
 - `swift`: the native app, paused. Do not work on it or delete it without approval. Never merge it into these branches, nor these branches into it.
 - `legacy`, `monitor`, `backend`, `frontend` and `deprecated` no longer exist. Do not recreate them.
-- `gh-pages` (`docs` on GitHub): documentation website.
+- `docs` (remote; older local copies may call it `gh-pages`): documentation website.
+- `beta`, `v2.8.0-development`, `v2.8.1-development` and `v2.9.1-development`: old branches that still exist on GitHub. Do not work on them or delete them without approval.
 
 ### Coexistence with the native app
 
@@ -51,7 +52,8 @@ Both versions can be installed on the same Mac and share the GitHub repository.
 - `styles.css`: visual design, themes and responsive layout.
 - `app.js`: frontend state, rendering, interactions and synchronization.
 - `lib/contabilidad.js`: pure accounting logic shared by the frontend and Node.js tests.
-- `backend/server.py`: HTTP server, API routes and application startup.
+- `backend/server.py`: HTTP server, sessions, account routes, rate limits and application startup.
+- `backend/routes_data.py`, `backend/routes_market.py`, `backend/routes_telemetry.py`: the remaining API routes, mixed into the `Handler` of `server.py`.
 - `backend/schema.py`: SQLite schema, connections and migrations.
 - `backend/auth.py`: authentication, users and session validation.
 - `backend/config.py`: shared backend configuration and application version.
@@ -315,11 +317,7 @@ Before running tests, inspect their side effects and ensure they use isolated da
 ### Backend
 
 ```bash
-python3 backend/tests/test_server.py
-python3 backend/tests/test_market.py
-python3 backend/tests/test_telemetry_forward.py
-python3 backend/tests/test_telemetry_pairing.py
-python3 backend/tests/test_integration.py
+for f in backend/tests/test_*.py; do python3 "$f" || break; done
 ```
 
 ### Frontend
@@ -341,7 +339,7 @@ python3 packaging/windows/selftest.py   # Windows package logic, runs on any OS
 sh -n packaging/macos/Launcher.sh       # syntax check of shell launchers/scripts
 ```
 
-CI currently uses Python 3.12 and Node.js 20. Check the actual workflow configuration before relying on these versions. The Windows installer, PyInstaller output, the real update swap and the AppImage require their target platform; do not claim to have validated them elsewhere.
+CI currently uses Python 3.9 and 3.12, and Node.js 20 (22 for `e2e/e2e.mjs`). Check the actual workflow configuration before relying on these versions. The Windows installer, PyInstaller output, the real update swap and the AppImage require their target platform; do not claim to have validated them elsewhere.
 
 ### Testing approach
 
@@ -492,7 +490,7 @@ Real user databases must never be used as disposable test environments. Use isol
 ## 12. Documentation
 
 - Update README, operational documentation and the documentation website when implementation changes affect installation, usage, configuration, API behavior, security, deployment or releases.
-- The documentation website is maintained in the `gh-pages` branch (`docs` on GitHub), not in the `docs/` directory of this tree. Keep this version and the native app clearly separated in it.
+- The documentation website is maintained in the remote `docs` branch, not in the `docs/` directory of this tree. Keep this version and the native app clearly separated in it.
 - Keep documentation consistent with actual behavior. Do not document planned features as implemented.
 - Update `CHANGELOG.md` when appropriate, using the existing format and language.
 - Keep `docs/ops/` redacted (no real hostnames, tokens or keys) and consistent with the actual procedures.
@@ -556,7 +554,7 @@ Before modifying version references:
 
 After applying it, verify that no unintended stale version references remain. Do not blindly change test fixtures or historical documentation.
 
-Do not create a Git tag, publish a release or trigger release workflows unless explicitly requested. Pushing a `v*` tag triggers CI, the DMG, AppImage, Windows and Release workflows; the update signatures (`.sig`) are produced manually afterwards (see `docs/ops/releases.md`) and are never an agent task.
+Do not create a Git tag, publish a release or trigger release workflows unless explicitly requested. Pushing a `v*` tag triggers the Release workflow, which runs CI first and then builds the DMG, AppImage, Windows and Docker artifacts into a draft release; the update signatures (`.sig`) are produced manually afterwards (see `docs/ops/releases.md`) and are never an agent task.
 
 Before any release-related Git operation, inspect the relevant workflow configuration and explain its effects. A version bump does not authorize creating a tag, pushing, publishing or signing release assets.
 

@@ -19,8 +19,18 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def backup_names(dest):
+    """Copias de `dest`, de la más antigua a la más reciente."""
+    # Sin la extensión: así `…-101500-2` va detrás de `…-101500`.
+    return sorted((f for f in os.listdir(dest)
+                   if f.startswith("neverred-") and f.endswith(".db")),
+                  key=lambda f: f[:-3])
+
+
 def create_backup(db_path, dest, keep=14):
     """Crea una copia consistente y devuelve su ruta.
+
+    Conserva las `keep` más recientes; con None no elimina ninguna.
 
     La API de backup de SQLite vuelca una foto transaccional (un cp del .db con
     WAL activo quedaría incompleto/corrupto). El temporal nace 0600 con
@@ -29,10 +39,21 @@ def create_backup(db_path, dest, keep=14):
     if not os.path.isfile(db_path):
         raise FileNotFoundError(
             "No existe la BD: %s (¿arrancaste el servidor alguna vez?)" % db_path)
-    os.makedirs(dest, exist_ok=True)
-    name = "neverred-%s.db" % time.strftime("%Y%m%d-%H%M%S")
-    out = os.path.join(dest, name)
+    if keep is not None and keep < 1:
+        raise ValueError("Hay que conservar al menos 1 copia.")
     old_umask = os.umask(0o077)
+    try:
+        os.makedirs(dest, exist_ok=True)
+    except OSError:
+        os.umask(old_umask)
+        raise
+    stem = name = "neverred-%s" % time.strftime("%Y%m%d-%H%M%S")
+    n = 1
+    while os.path.exists(os.path.join(dest, name + ".db")):
+        n += 1
+        name = "%s-%d" % (stem, n)
+    name += ".db"
+    out = os.path.join(dest, name)
     fd, tmp = tempfile.mkstemp(dir=dest, prefix=name + ".", suffix=".tmp")
     os.close(fd)
     renamed = False
@@ -53,10 +74,10 @@ def create_backup(db_path, dest, keep=14):
         os.rename(tmp, out)
         renamed = True
 
-        snaps = sorted(f for f in os.listdir(dest)
-                       if f.startswith("neverred-") and f.endswith(".db"))
-        for old in snaps[:max(0, len(snaps) - keep)]:
-            os.remove(os.path.join(dest, old))
+        if keep is not None:
+            for old in backup_names(dest)[:-keep]:
+                if old != name:
+                    os.remove(os.path.join(dest, old))
         return out
     finally:
         os.umask(old_umask)
@@ -74,13 +95,13 @@ def main():
     ap.add_argument("--dest", default=os.path.join(HERE, "backups"))
     ap.add_argument("--keep", type=int, default=14)
     args = ap.parse_args()
+    if args.keep < 1:
+        ap.error("--keep debe ser 1 o más")
     try:
         out = create_backup(args.db, args.dest, args.keep)
     except FileNotFoundError as exc:
         raise SystemExit(str(exc))
-    snaps = [f for f in os.listdir(args.dest)
-             if f.startswith("neverred-") and f.endswith(".db")]
-    print("Backup OK: %s (conservadas: %d)" % (out, min(len(snaps), args.keep)))
+    print("Backup OK: %s (conservadas: %d)" % (out, len(backup_names(args.dest))))
 
 
 if __name__ == "__main__":
