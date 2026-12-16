@@ -40,6 +40,7 @@
    python3 backend/tests/test_diagnose.py
    python3 backend/tests/test_migrate.py
    python3 backend/tests/test_packaging.py
+   python3 backend/tests/test_snapshots.py
    node --test frontend/tests/*.test.mjs
    python3 packaging/windows/selftest.py
    ```
