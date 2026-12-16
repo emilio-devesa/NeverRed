@@ -299,6 +299,26 @@ class Arranque(unittest.TestCase):
             self.assertIn("8000", vistos[0])
             self.assertFalse(os.path.exists(os.path.join(d, "server.pid")))
 
+    def test_el_actualizador_no_recibe_un_pid_caducado(self):
+        for vivo in (True, False):  # D-82
+            with tempfile.TemporaryDirectory() as d:
+                pid = os.path.join(d, "server.pid")
+                with open(pid, "w") as f:
+                    f.write("4321")
+                vistos = []
+
+                def actualizador(*a, **k):
+                    vistos.append(os.path.exists(pid))
+                    return mock.Mock(returncode=launcher.UPDATED_EXIT)
+                with mock.patch.object(launcher, "data_dir", lambda: d), \
+                        mock.patch.object(launcher, "health_ok", lambda url: vivo), \
+                        mock.patch.object(launcher, "updater_command", lambda root: ["u"]), \
+                        mock.patch.object(launcher.subprocess, "run", actualizador), \
+                        mock.patch.dict(os.environ, {"NEVERRED_NO_UPDATE": ""}), \
+                        mock.patch.object(sys, "argv", ["launcher"]):
+                    self.assertEqual(launcher.main(), 0)
+                self.assertEqual(vistos, [vivo])
+
     def test_el_registro_no_crece_sin_limite(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "server.log")

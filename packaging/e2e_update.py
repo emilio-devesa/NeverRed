@@ -342,6 +342,12 @@ def windows(release, src, key, wrong_key):
                 until(lambda: not (root / "NeverRed.exe").exists(), "programa eliminado", 60)
                 check((data / "neverred.db").exists(), "los datos siguen")
         except BaseException:
+            for folder in (root.parent, data):
+                print("--- %s: %s" % (folder, sorted(p.name for p in folder.iterdir())))
+            subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "Get-CimInstance Win32_Process | Where-Object Name -match "
+                            "'NeverRed|cmd|ping|taskkill|py' | Format-List ProcessId, "
+                            "ParentProcessId, Name, CommandLine"])
             for name in ("update.log", "server.log"):
                 if (data / name).exists():
                     print("--- %s\n%s" % (name, (data / name).read_text(

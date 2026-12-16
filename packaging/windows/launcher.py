@@ -298,6 +298,18 @@ def serve(root, data):
     return 0
 
 
+def drop_stale_pid(data, port):
+    """Olvida el servidor que ya no responde antes de actualizar (D-82).
+    Windows reutiliza los números de proceso: update.cmd cerraría otro programa,
+    o a sí mismo, creyendo que es el servidor."""
+    pidfile = os.path.join(data, "server.pid")
+    if os.path.isfile(pidfile) and not health_ok("http://127.0.0.1:%s" % port):
+        try:
+            os.remove(pidfile)
+        except OSError:
+            pass
+
+
 def run_server_child(root, data, port, no_browser):
     """Modo por defecto: hijo servidor, abrir navegador, esperar y salir."""
     port = str(port)
@@ -403,6 +415,7 @@ def main():
 
     port = int(os.environ.get("PORT", "8000"))
     if not no_update:
+        drop_stale_pid(data, port)
         cmd = updater_command(root)
         if cmd:
             creation = CREATE_NO_WINDOW if os.name == "nt" else 0
