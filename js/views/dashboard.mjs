@@ -50,23 +50,15 @@ export function createDashboardView(ctx) {
   }
 
   function renderBudgetAlerts() {
-    const m = ctx.todayISO().slice(0, 7);
-    const spent = {};
-    for (const e of ctx.state.entries) {
-      if (!e.date.startsWith(m)) continue;
-      for (const l of e.lines) {
-        const a = ctx.accById(l.accountId);
-        if (a && a.type === 'Gasto') spent[a.id] = ctx.round2((spent[a.id] || 0) + (Number(l.debit) || 0) - (Number(l.credit) || 0));
-      }
-    }
+    const spent = NR.monthlySpend(ctx.state.accounts, ctx.state.entries, NR.currentMonth());
     const hits = ctx.state.accounts
-      .filter(a => a.type === 'Gasto' && !a.archived && Number(ctx.state.budgets[a.id]) > 0)
-      .map(a => ({ a, s: spent[a.id] || 0, b: Number(ctx.state.budgets[a.id]) }))
-      .filter(x => x.s / x.b >= 0.8);
+      .filter(a => a.type === 'Gasto' && !a.archived)
+      .map(a => ({ a, s: spent[a.id], b: ctx.state.budgets[a.id], level: NR.budgetStatus(spent[a.id], ctx.state.budgets[a.id]).level }))
+      .filter(x => x.level === 'warn' || x.level === 'over');
     const card = document.getElementById('budgetAlertsCard');
     card.hidden = !hits.length;
     document.getElementById('budgetAlerts').innerHTML = hits.map(x =>
-      `<div class="alert-row"><span>${x.s > x.b ? '🔴' : '🟡'}</span>
+      `<div class="alert-row"><span>${x.level === 'over' ? '🔴' : '🟡'}</span>
        <span>${ctx.esc(x.a.name)}: ${ctx.fmt(x.s)} de ${ctx.fmt(x.b)}</span>
        <button class="btn ghost small" data-goto="informes">Ver</button></div>`).join('');
   }

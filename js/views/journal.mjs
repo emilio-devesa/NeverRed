@@ -1,6 +1,6 @@
 /* NeverRed — diario, plantillas recurrentes y modal de asiento. */
 import { NR } from '../core/nr.mjs';
-import { MAX_AMOUNT } from '../core/document.mjs';
+import { isAmountText } from '../core/document.mjs';
 import { isCalendarDate, setFieldError } from '../core/util.mjs';
 
 const AMOUNT_HELP = 'Cada importe admite como máximo dos decimales y no puede pasar de 9.999.999.999.999,99.';
@@ -147,9 +147,7 @@ export function createJournalView(ctx) {
   function amountInput(el) {
     const raw = String(el.value ?? '').trim();
     if (!raw) return { cents: 0, ok: true };
-    // La API y el servidor aceptan como máximo dos decimales; no redondeamos
-    // en silencio lo que el usuario escribe.
-    if (!/^\d+(?:\.\d{0,2})?$/.test(raw) || Number(raw) > MAX_AMOUNT) return { cents: 0, ok: false };
+    if (!isAmountText(raw)) return { cents: 0, ok: false };
     return { cents: NR.toCents(raw), ok: true };
   }
 
@@ -229,7 +227,8 @@ export function createJournalView(ctx) {
       const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
       let n = 0;
       for (const r of ctx.state.recurring || []) {
-        if (r.lastRun === mk) continue;
+        // Con el reloj atrasado, `lastRun` puede ser posterior al mes actual (D-40).
+        if (r.lastRun && r.lastRun >= mk) continue;
         const day = String(Math.min(r.day, lastDay)).padStart(2, '0');
         ctx.state.entries.push({
           id: ctx.uid(), n: ctx.state.seq++, date: `${mk}-${day}`, desc: r.desc,

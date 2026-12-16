@@ -16,6 +16,12 @@ export const MAX_AMOUNT = 9999999999999.99;
 const MAX_CENTS = 999999999999999n;
 export const TOO_BIG = 'un importe por encima del máximo permitido (9.999.999.999.999,99)';
 
+/** ¿Es un importe escrito que se puede guardar tal cual? Dos decimales como
+ *  máximo: no se redondea en silencio lo que el usuario escribe. */
+export function isAmountText(raw) {
+  return /^\d+(?:\.\d{0,2})?$/.test(raw) && Number(raw) <= MAX_AMOUNT;
+}
+
 const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** Documento que se envía en el PUT a partir del estado en memoria. */

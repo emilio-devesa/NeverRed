@@ -1,6 +1,6 @@
 /* NeverRed — cuentas, presupuestos y modal de cuenta. */
 import { NR } from '../core/nr.mjs';
-import { MAX_AMOUNT } from '../core/document.mjs';
+import { isAmountText } from '../core/document.mjs';
 import { applyDynamicStyles, setFieldError } from '../core/util.mjs';
 import { BASE_ACCOUNTS } from '../core/constants.mjs';
 
@@ -28,31 +28,38 @@ export function createAccountsView(ctx) {
           <button data-acc-del="${ctx.esc(a.id)}" title="${used ? 'Tiene movimientos o plantillas: se archivará' : 'Eliminar'}">${used ? '📦' : '🗑️'}</button></div>`;
       }).join('') || '<p class="muted small">Sin cuentas.</p>';
       return `<div class="acc-group"><h3>${type}</h3>${rows}</div>`;
-    }).join('');
+    }).join('') + archivedGroup(t);
+  }
+
+  /** Archivar solo oculta la cuenta de los selectores: se puede deshacer (D-46). */
+  function archivedGroup(t) {
+    const accs = ctx.state.accounts.filter(a => a.archived);
+    if (!accs.length) return '';
+    return `<div class="acc-group"><h3>Archivadas</h3>
+      <p class="muted small">No aparecen en los selectores, pero siguen contando en todos los totales.</p>${accs.map(a =>
+      `<div class="acc-row"><span class="code">${ctx.esc(a.code)}</span><span>${ctx.esc(a.name)} <span class="muted small">(${ctx.esc(a.type)})</span></span>
+          <span class="bal">${ctx.fmt(ctx.balanceOf(a, t))}</span>
+          <button data-acc-restore="${ctx.esc(a.id)}" title="Volver a mostrarla en los selectores">Restaurar</button></div>`).join('')}</div>`;
   }
 
   function renderBudgets() {
-    const m = ctx.todayISO().slice(0, 7);
-    const spent = {};
-    for (const e of ctx.state.entries) {
-      if (!e.date.startsWith(m)) continue;
-      for (const l of e.lines) {
-        const a = ctx.accById(l.accountId);
-        if (a && a.type === 'Gasto') spent[a.id] = ctx.round2((spent[a.id] || 0) + (Number(l.debit) || 0) - (Number(l.credit) || 0));
-      }
-    }
+    const spent = NR.monthlySpend(ctx.state.accounts, ctx.state.entries, NR.currentMonth());
     const gastos = ctx.state.accounts.filter(a => a.type === 'Gasto' && !a.archived);
     document.getElementById('budgetsBox').innerHTML = gastos.length ? gastos.map(a => {
-      const s = spent[a.id] || 0;
+      const s = spent[a.id];
       const b = Number(ctx.state.budgets[a.id]) || 0;
-      const pct = b > 0 ? Math.min(100, Math.round(s / b * 100)) : 0;
-      const cls = !b ? '' : (s > b ? 'over' : (pct >= 80 ? 'warn' : 'ok'));
-      const msg = !b ? '<span class="muted small">sin límite</span>'
-        : (s > b ? `⚠️ superado por ${ctx.fmt(s - b)}` : (pct >= 80 ? `⚠️ ${pct} % usado` : `${pct} % usado`));
+      const { pct, level } = NR.budgetStatus(s, b);
+      const cls = level === 'none' ? '' : level;
+      const msg = {
+        none: '<span class="muted small">sin límite</span>',
+        ok: `${pct} % usado`,
+        warn: `⚠️ ${pct} % usado`,
+        over: `⚠️ superado por ${ctx.fmt(ctx.round2(s - b))}`,
+      }[level];
       return `<div class="budget-row">
         <span class="budget-name">${ctx.esc(a.name)}<br /><span class="muted small">${ctx.fmt(s)}${b ? ' de ' + ctx.fmt(b) : ''} · ${msg}</span></span>
-        <span class="budget-bar"><span class="fill ${cls}" data-w="${pct}"></span></span>
-        <input type="number" min="0" step="1" placeholder="Límite €" value="${b || ''}" data-budget="${ctx.esc(a.id)}" title="Límite mensual en €" />
+        <span class="budget-bar"><span class="fill ${cls}" data-w="${Math.min(100, pct)}"></span></span>
+        <input type="number" min="0" step="0.01" placeholder="Límite €" value="${b || ''}" data-budget="${ctx.esc(a.id)}" title="Límite mensual en €" />
       </div>`;
     }).join('') : '<p class="muted">No hay cuentas de gasto.</p>';
     applyDynamicStyles(document.getElementById('budgetsBox'));
@@ -72,8 +79,12 @@ export function createAccountsView(ctx) {
 
   function bind() {
     document.getElementById('accountsList').addEventListener('click', async ev => {
-      const ed = ev.target.dataset.accEdit, del = ev.target.dataset.accDel;
+      const ed = ev.target.dataset.accEdit, del = ev.target.dataset.accDel, back = ev.target.dataset.accRestore;
       if (ed) openAccountModal(ed);
+      if (back) {
+        ctx.accById(back).archived = false;
+        ctx.save(); ctx.renderAll();
+      }
       if (del) {
         const name = ctx.accById(del).name;
         if (!isUsed(del) && !await ctx.showConfirm(`¿Eliminar la cuenta «${name}»? No tiene movimientos ni plantillas. También se quitará su presupuesto.`, { title: 'Eliminar cuenta', ok: 'Eliminar' })) return;
@@ -91,12 +102,14 @@ export function createAccountsView(ctx) {
     document.getElementById('budgetsBox').addEventListener('change', ev => {
       const id = ev.target.dataset.budget;
       if (!id) return;
-      const v = ctx.round2(ev.target.value);
-      if (v > MAX_AMOUNT) {
+      const raw = String(ev.target.value ?? '').trim();
+      // Un texto que no es un número llega vacío: no es lo mismo que borrarlo.
+      if (ev.target.validity?.badInput || (raw && !isAmountText(raw))) {
         renderBudgets(); // vuelve al límite anterior
-        ctx.showAlert('El límite no puede pasar de 9.999.999.999.999,99.', 'Presupuesto');
+        ctx.showAlert('El límite admite como máximo dos decimales, no puede ser negativo ni pasar de 9.999.999.999.999,99. Se conserva el anterior.', 'Presupuesto');
         return;
       }
+      const v = ctx.round2(raw);
       if (v > 0) ctx.state.budgets[id] = v;
       else delete ctx.state.budgets[id];
       ctx.save(); renderBudgets(); ctx.views.dashboard.render();
@@ -110,7 +123,10 @@ export function createAccountsView(ctx) {
       const code = document.getElementById('accCode').value.trim() || String(600 + ctx.state.accounts.length);
       const err = document.getElementById('accError');
       if (!name) { setFieldError(err, 'La cuenta necesita un nombre.'); return; }
-      if (editingAccountId) Object.assign(ctx.accById(editingAccountId), { name, type, code });
+      if (editingAccountId) {
+        Object.assign(ctx.accById(editingAccountId), { name, type, code });
+        if (type !== 'Gasto' && ctx.state.budgets) delete ctx.state.budgets[editingAccountId];
+      }
       else ctx.state.accounts.push({ id: ctx.uid(), name, type, code, archived: false });
       ctx.save(); ctx.closeModal(accountModal); ctx.renderAll();
     });
