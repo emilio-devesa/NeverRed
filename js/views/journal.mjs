@@ -85,7 +85,7 @@ export function createJournalView(ctx) {
     const badMonth = e => !/^\d{4}-\d{2}$/.test(NR.monthKey(e.date)); // sin fecha válida: siempre visible
     const base = rangeActive ? [...ctx.state.entries]
       : [...ctx.state.entries].filter(e => NR.monthKey(e.date) === diarioMonth || badMonth(e));
-    let list = base.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+    let list = base.sort((a, b) => NR.compareEntries(b, a));
     if (from) list = list.filter(e => e.date >= from);
     if (to) list = list.filter(e => e.date <= to);
     if (q) list = list.filter(e => e.desc.toLowerCase().includes(q) ||

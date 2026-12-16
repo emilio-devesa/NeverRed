@@ -1,4 +1,6 @@
 /* NeverRed — vista de inicio: saldos, gráfica de flujo y avisos de presupuesto. */
+import { NR } from '../core/nr.mjs';
+
 export function createDashboardView(ctx) {
   function setKpi(id, v) {
     const el = document.getElementById(id);
@@ -7,11 +9,7 @@ export function createDashboardView(ctx) {
   }
 
   function last6Months() {
-    const out = []; const d = new Date(); d.setDate(1);
-    for (let i = 5; i >= 0; i--) {
-      const x = new Date(d); x.setMonth(d.getMonth() - i); out.push(x.toISOString().slice(0, 7));
-    }
-    return out;
+    return [5, 4, 3, 2, 1, 0].map(i => NR.addMonths(NR.currentMonth(), -i));
   }
 
   function drawChart() {
@@ -95,7 +93,7 @@ export function createDashboardView(ctx) {
     badge.className = 'badge ' + (ok ? 'ok' : 'bad');
     document.getElementById('equationStatus').textContent =
       `${ctx.fmt(tt.Activo)} = ${ctx.fmt(tt.Pasivo)} + ${ctx.fmt(tt.Patrimonio)} + (${ctx.fmt(tt.Ingreso)} − ${ctx.fmt(tt.Gasto)})` + (ok ? '  ✓ todo cuadra' : '  ✗ revisa tus asientos');
-    const rec = [...ctx.state.entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+    const rec = [...ctx.state.entries].sort((a, b) => NR.compareEntries(b, a)).slice(0, 5);
     document.getElementById('recentList').innerHTML = rec.length ? rec.map(ctx.views.journal.entryCard).join('')
       : '<p class="muted">Aún no hay asientos. Crea el primero con “+ Nuevo asiento”.</p>';
     drawChart();

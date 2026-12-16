@@ -157,7 +157,6 @@ export function createReportsView(ctx) {
     document.getElementById('pnlBox').innerHTML = (pnlMonthly && !mEntries.length)
       ? '<p class="muted">Sin movimientos este mes.</p>'
       : pnlHTML(tt);
-    const res = ctx.round2(tt.Ingreso - tt.Gasto);
     document.getElementById('pnlMonthNav').hidden = !pnlMonthly;
     document.getElementById('pnlViewToggle').textContent = pnlMonthly ? 'Volver a la vista acumulada' : 'Vista mensual';
     if (pnlMonthly) {
@@ -167,16 +166,23 @@ export function createReportsView(ctx) {
       document.getElementById('pnlNext').disabled = pnlMonth >= NR.currentMonth();
       document.getElementById('pnlToday').hidden = pnlMonth === NR.currentMonth();
     }
-    const net = ctx.round2(tt.Activo - tt.Pasivo);
+    // Un balance es un saldo a una fecha: en la vista mensual cuenta todo lo
+    // anterior al cierre del mes, no solo lo movido en él (D-41).
+    const end = NR.monthEnd(pnlMonth);
+    const bal = pnlMonthly
+      ? NR.typeTotals(ctx.state.accounts, ctx.state.entries.filter(e => (e.date || '') <= end)) : tt;
+    const res = ctx.round2(bal.Ingreso - bal.Gasto);
+    const net = ctx.round2(bal.Activo - bal.Pasivo);
     document.getElementById('balanceBox').innerHTML = `
+      ${pnlMonthly ? `<p class="muted small">Saldos a ${NR.fmtDateES(end)}.</p>` : ''}
       <table class="table" aria-label="Balance general"><tbody>
-      <tr><td>Activo (tienes)</td><td class="num">${ctx.fmt(tt.Activo)}</td></tr>
-      <tr><td>Pasivo (debes)</td><td class="num">${ctx.fmt(tt.Pasivo)}</td></tr>
-      <tr><td>Patrimonio base</td><td class="num">${ctx.fmt(tt.Patrimonio)}</td></tr>
-      <tr><td>Resultado del ejercicio</td><td class="num">${ctx.fmt(res)}</td></tr>
+      <tr><td>Activo (tienes)</td><td class="num">${ctx.fmt(bal.Activo)}</td></tr>
+      <tr><td>Pasivo (debes)</td><td class="num">${ctx.fmt(bal.Pasivo)}</td></tr>
+      <tr><td>Patrimonio base</td><td class="num">${ctx.fmt(bal.Patrimonio)}</td></tr>
+      <tr><td>${pnlMonthly ? 'Resultado acumulado' : 'Resultado del ejercicio'}</td><td class="num">${ctx.fmt(res)}</td></tr>
       <tr><td><strong>Patrimonio neto</strong></td><td class="num"><strong>${ctx.fmt(net)}</strong></td></tr>
       </tbody></table>
-      <p class="muted small">${ctx.round2(tt.Patrimonio + res) === net ? '✓ Activo − Pasivo = Patrimonio + Resultado.' : '✗ El balance no cuadra.'}</p>`;
+      <p class="muted small">${ctx.round2(bal.Patrimonio + res) === net ? '✓ Activo − Pasivo = Patrimonio + Resultado.' : '✗ El balance no cuadra.'}</p>`;
   }
 
   function reset() {
