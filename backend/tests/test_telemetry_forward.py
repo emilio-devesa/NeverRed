@@ -176,6 +176,132 @@ class ForwardCase(unittest.TestCase):
             telemetry.TELEMETRY_SINK = ""
             telemetry.TELEMETRY_TOKEN = ""
 
+    def _fake_sink(self, code, reply=b"{}"):
+        """Receptor que responde siempre lo mismo y anota lo que recibe."""
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        seen = []
+
+        class Fake(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                seen.append((self.path, json.loads(body.decode())))
+                self.send_response(fake.code)
+                self.send_header("Content-Length", str(len(reply)))
+                self.end_headers()
+                self.wfile.write(reply)
+
+            def log_message(self, *args):
+                pass
+
+        fake = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+        fake.code = code
+        threading.Thread(target=fake.serve_forever, daemon=True).start()
+        self.addCleanup(fake.server_close)
+        self.addCleanup(fake.shutdown)
+        return fake, seen
+
+    def _telemetry_db(self, consent):
+        """Deja una sola instalación con o sin consentimiento y un evento."""
+        con = sqlite3.connect(_tmp.name)
+        con.execute("INSERT OR IGNORE INTO users"
+                    " (id,name,email,password_hash,created_at)"
+                    " VALUES (1,'u','u@t.local','x',1)")
+        con.execute("DELETE FROM telemetry_events")
+        con.execute("DELETE FROM telemetry_consent")
+        con.execute("INSERT INTO telemetry_consent (user_id, enabled, asked)"
+                    " VALUES (1,?,1)", (consent,))
+        con.execute("INSERT INTO telemetry_events (ts,user_id,event,props)"
+                    " VALUES (?,1,'vista_diario','{}')", (int(time.time()),))
+        con.execute("INSERT OR IGNORE INTO telemetry_forward (id) VALUES (1)")
+        con.execute("UPDATE telemetry_forward SET last_id = 0, fails = 0,"
+                    " next_retry = 0")
+        con.commit()
+        con.close()
+
+    def test_sin_consentimiento_no_hay_trafico_ni_identidad(self):
+        """S-15: ni registro, ni clave, ni identificador, tampoco forzando."""
+        fake, seen = self._fake_sink(200, b'{"enroll": "pending"}')
+        orig = telemetry.DB_PATH
+        with tempfile.TemporaryDirectory() as data:
+            telemetry.DB_PATH = os.path.join(data, "app.db")
+            telemetry.TELEMETRY_SINK = "http://127.0.0.1:%d" % fake.server_port
+            try:
+                for token in ("", "tok"):
+                    telemetry.TELEMETRY_TOKEN = token
+                    self._telemetry_db(0)
+                    for force in (False, True):
+                        st = telemetry.forward_once(force=force)
+                        self.assertFalse(st["consent"])
+                        self.assertFalse(st["sent"])
+                self.assertEqual(seen, [])
+                self.assertEqual(os.listdir(data), [])
+                # Con consentimiento se contacta; al retirarlo, se deja.
+                self._telemetry_db(1)
+                telemetry.forward_once(force=True)
+                self.assertEqual(len(seen), 1)
+                self.assertTrue(os.path.exists(os.path.join(data, "install.id")))
+                self._telemetry_db(0)
+                telemetry.forward_once(force=True)
+                self.assertEqual(len(seen), 1)
+            finally:
+                telemetry.DB_PATH = orig
+                telemetry.TELEMETRY_SINK = telemetry.TELEMETRY_TOKEN = ""
+
+    def test_lote_rechazado_no_bloquea_los_siguientes(self):
+        """D-57: 400 y 413 descartan y avanzan; un 500 o un 401 se reintentan."""
+        fake, seen = self._fake_sink(400)
+        cfg = telemetry_forward.ForwardConfig(
+            sink="http://127.0.0.1:%d" % fake.server_port, token="tok")
+        con = sqlite3.connect(_tmp.name)
+        con.row_factory = sqlite3.Row
+        self.addCleanup(con.close)
+        cursor = lambda: con.execute(  # noqa: E731
+            "SELECT last_id FROM telemetry_forward WHERE id = 1").fetchone()[0]
+        for code in (500, 401, 403):
+            self._telemetry_db(1)
+            fake.code = code
+            st = telemetry_forward.forward_once(con, "i" * 16, "t", cfg, "/x", True)
+            self.assertEqual((cursor(), st["fails"]), (0, 1), code)
+        for code in (400, 413):
+            self._telemetry_db(1)
+            fake.code = code
+            st = telemetry_forward.forward_once(con, "i" * 16, "t", cfg, "/x", True)
+            self.assertTrue(st["discarded"])
+            self.assertFalse(st["sent"])
+            self.assertGreater(cursor(), 0)
+        before = cursor()
+        con.execute("INSERT INTO telemetry_events (ts,user_id,event,props)"
+                    " VALUES (?,1,'app_opened','{}')", (int(time.time()) + 7200,))
+        con.commit()
+        fake.code = 200
+        st = telemetry_forward.forward_once(con, "i" * 16, "t", cfg, "/x", True)
+        self.assertTrue(st["sent"])
+        self.assertGreater(cursor(), before)
+        self.assertEqual([a["event"] for a in seen[-1][1]["aggregates"]], ["app_opened"])
+
+    @unittest.skipUnless(telemetry_forward.have_signer(), "sin ssh-keygen")
+    def test_lote_firmado_rechazado_tambien_avanza(self):
+        fake, seen = self._fake_sink(400)
+        self._telemetry_db(1)
+        con = sqlite3.connect(_tmp.name)
+        con.row_factory = sqlite3.Row
+        self.addCleanup(con.close)
+        telemetry_forward.set_identity(con, "approved")
+        self.addCleanup(telemetry_forward.set_identity, con, "none")
+        cfg = telemetry_forward.ForwardConfig(
+            sink="http://127.0.0.1:%d" % fake.server_port)
+        with tempfile.TemporaryDirectory() as keys:
+            st = telemetry_forward.forward_once(con, "i" * 16, "t", cfg, keys, True)
+        self.assertTrue(st["discarded"])
+        self.assertIn("signature", seen[0][1])
+
+    def test_plataformas_del_monitor(self):
+        """D-65: la app nativa envía `iOS` y `macOS`."""
+        for name in ("iOS", "macOS", "Linux", "Windows"):
+            self.assertEqual(sink._norm_platform(name), name)
+        for name in ("ios", "Android", "", None):
+            self.assertEqual(sink._norm_platform(name), "desconocida")
+
     def test_sin_receptor(self):
         telemetry.TELEMETRY_SINK = ""
         try:
@@ -269,6 +395,8 @@ class ForwardCase(unittest.TestCase):
         orig_last = con.execute(
             "SELECT last_id FROM telemetry_forward WHERE id = 1").fetchone()
         orig_last = orig_last[0] if orig_last else 0
+        con.execute("INSERT INTO telemetry_consent (user_id, enabled) VALUES (1,1)"
+                    " ON CONFLICT(user_id) DO UPDATE SET enabled=1")
         start = int(time.time()) - 600 * 3600
         start -= start % 3600
         con.executemany(

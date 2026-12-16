@@ -179,6 +179,8 @@ class ForwardPairingCase(unittest.TestCase):
 
     def test_ida_completa(self):
         con = sqlite3.connect(_tmp.name)
+        con.execute("INSERT INTO telemetry_consent (user_id, enabled) VALUES (1,1)"
+                    " ON CONFLICT(user_id) DO UPDATE SET enabled=1")
         con.execute("INSERT INTO telemetry_events (ts, user_id, event, props)"
                     " VALUES (?,?,?,?)", (int(time.time()), 1, "vista_diario", "{}"))
         con.commit()

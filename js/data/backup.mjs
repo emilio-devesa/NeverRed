@@ -187,7 +187,6 @@ export function createBackup(ctx) {
         try { localStorage.removeItem(STORAGE_KEY); } catch {}
         ctx.state = ctx.store.freshState('');
         ctx.save(); ctx.renderAll();
-        ctx.track('wipe');
         await ctx.showAlert('Datos borrados. Se empieza de cero con el plan de cuentas base.', 'Borrar todo');
       } catch {
         resumeSaving();

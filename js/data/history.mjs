@@ -116,7 +116,6 @@ export function createHistory(ctx) {
       ctx.renderAll();
       ctx.sync.setSync('ok');
       ctx.closeModal(modal);
-      ctx.track('snapshot_restore');
       await ctx.showAlert('Versión restaurada. El estado anterior quedó guardado en el historial.', 'Restaurar versión');
     } catch {
       await ctx.showAlert('Sin conexión con el servidor: no se ha restaurado nada.', 'Restaurar versión');

@@ -1,6 +1,9 @@
 /* NeverRed — diario, plantillas recurrentes y modal de asiento. */
 import { NR } from '../core/nr.mjs';
+import { MAX_AMOUNT } from '../core/document.mjs';
 import { isCalendarDate, setFieldError } from '../core/util.mjs';
+
+const AMOUNT_HELP = 'Cada importe admite como máximo dos decimales y no puede pasar de 9.999.999.999.999,99.';
 
 export function createJournalView(ctx) {
   const DIARIO_PAGE = 50;
@@ -144,7 +147,7 @@ export function createJournalView(ctx) {
     if (!raw) return { cents: 0, ok: true };
     // La API y el servidor aceptan como máximo dos decimales; no redondeamos
     // en silencio lo que el usuario escribe.
-    if (!/^\d+(?:\.\d{0,2})?$/.test(raw)) return { cents: 0, ok: false };
+    if (!/^\d+(?:\.\d{0,2})?$/.test(raw) || Number(raw) > MAX_AMOUNT) return { cents: 0, ok: false };
     return { cents: NR.toCents(raw), ok: true };
   }
 
@@ -169,7 +172,7 @@ export function createJournalView(ctx) {
     document.getElementById('totalHaber').textContent = ctx.fmt(h);
     const err = document.getElementById('entryError');
     if (lines.some(l => l.invalid)) {
-      setFieldError(err, 'Cada importe admite como máximo dos decimales.');
+      setFieldError(err, AMOUNT_HELP);
       return;
     }
     setFieldError(err, d === h && d > 0 ? '' : `Debe (${ctx.fmt(d)}) ≠ Haber (${ctx.fmt(h)}). Ajusta los importes para poder guardar.`);
@@ -264,7 +267,7 @@ export function createJournalView(ctx) {
       const rawLines = readLines();
       const err = document.getElementById('entryError');
       if (rawLines.some(l => l.invalid)) {
-        setFieldError(err, 'Cada importe admite como máximo dos decimales.');
+        setFieldError(err, AMOUNT_HELP);
         return;
       }
       const lines = rawLines.filter(l => l.accountId && (l.debit > 0 || l.credit > 0));

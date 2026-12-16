@@ -1,5 +1,6 @@
 /* NeverRed — cuentas, presupuestos y modal de cuenta. */
 import { NR } from '../core/nr.mjs';
+import { MAX_AMOUNT } from '../core/document.mjs';
 import { applyDynamicStyles, setFieldError } from '../core/util.mjs';
 import { BASE_ACCOUNTS } from '../core/constants.mjs';
 
@@ -91,6 +92,11 @@ export function createAccountsView(ctx) {
       const id = ev.target.dataset.budget;
       if (!id) return;
       const v = ctx.round2(ev.target.value);
+      if (v > MAX_AMOUNT) {
+        renderBudgets(); // vuelve al límite anterior
+        ctx.showAlert('El límite no puede pasar de 9.999.999.999.999,99.', 'Presupuesto');
+        return;
+      }
       if (v > 0) ctx.state.budgets[id] = v;
       else delete ctx.state.budgets[id];
       ctx.save(); renderBudgets(); ctx.views.dashboard.render();

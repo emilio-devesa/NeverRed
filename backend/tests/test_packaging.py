@@ -68,5 +68,35 @@ class PackagingModulesTest(unittest.TestCase):
             self._assert_imports("windows", _ps1_modules(PS1))
 
 
+class BuildSinkTest(unittest.TestCase):
+    """S-21: compilar sin variables no lleva destino; la versión oficial, sí."""
+
+    def test_sin_direccion_por_defecto(self):
+        for path in list(SH_SCRIPTS.values()) + [PS1]:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if re.search("sink", line, re.I):
+                    self.assertNotRegex(line, r"https?://", path.name)
+
+    def test_valor_efectivo_en_los_scripts_de_shell(self):
+        for name, path in SH_SCRIPTS.items():
+            line = re.search(r"^NEVERRED_BUILD_SINK=.*$",
+                             path.read_text(encoding="utf-8"), re.M).group(0)
+            for value in (None, "", "https://receptor.invalid"):
+                env = {k: v for k, v in os.environ.items()
+                       if not k.startswith("NEVERRED_")}
+                if value is not None:
+                    env["NEVERRED_BUILD_SINK"] = value
+                out = subprocess.run(
+                    ["sh", "-euc", line + '\nprintf %s "$NEVERRED_BUILD_SINK"'],
+                    env=env, text=True, capture_output=True, check=True).stdout
+                self.assertEqual(out, value or "", name)
+
+    def test_los_workflows_pasan_el_destino(self):
+        for name in ("linux", "macos", "windows"):
+            text = (ROOT / ".github" / "workflows" / ("packaging-%s.yml" % name)
+                    ).read_text(encoding="utf-8")
+            self.assertIn("NEVERRED_BUILD_SINK: ${{ vars.NEVERRED_BUILD_SINK }}", text)
+
+
 if __name__ == "__main__":
     unittest.main()

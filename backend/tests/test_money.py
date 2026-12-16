@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from money import (  # noqa: E402
+    MAX_CENTS,
     SCHEMA_VERSION,
     AmountError,
     api_amount,
@@ -15,6 +16,7 @@ from money import (  # noqa: E402
     cents_of,
     decimal_places,
     dump_blob,
+    parse_json,
     parse_json_exact,
 )
 
@@ -50,6 +52,29 @@ class CentsTest(unittest.TestCase):
                       "abc", [1]):
             with self.assertRaises(AmountError, msg=value):
                 cents_of(value)
+
+    def test_rechaza_textos_que_nadie_escribiria(self):
+        for value in ("1e3", "1E3", "1_000", "١٢", "+5", ".5", "5.", "0x10",
+                      "1 000", "1,5", Decimal("1e300000"), 10 ** 5000, "9" * 100000):
+            with self.assertRaises(AmountError):
+                cents_of(value)
+
+    def test_maximo_exacto_de_ida_y_vuelta(self):
+        self.assertEqual(cents_of("9999999999999.99"), MAX_CENTS)
+        self.assertEqual(cents_of(api_amount(MAX_CENTS)), MAX_CENTS)
+        text = json.dumps({"x": api_amount(MAX_CENTS)})
+        self.assertEqual(cents_of(parse_json_exact(text)["x"]), MAX_CENTS)
+        for value in ("10000000000000", "10000000000000.00", 10 ** 13, -10 ** 13):
+            with self.assertRaises(AmountError):
+                cents_of(value)
+
+    def test_json_acotado(self):
+        for parse in (parse_json, parse_json_exact):
+            self.assertEqual(parse('{"n": 12345678901234567890}')["n"],
+                             12345678901234567890)
+            for text in ("9" * 200000, "1e300000", "NaN", "Infinity", "-Infinity"):
+                with self.assertRaises(ValueError):
+                    parse('{"n": %s}' % text)
 
     def test_decimales_significativos(self):
         self.assertEqual(decimal_places("1.230"), 2)

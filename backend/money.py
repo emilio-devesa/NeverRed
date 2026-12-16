@@ -10,10 +10,21 @@ valida importes con `Decimal`, para poder compartirlo entre servidor, CLI de
 diagnóstico y migración.
 """
 import json
+import re
 from decimal import Decimal, InvalidOperation
 
 SCHEMA_VERSION = 2
 CENTS_PER_UNIT = 100
+# Máximo por importe: 9.999.999.999.999,99, igual que la app nativa. Cabe exacto
+# en el número de coma flotante de JSON, así que ida y vuelta no pierde céntimos.
+MAX_CENTS = 999_999_999_999_999
+# Solo cifras ASCII y punto decimal: ni exponentes, ni «1_000», ni otros
+# alfabetos (D-62). La longitud se limita aquí, antes de convertir (S-13).
+AMOUNT_RE = re.compile(r"\A-?[0-9]{1,40}(?:\.[0-9]{1,40})?\Z")
+# Un entero JSON legítimo no pasa de 16 cifras. Convertir uno con cientos de
+# miles bloquea el intérprete durante segundos (S-13).
+MAX_INT_DIGITS = 30
+TOO_BIG = "Importe por encima del máximo permitido (9.999.999.999.999,99)."
 
 
 class AmountError(ValueError):
@@ -53,8 +64,21 @@ def amount_decimal(value):
 
 
 def cents_of(value):
-    """Devuelve los céntimos enteros exactos o lanza AmountError."""
-    amount = amount_decimal(value)
+    """Devuelve los céntimos enteros exactos o lanza AmountError.
+
+    Es la puerta de entrada de los importes: formato estricto y tope, ambos
+    comprobados sobre el texto y antes de construir ningún entero grande.
+    """
+    if isinstance(value, (bool, type(None), list, dict)):
+        raise AmountError("Importe inválido.")
+    if isinstance(value, int) and abs(value) > MAX_CENTS:
+        raise AmountError(TOO_BIG)  # sin pasarlo a texto, que también es lento
+    text = str(value).strip()
+    if not AMOUNT_RE.match(text):
+        raise AmountError("Importe inválido: %r." % text[:40])
+    amount = Decimal(text)
+    if abs(amount) * CENTS_PER_UNIT > MAX_CENTS:
+        raise AmountError(TOO_BIG)
     scaled = amount * CENTS_PER_UNIT
     if scaled != scaled.to_integral_value():
         raise AmountError("Importe con más de dos decimales: %s." % amount_text(amount))
@@ -87,9 +111,40 @@ def decimal_places(value):
     return max(0, -amount.normalize().as_tuple().exponent)
 
 
+def _bounded_int(text):
+    if len(text) > MAX_INT_DIGITS:
+        raise ValueError("Número demasiado largo.")
+    return int(text)
+
+
+def _bounded_decimal(text):
+    number = Decimal(text)
+    if number.adjusted() > 300:  # como float sería Infinity, que no es JSON
+        raise ValueError("Número fuera de rango.")
+    return number
+
+
+def _bounded_float(text):
+    number = float(text)
+    if number in (float("inf"), float("-inf")):
+        raise ValueError("Número fuera de rango.")
+    return number
+
+
+def _no_constant(text):
+    raise ValueError("%s no es JSON válido." % text)
+
+
+def parse_json(text):
+    """`json.loads` con límites: un número enorme o no finito es un error."""
+    return json.loads(text, parse_int=_bounded_int, parse_float=_bounded_float,
+                      parse_constant=_no_constant)
+
+
 def parse_json_exact(text):
     """JSON con floats como Decimal, para no perder los decimales escritos."""
-    return json.loads(text, parse_float=Decimal)
+    return json.loads(text, parse_int=_bounded_int, parse_float=_bounded_decimal,
+                      parse_constant=_no_constant)
 
 
 def schema_version_of(data):

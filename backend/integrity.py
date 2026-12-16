@@ -12,6 +12,8 @@ import copy
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 
 from money import (
+    MAX_CENTS,
+    TOO_BIG,
     AmountError,
     amount_decimal,
     amount_text,
@@ -150,8 +152,13 @@ def _amount_for_version(raw, version):
     if version == 2:
         if isinstance(raw, bool) or not isinstance(raw, int):
             raise AmountError("Se esperaban céntimos enteros.")
+        if abs(raw) > MAX_CENTS:
+            raise AmountError(TOO_BIG)
         return Decimal(raw) / 100
-    return amount_decimal(raw)
+    amount = amount_decimal(raw)
+    if abs(amount) * 100 > MAX_CENTS:
+        raise AmountError(TOO_BIG)
+    return amount
 
 
 def _check_subcent(report, amount, kind, item_id, **extra):

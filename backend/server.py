@@ -42,6 +42,7 @@ from money import (
     api_data_to_blob,
     blob_to_api,
     dump_blob,
+    parse_json,
     parse_json_exact,
 )
 from market import (
@@ -55,7 +56,7 @@ from market import (
     set_user_market_key,
     user_market_key,
 )
-from schema import db, etag_of, init_db
+from schema import CONSENT_NOTICE, db, etag_of, init_db
 from static import MIME, StaticMixin  # MIME se re-exporta para tests
 from telemetry import (
     SINK_LOCAL,
@@ -419,7 +420,7 @@ def _take_snapshot(con, user_id, reason, payload, etag, now):
     if not payload:
         return None
     try:
-        blob = json.loads(payload)
+        blob = parse_json(payload)
     except Exception:
         return None
     if not _blob_has_data(blob):
@@ -443,7 +444,7 @@ DATA_UNREADABLE = ("Los datos guardados están dañados y no se pueden leer."
 def _read_blob(payload):
     """(blob, datos de la API). Nunca confunde datos ilegibles con vacíos."""
     try:
-        blob = json.loads(payload)
+        blob = parse_json(payload)
         if not isinstance(blob, dict):
             raise ValueError("no es un objeto")
         return blob, blob_to_api(blob)
@@ -735,7 +736,7 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             self._body_read = True
             if exact:
                 return parse_json_exact(raw.decode("utf-8"))
-            return json.loads(raw.decode("utf-8"))
+            return parse_json(raw.decode("utf-8"))
         except Exception:
             self._body_read = True
             return None
@@ -1012,6 +1013,9 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         # hechos para la métrica global.
         con.execute("UPDATE audit_log SET user_id = NULL, detail = ''"
                     " WHERE user_id = ?", (user["id"],))
+        # Los accesos fallidos guardan el correo sin user_id (S-20).
+        con.execute("UPDATE audit_log SET detail = '' WHERE action = 'login_fail'"
+                    " AND detail = ?", (user["email"][:200],))
         con.commit()
         con.close()
         audit("account_delete")
@@ -1093,9 +1097,10 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
         con = db()
         con.execute(
-            "INSERT INTO telemetry_consent (user_id, enabled, asked) VALUES (?,?,1) "
-            "ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled, asked=1",
-            (user["id"], 1 if body["enabled"] else 0))
+            "INSERT INTO telemetry_consent (user_id, enabled, asked, notice) VALUES (?,?,1,?) "
+            "ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled,"
+            " asked=1, notice=excluded.notice",
+            (user["id"], 1 if body["enabled"] else 0, CONSENT_NOTICE))
         if not body["enabled"]:
             # Al revocar, se borra lo acumulado: sin consentimiento no hay datos.
             con.execute("DELETE FROM telemetry_events WHERE user_id = ?", (user["id"],))
@@ -1149,7 +1154,7 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         try:
             raw = self.rfile.read(length)
             self._body_read = True
-            json.loads(raw.decode("utf-8"))
+            parse_json(raw.decode("utf-8"))
         except Exception:
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
         code, resp = relay_ingest(

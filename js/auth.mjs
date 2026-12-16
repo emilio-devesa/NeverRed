@@ -2,7 +2,7 @@
  * La cookie HttpOnly manda: el JavaScript nunca guarda ni envía el token. */
 import { NR } from './core/nr.mjs';
 import { DEMO_EMAIL, KNOWN_KEY, STORAGE_KEY } from './core/constants.mjs';
-import { fingerprint, payloadOf, repairDocument } from './core/document.mjs';
+import { fingerprint, payloadOf, repairDocument, validateDocument } from './core/document.mjs';
 import { esc, readJson, setFieldError } from './core/util.mjs';
 
 export function createAuth(ctx) {
@@ -382,6 +382,13 @@ export function createAuth(ctx) {
       document.getElementById('wName').value = ctx.currentUser.name === 'contable' ? '' : ctx.currentUser.name;
       ctx.openModal(welcomeModal);
       document.getElementById('wName').focus();
+    }
+    // Datos antiguos que las reglas actuales no admiten: se señalan al entrar,
+    // antes de que un guardado los rechace, y siguen siendo visibles y editables.
+    const problem = validateDocument(payloadOf(ctx.state));
+    if (problem && !ctx.sync.hasUnsaved()) {
+      ctx.showAlert('Tus datos contienen un elemento que hay que corregir: ' + problem +
+        '\n\nHasta que lo corrijas, el servidor no aceptará cambios nuevos. No se ha borrado nada.', 'Revisa tus datos');
     }
     // Copia local hecha sin conexión esperando decisión: se pregunta al entrar.
     if (ctx.sync.pendingConflict) {

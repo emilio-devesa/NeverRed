@@ -427,6 +427,47 @@ async function savingScenarios(cdp, app, dataDir) {
   cdp.errors = cdp.errors.filter(text => !/status of (401|409|500)/.test(text));
 }
 
+/** Telemetría e importes fuera de límites (2.9.2, fase 2). */
+async function privacyScenarios(cdp, dataDir) {
+  const js = expr => cdp.evaluate(expr);
+  const state = () => js('document.getElementById("telemetryState").textContent');
+  // S-16: el servidor no confirma el cambio; el interruptor vuelve a su valor.
+  await js(`(() => {
+    window.nrTelemetry = 200;
+    const real = window.fetch;
+    window.fetch = (url, opts) => (url === '/api/telemetry-consent' && opts?.method === 'PUT' && nrTelemetry !== 200
+      ? Promise.resolve(new Response('{}', { status: nrTelemetry })) : real(url, opts));
+    document.getElementById('btnTelemetry').click();
+    document.getElementById('telemetryToggle').click();
+  })()`);
+  await cdp.waitFor('document.getElementById("telemetryState").textContent === "Estado: activada."', 'activación');
+  await js('nrTelemetry = 500; document.getElementById("telemetryToggle").click()');
+  await cdp.waitFor('document.getElementById("telemetryState").textContent.includes("No se ha podido")', 'error visible');
+  assert(await js('document.getElementById("telemetryToggle").checked'), 'se muestra desactivada sin estarlo');
+  await js('nrTelemetry = 200; document.getElementById("telemetryToggle").click()');
+  await cdp.waitFor('document.getElementById("telemetryState").textContent === "Estado: desactivada."', 'desactivación');
+  assert(!(await state()).includes('No se ha'), 'queda un error antiguo');
+  await js('document.getElementById("btnCloseTelemetry").click()');
+
+  // D-62: un importe guardado por encima del máximo se señala al entrar.
+  execFileSync('python3', ['-c', `
+import json, sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+for uid, raw in c.execute("SELECT user_id, data FROM user_data").fetchall():
+    data = json.loads(raw)
+    for e in data["entries"]:
+        e["lines"] = [dict(l, debit=l["debit"] and 10**15, credit=l["credit"] and 10**15) for l in e["lines"][:2]]
+    c.execute("UPDATE user_data SET data = ? WHERE user_id = ?", (json.dumps(data), uid))
+c.commit()`, path.join(dataDir, 'neverred.db')]);
+  await cdp.send('Page.reload');
+  await sleep(300);
+  await cdp.waitFor('document.getElementById("msgModal")?.hidden === false', 'aviso de importe fuera de límites');
+  const text = await js('document.getElementById("msgText").textContent');
+  assert(/máximo/.test(text) && text.includes('No se ha borrado nada'), `aviso inesperado: ${text}`);
+  await js('document.getElementById("msgOk").click()');
+  await js('window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }');
+}
+
 async function run() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neverred-e2e-'));
   const browserPath = findBrowser();
@@ -634,6 +675,7 @@ async function run() {
       'el diario refleja la versión restaurada');
 
     await savingScenarios(cdp, app, dataDir);
+    await privacyScenarios(cdp, dataDir);
 
     // Salida: vuelve el acceso, el fondo queda inerte y el foco entra dentro.
     await cdp.evaluate('e2eClick("btnLogout")');

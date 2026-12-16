@@ -12,8 +12,9 @@ else
   echo "Pasa la versión explícita: ./packaging/linux/build.sh X.Y.Z" >&2
   exit 1
 fi
-# Destino de telemetría por defecto (ver build.sh de macOS).
-: "${NEVERRED_BUILD_SINK=https://neverred-dev.tail2f2ed4.ts.net}"
+# Destino de telemetría: vacío salvo que se indique (ver build.sh de macOS).
+NEVERRED_BUILD_SINK="${NEVERRED_BUILD_SINK:-}"
+[ -n "$NEVERRED_BUILD_SINK" ] || echo "AVISO: paquete sin destino de telemetría (NEVERRED_BUILD_SINK vacío)." >&2
 
 DIR="$ROOT/dist/linux/NeverRed.AppDir"
 rm -rf "$DIR"

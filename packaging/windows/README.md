@@ -76,9 +76,7 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 `
   icon:auto-resize=16,32,48,256 assets/icon.ico`).
 - Telemetría del build: `-SinkUrl`, `-SinkToken`, paridad con
   `NEVERRED_BUILD_SINK`/`NEVERRED_BUILD_TOKEN` en los builds de mac/Linux.
-  Si no se pasan ni parámetros ni entorno, usa el mismo receptor por defecto
-  que mac/Linux; para un build **sin destino** (telemetría local pura) hay
-  que pedirlo explícito: `-SinkUrl ''`.
+  Si no se pasan, el paquete queda **sin destino** (telemetría local pura).
 - Tras publicar, firma cada zip y sube sus `.sig` (docs/ops/releases.md):
   el flujo Ed25519 es el mismo.
 

@@ -56,6 +56,16 @@ const CASES = {
   'texto no numérico': doc(d => { d.entries[0].lines = lines('doce'); }),
   'importe null': doc(d => { d.entries[0].lines[0].credit = null; }),
   'importe booleano': doc(d => { d.entries[0].lines = lines(true); }),
+  'importe máximo': doc(d => { d.entries[0].lines = lines(9999999999999.99); }),
+  'por encima del máximo': doc(d => { d.entries[0].lines = lines(10000000000000); }),
+  'número con exponente': doc(d => { d.entries[0].lines = lines(1e22); }),
+  'texto con exponente': doc(d => { d.entries[0].lines = lines('1e3'); }),
+  'texto con guion bajo': doc(d => { d.entries[0].lines = lines('1_000'); }),
+  'cifras de otro alfabeto': doc(d => { d.entries[0].lines = lines('١٢'); }),
+  'texto con ceros de más': doc(d => { d.entries[0].lines = lines('1.230'); }),
+  'texto sin parte entera': doc(d => { d.entries[0].lines = lines('.5'); }),
+  'texto con signo más': doc(d => { d.entries[0].lines = lines('+5'); }),
+  'presupuesto por encima del máximo': doc(d => { d.budgets.a1 = 1e13; }),
   'negativo': doc(d => { d.entries[0].lines = lines(-5); }),
   'cero': doc(d => { d.entries[0].lines = lines(0); }),
   'debe y haber en la misma línea': doc(d => { d.entries[0].lines[0].credit = 10; }),
@@ -101,6 +111,7 @@ test('el motivo nombra el elemento culpable', () => {
   assert.match(validateDocument(CASES['plantilla con cuenta borrada (D-31)']), /plantilla mensual «Alquiler»/);
   assert.match(validateDocument(CASES['30 de febrero (D-32)']), /«Compra» \(2026-02-30\)/);
   assert.match(validateDocument(CASES['tres decimales']), /1\.005/);
+  assert.match(validateDocument(CASES['por encima del máximo']), /«Compra».*máximo/);
 });
 
 test('un lastRun null de la 2.9.1 se repara solo (D-29)', () => {
@@ -140,7 +151,8 @@ test('el asiento de apertura siempre cuadra (D-30)', () => {
 test('el CSV del banco descarta y cuenta las fechas imposibles (D-32)', () => {
   const { rows, bad } = parseCsv([
     '30/02/2026;Mal;-5,00', '31/04/2026;Mal;-5,00', '2026-02-30;Mal;-5,00',
+    '15/01/2026;Enorme;99999999999999,00',
     '29/02/2028;Bien;-5,00', '15/01/2026;Nómina;1.500,25'].join('\n'));
-  assert.equal(bad, 3);
+  assert.equal(bad, 4);
   assert.deepEqual(rows.map(r => [r.date, r.amount]), [['2028-02-29', -5], ['2026-01-15', 1500.25]]);
 });

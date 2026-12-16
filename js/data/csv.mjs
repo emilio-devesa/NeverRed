@@ -1,5 +1,6 @@
 /* NeverRed — importación de extractos CSV del banco. */
 import { NR } from '../core/nr.mjs';
+import { MAX_AMOUNT } from '../core/document.mjs';
 import { isCalendarDate, setFieldError } from '../core/util.mjs';
 
 /** Lee el extracto. Las filas que no se pueden interpretar se cuentan en `bad`. */
@@ -19,7 +20,7 @@ export function parseCsv(text) {
     let num = cols[2].replace(/\s/g, '');
     if (num.includes(',')) num = num.replace(/\./g, '').replace(',', '.');
     const amount = NR.round2(num);
-    if (!isCalendarDate(iso) || !cols[1] || !isFinite(amount) || amount === 0) { bad++; continue; }
+    if (!isCalendarDate(iso) || !cols[1] || !isFinite(amount) || amount === 0 || Math.abs(amount) > MAX_AMOUNT) { bad++; continue; }
     rows.push({ date: iso, desc: cols[1].slice(0, 120), amount });
   }
   return { rows, bad };

@@ -28,6 +28,9 @@ Con una base de datos temporal y un servidor real:
    archivos inválidos, sesión caducada al importar, plantillas mensuales,
    apertura con más deudas que dinero y fila de datos dañada. Los fallos se
    provocan en la página y en la base de datos temporal.
+10. Telemetría e importes (2.9.2, fase 2): el interruptor no cambia si el
+    servidor falla y un importe guardado por encima del máximo se señala al
+    entrar.
 
 ## Requisitos
 

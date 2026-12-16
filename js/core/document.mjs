@@ -10,7 +10,11 @@ import { isCalendarDate } from './util.mjs';
 const TYPES = ['Activo', 'Pasivo', 'Patrimonio', 'Ingreso', 'Gasto'];
 const ID_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
 const CURRENCY_RE = /^[A-Z]{3}$/;
-const AMOUNT_RE = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d{1,3}))?$/;
+const AMOUNT_RE = /^(-?)(\d{1,40})(?:\.(\d{1,40}))?$/;
+/** Máximo por importe, igual que el servidor y la app nativa (D-62). */
+export const MAX_AMOUNT = 9999999999999.99;
+const MAX_CENTS = 999999999999999n;
+export const TOO_BIG = 'un importe por encima del máximo permitido (9.999.999.999.999,99)';
 
 const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -27,16 +31,10 @@ export function payloadOf(state) {
 function exactCents(value) {
   if (typeof value !== 'number' && typeof value !== 'string') return null;
   const m = AMOUNT_RE.exec(String(value).trim());
-  if (!m || !(m[2] || m[3])) return null;
-  const frac = m[3] || '';
-  let digits = m[2] + frac;
-  let exp = Number(m[4] || 0) - frac.length + 2;
-  while (exp < 0) {
-    if (!digits.endsWith('0')) return /^0*$/.test(digits) ? 0n : null;
-    digits = digits.slice(0, -1);
-    exp++;
-  }
-  const cents = BigInt(digits || '0') * 10n ** BigInt(exp);
+  if (!m) return null;
+  const frac = (m[3] || '').replace(/0+$/, '');
+  if (frac.length > 2) return null;
+  const cents = BigInt(m[2] + frac.padEnd(2, '0'));
   return m[1] === '-' ? -cents : cents;
 }
 
@@ -52,6 +50,7 @@ function linesProblem(lines, ids) {
     const c = exactCents(l.credit === undefined ? 0 : l.credit);
     if (d === null) return 'tiene un ' + badAmount(l.debit);
     if (c === null) return 'tiene un ' + badAmount(l.credit);
+    if (d > MAX_CENTS || c > MAX_CENTS) return 'tiene ' + TOO_BIG;
     if (d < 0n || c < 0n) return 'tiene un importe negativo';
     if (d > 0n && c > 0n) return 'tiene una línea con debe y haber a la vez';
     if (d === 0n && c === 0n) return 'tiene una línea sin importe';
@@ -97,7 +96,7 @@ export function validateDocument(doc) {
   if (!isObject(budgets)) return 'Los presupuestos no son válidos.';
   for (const [id, value] of Object.entries(budgets)) {
     const cents = exactCents(value);
-    if (cents === null || cents < 0n) {
+    if (cents === null || cents < 0n || cents > MAX_CENTS) {
       const acc = accounts.find(a => a.id === id);
       return `El presupuesto de «${acc ? acc.name : id}» no es válido.`;
     }

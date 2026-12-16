@@ -1,4 +1,5 @@
 /* NeverRed — asistente de bienvenida (usuario nuevo sin asientos). */
+import { MAX_AMOUNT, TOO_BIG } from '../core/document.mjs';
 import { NR } from '../core/nr.mjs';
 
 /** Líneas del asiento de apertura, siempre cuadradas. Si las deudas superan al
@@ -38,10 +39,12 @@ export function createWelcome(ctx) {
         debt: findAccByName('tarjeta') || firstOf('Pasivo'),
         capital: findAccByName('capital') || firstOf('Patrimonio'),
       });
-      const missing = lines.some(l => !l.accountId);
-      if (lines.length >= 2 && !missing) ctx.state.entries.push({ id: ctx.uid(), n: ctx.state.seq++, date: ctx.todayISO(), desc: 'Asiento de apertura', lines });
+      const problem = lines.some(l => !l.accountId)
+        ? 'falta una cuenta de activo, pasivo o patrimonio'
+        : (lines.some(l => Math.max(l.debit, l.credit) > MAX_AMOUNT) ? 'tiene ' + TOO_BIG : '');
+      if (lines.length >= 2 && !problem) ctx.state.entries.push({ id: ctx.uid(), n: ctx.state.seq++, date: ctx.todayISO(), desc: 'Asiento de apertura', lines });
       ctx.save(); ctx.closeModal(welcomeModal); ctx.renderAll();
-      if (missing) ctx.showAlert('No se ha creado el asiento de apertura: falta una cuenta de activo, pasivo o patrimonio. Créala en Cuentas y añade el asiento a mano.', 'Asiento de apertura');
+      if (problem) ctx.showAlert(`No se ha creado el asiento de apertura: ${problem}. Añádelo a mano desde el diario.`, 'Asiento de apertura');
     });
   }
 
