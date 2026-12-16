@@ -277,3 +277,14 @@ test('editar mientras se importa pide una decisión en vez de perder la edición
   assert.ok(conflictVisible());
   assert.deepEqual(names(tab.store.state), ['a']);
 });
+
+test('D-50: recargar tras un conflicto aplica la divisa del servidor', async () => {
+  for (const [theirs, expected] of [['USD', 'USD'], [undefined, 'EUR']]) {
+    const server = makeServer();
+    const tab = makeTab(server);
+    tab.sync.etag = server.etag;
+    tab.sync.conflict = { server: { accounts: [], entries: [], seq: 1, currency: theirs }, etag: server.etag };
+    elements.get('btnConflictReload').handlers.click();
+    assert.equal(tab.store.state.user.currency, expected);
+  }
+});

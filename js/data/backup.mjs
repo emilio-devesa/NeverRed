@@ -1,8 +1,11 @@
 /* NeverRed — exportación, importación y borrado de datos. */
+import { NR } from '../core/nr.mjs';
 import { STORAGE_KEY } from '../core/constants.mjs';
 import { payloadOf, repairDocument, validateDocument } from '../core/document.mjs';
 
 const CONFLICT_HELP = 'Hay dos copias distintas de tus datos. Elige cuál conservar en el aviso de la parte superior y repite la importación si hace falta.';
+const SESSION_HELP = 'Tu sesión ha caducado y el archivo no se ha importado. Vuelve a entrar e inténtalo de nuevo.';
+const OFFLINE_HELP = 'Sin conexión con el servidor no se puede guardar la copia previa, así que no se ha importado nada. Inténtalo de nuevo cuando vuelva la conexión.';
 
 export function createBackup(ctx) {
   async function logExport() {
@@ -36,7 +39,7 @@ export function createBackup(ctx) {
   function exportJson() {
     // El export sigue en decimales para que 2.8.0 pueda importarlo; el blob
     // interno del servidor es el que usa céntimos enteros (schema_version 2).
-    const dump = { ...ctx.state, schema_version: 2, amount_unit: 'decimal' };
+    const dump = { ...ctx.state, currency: ctx.state.user.currency, schema_version: 2, amount_unit: 'decimal' };
     const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `neverred-${ctx.todayISO()}.json`; a.click();
@@ -56,6 +59,9 @@ export function createBackup(ctx) {
     if (format !== undefined && (!Number.isInteger(format) || format < 1 || format > 2)) {
       throw new Error('Versión de formato no soportada.');
     }
+    // La versión 2 también existe en céntimos (documento interno): sin la unidad,
+    // los importes podrían leerse multiplicados por cien (D-52).
+    if (format === 2 && !data.amount_unit) throw new Error('Falta la unidad de los importes (amount_unit).');
     if (data.amount_unit && data.amount_unit !== 'decimal') throw new Error('Unidad de importe no soportada.');
     const next = repairDocument({
       user: { ...ctx.state.user },
@@ -65,7 +71,8 @@ export function createBackup(ctx) {
       budgets: (data.budgets && typeof data.budgets === 'object') ? data.budgets : {},
       recurring: Array.isArray(data.recurring) ? data.recurring : [],
     });
-    if (data.currency) next.user.currency = data.currency;
+    // La 2.9.2 y anteriores solo escribían la divisa dentro de `user` (D-50).
+    next.user.currency = data.currency || (data.user && data.user.currency) || next.user.currency;
     const problem = validateDocument(payloadOf(next));
     if (problem) throw new Error(problem);
     if (!canRender(next)) throw new Error('Contiene datos que la aplicación no puede mostrar.');
@@ -84,60 +91,83 @@ export function createBackup(ctx) {
     finally { ctx.state = current; ctx.renderAll(); }
   }
 
-  /** Importa sin tocar los datos actuales hasta saber que el archivo vale y que
-   *  el servidor lo acepta (D-38). */
-  async function importJson(text) {
-    let next;
-    try { next = readImport(text); }
-    catch (e) {
-      await ctx.showAlert('Archivo no válido. ' + e.message + '\n\nTus datos no han cambiado.', 'Importar');
-      return;
-    }
-    const user = ctx.currentUser;
-    if (ctx.sync.conflict) {
-      await ctx.showAlert(CONFLICT_HELP, 'Importar');
-      return;
-    }
-    if (!await ctx.sync.flush()) {
-      // Una sesión caducada ya ha cerrado la contabilidad: no hay nada que tocar.
-      if (!user || ctx.currentUser !== user) return;
-      if (!await ctx.showConfirm('Tienes cambios que no se han guardado en el servidor. Si importas el archivo, se sustituirán y se perderán.', { title: 'Importar', ok: 'Importar y perderlos' })) return;
-    }
-    if (!user || ctx.currentUser !== user) return;
-    // Red de seguridad (RC-19): copia del estado del servidor antes de
-    // pisarlo. Sin red no se puede crear; la importación queda pendiente.
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const counts = doc => `${plural(doc.accounts.length, 'cuenta', 'cuentas')} y ${plural(doc.entries.length, 'asiento', 'asientos')}`;
+
+  /** Lo que trae el archivo y lo que se pierde, antes de confirmar (D-51). */
+  function importSummary(next, unsaved) {
+    const dates = next.entries.map(e => e.date).sort();
+    const range = dates.length
+      ? `, del ${NR.fmtDateES(dates[0])} al ${NR.fmtDateES(dates[dates.length - 1])}` : '';
+    return `El archivo contiene:
+• ${plural(next.accounts.length, 'cuenta', 'cuentas')}
+• ${plural(next.entries.length, 'asiento', 'asientos')}${range}
+• Divisa: ${next.user.currency}
+
+Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardará una copia de lo que hay en el servidor, que podrás restaurar desde el historial.` +
+      (unsaved ? '\n\n⚠️ Tienes cambios que no se han guardado en el servidor: se perderán y esa copia no los incluye.' : '');
+  }
+
+  /** Guarda en el historial el estado del servidor (RC-19). Devuelve null si la
+   *  copia está hecha o el motivo por el que no se puede seguir (D-51). */
+  async function snapshotBeforeImport() {
     try {
-      await fetch(ctx.api('/api/data/snapshots'), {
+      const res = await fetch(ctx.api('/api/data/snapshots'), {
         method: 'POST', headers: ctx.authHeaders(),
         body: JSON.stringify({ reason: 'import' }),
       });
-    } catch {}
+      if (res.ok) return null;
+      if (res.status === 401) { ctx.endSession(true); return SESSION_HELP; }
+      return `El servidor ha fallado al guardar la copia previa (error ${res.status}) y no se ha importado nada. Tu archivo puede estar bien: inténtalo de nuevo más tarde.`;
+    } catch {
+      return OFFLINE_HELP;
+    }
+  }
+
+  /** Importa sin tocar los datos actuales hasta saber que el archivo vale, que
+   *  hay una copia previa y que el servidor lo acepta (D-38, D-51). Cada fallo
+   *  dice su causa: solo se culpa al archivo si el problema está en él (D-53). */
+  async function importJson(text) {
+    const tell = message => ctx.showAlert(message, 'Importar');
+    let next;
+    try { next = readImport(text); }
+    catch (e) {
+      await tell('Archivo no válido. ' + e.message + '\n\nTus datos no han cambiado.');
+      return;
+    }
+    const user = ctx.currentUser;
+    if (ctx.sync.conflict) { await tell(CONFLICT_HELP); return; }
+    if (ctx.sync.offline) { await tell(OFFLINE_HELP); return; }
+    const saved = await ctx.sync.flush();
+    // Una sesión caducada ya ha cerrado la contabilidad: no hay nada que tocar.
+    if (!user || ctx.currentUser !== user) return;
+    if (!await ctx.showConfirm(importSummary(next, !saved), {
+      title: 'Importar', ok: saved ? 'Sustituir mis datos' : 'Sustituir y perder los cambios',
+    })) return;
+    if (ctx.currentUser !== user) return;
+    const failure = await snapshotBeforeImport();
+    if (failure) { await tell(failure); return; }
     if (ctx.currentUser !== user) return;
     const res = await ctx.sync.replace(payloadOf(next));
     // Tras un 401 no hay usuario: no se repone ni se pinta nada (S-18).
-    if (ctx.currentUser !== user) {
-      await ctx.showAlert('Tu sesión ha caducado y el archivo no se ha importado. Vuelve a entrar e inténtalo de nuevo.', 'Importar');
-      return;
-    }
+    if (ctx.currentUser !== user) { await tell(SESSION_HELP); return; }
     if (res.kind === 'rejected') {
-      await ctx.showAlert('El servidor ha rechazado el archivo: ' + (res.error || 'formato inválido') + '\n\nTus datos no han cambiado.', 'Importar');
+      await tell('El servidor no ha aceptado la copia: ' + (res.error || `error ${res.status}`) + '\n\nTus datos no han cambiado.');
       return;
     }
-    if (res.kind === 'conflict') {
-      await ctx.showAlert(CONFLICT_HELP, 'Importar');
-      return;
-    }
+    if (res.kind === 'conflict') { await tell(CONFLICT_HELP); return; }
     ctx.state = next;
     if (res.kind === 'ok') {
       ctx.store.persist();
       ctx.sync.markSynced();
       ctx.renderAll();
-      await ctx.showAlert('Datos importados correctamente.', 'Importar');
+      await tell('Datos importados correctamente.');
     } else {
-      // Sin red o en modo offline: el dato está a salvo en este navegador,
-      // pero no se ha subido. No se puede afirmar que ya está sincronizado.
+      // El dato está a salvo en este navegador, pero no consta que se haya
+      // subido. No se puede afirmar que ya está sincronizado.
       ctx.save(); ctx.renderAll();
-      await ctx.showAlert('Datos importados y guardados solo en este navegador. Se sincronizarán cuando vuelva la conexión.', 'Importar');
+      await tell((res.status ? `El servidor ha fallado (error ${res.status}). ` : 'Sin conexión con el servidor. ') +
+        'Los datos del archivo están guardados solo en este navegador y se subirán cuando el servidor responda.');
     }
     ctx.track('import_json', { n_asientos: next.entries.length });
   }
@@ -152,6 +182,7 @@ export function createBackup(ctx) {
       const f = ev.target.files[0]; if (!f) return;
       const r = new FileReader();
       r.onload = () => importJson(r.result);
+      r.onerror = () => ctx.showAlert('No se ha podido leer el archivo. Tus datos no han cambiado.', 'Importar');
       r.readAsText(f); ev.target.value = '';
     });
     document.getElementById('btnCsvTrial').addEventListener('click', () => {
@@ -195,5 +226,5 @@ export function createBackup(ctx) {
     });
   }
 
-  return { bind, exportJson, refreshBackupBanner, logExport, renderBackupReminder };
+  return { bind, exportJson, importJson, refreshBackupBanner, logExport, renderBackupReminder };
 }

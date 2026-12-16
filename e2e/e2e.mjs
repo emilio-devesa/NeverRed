@@ -258,6 +258,11 @@ async function savingScenarios(cdp, app, dataDir) {
     rows[1].querySelectorAll('input')[1].value = '25';
     document.getElementById('btnSaveEntry').click();
   })()`);
+  const accept = async text => {
+    await cdp.waitFor(visible('confirmModal'), 'confirmación: ' + text);
+    assert((await js('document.getElementById("confirmText").textContent')).includes(text), 'falta en la confirmación: ' + text);
+    await js('document.getElementById("confirmOk").click()');
+  };
   const importFile = text => js(`(() => {
     const dt = new DataTransfer();
     dt.items.add(new File([${JSON.stringify(text)}], 'x.json', { type: 'application/json' }));
@@ -326,6 +331,7 @@ async function savingScenarios(cdp, app, dataDir) {
   const spare = withTemplate.accounts.find(a => a.type === 'Ingreso');
   await importFile(JSON.stringify({ ...withTemplate, entries: [], schema_version: 2, amount_unit: 'decimal',
     budgets: { [spare.id]: 10 }, recurring: [{ ...withTemplate.recurring[0], lastRun: null }] }));
+  await accept('0 asientos');
   assert((await dismiss()).includes('importados correctamente'), 'no se importó una copia con lastRun null');
   const used = withTemplate.recurring[0].lines[0].accountId;
   await js(`document.getElementById('tab-cuentas').click(); document.querySelector('[data-acc-del="${used}"]').click()`);
@@ -385,6 +391,7 @@ async function savingScenarios(cdp, app, dataDir) {
   const copy = JSON.stringify(await onServer());
   await js('nrFetch("/api/logout", { method: "POST" })');
   await importFile(copy);
+  await accept('Sustituirá');
   await cdp.waitFor(visible('authOverlay'), 'acceso tras caducar');
   await dismiss();
   assert(!await js('document.body.textContent.includes("Secreto visible")'), 'quedan asientos en la página');

@@ -107,7 +107,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       if (res.status === 401) return { kind: 'unauthorized' };
       if (res.status === 409 && data.server) return { kind: 'conflict', data };
       // Un fallo pasajero del servidor se reintenta; un rechazo, no.
-      if ((res.status >= 500 && data.code !== 'data_unreadable') || res.status === 429) return { kind: 'network' };
+      if ((res.status >= 500 && data.code !== 'data_unreadable') || res.status === 429) return { kind: 'network', status: res.status };
       return { kind: 'rejected', status: res.status, error: data.error };
     } catch {
       return { kind: mySession === session ? 'network' : 'stale' };
@@ -373,6 +373,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       state.seq = s.seq || state.entries.length + 1;
       state.budgets = s.budgets || {};
       state.recurring = s.recurring || [];
+      if (s.currency) state.user.currency = s.currency; // si no, se guardaría la de aquí (D-50)
       serverEtag = conflictData.etag || null;
       conflictData = null;
       document.getElementById('conflictBar').hidden = true;
