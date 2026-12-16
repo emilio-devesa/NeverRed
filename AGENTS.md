@@ -19,16 +19,16 @@ NeverRed is a lightweight personal accounting application with a web frontend, a
 
 ### Maintenance status
 
-Version 2.9.1 is the last published one. Its successor is the native Apple app of the `swift` branch, so this code is in maintenance:
+Version 2.9.2, published on 2026-12-16, is the last one. Its successor is the native Apple app of the `swift` branch, so this code is in maintenance:
 
 - `main` is frozen. Apart from explicitly approved critical security patches, any change needs an approved exception.
-- The exception approved on 2026-12-16 is 2.9.2, with this scope: phases 1 and 2 of the audit report `~/Desktop/NeverRed/NeverRed_v.2.9.2_audit.md`, which include `D-65`, plus `D-39`.
+- The exception approved on 2026-12-16 was 2.9.2 and is complete: phases 1 and 2 of the audit report `~/Desktop/NeverRed/NeverRed_v.2.9.2_audit.md`, which include `D-65`, plus `D-39`. Any further change needs a new one.
 - The other findings of that report are documented but not approved. Do not fix them, even when working on the same file.
 
 ### Repository branches
 
-- `main`: this version (Python, web, Docker and packaging) with the full original history. It was restored to 2.9.1 on 2026-12-16 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
-- `v2.9.2-development`: work on 2.9.2. It starts from 2.9.1 and is integrated into `main`.
+- `main`: this version (Python, web, Docker and packaging) with the full original history. It contains 2.9.2 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
+- `v2.9.2-development`: work on 2.9.2, already integrated into `main`.
 - `swift`: the native app. Never merge it into these branches, nor these branches into it.
 - `legacy`, `monitor`, `backend`, `frontend` and `deprecated` no longer exist. Do not recreate them.
 - `gh-pages` (`docs` on GitHub): documentation website.

@@ -120,8 +120,10 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
   El token nunca se expone al JavaScript del frontal.
 - **Recuperar contraseña**: enlace de un solo uso (1 h) por correo con SMTP
   estándar (`NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM`, `NEVERRED_APP_URL`).
-  Sin SMTP, el enlace sale por la consola (desarrollo). En la app de
-  escritorio esa consola no es visible: configura SMTP para recibir el enlace.
+  Sin SMTP no se envía nada y el enlace **no** aparece en la consola. En un
+  equipo propio puedes mostrarlo arrancando el servidor desde un terminal con
+  `NEVERRED_DEBUG=1` y `NEVERRED_DB` apuntando a tu base de datos. Afecta
+  también a la app de escritorio, que no trae SMTP configurado.
 - **Sesiones**: listado propio y rotación (`GET /api/sessions`,
   `POST /api/sessions/rotate`). Caducan a los `NEVERRED_SESSION_DAYS` días
   (30 por defecto) o, antes, tras `NEVERRED_SESSION_IDLE_DAYS` días sin uso
@@ -136,7 +138,7 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
   El servidor toma el **primer** valor de `X-Forwarded-For`; no lo actives si
   tu proxy añade la cadena en lugar de reemplazarla, porque un cliente podría
   inyectar una IP y saltarse el límite. Es una decisión de despliegue (S-04).
-- **CORS restringido** al mismo origen y al modo archivo local.
+- **CORS restringido** al mismo origen.
 - **HTTP/1.1 con keep-alive**: los estáticos van comprimidos con gzip, con
   `ETag`/`Last-Modified` y `304`; `HEAD` responde con las mismas cabeceras y
   sin cuerpo. Los estáticos usan `Cache-Control: no-cache` (revalidan siempre)
@@ -159,7 +161,7 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
   servidor la usa como respaldo para los usuarios que no han guardado la suya:
   esa clave es compartida y la cuota diaria (25 peticiones/día) también, así
   que el contador que ve cada usuario incluye el consumo de los demás.
-- **Cada usuario tiene su propia contabilidad aislada**: al registrar una cuenta nueva se parte del plan base vacío; al cerrar sesión se borran el estado en memoria y su copia local, y nadie hereda los datos de otro usuario. Si la sesión caduca (401) con cambios aún sin sincronizar, la copia local se conserva para recuperarla tras volver a entrar. Los tickers de Mercado y la clave de Alpha Vantage también son por usuario.
+- **Cada usuario tiene su propia contabilidad aislada**: al registrar una cuenta nueva se parte del plan base vacío; al cerrar sesión se borran el estado en memoria y su copia local (si hay cambios sin sincronizar, antes pregunta), y nadie hereda los datos de otro usuario. Si la sesión caduca (401) con cambios aún sin sincronizar, la copia local se conserva para recuperarla tras volver a entrar. Los tickers de Mercado y la clave de Alpha Vantage también son por usuario.
 - **Tu cuenta es tuya**: puedes cambiar la contraseña (cierra las demás sesiones) o eliminar tu cuenta y todos tus datos desde el pie de la app.
 - **Demo**: siempre la última en la lista de acceso; entrar crea o restablece
   sus 6 meses de datos sin pedir contraseña ni tocar a otros usuarios.
@@ -209,7 +211,7 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 - **Asistente de inicio**: crea tu asiento de apertura (efectivo + banco − deudas = capital inicial).
 - **Libro diario**: asientos con N líneas, validación `Debe = Haber`, edición, borrado, filtros y búsqueda (paginado de 50 en 50).
 - **Libro mayor**: movimientos y saldo acumulado por cuenta, con naturaleza deudora/acreedora.
-- **Plan de cuentas**: 5 familias (Activo, Pasivo, Patrimonio, Ingreso, Gasto), crear/editar/archivar (archivar oculta la cuenta pero su saldo sigue contando).
+- **Plan de cuentas**: 5 familias (Activo, Pasivo, Patrimonio, Ingreso, Gasto), crear/editar/archivar (archivar oculta la cuenta pero su saldo sigue contando; los asientos que la usan la conservan al editarlos).
 - **Informes**: balance general y PyG lado a lado, evolución diaria de activos
   y pasivos (con gráficas plegables), balance de comprobación (con CSV).
 - **Herramientas**: Mercado (gráficas de tickers con tu clave gratuita de
@@ -247,6 +249,7 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 - Ninguna línea mezcla debe y haber.
 - Los importes admiten como máximo **dos decimales**: la base de datos guarda
   céntimos enteros y el servidor rechaza el resto en lugar de redondearlo.
+- El máximo por importe es **9.999.999.999.999,99**.
 - Activo y Gasto son de naturaleza **deudora** (suben por el debe); Pasivo, Patrimonio e Ingreso, **acreedora** (suben por el haber).
 - Ecuación verificada en vivo: `Activo = Pasivo + Patrimonio + (Ingresos − Gastos)`.
 
@@ -310,7 +313,7 @@ packaging/macos/          — Launcher.sh + build.sh (.app + .dmg sin dependenci
 packaging/windows/        — launcher.py + update_run.py + build.ps1 + installer.iss (Inno Setup)
 packaging/update-common.sh — firma, descarga y versiones comunes a macOS/Linux
 Dockerfile, compose.yaml, Caddyfile — despliegue
-.github/workflows/       — CI (5 suites + node), release + packaging-macos/-linux/-windows (tags v*)
+.github/workflows/       — CI (suites de Python y node), release + packaging-macos/-linux/-windows (tags v*)
 docs/                     — capturas y notas de operación redactadas (la web se mantiene en la rama `docs`)
 ```
 
@@ -330,8 +333,8 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
 | GET | `/api/sessions` | Sesiones propias (sin exponer tokens) |
 | POST | `/api/sessions/rotate` | Cierra todas las sesiones salvo la actual |
-| GET | `/api/data` | Datos contables del usuario (importes en decimal) |
-| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales) |
+| GET | `/api/data` | Datos contables del usuario (importes en decimal). Si lo guardado está dañado, `500` con `code: "data_unreadable"` |
+| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes) |
 | DELETE | `/api/data` | Borra todos tus datos contables y tu historial de versiones |
 | GET | `/api/data/snapshots` | Metadatos del historial (fecha, motivo, tamaño; sin el blob) |
 | POST | `/api/data/snapshots` | `{reason: "import"}` copia explícita del estado actual antes de importar |
@@ -433,7 +436,7 @@ con tags `X.Y.Z`, `X.Y` y `latest`), generan los `.dmg` de macOS (Intel y ARM),
 el instalador y los zips de Windows, y crean la Release con notas y comandos de despliegue:
 
 ```bash
-git tag -a v1.3.0 -m "NeverRed v1.3.0" && git push origin v1.3.0
+git tag -a vX.Y.Z -m "NeverRed vX.Y.Z" && git push origin vX.Y.Z
 ```
 
 Antes del tag: deja el árbol limpio (`git status`) y actualiza este README si
