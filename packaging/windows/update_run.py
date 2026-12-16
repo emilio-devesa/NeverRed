@@ -359,7 +359,9 @@ def build_update_cmd(target, old, stage, data, relauncher, remote):
     oldname = os.path.basename(old)
     cmd = os.path.join(data, "update.cmd")
     os.makedirs(data, exist_ok=True)
-    with open(cmd, "w", encoding="utf-8", newline="\r\n") as f:
+    # newline="": el texto ya lleva CRLF. Traducirlo otra vez dejaba CR CR LF y
+    # cmd abortaba a medio cambio, sin reabrir nada (D-67).
+    with open(cmd, "w", encoding="utf-8", newline="") as f:
         f.write(
             "@echo off\r\n"
             "rem NeverRed — intercambio de actualización (creado por NeverRed-Update).\r\n"
