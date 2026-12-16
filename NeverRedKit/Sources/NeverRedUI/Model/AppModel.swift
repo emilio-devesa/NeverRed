@@ -2,6 +2,7 @@ import Foundation
 import NeverRedCore
 import NeverRedMarket
 import NeverRedStore
+import NeverRedTelemetry
 import Observation
 
 /// Estado de la app. Las vistas leen de aquí y nunca tocan el disco.
@@ -48,6 +49,7 @@ public final class AppModel {
     let navigator: Navigator
     let market: MarketModel
     let lock: AppLock
+    let telemetry: TelemetryModel
 
     private let store: LedgerStore?
     private let now: @Sendable () -> Date
@@ -60,8 +62,10 @@ public final class AppModel {
     ///   - store: `nil` si el sistema no da una carpeta de datos.
     ///   - market: cotizaciones, aparte de la contabilidad.
     ///   - lock: bloqueo de la app; `nil` es el de este dispositivo.
+    ///   - telemetry: `nil` si la compilación no lleva receptor.
     init(
         store: LedgerStore?, market: MarketStore? = nil, lock: AppLock? = nil,
+        telemetry: TelemetryStore? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         timeZone: @escaping @Sendable () -> TimeZone = { .current }
     ) {
@@ -74,6 +78,7 @@ public final class AppModel {
         self.market = MarketModel(store: market, now: now)
         self.lock =
             lock ?? AppLock(setting: DefaultsLockSetting(), authenticator: SystemAuthenticator())
+        self.telemetry = TelemetryModel(store: telemetry)
     }
 
     /// Modelo con los datos reales del dispositivo.
@@ -86,7 +91,8 @@ public final class AppModel {
                     .appending(path: "neverred-test-\(name)", directoryHint: .isDirectory)
                 // Tampoco salen a la red ni usan el llavero.
                 let market = MarketStore(
-                    directory: directory, vault: FileVault(directory: directory),
+                    directory: directory,
+                    vault: FileVault(directory: directory, key: .alphaVantage),
                     transport: DemoTransport(), minimumGap: 0.5)
                 // Sin guion, se usa la identificación real.
                 let lock = AppLock(
@@ -95,21 +101,69 @@ public final class AppModel {
                         ?? SystemAuthenticator(),
                     grace: .seconds(3))
                 return AppModel(
-                    store: LedgerStore(directory: directory), market: market, lock: lock)
+                    store: LedgerStore(directory: directory), market: market, lock: lock,
+                    telemetry: testTelemetry(
+                        environment["NEVERRED_TEST_TELEMETRY"], directory: directory))
             }
         #endif
         guard let directory = try? LedgerStore.standardDirectory() else {
             return AppModel(store: nil)
         }
         #if os(iOS)
-            let vault = KeychainVault()
+            let vault = KeychainVault(key: .alphaVantage)
+            let identity = KeychainVault(key: .telemetry)
         #else
-            let vault = FileVault(directory: directory)
+            let vault = FileVault(directory: directory, key: .alphaVantage)
+            let identity = FileVault(directory: directory, key: .telemetry)
         #endif
         return AppModel(
             store: LedgerStore(directory: directory),
-            market: MarketStore(directory: directory, vault: vault))
+            market: MarketStore(directory: directory, vault: vault),
+            telemetry: telemetryStore(directory: directory, vault: identity))
     }
+
+    /// `nil` si la compilación no lleva receptor.
+    private static func telemetryStore(
+        directory: URL, vault: any KeyVault,
+        transport: any TelemetryTransport = NetworkTelemetryTransport()
+    ) -> TelemetryStore? {
+        let host = Bundle.main.object(forInfoDictionaryKey: "NeverRedTelemetryHost") as? String
+        return TelemetryDestination(host: host).map {
+            TelemetryStore(
+                directory: directory, vault: vault, destination: $0, transport: transport,
+                version: version, platform: platform)
+        }
+    }
+
+    private static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    }
+
+    private static var platform: String {
+        #if os(iOS)
+            "iOS"
+        #else
+            "macOS"
+        #endif
+    }
+
+    #if DEBUG
+        /// En las pruebas no hay telemetría, salvo que se pida: «demo» simula un
+        /// receptor y «real» usa el de la compilación, solo para probar a mano.
+        private static func testTelemetry(_ mode: String?, directory: URL) -> TelemetryStore? {
+            let vault = FileVault(directory: directory, key: .telemetry)
+            switch mode {
+            case "demo":
+                return TelemetryDestination(host: "receptor.example").map {
+                    TelemetryStore(
+                        directory: directory, vault: vault, destination: $0,
+                        transport: DemoTelemetryTransport(), version: version, platform: platform)
+                }
+            case "real": return telemetryStore(directory: directory, vault: vault)
+            default: return nil
+            }
+        }
+    #endif
 
     var ledger: Ledger { document.ledger }
     var timeZone: TimeZone { currentTimeZone() }
@@ -134,12 +188,15 @@ public final class AppModel {
             case .firstLaunch:
                 // El llavero del iPhone conserva la clave aunque se borre la app.
                 try? await market.eraseAll()
+                try? await telemetry.eraseAll()
                 phase = .welcome
             case .loaded(let document):
                 lastExport = await store.lastExport()
+                await telemetry.open()
                 show(document)
             case .recovered(let document, let snapshot):
                 lastExport = await store.lastExport()
+                await telemetry.open()
                 show(document)
                 notice = .recovered(snapshot.createdAt)
             case .unrecoverable:
@@ -259,6 +316,7 @@ extension AppModel {
         } else {
             try await replace(with: imported)
         }
+        telemetry.record(.ledgerImported)
     }
 
     /// Vuelve a una copia. El estado actual queda guardado como otra.
@@ -289,8 +347,9 @@ extension AppModel {
                 return .failure(.store(.notOpen))
             }
             do {
-                // Va antes: si la clave no se puede borrar, no se da por hecho.
+                // Van antes: si una clave no se puede borrar, no se da por hecho.
                 try await self.market.eraseAll()
+                try await self.telemetry.eraseAll()
             } catch {
                 return .failure(.store(.writeFailed(isDiskFull: false)))
             }
@@ -329,6 +388,7 @@ extension AppModel {
 
     func recordExport() async {
         lastExport = await store?.recordExport()
+        telemetry.record(.ledgerExported)
     }
 
     /// Días desde la última exportación, o `nil` si no consta ninguna.
@@ -380,12 +440,14 @@ extension AppModel {
             }
         }
         navigator.showInJournal(day)
+        if id == nil { telemetry.record(.entryCreated) }
     }
 
     func removeEntry(_ id: Entry.ID) async throws(ChangeError) {
         try await change { document throws(LedgerError) in
             try document.ledger.removeEntry(id)
         }
+        telemetry.record(.entryRemoved)
     }
 
     func updateProfile(name: String, currency: CurrencyCode) async throws(ChangeError) {
@@ -469,7 +531,10 @@ extension AppModel {
         let count = try await change { document throws(LedgerError) in
             try document.ledger.generateRecurring(in: month).count
         }
-        if count > 0 { navigator.showInJournal(today) }
+        if count > 0 {
+            navigator.showInJournal(today)
+            telemetry.record(.recurringGenerated)
+        }
         return count
     }
 }

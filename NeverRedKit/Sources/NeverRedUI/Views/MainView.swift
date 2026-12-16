@@ -1,4 +1,5 @@
 import NeverRedCore
+import NeverRedTelemetry
 import SwiftUI
 
 /// Secciones de la app: pestañas en el iPhone y barra lateral en el Mac.
@@ -52,6 +53,14 @@ struct MainView: View {
                 } message: {
                     Text(.lockOffText)
                 }
+        }
+        .background { Color.clear.accessibilityHidden(true).modifier(TelemetryQuestion()) }
+        .task(id: model.telemetry.isOn) { await model.telemetry.run() }
+        .onChange(of: navigator.section, initial: true) { _, section in
+            model.telemetry.record(TelemetryEvent(section))
+        }
+        .onChange(of: navigator.openAccountLedgers) { old, new in
+            if new > old { model.telemetry.record(.accountLedgerViewed) }
         }
         .alert(
             Text(noticeTitle), isPresented: isShowingNotice, presenting: model.notice

@@ -11,5 +11,14 @@ PRODUCT_NAME = NeverRed
 SWIFT_VERSION = 6.0
 SWIFT_TREAT_WARNINGS_AS_ERRORS = YES
 GENERATE_INFOPLIST_FILE = YES
+// Solo lo que Xcode no sabe generar.
+INFOPLIST_FILE = Config/Info.plist
+
+// Equipo que recibe la telemetría, sin «https://». Se escribe una vez en
+// Config/Telemetry.local.xcconfig, que Git ignora:
+//   TELEMETRY_HOST = receptor.example
+// Sin él, la app no pregunta, no cuenta y no envía nada.
+TELEMETRY_HOST =
+#include? "Telemetry.local.xcconfig"
 ALWAYS_SEARCH_USER_PATHS = NO
 ENABLE_USER_SCRIPT_SANDBOXING = YES

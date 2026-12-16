@@ -1,5 +1,6 @@
 import Foundation
 import NeverRedCore
+import NeverRedStore
 
 /// Último dato descargado de un valor.
 public struct MarketQuote: Equatable, Sendable, Identifiable, Codable {

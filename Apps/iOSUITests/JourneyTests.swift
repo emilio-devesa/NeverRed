@@ -19,10 +19,15 @@ final class JourneyTests: XCTestCase {
 
     /// - Parameter lock: qué pasa con cada identificación simulada: «0» se
     ///   cancela y «1» se acepta. Al acabarse, se acepta siempre.
-    private func launch(largeText: Bool = false, lock: String = "") -> XCUIApplication {
+    /// - Parameter telemetry: con un receptor simulado, que deja el alta
+    ///   pendiente la primera vez y la aprueba la segunda.
+    private func launch(
+        largeText: Bool = false, lock: String = "", telemetry: Bool = false
+    ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["NEVERRED_TEST_STORE"] = store
         app.launchEnvironment["NEVERRED_TEST_LOCK"] = lock
+        if telemetry { app.launchEnvironment["NEVERRED_TEST_TELEMETRY"] = "demo" }
         app.launchArguments = ["-AppleLanguages", "(es)", "-AppleLocale", "es_ES"]
         if largeText {
             app.launchArguments += [
@@ -521,6 +526,75 @@ final class JourneyTests: XCTestCase {
         XCTAssertFalse(app.tabBars.firstMatch.exists)
     }
 
+    /// Pregunta una vez, al abrir la app por segunda vez, y Ajustes dice la verdad.
+    func testTelemetry() throws {
+        var app = launch(telemetry: true)
+        XCTAssertTrue(element("welcome.start", in: app).waitForExistence(timeout: 10))
+        finishWelcome(in: app)
+        let question = app.alerts["¿Quieres enviar datos de uso?"]
+        XCTAssertFalse(question.waitForExistence(timeout: 2))
+        app.terminate()
+
+        app = launch(telemetry: true)
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        capture("80 pregunta")
+        question.buttons["Sí, enviar"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        app.buttons["Ajustes"].tap()
+        let state = element("telemetry.state", in: app)
+        for _ in 0..<8 where !(state.exists && state.isHittable) { app.swipeUp() }
+        XCTAssertEqual(state.label, "Pendiente de aprobación")
+        capture("81 pendiente")
+        // Al volver a la pantalla hay algo que contar.
+        app.buttons["Cancelar"].tap()
+        app.tabBars.buttons["Diario"].tap()
+        app.tabBars.buttons["Inicio"].tap()
+        app.buttons["Ajustes"].tap()
+        tap("telemetry.send", in: app)
+        expectation(
+            for: NSPredicate(format: "label BEGINSWITH 'Último envío'"), evaluatedWith: state)
+        waitForExpectations(timeout: 5)
+        capture("82 enviada")
+        try app.performAccessibilityAudit(for: Self.audits)
+
+        let toggle = app.switches.matching(identifier: "settings.telemetry").firstMatch
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(state.waitForNonExistence(timeout: 5))
+        app.terminate()
+
+        // Ya está respondida.
+        app = launch(telemetry: true)
+        XCTAssertTrue(app.navigationBars["Hola, Ana"].waitForExistence(timeout: 10))
+        XCTAssertFalse(question.waitForExistence(timeout: 2))
+    }
+
+    /// Con la letra más grande y el bloqueo, la pregunta espera y se puede leer.
+    func testTelemetryQuestionWithLargeTextAndLock() throws {
+        var app = launch(largeText: true)
+        tap("welcome.skip", in: app)
+        XCTAssertTrue(app.navigationBars["Hola"].waitForExistence(timeout: 5))
+        enableLock(in: app)
+        app.terminate()
+
+        app = launch(largeText: true, lock: "0", telemetry: true)
+        let unlock = element("lock.unlock", in: app)
+        XCTAssertTrue(unlock.waitForExistence(timeout: 10))
+        let question = app.alerts["¿Quieres enviar datos de uso?"]
+        XCTAssertFalse(question.waitForExistence(timeout: 2))
+        unlock.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        capture("83 pregunta con letra grande")
+        let no = question.buttons["Ahora no"]
+        for _ in 0..<6 where !no.isHittable { question.swipeUp() }
+        no.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        app.buttons["Ajustes"].tap()
+        let toggle = app.switches.matching(identifier: "settings.telemetry").firstMatch
+        for _ in 0..<12 where !(toggle.exists && toggle.isHittable) { app.swipeUp() }
+        XCTAssertEqual(toggle.value as? String, "0")
+        capture("84 ajuste con letra grande")
+    }
+
     /// Exportar a Archivos, cambiar algo, importar, volver a la copia y borrar.
     func testBackupImportRestoreAndErase() throws {
         let app = launch()
@@ -629,6 +703,8 @@ final class JourneyTests: XCTestCase {
     private func open(_ fileName: String, in app: XCUIApplication) {
         let file = app.cells.matching(NSPredicate(format: "label CONTAINS %@", fileName)).firstMatch
         XCTAssertTrue(file.waitForExistence(timeout: 10), fileName)
+        // Quedan archivos de otras pasadas y la barra del panel puede taparlo.
+        for _ in 0..<8 where file.frame.maxY > app.frame.maxY - 120 { app.swipeUp() }
         file.tap()
     }
 

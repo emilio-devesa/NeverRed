@@ -15,6 +15,6 @@ CODE_SIGN_INJECT_BASE_ENTITLEMENTS[config=Release] = NO
 
 // Aísla los datos en el contenedor de la app, aparte de la carpeta de 2.9.1.
 // Otros permisos: los archivos que elige el usuario y las conexiones salientes,
-// que solo usan las cotizaciones de mercado.
+// para las cotizaciones de mercado y la telemetría opcional.
 // No usar ENABLE_APP_SANDBOX: se pierde en Release con el ajuste anterior.
 CODE_SIGN_ENTITLEMENTS = Config/macOS.entitlements

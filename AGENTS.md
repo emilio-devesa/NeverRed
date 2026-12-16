@@ -39,19 +39,16 @@ The rewrite specification is `~/Desktop/NeverRed/NeverRed-v3.0.0.md`, outside th
 
 - `NeverRed.xcodeproj`: the app targets and shared schemes `NeverRed-iOS` and `NeverRed-macOS`. Xcode detects new files in `Apps/` and `Config/` without changing the project file.
 - `Apps/iOS/`, `Apps/macOS/`: entry point and platform integration of each app.
-- `Apps/iOSUITests/`: interface tests of the iPhone app. They use a temporary store (`NEVERRED_TEST_STORE`) and a simulated identification (`NEVERRED_TEST_LOCK`) that only debug builds accept.
-- `Config/`: build settings (`Shared`, `iOS` and `macOS` `.xcconfig`) and the Mac entitlements. Change settings here, not in the Xcode editor.
+- `Apps/iOSUITests/`: interface tests of the iPhone app. They use a temporary store (`NEVERRED_TEST_STORE`), a simulated identification (`NEVERRED_TEST_LOCK`) and a simulated telemetry receiver (`NEVERRED_TEST_TELEMETRY=demo`) that only debug builds accept. The value `real` contacts the real receiver: only for manual tests that the user requests.
+- `Config/`: build settings (`Shared`, `iOS` and `macOS` `.xcconfig`), the `Info.plist` keys that Xcode cannot generate and the Mac entitlements. Change settings here, not in the Xcode editor.
 - `NeverRedKit/`: single local Swift package with the shared modules and their tests.
   - `NeverRedCore`: accounting domain. Imports no UI framework and performs no disk or network access.
-  - `NeverRedStore`: document on the device, snapshots and recovery. `LedgerStore` is the only code that touches those files.
+  - `NeverRedStore`: document on the device, snapshots and recovery. `LedgerStore` is the only code that touches those files. It also has `KeyVault`, which stores the keys of the other modules.
   - `NeverRedMarket`: Alpha Vantage client, downloaded prices, quota and the user's key. `MarketStore` is the only code that touches those files.
-  - `NeverRedUI`: SwiftUI views and the String Catalog.
+  - `NeverRedTelemetry`: consent, hourly counts, identity, signing and sending. `TelemetryStore` is the only code that touches those files.
+  - `NeverRedUI`: SwiftUI views, the String Catalog and the privacy manifest.
 - `scripts/check.sh`: complete local check (see section 9).
-- `scripts/generate-fixtures.sh`: regenerates the parity cases in the `Fixtures` folders of `NeverRedCoreTests`, `NeverRedStoreTests` and `NeverRedMarketTests` by running the 2.9.1 code from the `v2.9.1` tag. It needs Node.js, Python 3 and Xcode.
-
-Add this module to `NeverRedKit` in the phase that needs it, not before:
-
-- `NeverRedTelemetry`: consent, queue, aggregation, signing and sending.
+- `scripts/generate-fixtures.sh`: regenerates the parity cases in the `Fixtures` folders of `NeverRedCoreTests`, `NeverRedStoreTests`, `NeverRedMarketTests` and `NeverRedTelemetryTests` by running the 2.9.1 code from the `v2.9.1` tag. It needs Node.js, Python 3 and Xcode.
 
 ### Product decisions
 
@@ -143,9 +140,23 @@ Approved on 2026-12-15 with phase F4d. Do not change them without approval.
 - **Limits:** it hides what is on screen, it does not encrypt the data. Settings says so.
 - **Permissions:** only the Face ID usage text on the iPhone. The Mac needs no new entitlement.
 
+### Telemetry decisions
+
+Approved on 2026-12-15 and 2026-12-16 with phase F5. Do not change them without approval.
+
+- **Destination:** always the same host, in `Config/Telemetry.local.xcconfig` (`TELEMETRY_HOST`, without `https://`), which Git ignores. Every build puts it in the `Info.plist` of the app, where anyone can read it. Without it, the app does not ask, count or send, and Settings does not show the section.
+- **Consent:** asked once, the second time the app opens, with both answers equally visible and never over the lock screen. It can be changed in Settings.
+- **What is sent:** how many times 12 functions are used per UTC hour, the app version, the platform (`iOS` or `macOS`) and a random installation identifier. Nothing else, and nothing from before the consent.
+- **Sending:** only while the app is open, on opening and every 15 minutes. Failures are spaced up to one hour. Counts that cannot be sent are deleted after 90 days.
+- **Whole hours:** the receiver replaces the counts of an hour, it does not add them. Always send the total of the hour, and delete it only after a confirmed `200`.
+- **Turning it off:** deletes the counts, the identifier and the key. Turning it on again is a new installation that needs approval. What was already sent stays in the receiver, and Settings says so. «Borrar todo» does the same and asks again.
+- **Key:** on the iPhone, in the Keychain as an item that stays on the device. On the Mac, in a private file (`0600`) excluded from Time Machine, like the Alpha Vantage key.
+- **Storage:** in `Telemetry/`, next to `Ledger/`. It is not in the export, the snapshots or the device backup.
+- **Privacy manifest:** `PrivacyInfo.xcprivacy` declares this data and the system APIs that need a reason. Update it when either changes.
+
 ### Intentional differences from 2.9.1
 
-Approved on 2026-12-15 with phases F1, F3a, F3b, F3c, F4a, F4b, F4c and F4d. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift`, `AppModelTests.swift`, `AccountsTests.swift`, `ReportsTests.swift`, `ExportCoderTests.swift`, `DataTests.swift`, `SimulationsTests.swift`, `SimulationDraftTests.swift`, `AlphaVantageTests.swift`, `MarketStoreTests.swift`, `MarketModelTests.swift`, `AppLockTests.swift`, `NavigationTests.swift` and `JourneyTests.swift` cover them, except the chart colors. They are not parity failures: do not restore the old behavior.
+Approved on 2026-12-15 with phases F1, F3a, F3b, F3c, F4a, F4b, F4c, F4d and F5. `DifferencesTests.swift`, `MoneyTests.swift`, `LedgerTests.swift`, `StartingLedgerTests.swift`, `DraftTests.swift`, `AppModelTests.swift`, `AccountsTests.swift`, `ReportsTests.swift`, `ExportCoderTests.swift`, `DataTests.swift`, `SimulationsTests.swift`, `SimulationDraftTests.swift`, `AlphaVantageTests.swift`, `MarketStoreTests.swift`, `MarketModelTests.swift`, `AppLockTests.swift`, `TelemetryStoreTests.swift`, `TelemetryModelTests.swift`, `ContractTests.swift`, `NavigationTests.swift` and `JourneyTests.swift` cover them, except the chart colors. They are not parity failures: do not restore the old behavior.
 
 - **Order within a day:** by entry number. 2.9.1 uses the identifier, which is random. Only the intermediate running balances of that day change.
 - **Typed amounts:** `12,50`, `12.50` and `1.234,56` are valid. `1.234` is rejected as ambiguous, and scientific notation is not accepted.
@@ -175,6 +186,9 @@ Approved on 2026-12-15 with phases F1, F3a, F3b, F3c, F4a, F4b, F4c and F4d. `Di
 - **Impossible market prices:** negative and zero prices are discarded. 2.9.1 accepts them.
 - **Several expired symbols:** all of them are renewed on entering. 2.9.1 renews only the first one.
 - **Optional lock:** 2.9.1 has none.
+- **Telemetry without consent:** nothing is created or sent. 2.9.1 registers the installation in the receiver even without it.
+- **Rejected telemetry batch:** it is discarded and the next ones are sent. In 2.9.1 it blocks the queue.
+- **Telemetry events:** `csv_importado`, `demo_entrada` and `conflicto_409` are not counted, because those functions do not exist here.
 
 ### Coexistence with 2.9.1
 
@@ -182,7 +196,7 @@ Both versions can be installed on the same Mac and share the GitHub repository.
 
 - The 2.9.1 updaters read `releases/latest`. A native release must never become the latest release of the repository: publish it as a pre-release or explicitly not as latest, and verify it afterwards. Otherwise 2.9.1 users would be offered an incompatible app as an update.
 - 2.9.1 for macOS uses the bundle identifier `com.neverred.app` and stores its data in `~/Library/Application Support/NeverRed`. The native app must use a different identifier and must never read, write or delete that directory. Data moves only through export and import.
-- The monitor only recognizes the platforms `macOS`, `Linux` and `Windows`. It accepts data from an iPhone but shows it as `desconocida` until `monitor` is changed and deployed.
+- The monitor recognizes the platforms `macOS`, `iOS`, `Linux` and `Windows`; `iOS` since 2026-12-16, in the `monitor` branch and in the deployed copy. It shows any other as `desconocida`.
 
 ### Technical constraints
 
@@ -539,7 +553,7 @@ Real user data must never be used as a disposable test environment.
 - Never expose credentials, API keys, personal data or private configuration in source code, logs, error messages, documentation or build artifacts.
 - Store accounting data in the app container, never in shared documents or synchronized folders. Apply iOS file protection to data, snapshots and temporary files.
 - Do not enable iCloud, Handoff or any other synchronization of accounting data. Device backups do include it: do not exclude the data directory, and tell the user that an iCloud backup carries it.
-- Store the Alpha Vantage key and the telemetry private key in the Keychain as items that stay on the device, not in `UserDefaults`, exports or logs. The only exception is the Alpha Vantage key on the Mac (see «Market decisions» in section 2). Verify that they remain accessible after reinstalling or updating the app on both platforms.
+- Store the Alpha Vantage key and the telemetry private key in the Keychain as items that stay on the device, not in `UserDefaults`, exports or logs. The only exceptions are both keys on the Mac (see «Market decisions» and «Telemetry decisions» in section 2). Verify that they remain accessible after reinstalling or updating the app on both platforms.
 - The Mac app has no signing identity. Tests on 2026-12-15 showed that an update keeps access to the sandbox container, but the data protection Keychain is unavailable (`-34018`) and reading a login Keychain item saved by the previous version blocks on a system prompt. Agree on a solution before storing any other secret on the Mac, and never read the Keychain on the main thread.
 - Biometric lock must offer the system passcode as an alternative and must hide accounting content in the app switcher while locked.
 - Use `os.Logger` with private redaction. Never log amounts, descriptions, account names, the installation identifier or keys.

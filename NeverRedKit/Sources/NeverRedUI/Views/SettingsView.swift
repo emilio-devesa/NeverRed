@@ -42,6 +42,7 @@ struct SettingsForm: View {
             }
             DataSection(fileRequest: $fileRequest)
             LockSection()
+            TelemetrySection()
             EraseSection(fileRequest: $fileRequest)
         }
         .modifier(FileActions(request: $fileRequest))

@@ -3,4 +3,5 @@
 // Pruebas de interfaz de la app de iPhone. No se publican.
 PRODUCT_BUNDLE_IDENTIFIER = io.github.emilio-devesa.neverred.uitests
 PRODUCT_NAME = NeverRed-iOSUITests
+INFOPLIST_FILE =
 TEST_TARGET_NAME = NeverRed-iOS

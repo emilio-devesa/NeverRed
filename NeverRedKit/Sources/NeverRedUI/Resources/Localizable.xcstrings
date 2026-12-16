@@ -4568,6 +4568,216 @@
         }
       }
     },
+    "telemetry.ask.no" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora no"
+          }
+        }
+      }
+    },
+    "telemetry.ask.text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayuda a mejorar NeverRed. Solo se envía cuántas veces usas cada función, con un identificador inventado para esta instalación. Nunca importes, textos ni nombres. Puedes cambiarlo en Ajustes."
+          }
+        }
+      }
+    },
+    "telemetry.ask.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quieres enviar datos de uso?"
+          }
+        }
+      }
+    },
+    "telemetry.ask.yes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sí, enviar"
+          }
+        }
+      }
+    },
+    "telemetry.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuenta cuántas veces por hora usas cada función, por ejemplo abrir el diario o crear un asiento. Nunca envía importes, textos ni nombres."
+          }
+        }
+      }
+    },
+    "telemetry.identifier" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los conteos van con la versión de la app, el sistema y un identificador inventado para esta instalación."
+          }
+        }
+      }
+    },
+    "telemetry.offHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al desactivarla se borran de este dispositivo los conteos y el identificador. Lo ya enviado se queda en el receptor."
+          }
+        }
+      }
+    },
+    "telemetry.problem.offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido conectar. Se volverá a intentar."
+          }
+        }
+      }
+    },
+    "telemetry.problem.refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El receptor ha respondido con un error. Se volverá a intentar."
+          }
+        }
+      }
+    },
+    "telemetry.problem.storage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se han podido leer o guardar los datos de la telemetría."
+          }
+        }
+      }
+    },
+    "telemetry.send" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar ahora"
+          }
+        }
+      }
+    },
+    "telemetry.state" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estado"
+          }
+        }
+      }
+    },
+    "telemetry.state.never" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no se ha enviado nada"
+          }
+        }
+      }
+    },
+    "telemetry.state.pending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendiente de aprobación"
+          }
+        }
+      }
+    },
+    "telemetry.state.rejected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechazada: no se cuenta ni se envía nada"
+          }
+        }
+      }
+    },
+    "telemetry.state.sending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviando…"
+          }
+        }
+      }
+    },
+    "telemetry.state.sent" : {
+      "comment" : "date: día y hora del último envío aceptado",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Último envío: %(date)@"
+          }
+        }
+      }
+    },
+    "telemetry.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telemetría"
+          }
+        }
+      }
+    },
+    "telemetry.toggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar datos de uso"
+          }
+        }
+      }
+    },
     "tools.help" : {
       "extractionState" : "manual",
       "localizations" : {

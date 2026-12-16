@@ -25,13 +25,19 @@ let package = Package(
         // Cotizaciones: proveedor, datos descargados, cuota y clave del usuario.
         .target(
             name: "NeverRedMarket",
-            dependencies: ["NeverRedCore"],
+            dependencies: ["NeverRedCore", "NeverRedStore"],
+            swiftSettings: strict
+        ),
+        // Telemetría opcional: permiso, conteos, firma y envío.
+        .target(
+            name: "NeverRedTelemetry",
+            dependencies: ["NeverRedStore"],
             swiftSettings: strict
         ),
         // Vistas SwiftUI y textos compartidos por iPhone y Mac.
         .target(
             name: "NeverRedUI",
-            dependencies: ["NeverRedCore", "NeverRedStore", "NeverRedMarket"],
+            dependencies: ["NeverRedCore", "NeverRedStore", "NeverRedMarket", "NeverRedTelemetry"],
             resources: [.process("Resources")],
             swiftSettings: strict
         ),
@@ -57,8 +63,15 @@ let package = Package(
             swiftSettings: strict
         ),
         .testTarget(
+            name: "NeverRedTelemetryTests",
+            dependencies: ["NeverRedTelemetry"],
+            // Casos generados por scripts/generate-fixtures.sh.
+            resources: [.copy("Fixtures")],
+            swiftSettings: strict
+        ),
+        .testTarget(
             name: "NeverRedUITests",
-            dependencies: ["NeverRedUI", "NeverRedMarket"],
+            dependencies: ["NeverRedUI", "NeverRedMarket", "NeverRedTelemetry"],
             swiftSettings: strict
         ),
     ],

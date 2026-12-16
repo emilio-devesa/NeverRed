@@ -1,6 +1,30 @@
 import Foundation
 
-/// Dónde se guarda la clave del usuario.
+/// Las claves que guarda la app.
+public enum StoredKey: Sendable {
+    /// La que escribe el usuario para las cotizaciones.
+    case alphaVantage
+    /// La que crea la app para firmar la telemetría, con su identificador.
+    case telemetry
+
+    fileprivate var path: String {
+        switch self {
+        case .alphaVantage: "Market/alpha-vantage-key"
+        case .telemetry: "Telemetry/identity"
+        }
+    }
+
+    #if os(iOS)
+        fileprivate var service: String {
+            switch self {
+            case .alphaVantage: "io.github.emilio-devesa.neverred.alpha-vantage"
+            case .telemetry: "io.github.emilio-devesa.neverred.telemetry"
+            }
+        }
+    #endif
+}
+
+/// Dónde se guarda una clave.
 public protocol KeyVault: Sendable {
     func read() throws -> String?
     func save(_ key: String) throws
@@ -15,8 +39,8 @@ public protocol KeyVault: Sendable {
 public struct FileVault: KeyVault {
     private let url: URL
 
-    public init(directory: URL) {
-        url = directory.appending(path: "Market/alpha-vantage-key")
+    public init(directory: URL, key: StoredKey) {
+        url = directory.appending(path: key.path)
     }
 
     public func read() throws -> String? {
@@ -39,7 +63,7 @@ public struct FileVault: KeyVault {
         let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         try file.write(contentsOf: Data(key.utf8))
         try file.synchronize()
-        // Fuera de las copias de Time Machine: se puede volver a escribir.
+        // Fuera de las copias de Time Machine: se puede volver a crear.
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try temporary.setResourceValues(values)
@@ -66,9 +90,7 @@ public struct FileVault: KeyVault {
 
         private let service: String
 
-        public init(service: String = "io.github.emilio-devesa.neverred.alpha-vantage") {
-            self.service = service
-        }
+        public init(key: StoredKey) { service = key.service }
 
         public func read() throws -> String? {
             var query = query

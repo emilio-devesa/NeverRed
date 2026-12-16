@@ -1,0 +1,83 @@
+{
+ "days": 90,
+ "envelopes": [
+  {
+   "canonical": "{\"aggregates\":[{\"count\":2,\"date\":\"2026-12-15\",\"event\":\"app_opened\",\"hour\":\"09\"}],\"client_stats\":{\"total_fails\":0,\"total_sends\":1},\"install_id\":\"0123456789abcdef0123456789abcdef\",\"platform\":\"iOS\",\"version\":\"3.0.0\"}",
+   "fails": 0,
+   "platform": "iOS",
+   "rows": [
+    [
+     "app_opened",
+     "2026-12-15",
+     "09",
+     2
+    ]
+   ],
+   "sends": 1,
+   "version": "3.0.0"
+  },
+  {
+   "canonical": "{\"aggregates\":[{\"count\":1000000,\"date\":\"2026-12-31\",\"event\":\"asiento_creado\",\"hour\":\"23\"},{\"count\":1,\"date\":\"2026-12-31\",\"event\":\"vista_inicio\",\"hour\":\"23\"},{\"count\":1,\"date\":\"2027-01-01\",\"event\":\"app_opened\",\"hour\":\"00\"}],\"client_stats\":{\"total_fails\":3,\"total_sends\":12},\"install_id\":\"0123456789abcdef0123456789abcdef\",\"platform\":\"macOS\",\"version\":\"3.0.0\"}",
+   "fails": 3,
+   "platform": "macOS",
+   "rows": [
+    [
+     "asiento_creado",
+     "2026-12-31",
+     "23",
+     1000000
+    ],
+    [
+     "vista_inicio",
+     "2026-12-31",
+     "23",
+     1
+    ],
+    [
+     "app_opened",
+     "2027-01-01",
+     "00",
+     1
+    ]
+   ],
+   "sends": 12,
+   "version": "3.0.0"
+  },
+  {
+   "canonical": "{\"aggregates\":[{\"count\":1,\"date\":\"2028-02-29\",\"event\":\"export_json\",\"hour\":\"00\"}],\"client_stats\":{\"total_fails\":0,\"total_sends\":2},\"install_id\":\"0123456789abcdef0123456789abcdef\",\"platform\":\"iOS\",\"version\":\"3.10.12-developm\"}",
+   "fails": 0,
+   "platform": "iOS",
+   "rows": [
+    [
+     "export_json",
+     "2028-02-29",
+     "00",
+     1
+    ]
+   ],
+   "sends": 2,
+   "version": "3.10.12-development.4"
+  }
+ ],
+ "events": [
+  "app_opened",
+  "asiento_creado",
+  "asiento_eliminado",
+  "conflicto_409",
+  "csv_importado",
+  "demo_entrada",
+  "export_json",
+  "import_json",
+  "recurrentes_generados",
+  "vista_cuentas",
+  "vista_diario",
+  "vista_herramientas",
+  "vista_informes",
+  "vista_inicio",
+  "vista_mayor"
+ ],
+ "installID": "0123456789abcdef0123456789abcdef",
+ "maximumAggregates": 500,
+ "maximumCount": 1000000,
+ "namespace": "neverred-telemetry-v1"
+}

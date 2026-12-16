@@ -1,4 +1,5 @@
 import Foundation
+import NeverRedStore
 import Testing
 
 @testable import NeverRedMarket
@@ -20,7 +21,8 @@ struct MarketStoreTests {
         _ directory: TemporaryDirectory, _ time: TestTime, _ transport: FakeTransport
     ) -> MarketStore {
         MarketStore(
-            directory: directory.url, vault: FileVault(directory: directory.url),
+            directory: directory.url,
+            vault: FileVault(directory: directory.url, key: .alphaVantage),
             transport: transport, now: { time.now }, timeZone: { .gmt },
             uptime: { time.uptime }, sleep: { time.wait($0) })
     }
@@ -163,7 +165,8 @@ struct MarketStoreTests {
         let time = time
         let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
         let store = MarketStore(
-            directory: directory.url, vault: FileVault(directory: directory.url),
+            directory: directory.url,
+            vault: FileVault(directory: directory.url, key: .alphaVantage),
             transport: transport, now: { time.now }, timeZone: { tokyo }, sleep: { time.wait($0) })
         try await store.saveKey("CLAVEDEPRUEBA")
         transport.answer("A", prices("1", "2"))
@@ -198,7 +201,7 @@ struct MarketStoreTests {
     /// Quitarla mientras una consulta espera turno impide que salga con ella.
     @Test func removingTheKeyStopsWaitingRequests() async throws {
         try await prepare("A")
-        let (time, vault) = (time, FileVault(directory: directory.url))
+        let (time, vault) = (time, FileVault(directory: directory.url, key: .alphaVantage))
         let store = MarketStore(
             directory: directory.url, vault: vault, transport: transport, now: { time.now },
             timeZone: { .gmt }, uptime: { time.uptime },
@@ -225,7 +228,7 @@ struct MarketStoreTests {
         // Cambiarla conserva los permisos y no deja restos.
         try await store.saveKey("OTRACLAVE1")
         #expect(try permissions(directory.key) == 0o600)
-        #expect(try FileVault(directory: directory.url).read() == "OTRACLAVE1")
+        #expect(try FileVault(directory: directory.url, key: .alphaVantage).read() == "OTRACLAVE1")
         #expect(
             try FileManager.default.contentsOfDirectory(atPath: directory.market.path).sorted()
                 == ["alpha-vantage-key", "market.json"])

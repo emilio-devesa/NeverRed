@@ -19,7 +19,8 @@ struct MarketModelTests {
     private func store(vault: (any KeyVault)? = nil) -> MarketStore {
         let clock = clock
         return MarketStore(
-            directory: directory.url, vault: vault ?? FileVault(directory: directory.url),
+            directory: directory.url,
+            vault: vault ?? FileVault(directory: directory.url, key: .alphaVantage),
             transport: transport, minimumGap: 0, now: { clock.now }, timeZone: { .gmt })
     }
 

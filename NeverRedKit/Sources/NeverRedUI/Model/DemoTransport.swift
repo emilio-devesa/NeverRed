@@ -2,6 +2,7 @@
     import Foundation
     import NeverRedCore
     import NeverRedMarket
+    import NeverRedTelemetry
 
     /// Proveedor simulado para las pruebas de interfaz, que nunca se conectan.
     /// No está en la versión publicada.
@@ -32,6 +33,21 @@
                     "\"\(CalendarDay.today(at: date, in: .gmt).iso)\": {\"4. close\": \"\(close)\"}"
             }
             return "{\"Time Series (Daily)\": {\(days.joined(separator: ","))}}"
+        }
+    }
+
+    /// Receptor simulado: deja el alta pendiente la primera vez y la aprueba en
+    /// la segunda.
+    actor DemoTelemetryTransport: TelemetryTransport {
+        private var enrollments = 0
+
+        func post(_ body: Data, to url: URL) async -> TelemetryResponse? {
+            guard url.lastPathComponent == "telemetry-enroll" else {
+                return TelemetryResponse(status: 200, body: Data(#"{"ok": true}"#.utf8))
+            }
+            enrollments += 1
+            let answer = enrollments == 1 ? "pending" : "approved"
+            return TelemetryResponse(status: 200, body: Data("{\"enroll\": \"\(answer)\"}".utf8))
         }
     }
 #endif

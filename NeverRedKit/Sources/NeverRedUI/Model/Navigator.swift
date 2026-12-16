@@ -76,6 +76,13 @@ final class Navigator {
     var loan = LoanDraft()
     var savings = SavingsDraft()
 
+    /// Cuántas cuentas hay abiertas, para saber cuándo se abre otra.
+    var openAccountLedgers: Int {
+        [homePath, journalPath, accountsPath, reportsPath, toolsPath].joined().count {
+            if case .account = $0 { true } else { false }
+        }
+    }
+
     init(month: CalendarMonth) {
         journal = JournalFilter(month: month)
     }
