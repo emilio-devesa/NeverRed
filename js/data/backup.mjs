@@ -75,7 +75,7 @@ export function createBackup(ctx) {
   }
 
   /** Lee el archivo sobre una copia. Lanza un Error con el motivo si no vale. */
-  function readImport(text) {
+  function readImport(text, notes) {
     let data;
     try { data = JSON.parse(text); } catch { throw new Error('No es un archivo JSON.'); }
     if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.entries)) {
@@ -96,7 +96,7 @@ export function createBackup(ctx) {
       seq: data.seq || data.entries.length + 1,
       budgets: (data.budgets && typeof data.budgets === 'object') ? data.budgets : {},
       recurring: Array.isArray(data.recurring) ? data.recurring : [],
-    });
+    }, notes);
     // La 2.9.2 y anteriores solo escribían la divisa dentro de `user` (D-50).
     next.user.currency = data.currency || (data.user && data.user.currency) || next.user.currency;
     const problem = validateDocument(payloadOf(next));
@@ -121,14 +121,14 @@ export function createBackup(ctx) {
   const counts = doc => `${plural(doc.accounts.length, 'cuenta', 'cuentas')} y ${plural(doc.entries.length, 'asiento', 'asientos')}`;
 
   /** Lo que trae el archivo y lo que se pierde, antes de confirmar (D-51). */
-  function importSummary(next, unsaved) {
+  function importSummary(next, unsaved, notes) {
     const dates = next.entries.map(e => e.date).sort();
     const range = dates.length
       ? `, del ${NR.fmtDateES(dates[0])} al ${NR.fmtDateES(dates[dates.length - 1])}` : '';
     return `El archivo contiene:
 • ${plural(next.accounts.length, 'cuenta', 'cuentas')}
 • ${plural(next.entries.length, 'asiento', 'asientos')}${range}
-• Divisa: ${next.user.currency}
+• Divisa: ${next.user.currency}${notes.length ? '\n\nAl leerlo se han corregido datos incompletos:\n• ' + notes.join('\n• ') : ''}
 
 Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardará una copia de lo que hay en el servidor, que podrás restaurar desde el historial.` +
       (unsaved ? '\n\n⚠️ Tienes cambios que no se han guardado en el servidor: se perderán y esa copia no los incluye.' : '');
@@ -158,8 +158,9 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
    *  dice su causa: solo se culpa al archivo si el problema está en él (D-53). */
   async function importJson(text) {
     const tell = message => ctx.showAlert(message, 'Importar');
+    const notes = [];
     let next;
-    try { next = readImport(text); }
+    try { next = readImport(text, notes); }
     catch (e) {
       await tell('Archivo no válido. ' + e.message + '\n\nTus datos no han cambiado.');
       return;
@@ -170,7 +171,7 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
     const saved = await ctx.sync.flush();
     // Una sesión caducada ya ha cerrado la contabilidad: no hay nada que tocar.
     if (!user || ctx.currentUser !== user) return;
-    if (!await ctx.showConfirm(importSummary(next, !saved), {
+    if (!await ctx.showConfirm(importSummary(next, !saved, notes), {
       title: 'Importar', ok: saved ? 'Sustituir mis datos' : 'Sustituir y perder los cambios',
     })) return;
     if (ctx.currentUser !== user) return;

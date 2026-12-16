@@ -21,7 +21,7 @@ export function createLedgerView(ctx) {
       rows.push(`<tr><td>—</td><td colspan="2">Saldo inicial</td><td class="num"></td><td class="num"></td><td class="num"><strong>${ctx.fmt(r.inicial)}</strong></td></tr>`);
     }
     for (const m of r.movs) {
-      if (q && !m.desc.toLowerCase().includes(q) && !m.date.includes(q)) continue;
+      if (q && !String(m.desc ?? '').toLowerCase().includes(q) && !m.date.includes(q)) continue;
       rows.push(`<tr><td>${ctx.esc(m.date)}</td><td>${ctx.esc(m.desc)}</td><td>${ctx.esc(acc.name)}</td>
         <td class="num">${m.d ? ctx.fmtNum(m.d) : ''}</td><td class="num">${m.h ? ctx.fmtNum(m.h) : ''}</td><td class="num"><strong>${ctx.fmt(m.run)}</strong></td></tr>`);
     }

@@ -37,6 +37,8 @@ Con una base de datos temporal y un servidor real:
     importarlo, crea una copia previa y reimportarlo no añade nada.
 13. Cuentas e informes (2.10.0): una cuenta archivada se restaura y el balance
     del mes en curso coincide con el acumulado.
+14. Datos antiguos (2.10.0): lo que hoy se rechaza se corrige al entrar, con
+    aviso, y se guarda en el servidor.
 
 ## Requisitos
 

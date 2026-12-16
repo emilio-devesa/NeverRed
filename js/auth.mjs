@@ -12,6 +12,7 @@ export function createAuth(ctx) {
   const welcomeModal = document.getElementById('welcomeModal');
 
   let quickUser = null;
+  let repaired = []; // correcciones hechas al cargar, para avisar (D-63)
   let damaged = null; // detalle del 500 `data_unreadable` (D-37)
   let resetToken = null;
   try { resetToken = new URLSearchParams(location.search).get('reset'); } catch { resetToken = null; }
@@ -321,12 +322,15 @@ export function createAuth(ctx) {
     }
     const hasServerData = server && ((server.accounts || []).length || (server.entries || []).length);
     if (hasServerData) {
-      ctx.state.accounts = server.accounts;
+      const notes = [];
+      repairDocument(server, notes);
+      ctx.state.accounts = server.accounts || [];
       ctx.state.entries = server.entries || [];
       ctx.state.seq = server.seq || ctx.state.entries.length + 1;
       ctx.state.budgets = (server.budgets && typeof server.budgets === 'object') ? server.budgets : {};
       ctx.state.recurring = Array.isArray(server.recurring) ? server.recurring : [];
       ctx.state.user = { name: ctx.currentUser.name, currency: server.currency || 'EUR' };
+      if (notes.length) { repaired = notes; ctx.save(); }
     } else {
       // Usuario sin datos en la BD: NUNCA hereda la contabilidad de otro usuario.
       // 1) caché local propia (si este usuario ya usó este navegador),
@@ -386,10 +390,14 @@ export function createAuth(ctx) {
     // Datos antiguos que las reglas actuales no admiten: se señalan al entrar,
     // antes de que un guardado los rechace, y siguen siendo visibles y editables.
     const problem = validateDocument(payloadOf(ctx.state));
-    if (problem && !ctx.sync.hasUnsaved()) {
-      ctx.showAlert('Tus datos contienen un elemento que hay que corregir: ' + problem +
+    const fixed = repaired.length
+      ? 'Tus datos venían de una versión anterior y se han corregido:\n• ' + repaired.join('\n• ') + '\n\nNo ha cambiado ningún importe.' : '';
+    if (fixed && !problem) ctx.showAlert(fixed, 'Datos corregidos');
+    if (problem && (fixed || !ctx.sync.hasUnsaved())) {
+      ctx.showAlert((fixed ? fixed + '\n\n' : '') + 'Tus datos contienen un elemento que hay que corregir: ' + problem +
         '\n\nHasta que lo corrijas, el servidor no aceptará cambios nuevos. No se ha borrado nada.', 'Revisa tus datos');
     }
+    repaired = [];
     // Copia local hecha sin conexión esperando decisión: se pregunta al entrar.
     if (ctx.sync.pendingConflict) {
       ctx.sync.conflict = ctx.sync.pendingConflict;

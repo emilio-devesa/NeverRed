@@ -32,6 +32,7 @@ from auth import (
     password_ok,
     public_user,
     token_hash,
+    repair_data,
     validate_data,
     verify_password,
 )
@@ -464,7 +465,7 @@ def _last_valid_snapshot(con, user_id):
         " WHERE user_id = ? ORDER BY created_at DESC, id DESC", (user_id,))
     for row in rows:
         try:
-            blob = parse_json_exact(row["data"])
+            blob = repair_data(parse_json_exact(row["data"]))
             if _blob_has_data(blob) and not validate_data(blob_to_api(blob)):
                 return {"id": row["id"], "created_at": row["created_at"],
                         "reason": row["reason"]}
@@ -1457,7 +1458,8 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
                          " Recarga la página e inténtalo de nuevo.",
                 "server": current, "etag": cur_etag})
         try:
-            blob = parse_json_exact(snap["data"])
+            # Una copia antigua puede tener lo que hoy se rechaza (D-63).
+            blob = repair_data(parse_json_exact(snap["data"]))
             api = blob_to_api(blob)
         except Exception:
             con.close()

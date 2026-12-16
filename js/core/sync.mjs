@@ -1,7 +1,7 @@
 /* NeverRed — guardado, sincronización y trabajo sin conexión (A-04.1).
  * La copia local nunca se borra si hay cambios pendientes; un 409 obliga a
  * decidir explícitamente qué copia se conserva. */
-import { fingerprint, payloadOf, validateDocument } from './document.mjs';
+import { fingerprint, payloadOf, repairDocument, validateDocument } from './document.mjs';
 
 const DEFAULT_DELAYS = { debounce: 800, retry: 2000, retryMax: 60000, request: 60000 };
 
@@ -366,7 +366,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   function bind() {
     document.getElementById('btnConflictReload').addEventListener('click', () => {
       if (!conflictData) return;
-      const s = conflictData.server;
+      const s = repairDocument(conflictData.server);
       const state = store.state;
       state.accounts = s.accounts || [];
       state.entries = s.entries || [];

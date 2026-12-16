@@ -88,7 +88,26 @@ const CASES = {
   'presupuesto de texto vacío': doc(d => { d.budgets.a1 = ''; }),
   'presupuestos en lista': doc(d => { d.budgets = []; }),
   'recurrentes null': doc(d => { d.recurring = null; }),
+  'asiento sin descripción (D-63)': doc(d => { delete d.entries[0].desc; }),
+  'descripción numérica (D-63)': doc(d => { d.entries[0].desc = 5; }),
+  'descripción vacía': doc(d => { d.entries[0].desc = ''; }),
+  'plantilla sin id (D-63)': doc(d => { delete d.recurring[0].id; }),
+  'plantilla con id null (D-63)': doc(d => { d.recurring[0].id = null; }),
+  'día booleano (D-63)': doc(d => { d.recurring[0].day = true; }),
+  'presupuesto huérfano (D-63)': doc(d => { d.budgets.zz = 5; }),
+  'id de cuenta con salto final (D-63)': doc(d => {
+    d.accounts[0].id = 'a1\n'; d.entries[0].lines[0].accountId = 'a1\n';
+    d.recurring[0].lines = d.entries[0].lines; d.budgets = { 'a1\n': 5 };
+  }),
+  'id de asiento con salto final (D-63)': doc(d => { d.entries[0].id = 'e1\n'; }),
+  'id de plantilla con salto final (D-63)': doc(d => { d.recurring[0].id = 'r1\n'; }),
+  'fecha con salto final (D-63)': doc(d => { d.entries[0].date = '2026-01-15\n'; }),
+  'fecha con cifras de otro alfabeto (D-63)': doc(d => { d.entries[0].date = '٢٠٢٦-01-15'; }),
+  'divisa con salto final (D-63)': doc(d => { d.currency = 'EUR\n'; }),
+  'marca con salto final (D-63)': doc(d => { d.recurring[0].lastRun = '2026-01\n'; }),
 };
+// Lo que aceptaba la 2.9.2 y ya no: tiene que repararse al cargar.
+const REPAIRABLE = Object.keys(CASES).filter(k => /\(D-63\)|D-29/.test(k) && !/alfabeto/.test(k));
 
 test('la interfaz acepta y rechaza lo mismo que validate_data()', () => {
   const out = execFileSync('python3', ['-B', '-c', [
@@ -105,6 +124,60 @@ test('la interfaz acepta y rechaza lo mismo que validate_data()', () => {
     assert.equal(mine === null, server[name] === null,
       `«${name}»: interfaz=${mine} · servidor=${server[name]}`);
   }
+});
+
+test('D-63: lo guardado por versiones anteriores se repara igual en los dos lados', () => {
+  const broken = Object.fromEntries(REPAIRABLE.map(k => [k, structuredClone(CASES[k])]));
+  broken['todo a la vez'] = doc(d => {
+    delete d.entries[0].desc;
+    d.entries.push({ ...d.entries[0], id: 'e2', desc: null });
+    d.recurring.push({ ...d.recurring[0], id: 'plantilla-1' }, { ...d.recurring[0], id: undefined, day: true });
+    d.recurring[0] = { ...d.recurring[0], id: undefined };
+    d.budgets.zz = 5;
+  });
+  const out = execFileSync('python3', ['-B', '-c', [
+    'import json, sys', 'sys.path.insert(0, "backend")', 'import auth',
+    'cases = json.loads(sys.stdin.read())',
+    'print(json.dumps({k: [auth.repair_data(v), auth.validate_data(v)] for k, v in cases.items()}))',
+  ].join('\n')], {
+    cwd: ROOT, input: JSON.stringify(broken), encoding: 'utf8',
+    env: { ...process.env, NEVERRED_DB: path.join(os.tmpdir(), 'nr-sin-usar.db'), NEVERRED_FAST_HASH: '1' },
+  });
+  const server = JSON.parse(out);
+  for (const [name, value] of Object.entries(broken)) {
+    const notes = [];
+    const mine = JSON.parse(JSON.stringify(repairDocument(value, notes)));
+    assert.equal(validateDocument(mine), null, name);
+    assert.deepEqual(mine, server[name][0], name);
+    assert.equal(server[name][1], null, name);
+    if (!name.includes('D-29')) assert.ok(notes.length > 0, 'sin aviso: ' + name);
+  }
+  assert.equal(broken['asiento sin descripción (D-63)'].entries[0].desc, 'Sin descripción');
+  assert.equal(broken['descripción numérica (D-63)'].entries[0].desc, '5');
+  assert.deepEqual(broken['presupuesto huérfano (D-63)'].budgets, { a1: 50 });
+  const ids = broken['todo a la vez'].recurring.map(r => r.id);
+  assert.equal(new Set(ids).size, 3);
+  // Un documento correcto no cambia ni genera avisos.
+  const notes = [];
+  assert.deepEqual(repairDocument(doc(), notes), doc());
+  assert.deepEqual(notes, []);
+});
+
+test('D-63: buscar no falla con un asiento sin descripción', async () => {
+  const { installDom, makeCtx } = await import('./fake-dom.mjs');
+  const { createJournalView } = await import('../../js/views/journal.mjs');
+  const { createLedgerView } = await import('../../js/views/ledger.mjs');
+  const { $ } = installDom();
+  const d = CASES['asiento sin descripción (D-63)'];
+  const ctx = makeCtx({ accounts: d.accounts, entries: d.entries });
+  $('searchDiario').value = 'caja';
+  $('filterFrom').value = '2026-01-01';
+  createJournalView(ctx).render();
+  assert.match($('diarioList').innerHTML, /2026-01-15/);
+  $('mayorSearch').value = '2026';
+  $('mayorAccount').value = 'a1';
+  createLedgerView(ctx).render();
+  assert.match($('mayorTable tbody') ? $('mayorTable').querySelector('tbody').innerHTML : '', /2026-01-15/);
 });
 
 test('el motivo nombra el elemento culpable', () => {

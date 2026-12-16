@@ -88,7 +88,7 @@ export function createJournalView(ctx) {
     let list = base.sort((a, b) => NR.compareEntries(b, a));
     if (from) list = list.filter(e => e.date >= from);
     if (to) list = list.filter(e => e.date <= to);
-    if (q) list = list.filter(e => e.desc.toLowerCase().includes(q) ||
+    if (q) list = list.filter(e => String(e.desc ?? '').toLowerCase().includes(q) ||
       e.lines.some(l => (ctx.accById(l.accountId)?.name || '').toLowerCase().includes(q)));
     const { page, rest } = NR.paginate(list, diarioShown);
     document.getElementById('diarioList').innerHTML = list.length ? page.map(entryCard).join('') +

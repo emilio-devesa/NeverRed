@@ -226,6 +226,39 @@ class SnapshotsCase(unittest.TestCase):
                         "POST", token=token)
         self.assertEqual(st, 428)
 
+    def test_restaurar_repara_lo_que_antes_se_aceptaba(self):
+        """Una copia de la 2.9.2 que hoy no pasaría la validación (D-63)."""
+        token = mkuser(self.port, "antigua")
+        self.put(token, data_with("uno"))
+        self.put(token, data_with("dos"))
+        snap_id = self.snapshots(token)[0]["id"]
+        con = sqlite3.connect(os.environ["NEVERRED_DB"])
+        blob = json.loads(con.execute(
+            "SELECT data FROM data_snapshots WHERE id = ?", (snap_id,)).fetchone()[0])
+        del blob["entries"][0]["desc"]
+        blob["recurring"] = [{"desc": "Alquiler", "day": True,
+                              "lines": blob["entries"][0]["lines"]}]
+        blob["budgets"] = {"no-existe": 500}
+        con.execute("UPDATE data_snapshots SET data = ? WHERE id = ?",
+                    (json.dumps(blob), snap_id))
+        con.commit()
+        uid = con.execute("SELECT user_id FROM data_snapshots WHERE id = ?",
+                          (snap_id,)).fetchone()[0]
+        con.row_factory = sqlite3.Row
+        self.assertEqual(server._last_valid_snapshot(con, uid)["id"], snap_id)
+        con.close()
+        st, _, body = call(
+            self.port, "/api/data/snapshots/%d/restore" % snap_id, "POST",
+            token=token, headers={"If-Match": self.etag(token)})
+        self.assertEqual(st, 200, body)
+        _, _, current = call(self.port, "/api/data", token=token)
+        data = current["data"]
+        self.assertEqual(data["entries"][0]["desc"], "Sin descripción")
+        self.assertEqual(data["recurring"][0]["id"], "plantilla-1")
+        self.assertIs(type(data["recurring"][0]["day"]), int)
+        self.assertEqual(data["budgets"], {})
+        self.assertEqual(self.put(token, data)[0], 200)
+
     def test_restaurar_no_escribe_si_la_copia_es_invalida(self):
         token = mkuser(self.port, "corrupta")
         self.put(token, data_with("buena"))

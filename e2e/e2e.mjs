@@ -551,6 +551,28 @@ async function privacyScenarios(cdp, dataDir) {
   assert(!(await state()).includes('No se ha'), 'queda un error antiguo');
   await js('document.getElementById("btnCloseTelemetry").click()');
 
+  // D-63: lo que guardaba la 2.9.2 se corrige al entrar, se avisa y se sube.
+  execFileSync('python3', ['-c', `
+import json, sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+for uid, raw in c.execute("SELECT user_id, data FROM user_data").fetchall():
+    data = json.loads(raw)
+    del data["entries"][0]["desc"]
+    data["recurring"] = [{"desc": "Antigua", "day": 5, "lines": data["entries"][0]["lines"]}]
+    data["budgets"] = {"no-existe": 500}
+    c.execute("UPDATE user_data SET data = ? WHERE user_id = ?", (json.dumps(data), uid))
+c.commit()`, path.join(dataDir, 'neverred.db')]);
+  await cdp.send('Page.reload');
+  await sleep(300);
+  await cdp.waitFor('document.getElementById("msgModal")?.hidden === false', 'aviso de datos corregidos');
+  const fixedText = await js('document.getElementById("msgText").textContent');
+  assert(['descripción', 'plantilla', 'presupuesto'].every(t => fixedText.includes(t)), `aviso inesperado: ${fixedText}`);
+  await js('document.getElementById("msgOk").click()');
+  await cdp.waitFor('document.getElementById("syncBadge").textContent === "✓ sincronizado"', 'subida de lo corregido');
+  const fixed = await js('fetch("/api/data").then(r => r.json()).then(d => d.data)');
+  assert(fixed.entries[0].desc === 'Sin descripción' && fixed.recurring[0].id && !('no-existe' in fixed.budgets),
+    'los datos corregidos no llegaron al servidor');
+
   // D-62: un importe guardado por encima del máximo se señala al entrar.
   execFileSync('python3', ['-c', `
 import json, sqlite3, sys
