@@ -409,17 +409,17 @@ o por cron cada noche (ver cabecera del script). La app también permite
 Exportar JSON manual. Tests:
 
 ```bash
-python3 backend/tests/test_server.py   # backend: 56 tests (solo stdlib)
+python3 backend/tests/test_server.py   # backend: 61 tests (solo stdlib)
 python3 backend/tests/test_market.py    # mercado: 20 tests (sin red, con mock)
-python3 backend/tests/test_telemetry_forward.py   # forward: 29 tests
+python3 backend/tests/test_telemetry_forward.py   # forward: 35 tests
 python3 backend/tests/test_telemetry_pairing.py   # emparejamiento: 19 tests
 python3 backend/tests/test_integration.py   # integración HTTP: 2 tests
-python3 backend/tests/test_money.py     # céntimos y formato de datos: 10 tests
-python3 backend/tests/test_integrity.py # diagnóstico de datos: 19 tests
+python3 backend/tests/test_money.py     # céntimos y formato de datos: 13 tests
+python3 backend/tests/test_integrity.py # diagnóstico de datos: 20 tests
 python3 backend/tests/test_diagnose.py  # CLI de diagnóstico: 10 tests
 python3 backend/tests/test_migrate.py   # migración y copia previa: 19 tests
-python3 backend/tests/test_snapshots.py # historial de versiones: 18 tests
-python3 backend/tests/test_packaging.py # empaquetados con todos los módulos: 1 test
+python3 backend/tests/test_snapshots.py # historial de versiones: 21 tests
+python3 backend/tests/test_packaging.py # empaquetados con todos los módulos y destino de telemetría: 4 tests
 node --test frontend/tests/*.test.mjs   # frontal: 103 tests ESM (contabilidad, mercado, simuladores, SW, carcasa, historial y accesibilidad; sin dependencias)
 ```
 
