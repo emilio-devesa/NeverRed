@@ -156,3 +156,44 @@ test('S-19: una etiqueta en «day» no llega nunca a la página', async () => {
   assert.ok(writes.length > 0);
   assert.ok(!writes.join().includes('<img'));
 });
+
+// ---- Exportar el balance y recordatorio de copia ----
+const { trialBalanceCsv } = await import('../../js/data/backup.mjs');
+
+test('S-14 y D-54: fórmulas neutralizadas, coma decimal, BOM y negativos numéricos', () => {
+  const names = ['=1+1 Comida', '+x', '-x', '@x', '\tx', '\rx', 'Nómina "A"; B'];
+  const { ctx } = open({ state: {
+    accounts: [...names.map((name, i) => account('c' + i, 'Gasto', { name, code: i ? String(i) : '=2' })), account('banco', 'Activo')],
+    entries: [{ id: 'e', n: 1, date: '2026-01-01', desc: 'x', lines: [line('c6', 1234.5, 0), line('banco', 0, 1234.5)] }],
+  } });
+  const csv = trialBalanceCsv(ctx.state.accounts, ctx.totalsByAccount());
+  assert.equal(csv.charCodeAt(0), 0xfeff);
+  const rows = csv.slice(1).split('\r\n');
+  assert.equal(rows[0], '"codigo";"cuenta";"tipo";"debe";"haber";"saldo"');
+  assert.equal(rows[1], '"\'=2";"\'=1+1 Comida";"Gasto";0,00;0,00;0,00');
+  for (const i of [1, 2, 3, 4, 5]) assert.ok(rows[i + 1].includes(`"'${names[i]}"`), names[i]);
+  assert.equal(rows[7], '"6";"Nómina ""A""; B";"Gasto";1234,50;0,00;1234,50');
+  assert.equal(rows[8], '"banco";"banco";"Activo";0,00;1234,50;-1234,50');
+});
+
+test('D-55: el aviso de copia depende de lo que dice el servidor', async () => {
+  const { $, ctx, backup } = open({ state: { entries: [] } });
+  let me = answer(200, { last_export: 0 });
+  let log = answer(500);
+  globalThis.fetch = async (url, opts) => (opts.method === 'POST' ? log : me);
+  await backup.refreshBackupBanner();
+  assert.equal($('backupCard').hidden, true, 'sin asientos no hay nada que copiar');
+  ctx.state.entries = [entry('a', '2026-01-01')];
+  backup.renderBackupReminder();
+  assert.equal($('backupCard').hidden, false);
+  assert.match($('backupText').textContent, /Aún no has exportado/);
+  await backup.logExport();
+  assert.equal($('backupCard').hidden, false, 'un 500 no silencia el aviso');
+  log = answer(200, { ok: true });
+  await backup.logExport();
+  assert.equal($('backupCard').hidden, true);
+  // Si el servidor no responde bien, no se inventa una fecha.
+  me = answer(500);
+  await backup.refreshBackupBanner();
+  assert.equal($('backupCard').hidden, true);
+});

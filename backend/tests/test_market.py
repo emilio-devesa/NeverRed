@@ -354,12 +354,13 @@ class MarketApiCase(unittest.TestCase):
         tok = mkuser(self.port, "mkexp")
         st, body = call(self.port, "/api/me", token=tok)
         self.assertEqual(st, 200)
-        first = body["last_export"]
-        self.assertGreater(first, 0)  # al registrar empieza el reloj
+        # Registrarse no es exportar: el aviso no puede contar 30 días (D-55).
+        self.assertEqual(body["last_export"], 0)
+        before = int(time.time())
         st, _ = call(self.port, "/api/export-log", "POST", {}, token=tok)
         self.assertEqual(st, 200)
         st, body = call(self.port, "/api/me", token=tok)
-        self.assertGreaterEqual(body["last_export"], first)
+        self.assertGreaterEqual(body["last_export"], before)
 
     def test_orden_manual(self):
         tokA = mkuser(self.port, "mkord1")

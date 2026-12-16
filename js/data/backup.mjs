@@ -7,29 +7,55 @@ const CONFLICT_HELP = 'Hay dos copias distintas de tus datos. Elige cuál conser
 const SESSION_HELP = 'Tu sesión ha caducado y el archivo no se ha importado. Vuelve a entrar e inténtalo de nuevo.';
 const OFFLINE_HELP = 'Sin conexión con el servidor no se puede guardar la copia previa, así que no se ha importado nada. Inténtalo de nuevo cuando vuelva la conexión.';
 
+/** Celda de texto. Una hoja de cálculo ejecutaría como fórmula lo que empiece
+ *  por estos caracteres: el apóstrofo lo deja como texto (S-14). */
+function csvText(value) {
+  const text = String(value ?? '');
+  return `"${(/^[=+\-@\t\r\n]/.test(text) ? "'" : '') + text.replaceAll('"', '""')}"`;
+}
+const csvAmount = n => Number(n || 0).toFixed(2).replace('.', ',');
+
+/** Balance de comprobación para hojas de cálculo en español: `;`, coma decimal
+ *  y marca UTF-8, sin la que Excel rompe las tildes (D-54). */
+export function trialBalanceCsv(accounts, totals) {
+  const rows = [['codigo', 'cuenta', 'tipo', 'debe', 'haber', 'saldo'].map(csvText)];
+  for (const a of accounts) {
+    const t = totals[a.id] || { debit: 0, credit: 0 };
+    rows.push([csvText(a.code), csvText(a.name), csvText(a.type),
+      csvAmount(t.debit), csvAmount(t.credit), csvAmount(NR.balanceOf(a, totals))]);
+  }
+  return '﻿' + rows.map(r => r.join(';')).join('\r\n');
+}
+
 export function createBackup(ctx) {
+  let lastExport = null; // segundos, 0 si nunca, null si no se sabe
+
   async function logExport() {
     // Marca la copia para el recordatorio (silencioso: no bloquea la descarga).
+    // Si el servidor no la apunta, el aviso sigue ahí (D-55).
     try {
-      await fetch(ctx.api('/api/export-log'), { method: 'POST', headers: ctx.authHeaders() });
-      const card = document.getElementById('backupCard');
-      if (card) card.hidden = true;
+      const res = await fetch(ctx.api('/api/export-log'), { method: 'POST', headers: ctx.authHeaders() });
+      if (!res.ok) return;
+      lastExport = Math.floor(Date.now() / 1000);
+      renderBackupReminder();
     } catch {}
   }
 
   async function refreshBackupBanner() {
     if (!ctx.currentUser) return;
+    lastExport = null;
     try {
-      const me = await (await fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() })).json();
-      renderBackupReminder(me.last_export);
+      const res = await fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() });
+      if (res.ok) lastExport = (await res.json()).last_export || 0;
     } catch {}
+    renderBackupReminder();
   }
 
-  function renderBackupReminder(lastExport) {
+  function renderBackupReminder() {
     const card = document.getElementById('backupCard');
     if (!card) return;
     const days = lastExport ? Math.floor((Date.now() / 1000 - lastExport) / 86400) : 999;
-    if (days < 30) { card.hidden = true; return; }
+    if (lastExport === null || days < 30 || !ctx.state.entries.length) { card.hidden = true; return; }
     document.getElementById('backupText').textContent = lastExport
       ? `Llevas ${days} días sin exportar copia. Tarda 5 segundos.`
       : 'Aún no has exportado ninguna copia. Tarda 5 segundos.';
@@ -189,13 +215,11 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
       r.readAsText(f); ev.target.value = '';
     });
     document.getElementById('btnCsvTrial').addEventListener('click', () => {
-      const t = ctx.totalsByAccount();
-      const rows = [['codigo', 'cuenta', 'tipo', 'debe', 'haber', 'saldo']];
-      for (const a of ctx.state.accounts) rows.push([a.code, a.name, a.type, t[a.id]?.debit || 0, t[a.id]?.credit || 0, ctx.balanceOf(a, t)]);
-      const csv = rows.map(r => r.map(x => `"${String(x).replaceAll('"', '""')}"`).join(';')).join('\n');
+      const csv = trialBalanceCsv(ctx.state.accounts, ctx.totalsByAccount());
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
       a.download = `neverred-balance-${ctx.todayISO()}.csv`; a.click();
+      URL.revokeObjectURL(a.href);
     });
     document.getElementById('btnWipe').addEventListener('click', async () => {
       if (!await ctx.showConfirm('¿Borrar TODOS los datos de NeverRed? También se vaciará el historial de versiones. Exporta antes si los quieres conservar.', { title: 'Borrar todo', ok: 'Borrar todo' })) return;

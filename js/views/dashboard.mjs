@@ -90,6 +90,7 @@ export function createDashboardView(ctx) {
       : '<p class="muted">Aún no hay asientos. Crea el primero con “+ Nuevo asiento”.</p>';
     drawChart();
     renderBudgetAlerts();
+    ctx.backup.renderBackupReminder(); // con el primer asiento ya hay algo que copiar
   }
 
   function bind() {

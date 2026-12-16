@@ -819,9 +819,6 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
                 " VALUES (?, '{}', ?, ?)",
                 (user_id, int(time.time()), etag_of({})),
             )
-            con.execute("INSERT INTO user_flags (user_id, last_export) VALUES (?,?) "
-                        "ON CONFLICT(user_id) DO NOTHING",
-                        (user_id, int(time.time())))
         except sqlite3.IntegrityError:
             # Carrera: otro hilo registró el mismo email entre el check y el
             # INSERT (el índice UNIQUE manda). Mismo mensaje que el check.
