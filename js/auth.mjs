@@ -12,6 +12,7 @@ export function createAuth(ctx) {
   const welcomeModal = document.getElementById('welcomeModal');
 
   let quickUser = null;
+  let firstEntry = false; // usuario sin nada guardado: solo entonces hay bienvenida (U-08)
   let repaired = []; // correcciones hechas al cargar, para avisar (D-63)
   let damaged = null; // detalle del 500 `data_unreadable` (D-37)
   let resetToken = null;
@@ -285,6 +286,7 @@ export function createAuth(ctx) {
    */
   async function loadUserData() {
     let server = null;
+    firstEntry = false;
     try {
       const res = await fetch(ctx.api('/api/data'), { headers: ctx.authHeaders() });
       if (res.status === 401) { endSession(true); return 'unauthorized'; }
@@ -347,6 +349,7 @@ export function createAuth(ctx) {
           try { localStorage.removeItem(STORAGE_KEY); } catch {}
         } else {
           ctx.state = ctx.store.freshState(ctx.currentUser.name);
+          firstEntry = true;
         }
       }
       ctx.state.user = { name: ctx.currentUser.name, currency: (ctx.state.user && ctx.state.user.currency) || 'EUR' };
@@ -382,7 +385,9 @@ export function createAuth(ctx) {
       ctx.switchTab('inicio'); // al entrar siempre se muestra la vista general (+vista_inicio)
     });
     ctx.renderAll();
-    if (!ctx.state.entries.length) {
+    const welcome = firstEntry;
+    firstEntry = false;
+    if (welcome) {
       document.getElementById('wName').value = ctx.currentUser.name === 'contable' ? '' : ctx.currentUser.name;
       ctx.openModal(welcomeModal);
       document.getElementById('wName').focus();
@@ -420,8 +425,20 @@ export function createAuth(ctx) {
         headers: ctx.authHeaders(),
         body: JSON.stringify({ current }),
       });
-      if (!res.ok) { await ctx.showAlert('No se pudo eliminar: la contraseña no es correcta.', 'Eliminar cuenta'); return; }
-    } catch { return; }
+      if (res.status === 401) {
+        ctx.endSession(true);
+        await ctx.showAlert('Tu sesión ha caducado y no se ha eliminado nada. Vuelve a entrar e inténtalo de nuevo.', 'Eliminar cuenta');
+        return;
+      }
+      if (!res.ok) {
+        await ctx.showAlert(res.status === 403 ? 'No se pudo eliminar: la contraseña no es correcta.'
+          : `El servidor ha fallado (error ${res.status}) y no consta que la cuenta se haya eliminado. Inténtalo de nuevo.`, 'Eliminar cuenta');
+        return;
+      }
+    } catch {
+      await ctx.showAlert('Sin conexión con el servidor: no consta que la cuenta se haya eliminado. Inténtalo de nuevo cuando vuelva la conexión.', 'Eliminar cuenta');
+      return;
+    }
     try { localStorage.removeItem(ctx.store.userKey()); } catch {}
     endSession();
     await ctx.showAlert('Tu cuenta ha sido eliminada.', 'Eliminar cuenta');

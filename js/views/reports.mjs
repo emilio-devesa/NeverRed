@@ -1,7 +1,11 @@
 /* NeverRed — informes: evolución de patrimonio, resultados y balance. */
 import { NR } from '../core/nr.mjs';
 
-const ASSET_COLORS = ['#38bdf8', '#22c55e', '#f59e0b', '#f472b6', '#a78bfa', '#2dd4bf', '#facc15', '#ef4444'];
+import { SERIES_COLORS } from '../core/constants.mjs';
+
+const REST_COLOR = 'var(--muted)'; // «Otras cuentas»
+const TOTAL_COLOR = 'var(--text)';
+const colorOf = si => SERIES_COLORS[si] || REST_COLOR;
 const MES_S = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 export function createReportsView(ctx) {
@@ -36,20 +40,31 @@ export function createReportsView(ctx) {
     });
     const path = pts => pts.map((v, i) => `${i ? 'L' : 'M'}${f1(X(i))},${f1(Y(v))}`).join('');
     data.series.forEach((se, si) => {
-      const c = ASSET_COLORS[si % ASSET_COLORS.length];
+      const c = colorOf(si);
       s += `<path d="${path(se.points)}" fill="none" stroke="${c}" stroke-width="1.5"/>`;
     });
-    s += `<path d="${path(data.total)}" fill="none" stroke="#e5e7eb" stroke-width="2" stroke-dasharray="6 3"/>`;
+    s += `<path d="${path(data.total)}" fill="none" stroke="${TOTAL_COLOR}" stroke-width="2" stroke-dasharray="6 3"/>`;
     data.series.forEach((se, si) => {
-      const c = ASSET_COLORS[si % ASSET_COLORS.length];
+      const c = colorOf(si);
       se.points.forEach((v, i) => {
         s += `<circle class="pt" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="2" fill="${c}" data-s="${si}" data-i="${i}"><title>${ctx.esc(se.name)} · ${ctx.esc(NR.fmtDateES(data.dates[i]))} · ${ctx.esc(ctx.fmt(v))}</title></circle>`;
       });
     });
     data.total.forEach((v, i) => {
-      s += `<circle class="pt" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="2" fill="#e5e7eb" data-s="-1" data-i="${i}"><title>${ctx.esc(totalName)} · ${ctx.esc(NR.fmtDateES(data.dates[i]))} · ${ctx.esc(ctx.fmt(v))}</title></circle>`;
+      s += `<circle class="pt" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="2" fill="${TOTAL_COLOR}" data-s="-1" data-i="${i}"><title>${ctx.esc(totalName)} · ${ctx.esc(NR.fmtDateES(data.dates[i]))} · ${ctx.esc(ctx.fmt(v))}</title></circle>`;
     });
     return s + '</svg>';
+  }
+
+  /** Con más cuentas que colores, las que sobran se suman en una línea: un
+   *  color repetido no identifica nada (U-09). La tabla las detalla todas. */
+  function groupSeries(series) {
+    const rest = series.slice(SERIES_COLORS.length);
+    if (!rest.length) return series;
+    return [...series.slice(0, SERIES_COLORS.length), {
+      name: `Otras cuentas (${rest.length})`,
+      points: rest[0].points.map((_, i) => NR.fromCents(rest.reduce((s, x) => s + NR.toCents(x.points[i]), 0))),
+    }];
   }
 
   function monthEndBalance(monthKey, type) {
@@ -74,11 +89,12 @@ export function createReportsView(ctx) {
       box.innerHTML = `<p class="muted">${emptyMsg}</p>`;
       return;
     }
-    const data = NR.balanceSeries(ctx.state.accounts, ctx.state.entries, 180, undefined, type);
+    const full = NR.balanceSeries(ctx.state.accounts, ctx.state.entries, 180, undefined, type);
+    const data = { ...full, series: groupSeries(full.series) };
     const last = data.dates.length - 1;
     const chips = data.series.map((se, si) => {
       const arch = ctx.state.accounts.find(a => a.id === se.accountId)?.archived;
-      return `<span class="legend-chip"><i class="c${si % ASSET_COLORS.length}"></i>${ctx.esc(se.name)}${arch ? ' <span class="muted small">(archivada)</span>' : ''} <strong>${ctx.fmt(se.points[last])}</strong></span>`;
+      return `<span class="legend-chip"><i class="${si < SERIES_COLORS.length ? 'c' + si : 'rest'}"></i>${ctx.esc(se.name)}${arch ? ' <span class="muted small">(archivada)</span>' : ''} <strong>${ctx.fmt(se.points[last])}</strong></span>`;
     }).join('') +
       `<span class="legend-chip total"><i></i>${ctx.esc(totalName)} <strong>${ctx.fmt(data.total[last])}</strong></span>`;
     const months = [];
@@ -90,14 +106,14 @@ export function createReportsView(ctx) {
     const tabRows = months.map(mk => {
       const b = monthEndBalance(mk, type);
       return `<tr><td>${ctx.esc(NR.monthLabel(mk))}</td>` +
-        data.series.map(se => `<td class="num">${ctx.fmtNum(b.per[se.accountId] || 0)}</td>`).join('') +
+        full.series.map(se => `<td class="num">${ctx.fmtNum(b.per[se.accountId] || 0)}</td>`).join('') +
         `<td class="num"><strong>${ctx.fmtNum(b.total)}</strong></td></tr>`;
     }).join('');
     box.innerHTML = `<div class="legend">${chips}</div>` + assetsSVG(data, 140, totalName) +
       `<div id="${readId}" class="muted small assets-readout"></div>` +
       `<details class="small muted"><summary>Ver saldos a fin de mes</summary>` +
       `<table class="table" aria-label="Saldos a fin de mes"><thead><tr><th scope="col">Mes</th>` +
-      data.series.map(se => `<th scope="col" class="num">${ctx.esc(se.name)}</th>`).join('') +
+      full.series.map(se => `<th scope="col" class="num">${ctx.esc(se.name)}</th>`).join('') +
       `<th scope="col" class="num">${ctx.esc(colName)}</th></tr></thead><tbody>${tabRows}</tbody></table></details>`;
     const readout = document.getElementById(readId);
     const showLast = () => {

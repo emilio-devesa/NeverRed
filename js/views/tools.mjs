@@ -1,7 +1,7 @@
 /* NeverRed — herramientas: mercado (Alpha Vantage) y simuladores locales. */
 import { NR } from '../core/nr.mjs';
 import { setFieldError } from '../core/util.mjs';
-import { SIM_DEFAULTS } from '../core/constants.mjs';
+import { EXPENSE_COLOR, GAIN_COLOR, INCOME_COLOR, SIM_DEFAULTS } from '../core/constants.mjs';
 
 const TREND_COLOR = { up: '#22c55e', down: '#ef4444', flat: '#e5e7eb' };
 const TREND_CLASS = { up: 'trend-up', down: 'trend-down', flat: 'trend-flat' };
@@ -478,7 +478,7 @@ export function createToolsView(ctx) {
         document.getElementById('loanDetails').hidden = !ok;
       };
       if (!q) {
-        setFieldError(err, 'Revisa los datos: importe > 0, TIN 0–100 %, plazo entero 1–50 años.');
+        setFieldError(err, 'Revisa los datos: importe > 0, TIN 0–100 % (escribe 0 si no hay intereses), plazo entero 1–50 años.');
         box.innerHTML = ''; show(false); return;
       }
       box.innerHTML = `<table class="table" aria-label="Resumen del préstamo"><tbody>
@@ -487,9 +487,9 @@ export function createToolsView(ctx) {
         <tr><td>Intereses totales</td><td class="num amount-neg">${ctx.fmt(q.interest)}</td></tr>
         </tbody></table>`;
       drawStackedBars('loanChart', q.schedule.map(s => ({ year: s.year, a: s.capital, b: s.interest })),
-        '#22c55e', '#ef4444', 'Capital', 'Intereses');
+        INCOME_COLOR, EXPENSE_COLOR, 'Capital', 'Intereses');
       document.getElementById('loanTable').innerHTML = `<table class="table" aria-label="Cuadro de amortización"><thead><tr><th scope="col">Año</th><th scope="col" class="num">Capital</th><th scope="col" class="num">Intereses</th><th scope="col" class="num">Cuota anual</th></tr></thead><tbody>` +
-        q.schedule.map(s => `<tr><td>${s.year}</td><td class="num">${ctx.fmtNum(s.capital)}</td><td class="num">${ctx.fmtNum(s.interest)}</td><td class="num">${ctx.fmtNum(ctx.round2(q.monthly * 12))}</td></tr>`).join('') +
+        q.schedule.map(s => `<tr><td>${s.year}</td><td class="num">${ctx.fmtNum(s.capital)}</td><td class="num">${ctx.fmtNum(s.interest)}</td><td class="num">${ctx.fmtNum(ctx.round2(s.capital + s.interest))}</td></tr>`).join('') +
         `</tbody></table>`;
       show(true);
     });
@@ -504,8 +504,9 @@ export function createToolsView(ctx) {
         document.getElementById('yieldChart').hidden = !ok;
         document.getElementById('yieldDetails').hidden = !ok;
       };
-      if (!g) {
-        setFieldError(err, 'Revisa los datos: importes ≥ 0, rentabilidad 0–100 %, plazo entero 1–50 años.');
+      if (!g || g.tooBig) {
+        setFieldError(err, g ? 'El resultado es demasiado grande para ser realista: reduce el importe, la rentabilidad o el plazo.'
+          : 'Revisa los datos: importes ≥ 0, rentabilidad 0–100 % (escribe 0 si no hay), plazo entero 1–50 años.');
         box.innerHTML = ''; show(false); return;
       }
       box.innerHTML = `<table class="table" aria-label="Resumen de la inversión"><tbody>
@@ -514,7 +515,7 @@ export function createToolsView(ctx) {
         <tr><td>Ganancia</td><td class="num ${g.gain < 0 ? 'amount-neg' : 'amount-pos'}"><strong>${ctx.fmt(g.gain)}</strong></td></tr>
         </tbody></table>`;
       drawStackedBars('yieldChart', g.yearly.map(y => ({ year: y.year, a: y.invested, b: ctx.round2(y.value - y.invested) })),
-        '#38bdf8', '#22c55e', 'Aportado', 'Ganancia');
+        INCOME_COLOR, GAIN_COLOR, 'Aportado', 'Ganancia');
       document.getElementById('yieldTable').innerHTML = `<table class="table" aria-label="Evolución anual de la inversión"><thead><tr><th scope="col">Año</th><th scope="col" class="num">Aportado</th><th scope="col" class="num">Valor</th><th scope="col" class="num">Ganancia</th></tr></thead><tbody>` +
         g.yearly.map(y => `<tr><td>${y.year}</td><td class="num">${ctx.fmtNum(y.invested)}</td><td class="num">${ctx.fmtNum(y.value)}</td><td class="num">${ctx.fmtNum(ctx.round2(y.value - y.invested))}</td></tr>`).join('') +
         `</tbody></table>`;

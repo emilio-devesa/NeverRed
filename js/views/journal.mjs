@@ -60,7 +60,11 @@ export function createJournalView(ctx) {
 
   function makeMonthly(id) {
     const e = ctx.state.entries.find(x => x.id === id);
-    if (!e || (ctx.state.recurring || []).some(r => r.desc === e.desc)) return;
+    if (!e) return;
+    if ((ctx.state.recurring || []).some(r => r.desc === e.desc)) {
+      ctx.showAlert(`Ya existe una plantilla mensual «${e.desc}». Si quieres otra, cambia la descripción del asiento o quita la actual.`, 'Recurrentes');
+      return;
+    }
     ctx.state.recurring.push({
       id: ctx.uid(), desc: e.desc,
       day: Math.min(28, parseInt(e.date.slice(8), 10) || 1),

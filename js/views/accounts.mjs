@@ -44,6 +44,7 @@ export function createAccountsView(ctx) {
 
   function renderBudgets() {
     const spent = NR.monthlySpend(ctx.state.accounts, ctx.state.entries, NR.currentMonth());
+    const currency = ctx.esc((ctx.state.user && ctx.state.user.currency) || 'EUR');
     const gastos = ctx.state.accounts.filter(a => a.type === 'Gasto' && !a.archived);
     document.getElementById('budgetsBox').innerHTML = gastos.length ? gastos.map(a => {
       const s = spent[a.id];
@@ -59,7 +60,7 @@ export function createAccountsView(ctx) {
       return `<div class="budget-row">
         <span class="budget-name">${ctx.esc(a.name)}<br /><span class="muted small">${ctx.fmt(s)}${b ? ' de ' + ctx.fmt(b) : ''} · ${msg}</span></span>
         <span class="budget-bar"><span class="fill ${cls}" data-w="${Math.min(100, pct)}"></span></span>
-        <input type="number" min="0" step="0.01" placeholder="Límite €" value="${b || ''}" data-budget="${ctx.esc(a.id)}" title="Límite mensual en €" />
+        <input type="number" min="0" step="0.01" placeholder="Límite (${currency})" value="${b || ''}" data-budget="${ctx.esc(a.id)}" title="Límite mensual en ${currency}" />
       </div>`;
     }).join('') : '<p class="muted">No hay cuentas de gasto.</p>';
     applyDynamicStyles(document.getElementById('budgetsBox'));

@@ -246,7 +246,7 @@ async function savingScenarios(cdp, app, dataDir) {
     await sleep(300);
     await cdp.waitFor('document.readyState === "complete" && document.getElementById("authOverlay")?.hidden === true',
       'entrada tras recargar');
-    await js('document.getElementById("btnSkipWelcome").click(); document.getElementById("tab-diario").click()');
+    await js('document.getElementById("tab-diario").click()');
     await hook();
   };
   const addEntry = desc => js(`(() => {
@@ -671,6 +671,13 @@ async function run() {
     await cdp.waitFor(
       'document.getElementById("consentModal").hidden && document.getElementById("welcomeModal").hidden',
       'modales de primer arranque cerrados');
+
+    // U-08: saltarse la bienvenida es definitivo, aunque no haya asientos.
+    await cdp.send('Page.reload');
+    await sleep(300);
+    await cdp.waitFor('document.readyState === "complete" && document.getElementById("authOverlay")?.hidden === true',
+      'nueva entrada sin asientos');
+    assert(await cdp.evaluate('document.getElementById("welcomeModal").hidden'), 'la bienvenida reaparece');
 
     await cdp.evaluate(`(() => {
       window.e2eClick = id => {

@@ -52,3 +52,34 @@ describe('yieldGrowth', () => {
     assert.equal(NR.yieldGrowth(1000, 100, 5, 51), null);
   });
 });
+
+describe('D-64: casos límite', () => {
+  const cents = NR.toCents;
+  it('el total menos el capital es igual a los intereses, también en el cuadro', () => {
+    for (const [p, rate, years] of [[1000, 3, 3], [120000, 3, 25], [1000, 0, 3], [0.01, 5, 50], [999.99, 7.77, 13],
+      [1e9, 100, 50], [1e9, 0.01, 50], [33333.33, 21.5, 30], [1, 100, 1]]) {
+      const q = NR.loanQuote(p, rate, years);
+      const label = [p, rate, years].join('/');
+      const sum = key => q.schedule.reduce((s, y) => s + cents(y[key]), 0);
+      assert.equal(cents(q.total) - cents(p), cents(q.interest), label);
+      assert.equal(sum('capital'), cents(p), label);
+      assert.equal(sum('interest'), cents(q.interest), label);
+      assert.ok(q.schedule.every(y => y.capital >= 0 && y.interest >= 0), label);
+      assert.equal(q.schedule.length, years, label);
+    }
+    assert.equal(NR.loanQuote(1000, 3, 3).interest, 46.92);
+    assert.equal(NR.loanQuote(1000, 3, 3).total, 1046.92);
+  });
+  it('un interés vacío no es un 0 %', () => {
+    for (const blank of ['', '  ', null, undefined]) {
+      assert.equal(NR.loanQuote(1000, blank, 3), null);
+      assert.equal(NR.yieldGrowth(1000, 10, blank, 3), null);
+    }
+    assert.equal(NR.loanQuote(1000, '0', 1).interest, 0);
+    assert.equal(NR.yieldGrowth(1000, '', '5', 1).invested, 1000);
+  });
+  it('un resultado desmedido se señala en vez de mostrar decenas de cifras', () => {
+    assert.deepEqual(NR.yieldGrowth(1e9, 1e7, 100, 50), { tooBig: true });
+    assert.ok(NR.yieldGrowth(1e9, 0, 5, 50).final > 1e9);
+  });
+});

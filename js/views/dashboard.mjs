@@ -1,5 +1,6 @@
 /* NeverRed — vista de inicio: saldos, gráfica de flujo y avisos de presupuesto. */
 import { NR } from '../core/nr.mjs';
+import { EXPENSE_COLOR, INCOME_COLOR } from '../core/constants.mjs';
 
 export function createDashboardView(ctx) {
   function setKpi(id, v) {
@@ -33,15 +34,15 @@ export function createDashboardView(ctx) {
     data.forEach((d, i) => {
       const x = i * (W / data.length) + W / data.length / 2;
       const hi = (d.inc / max) * (H - 40), he = (d.exp / max) * (H - 40);
-      g.fillStyle = '#22c55e'; g.fillRect(x - bw - 2, H - 20 - hi, bw, hi);
-      g.fillStyle = '#ef4444'; g.fillRect(x + 2, H - 20 - he, bw, he);
+      g.fillStyle = INCOME_COLOR; g.fillRect(x - bw - 2, H - 20 - hi, bw, hi);
+      g.fillStyle = EXPENSE_COLOR; g.fillRect(x + 2, H - 20 - he, bw, he);
       g.fillStyle = '#9aa5b4'; g.font = '11px system-ui'; g.textAlign = 'center';
       g.fillText(d.m, x, H - 6);
     });
     g.fillStyle = '#9aa5b4'; g.textAlign = 'left';
-    g.fillStyle = '#22c55e'; g.fillRect(8, 8, 10, 10);
+    g.fillStyle = INCOME_COLOR; g.fillRect(8, 8, 10, 10);
     g.fillStyle = '#9aa5b4'; g.fillText('Ingresos', 22, 17);
-    g.fillStyle = '#ef4444'; g.fillRect(95, 8, 10, 10);
+    g.fillStyle = EXPENSE_COLOR; g.fillRect(95, 8, 10, 10);
     g.fillStyle = '#9aa5b4'; g.fillText('Gastos', 109, 17);
     document.getElementById('chartFlowData').innerHTML =
       `<table class="table" aria-label="Ingresos y gastos de los últimos 6 meses"><thead><tr><th scope="col">Mes</th><th scope="col" class="num">Ingresos</th><th scope="col" class="num">Gastos</th></tr></thead><tbody>` +
