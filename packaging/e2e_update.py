@@ -280,9 +280,9 @@ def windows(release, src, key, wrong_key):
 
         def stop():
             # Cerrarlo antes de que el lanzador lo confirme parecería un fallo.
-            pid = data / "server.pid"
-            until(lambda: pid.exists() and "arrancado pid=%s " % pid.read_text() in
-                  (data / "update.log").read_text(encoding="utf-8", errors="replace"), "arranque confirmado", 30)
+            pid, log = data / "server.pid", data / "update.log"
+            until(lambda: pid.exists() and log.exists() and "arrancado pid=%s " % pid.read_text() in
+                  log.read_text(encoding="utf-8", errors="replace"), "arranque confirmado", 30)
             if suffix:
                 subprocess.run(["taskkill", "/F", "/T", "/PID", pid.read_text().strip()],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
