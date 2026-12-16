@@ -95,7 +95,7 @@ class BuildSinkTest(unittest.TestCase):
         for name in ("linux", "macos", "windows"):
             text = (ROOT / ".github" / "workflows" / ("packaging-%s.yml" % name)
                     ).read_text(encoding="utf-8")
-            self.assertIn("NEVERRED_BUILD_SINK: ${{ vars.NEVERRED_BUILD_SINK }}", text)
+            self.assertIn("NEVERRED_BUILD_SINK: ${{ secrets.NEVERRED_BUILD_SINK }}", text)
 
 
 if __name__ == "__main__":

@@ -33,7 +33,7 @@ jobs:
       - name: Construir el DMG
         env:
           NR_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-          NEVERRED_BUILD_SINK: ${{ vars.NEVERRED_BUILD_SINK }}
+          NEVERRED_BUILD_SINK: ${{ secrets.NEVERRED_BUILD_SINK }}
         run: ./packaging/macos/build.sh "${NR_TAG#v}"
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:

@@ -128,9 +128,10 @@ en `Launcher.sh` / `AppRun` / `launcher.py`; el lanzador escribe
 **sin destino** y el script lo avisa: compilar el proyecto no envía nada a
 nadie.
 
-Para la versión oficial, los workflows leen la variable de Actions
+Para la versión oficial, los workflows leen el secreto de Actions
 `NEVERRED_BUILD_SINK` del repositorio (Settings → Secrets and variables →
-Actions → Variables). Debe existir **antes** de subir la etiqueta. En local:
+Actions → Secrets), que no aparece en los registros. Debe existir **antes**
+de subir la etiqueta. En local:
 
 ```bash
 NEVERRED_BUILD_SINK=https://<tu-destino> ./packaging/macos/build.sh X.Y.Z
