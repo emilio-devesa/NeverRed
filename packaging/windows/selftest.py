@@ -464,6 +464,10 @@ class UpdateCmd(unittest.TestCase):
             shutil.rmtree(data, ignore_errors=True)
         self.assertIn("\r\n", text)               # CRLF (cmd)
         self.assertNotIn("\r\r\n", text)
+        # Un .bat abierto con `start` a secas deja una consola en la carpeta (D-84).
+        for line in text.splitlines():
+            if line.startswith("start") or " start " in line:
+                self.assertIn('"%~x5"==".bat"', line)
         # el ren de cmd exige SOLO el nombre: ren "%~1" "%~7".
         self.assertIn('ren "%~1" "%~7"', text)
         self.assertNotIn('ren "%~1" "%~2"', text)

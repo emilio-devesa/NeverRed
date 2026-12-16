@@ -368,8 +368,7 @@ def build_update_cmd(target, old, stage, data, relauncher, remote):
             "set /a INTENTOS+=1\r\n"
             "if %INTENTOS% GEQ 20 (\r\n"
             '  >>"%~4\\update.log" echo %date% %time% fallo ren a update-old\r\n'
-            '  start "" "%~1\\%~5"\r\n'
-            "  exit /b 1\r\n"
+            "  goto reabre\r\n"
             ")\r\n"
             "ping -n 2 127.0.0.1 >nul\r\n"
             "goto aparta\r\n"
@@ -378,23 +377,20 @@ def build_update_cmd(target, old, stage, data, relauncher, remote):
             'if errorlevel 1 (\r\n'
             '  >>"%~4\\update.log" echo %date% %time% fallo move nueva\r\n'
             '  ren "%~2" "%~nx1"\r\n'
-            '  start "" "%~1\\%~5"\r\n'
-            "  exit /b 1\r\n"
+            "  goto reabre\r\n"
             ")\r\n"
             'if not exist "%~1\\.update_version" (\r\n'
             '  >>"%~4\\update.log" echo %date% %time% verificacion ausente\r\n'
             '  rmdir /s /q "%~1"\r\n'
             '  ren "%~2" "%~nx1"\r\n'
-            '  start "" "%~1\\%~5"\r\n'
-            "  exit /b 1\r\n"
+            "  goto reabre\r\n"
             ")\r\n"
             'set /p INST=<"%~1\\.update_version"\r\n'
             'if not "%INST%"=="%~6" (\r\n'
             '  >>"%~4\\update.log" echo %date% %time% copia no verificada %INST%\r\n'
             '  rmdir /s /q "%~1"\r\n'
             '  ren "%~2" "%~nx1"\r\n'
-            '  start "" "%~1\\%~5"\r\n'
-            "  exit /b 1\r\n"
+            "  goto reabre\r\n"
             ")\r\n"
             'if exist "%~2\\unins*" copy /y "%~2\\unins*" "%~1\\" >nul 2>&1\r\n'
             'rmdir /s /q "%~2"\r\n'
@@ -402,7 +398,12 @@ def build_update_cmd(target, old, stage, data, relauncher, remote):
             '>>"%~4\\update.log" echo %date% %time% instalada %~6\r\n'
             '>"%~4\\.update_ok" echo %~6\r\n'
             'del "%~4\\.update_pending" >nul 2>&1\r\n'
-            'start "" "%~1\\%~5"\r\n'
+            ":reabre\r\n"
+            # `start` abre los .bat con `cmd /K`: esa consola se quedaba abierta
+            # con la carpeta de la app en uso y bloqueaba la siguiente
+            # actualización del portable (D-84).
+            'if /i "%~x5"==".bat" start "" /min /d "%~1" cmd /d /c "%~5"\r\n'
+            'if /i not "%~x5"==".bat" start "" "%~1\\%~5"\r\n'
             '(goto) 2>nul & del "%~f0"\r\n'
         )
     return cmd

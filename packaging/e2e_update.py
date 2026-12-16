@@ -303,6 +303,10 @@ def windows(release, src, key, wrong_key):
             app.check_data()
             until(lambda: (data / ".update_ok").exists(), "actualización confirmada", 20)
             check(not [p for p in root.parent.iterdir() if "update-" in p.name], "sin restos de la antigua")
+            consoles = subprocess.run(["powershell", "-NoProfile", "-Command",
+                                       "@(Get-CimInstance Win32_Process | Where-Object CommandLine -like "
+                                       "'*cmd*/K*NeverRed*').Count"], stdout=subprocess.PIPE).stdout
+            check(consoles.strip() == b"0", "no queda ninguna consola abierta")
             if not suffix:
                 check(list(root.glob("unins*.exe")), "conserva el desinstalador")
             stop()
