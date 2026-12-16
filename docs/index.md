@@ -6,7 +6,7 @@ title: Inicio
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.9.2 · publicada y firmada</p>
+      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.10.0 · publicada y firmada</p>
       <h1>Contabilidad personal por partida doble.<br><span class="accent">Nunca en rojo.</span></h1>
       <p class="lead">Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.</p>
       <div class="hero-actions">
@@ -324,6 +324,11 @@ python3 backend/server.py</code></pre>
     </header>
 
     <div class="doc-grid">
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.10.0">
+        <h3>v2.10.0</h3>
+        <p>Importaciones que piden confirmación, saldos e informes exactos y causas claras cuando falla el mercado. Si usas la 2.9 en Windows o Linux, instala esta versión a mano una vez: tus datos se conservan.</p>
+        <span aria-hidden="true">Ver la release →</span>
+      </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.9.2">
         <h3>v2.9.2</h3>
         <p>Guardado fiable ante cortes y recargas, telemetría que no contacta con nadie sin tu permiso y cuentas archivadas que se conservan al editar. Si habías aceptado la telemetría, se te vuelve a preguntar.</p>
