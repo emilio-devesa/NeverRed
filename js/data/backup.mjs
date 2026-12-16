@@ -109,20 +109,23 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
   }
 
   /** Guarda en el historial el estado del servidor (RC-19). Devuelve null si la
-   *  copia está hecha o el motivo por el que no se puede seguir (D-51). */
-  async function snapshotBeforeImport() {
+   *  copia está hecha; si no, 'session', 'offline' o el código del error. */
+  async function takeSnapshot() {
     try {
       const res = await fetch(ctx.api('/api/data/snapshots'), {
         method: 'POST', headers: ctx.authHeaders(),
         body: JSON.stringify({ reason: 'import' }),
       });
       if (res.ok) return null;
-      if (res.status === 401) { ctx.endSession(true); return SESSION_HELP; }
-      return `El servidor ha fallado al guardar la copia previa (error ${res.status}) y no se ha importado nada. Tu archivo puede estar bien: inténtalo de nuevo más tarde.`;
+      if (res.status === 401) { ctx.endSession(true); return 'session'; }
+      return res.status;
     } catch {
-      return OFFLINE_HELP;
+      return 'offline';
     }
   }
+
+  const snapshotHelp = failure => ({ session: SESSION_HELP, offline: OFFLINE_HELP }[failure] ||
+    `El servidor ha fallado al guardar la copia previa (error ${failure}) y no se ha importado nada. Tu archivo puede estar bien: inténtalo de nuevo más tarde.`);
 
   /** Importa sin tocar los datos actuales hasta saber que el archivo vale, que
    *  hay una copia previa y que el servidor lo acepta (D-38, D-51). Cada fallo
@@ -145,8 +148,8 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
       title: 'Importar', ok: saved ? 'Sustituir mis datos' : 'Sustituir y perder los cambios',
     })) return;
     if (ctx.currentUser !== user) return;
-    const failure = await snapshotBeforeImport();
-    if (failure) { await tell(failure); return; }
+    const failure = await takeSnapshot();
+    if (failure) { await tell(snapshotHelp(failure)); return; }
     if (ctx.currentUser !== user) return;
     const res = await ctx.sync.replace(payloadOf(next));
     // Tras un 401 no hay usuario: no se repone ni se pinta nada (S-18).
@@ -226,5 +229,5 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
     });
   }
 
-  return { bind, exportJson, importJson, refreshBackupBanner, logExport, renderBackupReminder };
+  return { bind, exportJson, importJson, takeSnapshot, refreshBackupBanner, logExport, renderBackupReminder };
 }

@@ -434,6 +434,70 @@ async function savingScenarios(cdp, app, dataDir) {
   cdp.errors = cdp.errors.filter(text => !/status of (401|409|500)/.test(text));
 }
 
+/** 2.10.0: extracto del banco, cuentas archivadas y balance mensual. */
+async function importScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  const visible = id => `document.getElementById('${id}').hidden === false`;
+  const synced = () => cdp.waitFor(
+    'document.getElementById("syncBadge").textContent === "✓ sincronizado"', 'sincronizado', 20000);
+  const onServer = () => js('fetch("/api/data").then(r => r.json()).then(d => d.data)');
+  const preview = () => js('document.getElementById("csvPreview").textContent');
+  const dismiss = async () => {
+    await cdp.waitFor(visible('msgModal'), 'aviso');
+    const text = await js('document.getElementById("msgText").textContent');
+    await js('document.getElementById("msgOk").click()');
+    return text;
+  };
+  // Bytes de Windows-1252, como los exportan muchos bancos.
+  const csv = [...'Fecha;Concepto;Importe\r\n01/02/2026;Nómina febrero;1.500,00\r\n02/02/2026;"Café; bar";-2,50\r\n30/02/2026;Imposible;-5,00']
+    .map(c => c.charCodeAt(0));
+  const pick = async () => {
+    await js('document.getElementById("tab-diario").click(); document.getElementById("btnCsv").click()');
+    await js(`(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([new Uint8Array(${JSON.stringify(csv)})], 'banco.csv', { type: 'text/csv' }));
+      const input = document.getElementById('csvFileInput');
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change'));
+    })()`);
+    await cdp.waitFor('document.getElementById("csvPreview").textContent.includes("leídas")', 'vista previa del CSV');
+  };
+
+  const before = (await onServer()).entries.length;
+  const copies = () => js('fetch("/api/data/snapshots").then(r => r.json()).then(d => d.snapshots.filter(s => s.reason === "import").length)');
+  const copiesBefore = await copies();
+  await pick();
+  const text = await preview();
+  assert(text.includes('3 filas leídas') && text.includes('Nómina febrero') && text.includes('línea 4'), 'vista previa incompleta: ' + text);
+  await js('document.getElementById("btnSaveCsv").click()');
+  assert((await dismiss()).includes('2 movimientos'), 'no se importaron 2 movimientos');
+  await synced();
+  const { entries } = await onServer();
+  assert(entries.length === before + 2 && entries.some(e => e.desc === 'Café; bar' && e.lines[0].debit === 2.5), 'el CSV no llegó bien al servidor');
+  assert(await copies() > copiesBefore, 'el CSV se importó sin copia previa');
+
+  // Reimportar no añade nada salvo que se marque.
+  await pick();
+  assert((await preview()).includes('2 posibles duplicados'), 'no se detectan los duplicados');
+  assert(await js('document.getElementById("btnSaveCsv").disabled'), 'se pueden reimportar duplicados sin elegirlos');
+  await js('document.querySelector("[data-csv-dup]").click()');
+  assert(!await js('document.getElementById("btnSaveCsv").disabled'), 'marcar un duplicado no permite importarlo');
+  await js('document.getElementById("btnCancelCsv").click()');
+
+  // D-46: la cuenta archivada en el paso anterior se puede restaurar.
+  const { id } = (await onServer()).accounts.find(a => a.archived);
+  await js(`document.getElementById('tab-cuentas').click(); document.querySelector('[data-acc-restore="${id}"]').click()`);
+  await synced();
+  assert(!(await onServer()).accounts.find(a => a.id === id).archived, 'la cuenta no se restauró');
+
+  // D-41: el balance del mes en curso es el acumulado.
+  await js('document.getElementById("tab-informes").click()');
+  const figures = () => js(`[...document.querySelectorAll('#balanceBox td.num')].map(td => td.textContent).join('|')`);
+  const total = await figures();
+  await js('document.getElementById("pnlViewToggle").click()');
+  assert(await figures() === total, 'el balance mensual no coincide con el acumulado');
+}
+
 /** D-39: editar o duplicar un asiento conserva sus cuentas archivadas. */
 async function archivedScenario(cdp) {
   const js = expr => cdp.evaluate(expr);
@@ -714,6 +778,7 @@ async function run() {
 
     await savingScenarios(cdp, app, dataDir);
     await archivedScenario(cdp);
+    await importScenario(cdp);
     await privacyScenarios(cdp, dataDir);
 
     // Salida: vuelve el acceso, el fondo queda inerte y el foco entra dentro.

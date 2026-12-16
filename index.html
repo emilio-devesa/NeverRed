@@ -573,9 +573,9 @@
   <div class="modal-backdrop" id="csvModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="csvTitle" aria-describedby="csvHelp">
       <h3 id="csvTitle">Importar movimientos del banco (CSV)</h3>
-      <p class="muted small" id="csvHelp">Una fila por movimiento: <code>fecha; descripción; importe</code>. Fecha <code>dd/mm/aaaa</code> o <code>aaaa-mm-dd</code>; importe con coma o punto (negativo = pago, positivo = cobro).</p>
+      <p class="muted small" id="csvHelp">Una fila por movimiento: <code>fecha; descripción; importe</code>, o las columnas que indique la cabecera. Fecha <code>dd/mm/aaaa</code> o <code>aaaa-mm-dd</code>; importe con signo (negativo = pago, positivo = cobro). Nada se importa hasta que revises el resumen.</p>
       <div class="form-grid">
-        <label class="span2">Archivo CSV<input type="file" id="csvFileInput" accept=".csv,text/csv" aria-describedby="csvError" /></label>
+        <label class="span2">Archivo CSV<input type="file" id="csvFileInput" accept=".csv,.tsv,.txt,text/csv" aria-describedby="csvError" /></label>
         <label>Cuenta del banco<select id="csvBank" aria-describedby="csvError"></select></label>
         <label>Cuenta para cobros (+)<select id="csvIncome" aria-describedby="csvError"></select></label>
         <label class="span2">Cuenta para pagos (−)<select id="csvExpense" aria-describedby="csvError"></select></label>

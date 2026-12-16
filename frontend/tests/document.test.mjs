@@ -149,10 +149,10 @@ test('el asiento de apertura siempre cuadra (D-30)', () => {
 });
 
 test('el CSV del banco descarta y cuenta las fechas imposibles (D-32)', () => {
-  const { rows, bad } = parseCsv([
+  const { rows, skipped } = parseCsv([
     '30/02/2026;Mal;-5,00', '31/04/2026;Mal;-5,00', '2026-02-30;Mal;-5,00',
     '15/01/2026;Enorme;99999999999999,00',
     '29/02/2028;Bien;-5,00', '15/01/2026;Nómina;1.500,25'].join('\n'));
-  assert.equal(bad, 4);
+  assert.equal(skipped.length, 4);
   assert.deepEqual(rows.map(r => [r.date, r.amount]), [['2028-02-29', -5], ['2026-01-15', 1500.25]]);
 });

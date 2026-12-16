@@ -33,6 +33,10 @@ Con una base de datos temporal y un servidor real:
     entrar.
 11. Cuentas archivadas (`D-39`): editar o duplicar un asiento conserva sus
     cuentas y un asiento nuevo no las ofrece.
+12. Extracto del banco (2.10.0): un CSV en Windows-1252 se resume antes de
+    importarlo, crea una copia previa y reimportarlo no añade nada.
+13. Cuentas e informes (2.10.0): una cuenta archivada se restaura y el balance
+    del mes en curso coincide con el acumulado.
 
 ## Requisitos
 
