@@ -21,17 +21,16 @@ NeverRed is a lightweight personal accounting application with a web frontend, a
 
 Version 2.9.1 is the last published one. Its successor is the native Apple app of the `swift` branch, so this code is in maintenance:
 
-- `legacy` is frozen. Apart from explicitly approved critical security patches, any change needs an approved exception.
+- `main` is frozen. Apart from explicitly approved critical security patches, any change needs an approved exception.
 - The exception approved on 2026-12-16 is 2.9.2, with this scope: phases 1 and 2 of the audit report `~/Desktop/NeverRed/NeverRed_v.2.9.2_audit.md`, which include `D-65`, plus `D-39`.
 - The other findings of that report are documented but not approved. Do not fix them, even when working on the same file.
 
 ### Repository branches
 
-- `legacy`: complete 2.9.1 tree (Python, web, Docker and packaging) with the full original history. It is the reference of how 2.9.1 behaves, also for the native app.
-- `v2.9.2-development`: work on 2.9.2. It starts from `legacy`.
+- `main`: this version (Python, web, Docker and packaging) with the full original history. It was restored to 2.9.1 on 2026-12-16 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
+- `v2.9.2-development`: work on 2.9.2. It starts from 2.9.1 and is integrated into `main`.
 - `swift`: the native app. Never merge it into these branches, nor these branches into it.
-- `main`: emptied; it is the integration target of the native app. Do not use it as the base or the target of this code.
-- `monitor`, `backend`, `frontend`, `deprecated`: parts of 2.9.1 split by path, with rewritten commit hashes. Some of their tests need files from other branches. Port their changes by content; never merge them.
+- `legacy`, `monitor`, `backend`, `frontend` and `deprecated` no longer exist. Do not recreate them.
 - `gh-pages` (`docs` on GitHub): documentation website.
 
 ### Coexistence with the native app
@@ -41,7 +40,7 @@ Both versions can be installed on the same Mac and share the GitHub repository.
 - The updaters of this version read `releases/latest`. It must always be a release of this version, never a native one. Verify it after publishing anything in the repository.
 - The `v*` tags belong to this version and run its workflows. The native app uses `native-vX.Y.Z`.
 - The macOS app uses the bundle identifier `com.neverred.app` and stores its data in `~/Library/Application Support/NeverRed`. Do not change either of them, and never read, write or delete the data directory of the native app. Data moves only through export and import.
-- The native app sends telemetry to the same monitor, with the platforms `iOS` and `macOS`. The `monitor` branch and the deployed copy have recognized `iOS` since 2026-12-16; `legacy` does not (`D-65`). Deploying the monitor from a tree without that change would undo it.
+- The native app sends telemetry to the same monitor, with the platforms `iOS` and `macOS`. The deployed monitor has recognized `iOS` since 2026-12-16, and so does this code since 2.9.2 (`D-65`); 2.9.1 does not. Deploying the monitor from a tree without that change would undo it.
 
 ### Main components
 

@@ -16,6 +16,17 @@ export function todayISO() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/** true si el texto es un día real del calendario (`AAAA-MM-DD`). `new Date`
+ *  no sirve para comprobarlo: convierte el 30 de febrero en marzo. */
+export function isCalendarDate(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof text === 'string' ? text : '');
+  if (!m) return false;
+  const [year, month, day] = m.slice(1).map(Number);
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return year >= 1 && month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1];
+}
+
 /** Escapa texto para insertarlo en HTML generado por plantillas. */
 export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({

@@ -19,6 +19,8 @@ jobs:
           fetch-depth: 0
       - run: sudo apt-get update && sudo apt-get install -y librsvg2-bin
       - run: ./packaging/linux/build.sh "${GITHUB_REF_NAME#v}"
+        env:
+          NEVERRED_BUILD_SINK: ${{ secrets.NEVERRED_BUILD_SINK }}
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ github.ref_name }}

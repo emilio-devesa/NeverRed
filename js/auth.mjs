@@ -2,6 +2,7 @@
  * La cookie HttpOnly manda: el JavaScript nunca guarda ni envía el token. */
 import { NR } from './core/nr.mjs';
 import { DEMO_EMAIL, KNOWN_KEY, STORAGE_KEY } from './core/constants.mjs';
+import { fingerprint, payloadOf, repairDocument, validateDocument } from './core/document.mjs';
 import { esc, readJson, setFieldError } from './core/util.mjs';
 
 export function createAuth(ctx) {
@@ -11,6 +12,7 @@ export function createAuth(ctx) {
   const welcomeModal = document.getElementById('welcomeModal');
 
   let quickUser = null;
+  let damaged = null; // detalle del 500 `data_unreadable` (D-37)
   let resetToken = null;
   try { resetToken = new URLSearchParams(location.search).get('reset'); } catch { resetToken = null; }
 
@@ -149,6 +151,7 @@ export function createAuth(ctx) {
       const st = await loadUserData();
       if (st === 'ok') return true;
       if (st === 'unauthorized') return false;
+      if (st === 'damaged') return recoverDamaged();
       if (i < 2) await new Promise(r => setTimeout(r, 700 * (i + 1)));
     }
     showLoadFailure();
@@ -156,13 +159,41 @@ export function createAuth(ctx) {
   }
 
   /** La sesión es válida pero no se pudo leer la contabilidad: se pide reintentar. */
-  function showLoadFailure() {
+  function showLoadFailure(text) {
     ctx.openModal(authOverlay);
     focusAuth();
-    authNote.textContent =
+    authNote.textContent = text ||
       'No se pudo cargar tu contabilidad del servidor. Comprueba la conexión y pulsa Reintentar.';
     document.getElementById('btnRetryBackend').hidden = false;
     document.getElementById('btnWorkOffline').hidden = false;
+  }
+
+  /** Los datos del servidor existen pero no se pueden leer: nunca se muestran
+   *  como una contabilidad vacía. Se ofrece la última versión válida (D-37). */
+  async function recoverDamaged() {
+    const { snapshot, etag } = damaged;
+    const intro = 'Los datos guardados en el servidor están dañados y no se pueden leer. No se ha borrado ni sobrescrito nada.';
+    if (!snapshot) {
+      showLoadFailure(intro + ' No hay ninguna versión anterior válida en el historial. Recupera una copia de seguridad de la base de datos o, si este navegador conserva una copia, trabaja sin conexión y expórtala.');
+      return false;
+    }
+    ctx.openModal(authOverlay);
+    const when = ctx.format.fmtDateTime(new Date(snapshot.created_at * 1000));
+    if (!await ctx.showConfirm(`${intro}\n\nLa última versión válida del historial es del ${when}. Si la restauras, los cambios posteriores a esa fecha no estarán, y los datos dañados se conservarán en el historial.`, {
+      title: 'Datos dañados', ok: 'Restaurar esa versión', okClass: 'btn primary',
+    })) {
+      showLoadFailure(intro + ' Pulsa Reintentar para volver a ver la opción de restaurar.');
+      return false;
+    }
+    try {
+      const res = await fetch(ctx.api('/api/data/snapshots/' + snapshot.id + '/restore'), {
+        method: 'POST', headers: ctx.authHeaders({ 'If-Match': etag }),
+      });
+      if (res.status === 401) { endSession(true); return false; }
+      if (res.ok && await loadUserData() === 'ok') return true;
+    } catch {}
+    showLoadFailure('No se pudo restaurar la versión. No se ha sobrescrito nada: pulsa Reintentar.');
+    return false;
   }
 
   async function workOffline() {
@@ -175,7 +206,7 @@ export function createAuth(ctx) {
     });
     if (!ok) return;
     const cached = ctx.store.cachedState();
-    ctx.state = cached || ctx.store.freshState(ctx.currentUser.name);
+    ctx.state = repairDocument(cached) || ctx.store.freshState(ctx.currentUser.name);
     if (!ctx.state.budgets || typeof ctx.state.budgets !== 'object') ctx.state.budgets = {};
     if (!Array.isArray(ctx.state.recurring)) ctx.state.recurring = [];
     ctx.state.user = { name: ctx.currentUser.name, currency: (ctx.state.user && ctx.state.user.currency) || 'EUR' };
@@ -200,6 +231,7 @@ export function createAuth(ctx) {
     ctx.history.reset(); // metadatos de versiones del usuario anterior
     ctx.currentUser = null;
     ctx.state = ctx.store.freshState(''); // que el siguiente usuario no vea ni herede nada
+    clearViews();
     ctx.views.tools.resetMarket(); // tampoco tickers ni gráficas de Mercado del anterior
     ctx.views.tools.resetSimulators(); // ni resultados de simuladores (solo viven en el DOM)
     nukeServiceWorker(); // la próxima entrada cargará la última versión, nunca caché vieja
@@ -213,9 +245,41 @@ export function createAuth(ctx) {
     focusAuth();
   }
 
+  /** Vacía la página: detrás del acceso no pueden quedar cuentas ni importes. */
+  function clearViews() {
+    ctx.views.journal.reset();
+    ctx.csv.reset();
+    for (const name of ['dashboard', 'journal', 'ledger', 'accounts', 'reports']) ctx.views[name].render();
+    document.getElementById('userEmail').textContent = '';
+    document.getElementById('conflictBar').hidden = true;
+  }
+
+  /** Cierre pedido por el usuario: primero se termina de guardar y, si no se
+   *  puede, nada se borra sin una confirmación expresa (D-33). */
+  async function logout() {
+    const user = ctx.currentUser;
+    let note = '';
+    while (!await ctx.sync.flush()) {
+      if (ctx.currentUser !== user) return; // la sesión ya había caducado
+      const choice = await ctx.showConfirm(note +
+        'Hay cambios que no se han podido guardar en el servidor. Si sales ahora, se borrarán de este navegador y se perderán.\n\nPuedes exportar antes una copia o cancelar y volver a intentarlo.', {
+        title: 'Cambios sin guardar', ok: 'Salir y perder los cambios', alt: 'Exportar copia',
+      });
+      if (choice === true) break;
+      if (choice !== 'alt') return;
+      ctx.backup.exportJson();
+      note = 'Se ha descargado una copia. Comprueba que tienes el archivo antes de salir.\n\n';
+    }
+    if (ctx.currentUser !== user) return;
+    try {
+      await fetch(ctx.api('/api/logout'), { method: 'POST', headers: ctx.authHeaders() });
+    } catch {}
+    if (ctx.currentUser === user) endSession();
+  }
+
   /**
    * Descarga los datos del usuario desde la BD (o migra la copia local antigua).
-   * Devuelve 'ok' | 'unauthorized' | 'failed'. En 'failed' NO se toca el estado:
+   * Devuelve 'ok' | 'unauthorized' | 'damaged' | 'failed'. En 'failed' NO se toca el estado:
    * caer a la caché local aquí sobrescribiría el servidor en el siguiente PUT.
    */
   async function loadUserData() {
@@ -223,21 +287,37 @@ export function createAuth(ctx) {
     try {
       const res = await fetch(ctx.api('/api/data'), { headers: ctx.authHeaders() });
       if (res.status === 401) { endSession(true); return 'unauthorized'; }
-      if (!res.ok) return 'failed';
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        if (body.code !== 'data_unreadable') return 'failed';
+        damaged = { snapshot: body.snapshot, etag: res.headers.get('ETag') };
+        return 'damaged';
+      }
       ctx.sync.etag = res.headers.get('ETag');
       server = (await res.json()).data || {};
     } catch { return 'failed'; }
-    // Cambios hechos sin conexión y aún sin conciliar: la copia local manda y se
-    // pide decisión explícita antes de reemplazar nada en el servidor.
+    // Cambios sin confirmar: la copia local manda. Si el servidor sigue en la
+    // versión de la que parte (o tiene un envío de aquí cuya respuesta se
+    // perdió), se sube sola; si no, se pide una decisión explícita.
     if (ctx.store.hasOfflinePending()) {
-      const cached = ctx.store.cachedState();
-      if (cached) {
+      const cached = repairDocument(ctx.store.cachedState());
+      const detail = ctx.store.pendingDetail();
+      const theirs = fingerprint(server);
+      if (cached && theirs === fingerprint(payloadOf({ user: {}, ...cached }))) {
+        ctx.store.clearOfflinePending(); // ya estaba guardado
+      } else if (cached && detail && ((detail.base && detail.base === ctx.sync.etag) || detail.sent.includes(theirs))) {
+        ctx.state = cached;
+        ctx.state.user = { name: ctx.currentUser.name, currency: (ctx.state.user && ctx.state.user.currency) || 'EUR' };
+        ctx.sync.resume(detail);
+        return 'ok';
+      } else if (cached) {
         ctx.state = cached;
         ctx.state.user = { name: ctx.currentUser.name, currency: (ctx.state.user && ctx.state.user.currency) || 'EUR' };
         ctx.sync.pendingConflict = { server, etag: ctx.sync.etag };
         return 'ok';
+      } else {
+        ctx.store.clearOfflinePending(); // marca huérfana: no hay copia local que proteger
       }
-      ctx.store.clearOfflinePending(); // marca huérfana: no hay copia local que proteger
     }
     const hasServerData = server && ((server.accounts || []).length || (server.entries || []).length);
     if (hasServerData) {
@@ -253,13 +333,13 @@ export function createAuth(ctx) {
       let cached = null;
       try { cached = JSON.parse(localStorage.getItem(ctx.store.userKey()) || 'null'); } catch { cached = null; }
       if (cached && ((cached.accounts || []).length || (cached.entries || []).length)) {
-        ctx.state = cached;
+        ctx.state = repairDocument(cached);
       } else {
         // 2) migración única del formato anterior a usuarios (solo el primer usuario la reclama),
         // 3) o plan base vacío: el usuario empieza su propia contabilidad de cero.
         const legacy = ctx.store.readLegacy();
         if (legacy && ((legacy.accounts || []).length || (legacy.entries || []).length)) {
-          ctx.state = legacy;
+          ctx.state = repairDocument(legacy);
           try { localStorage.removeItem(STORAGE_KEY); } catch {}
         } else {
           ctx.state = ctx.store.freshState(ctx.currentUser.name);
@@ -270,8 +350,9 @@ export function createAuth(ctx) {
       if (!Array.isArray(ctx.state.recurring)) ctx.state.recurring = [];
       ctx.save();
       await ctx.sync.syncToServer();
+      if (!ctx.currentUser) return 'unauthorized';
     }
-    try { localStorage.setItem(ctx.store.userKey(), JSON.stringify(ctx.state)); } catch {}
+    ctx.store.persist();
     return 'ok';
   }
 
@@ -285,7 +366,7 @@ export function createAuth(ctx) {
     ctx.state.user.name = ctx.currentUser.name;
     document.getElementById('conflictBar').hidden = true;
     ctx.sync.conflict = null;
-    ctx.sync.setSync('ok');
+    ctx.sync.refreshBadge();
     ctx.telemetry.loadConsent().then(() => {
       ctx.track('app_opened');
       if (ctx.currentUser && ctx.currentUser.email === DEMO_EMAIL) ctx.track('demo_entrada');
@@ -301,6 +382,13 @@ export function createAuth(ctx) {
       document.getElementById('wName').value = ctx.currentUser.name === 'contable' ? '' : ctx.currentUser.name;
       ctx.openModal(welcomeModal);
       document.getElementById('wName').focus();
+    }
+    // Datos antiguos que las reglas actuales no admiten: se señalan al entrar,
+    // antes de que un guardado los rechace, y siguen siendo visibles y editables.
+    const problem = validateDocument(payloadOf(ctx.state));
+    if (problem && !ctx.sync.hasUnsaved()) {
+      ctx.showAlert('Tus datos contienen un elemento que hay que corregir: ' + problem +
+        '\n\nHasta que lo corrijas, el servidor no aceptará cambios nuevos. No se ha borrado nada.', 'Revisa tus datos');
     }
     // Copia local hecha sin conexión esperando decisión: se pregunta al entrar.
     if (ctx.sync.pendingConflict) {
@@ -472,11 +560,9 @@ export function createAuth(ctx) {
         remember: document.getElementById('loginRemember').checked,
       }, document.getElementById('loginError'));
     });
-    document.getElementById('btnLogout').addEventListener('click', async () => {
-      try {
-        await fetch(ctx.api('/api/logout'), { method: 'POST', headers: ctx.authHeaders() });
-      } catch {}
-      endSession();
+    document.getElementById('btnLogout').addEventListener('click', async ev => {
+      ev.currentTarget.disabled = true; // un segundo clic abriría otra pregunta
+      try { await logout(); } finally { document.getElementById('btnLogout').disabled = false; }
     });
     document.getElementById('btnWorkOffline').addEventListener('click', workOffline);
     document.getElementById('btnDeleteAccount').addEventListener('click', deleteAccount);

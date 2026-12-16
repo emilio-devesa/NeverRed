@@ -1,0 +1,279 @@
+// Motor de guardado con un servidor simulado: respuestas lentas, cortes,
+// respuestas perdidas, dos pestañas y sesión caducada. Sin navegador.
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+globalThis.NR = createRequire(import.meta.url)('../../lib/contabilidad.js');
+const elements = new Map();
+const handlers = {};
+globalThis.document = {
+  getElementById(id) {
+    if (!elements.has(id)) elements.set(id, { hidden: true, textContent: '', handlers: {}, addEventListener(t, f) { this.handlers[t] = f; } });
+    return elements.get(id);
+  },
+};
+globalThis.window = { addEventListener(t, f) { handlers[t] = f; } };
+const disk = new Map();
+globalThis.localStorage = {
+  getItem: k => disk.get(k) ?? null, setItem: (k, v) => disk.set(k, String(v)), removeItem: k => disk.delete(k),
+};
+
+const { createStore } = await import('../../js/core/store.mjs');
+const { createSync } = await import('../../js/core/sync.mjs');
+const { fingerprint, payloadOf } = await import('../../js/core/document.mjs');
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function until(fn, label) {
+  for (let i = 0; i < 400; i++) { if (fn()) return; await sleep(5); }
+  assert.fail('no ocurrió: ' + label);
+}
+
+/** Servidor con ETag; `mode` simula red y errores, `delay` la lentitud. */
+function makeServer() {
+  const s = { data: {}, version: 0, mode: 'ok', delay: 0, puts: [], active: 0, maxActive: 0, etag: 'v0' };
+  s.commit = body => { s.data = JSON.parse(JSON.stringify(body)); s.etag = 'v' + ++s.version; };
+  const reply = (status, body) => ({
+    ok: status < 300, status, headers: { get: h => (h === 'ETag' ? s.etag : null) }, json: async () => body,
+  });
+  s.fetch = async (url, opts = {}) => {
+    const mode = s.mode;
+    if (mode === 'down') throw new TypeError('sin red');
+    if (opts.method !== 'PUT') return reply(200, { data: s.data });
+    const body = JSON.parse(opts.body);
+    s.puts.push({ body, keepalive: !!opts.keepalive });
+    s.maxActive = Math.max(s.maxActive, ++s.active);
+    if (s.delay) await sleep(s.delay);
+    s.active--;
+    if (mode === '401') return reply(401, {});
+    if (mode === '400') return reply(400, { error: 'Motivo del servidor.' });
+    if (mode === '500') return reply(500, {});
+    if ((opts.headers['If-Match'] || s.etag) !== s.etag) return reply(409, { server: s.data, etag: s.etag });
+    s.commit(body);
+    if (mode === 'lost') throw new TypeError('respuesta perdida');
+    return reply(200, { etag: s.etag });
+  };
+  return s;
+}
+
+function makeTab(server, { slow } = {}) {
+  const alerts = [];
+  let n = 0;
+  const store = createStore({ baseAccounts: [], newId: () => 't' + Math.random() + n++ });
+  store.currentUser = { id: 7, name: 'Prueba' };
+  store.state = { user: { name: '', currency: 'EUR' }, accounts: [], entries: [], seq: 1, budgets: {}, recurring: [] };
+  const sync = createSync({
+    store, api: p => p, authHeaders: x => ({ ...x }), dialogs: { showAlert: m => alerts.push(m) },
+    onUnauthorized: () => { tab.loggedOut = true; sync.reset(); store.currentUser = null; },
+    renderAll() {}, track() {}, delays: slow || { debounce: 5, retry: 10, retryMax: 40 },
+  });
+  sync.etag = server.etag;
+  sync.bind();
+  const tab = {
+    store, sync, alerts,
+    edit(text) { store.state.accounts.push({ id: text, name: text, type: 'Activo', code: '1' }); sync.save(); },
+  };
+  return tab;
+}
+const names = data => (data.accounts || []).map(a => a.name);
+const badge = () => document.getElementById('syncBadge').textContent;
+const conflictVisible = () => !document.getElementById('conflictBar').hidden;
+
+let server;
+beforeEach(() => {
+  elements.clear(); disk.clear();
+  server = makeServer();
+  globalThis.fetch = (...a) => server.fetch(...a);
+});
+
+test('D-34: cada guardado queda marcado hasta que el servidor confirma', async () => {
+  const tab = makeTab(server);
+  tab.edit('a');
+  assert.ok(tab.store.hasOfflinePending(), 'sin marca, una recarga perdería el cambio');
+  assert.equal(tab.store.pendingDetail().base, 'v0');
+  await until(() => !tab.sync.hasUnsaved(), 'confirmación');
+  assert.equal(badge(), '✓ sincronizado');
+  assert.ok(!tab.store.hasOfflinePending());
+});
+
+test('D-36: dos ediciones con respuesta lenta no chocan entre sí', async () => {
+  server.delay = 60;
+  const tab = makeTab(server);
+  tab.edit('a');
+  await until(() => server.active === 1, 'primer envío');
+  tab.edit('b');
+  await sleep(20);
+  assert.ok(tab.store.hasOfflinePending());
+  await until(() => !tab.sync.hasUnsaved(), 'sincronización');
+  assert.deepEqual(names(server.data), ['a', 'b']);
+  assert.equal(server.maxActive, 1, 'hubo dos envíos a la vez');
+  assert.ok(!conflictVisible());
+});
+
+test('D-35: tras un corte se reintenta solo', async () => {
+  const tab = makeTab(server);
+  server.mode = 'down';
+  tab.edit('a');
+  await until(() => /reintentando/.test(badge()), 'estado de reintento');
+  server.mode = 'ok';
+  await until(() => badge() === '✓ sincronizado', 'reintento');
+  assert.deepEqual(names(server.data), ['a']);
+});
+
+test('D-35: un 500 se reintenta y el evento online no espera al temporizador', async () => {
+  const tab = makeTab(server, { slow: { debounce: 5, retry: 60000 } });
+  server.mode = '500';
+  tab.edit('a');
+  await until(() => /reintentando/.test(badge()), 'estado de reintento');
+  server.mode = 'ok';
+  handlers.online();
+  await until(() => badge() === '✓ sincronizado', 'envío al volver la red');
+  tab.sync.reset();
+});
+
+test('una respuesta perdida no se toma por un cambio de otro dispositivo', async () => {
+  const tab = makeTab(server);
+  server.mode = 'lost';
+  tab.edit('a');
+  await until(() => server.version === 1, 'el servidor guardó');
+  server.mode = 'ok';
+  tab.edit('b');
+  await until(() => !tab.sync.hasUnsaved(), 'sincronización');
+  assert.ok(!conflictVisible());
+  assert.deepEqual(names(server.data), ['a', 'b']);
+});
+
+test('un conflicto real avisa, no se sobrescribe y «Mantener» respeta un tercer cambio', async () => {
+  const tab = makeTab(server);
+  server.commit({ accounts: [{ name: 'otra' }] });
+  tab.edit('a');
+  await until(conflictVisible, 'barra de conflicto');
+  assert.deepEqual(names(server.data), ['otra']);
+  tab.edit('b');
+  await sleep(30);
+  assert.deepEqual(names(server.data), ['otra'], 'se envió sin decidir');
+  assert.equal(await tab.sync.flush(), false);
+  server.commit({ accounts: [{ name: 'tercera' }] });
+  await document.getElementById('btnConflictKeep').handlers.click();
+  assert.ok(conflictVisible(), 'el tercer cambio se pisó sin preguntar');
+  assert.deepEqual(names(server.data), ['tercera']);
+  await document.getElementById('btnConflictKeep').handlers.click();
+  assert.deepEqual(names(server.data), ['a', 'b']);
+  assert.equal(badge(), '✓ sincronizado');
+});
+
+test('«Mantener los míos» sin red conserva la marca de pendiente', async () => {
+  const tab = makeTab(server);
+  server.commit({ accounts: [{ name: 'otra' }] });
+  tab.edit('a');
+  await until(conflictVisible, 'barra de conflicto');
+  server.mode = 'down';
+  await document.getElementById('btnConflictKeep').handlers.click();
+  assert.ok(tab.store.hasOfflinePending());
+  tab.sync.reset();
+});
+
+test('un rechazo nombra al culpable, avisa una vez y no da nada por guardado', async () => {
+  const tab = makeTab(server);
+  server.mode = '400';
+  tab.store.state.recurring = [{ id: 'r', desc: 'Alquiler', day: 1, lines: [] }];
+  tab.edit('a');
+  await until(() => tab.alerts.length === 1, 'aviso');
+  assert.match(tab.alerts[0], /plantilla mensual «Alquiler»/);
+  tab.edit('b');
+  await sleep(40);
+  assert.equal(tab.alerts.length, 1);
+  assert.equal(await tab.sync.flush(), false);
+  assert.ok(tab.store.hasOfflinePending());
+  assert.notEqual(badge(), '✓ sincronizado');
+});
+
+test('D-33: flush() termina de guardar lo recién escrito', async () => {
+  const tab = makeTab(server, { slow: { debounce: 60000 } });
+  tab.edit('a');
+  assert.equal(await tab.sync.flush(), true);
+  assert.deepEqual(names(server.data), ['a']);
+});
+
+test('D-33: flush() no espera para siempre a un servidor colgado', async () => {
+  server.delay = 300;
+  const tab = makeTab(server);
+  tab.edit('a');
+  assert.equal(await tab.sync.flush({ timeout: 20 }), false);
+  tab.sync.reset();
+});
+
+test('sesión caducada: se conserva la copia y la sesión siguiente no hereda nada', async () => {
+  const tab = makeTab(server);
+  server.mode = '401';
+  tab.edit('a');
+  await until(() => tab.loggedOut, 'cierre de sesión');
+  assert.equal(disk.get('neverred_v1:offline:7'), '1');
+  assert.equal(tab.store.persist(), false);
+  assert.ok(![...disk.keys()].some(k => k.endsWith(':local')), 'S-18: copia sin dueño');
+});
+
+test('S-18: la copia sin dueño de la 2.9.1 se elimina al arrancar', () => {
+  disk.set('neverred_v1:local', '{"entries":[1]}');
+  makeTab(server);
+  assert.ok(!disk.has('neverred_v1:local'));
+});
+
+test('una respuesta de la sesión anterior no toca la actual', async () => {
+  server.delay = 40;
+  const tab = makeTab(server);
+  tab.edit('a');
+  await until(() => server.active === 1, 'envío');
+  tab.sync.reset();
+  tab.store.currentUser = { id: 8, name: 'Otra' };
+  tab.store.markOfflinePending();
+  await sleep(80);
+  assert.equal(disk.get('neverred_v1:offline:8'), '1');
+  assert.equal(tab.sync.etag, null);
+});
+
+test('una pestaña no borra la marca de pendiente de otra', async () => {
+  const a = makeTab(server);
+  const b = makeTab(server, { slow: { debounce: 60000 } });
+  a.edit('a');
+  await until(() => server.puts.length === 1, 'envío de la primera');
+  b.edit('b');
+  await sleep(40);
+  assert.ok(b.store.hasOfflinePending());
+  b.sync.reset();
+});
+
+test('D-34: al cerrar se envía lo pendiente y queda anotado para reconocerlo', async () => {
+  const tab = makeTab(server, { slow: { debounce: 60000 } });
+  tab.edit('a');
+  handlers.pagehide();
+  await sleep(5);
+  assert.equal(server.puts.length, 1);
+  assert.ok(server.puts[0].keepalive);
+  assert.deepEqual(tab.store.pendingDetail().sent, [fingerprint(payloadOf(tab.store.state))]);
+  tab.sync.reset();
+});
+
+test('D-38: replace() no toca el estado si el servidor rechaza el documento', async () => {
+  const tab = makeTab(server);
+  tab.edit('a');
+  await until(() => !tab.sync.hasUnsaved(), 'sincronización');
+  const before = JSON.stringify(tab.store.state);
+  server.mode = '400';
+  const res = await tab.sync.replace({ accounts: [], entries: [] });
+  assert.equal(res.kind, 'rejected');
+  assert.equal(JSON.stringify(tab.store.state), before);
+  assert.ok(!tab.store.hasOfflinePending());
+  assert.deepEqual(names(server.data), ['a']);
+});
+
+test('editar mientras se importa pide una decisión en vez de perder la edición', async () => {
+  const tab = makeTab(server);
+  server.delay = 40;
+  const pending = tab.sync.replace({ accounts: [{ name: 'importada' }], entries: [] });
+  await until(() => server.active === 1, 'importación en curso');
+  tab.edit('a');
+  assert.equal((await pending).kind, 'conflict');
+  assert.ok(conflictVisible());
+  assert.deepEqual(names(tab.store.state), ['a']);
+});

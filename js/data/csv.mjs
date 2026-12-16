@@ -1,6 +1,30 @@
 /* NeverRed — importación de extractos CSV del banco. */
 import { NR } from '../core/nr.mjs';
-import { setFieldError } from '../core/util.mjs';
+import { MAX_AMOUNT } from '../core/document.mjs';
+import { isCalendarDate, setFieldError } from '../core/util.mjs';
+
+/** Lee el extracto. Las filas que no se pueden interpretar se cuentan en `bad`. */
+export function parseCsv(text) {
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (!lines.length) return { rows: [], bad: 0 };
+  const delim = (lines[0].split(';').length >= lines[0].split(',').length) ? ';' : ',';
+  const rows = [];
+  let bad = 0;
+  for (const ln of lines.slice(0, 500)) {
+    const cols = ln.split(delim).map(c => c.trim().replace(/^"|"$/g, ''));
+    if (cols.length < 3) { bad++; continue; }
+    let iso = null;
+    const m = cols[0].match(/^(\d{2})[\/\-.](\d{2})[\/\-.](\d{4})$/);
+    if (m) iso = `${m[3]}-${m[2]}-${m[1]}`;
+    else if (/^\d{4}-\d{2}-\d{2}$/.test(cols[0])) iso = cols[0];
+    let num = cols[2].replace(/\s/g, '');
+    if (num.includes(',')) num = num.replace(/\./g, '').replace(',', '.');
+    const amount = NR.round2(num);
+    if (!isCalendarDate(iso) || !cols[1] || !isFinite(amount) || amount === 0 || Math.abs(amount) > MAX_AMOUNT) { bad++; continue; }
+    rows.push({ date: iso, desc: cols[1].slice(0, 120), amount });
+  }
+  return { rows, bad };
+}
 
 export function createCsvImport(ctx) {
   const csvModal = document.getElementById('csvModal');
@@ -12,30 +36,6 @@ export function createCsvImport(ctx) {
     document.getElementById('csvBank').innerHTML = opts('Activo') || '<option value="">—</option>';
     document.getElementById('csvIncome').innerHTML = opts('Ingreso') || '<option value="">—</option>';
     document.getElementById('csvExpense').innerHTML = opts('Gasto') || '<option value="">—</option>';
-  }
-
-  function parseCsv(text) {
-    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    if (!lines.length) return { rows: [], bad: 0 };
-    const delim = (lines[0].split(';').length >= lines[0].split(',').length) ? ';' : ',';
-    const rows = [];
-    let bad = 0;
-    for (const ln of lines.slice(0, 500)) {
-      const cols = ln.split(delim).map(c => c.trim().replace(/^"|"$/g, ''));
-      if (cols.length < 3) { bad++; continue; }
-      let iso = null;
-      const m = cols[0].match(/^(\d{2})[\/\-.](\d{2})[\/\-.](\d{4})$/);
-      if (m) iso = `${m[3]}-${m[2]}-${m[1]}`;
-      else if (/^\d{4}-\d{2}-\d{2}$/.test(cols[0])) iso = cols[0];
-      let num = cols[2].replace(/\s/g, '');
-      if (num.includes(',')) num = num.replace(/\./g, '').replace(',', '.');
-      const amount = ctx.round2(num);
-      if (!iso || !cols[1] || !isFinite(amount) || amount === 0) { bad++; continue; }
-      const dt = new Date(iso + 'T00:00:00');
-      if (isNaN(dt)) { bad++; continue; }
-      rows.push({ date: iso, desc: cols[1].slice(0, 120), amount });
-    }
-    return { rows, bad };
   }
 
   function bind() {
@@ -57,7 +57,7 @@ export function createCsvImport(ctx) {
         const { rows, bad } = parseCsv(String(r.result || ''));
         csvRows = rows;
         setFieldError(document.getElementById('csvError'), '');
-        if (bad) document.getElementById('csvError').textContent = `${bad} fila(s) descartadas por formato.`;
+        if (bad) document.getElementById('csvError').textContent = `${bad} fila(s) descartadas por formato o por una fecha que no existe.`;
         document.getElementById('csvPreview').innerHTML =
           (rows.slice(0, 5).map(x => `<div class="acc-row"><span class="code">${ctx.esc(x.date)}</span><span>${ctx.esc(x.desc)}</span><span class="bal">${ctx.fmtNum(x.amount)}</span></div>`).join('') || '<p class="muted">Sin filas válidas.</p>') +
           (rows.length > 5 ? `<p class="muted small">…y ${rows.length - 5} más (${rows.length} en total).</p>` : '');
@@ -100,5 +100,13 @@ export function createCsvImport(ctx) {
     ctx.dialogs.registerModal(csvModal);
   }
 
-  return { bind };
+  /** Al cerrar sesión no debe quedar ningún movimiento en la página. */
+  function reset() {
+    csvRows = [];
+    document.getElementById('csvPreview').innerHTML = '';
+    for (const id of ['csvBank', 'csvIncome', 'csvExpense']) document.getElementById(id).innerHTML = '';
+    ctx.closeModal(csvModal);
+  }
+
+  return { bind, reset };
 }

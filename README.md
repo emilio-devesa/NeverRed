@@ -409,21 +409,21 @@ o por cron cada noche (ver cabecera del script). La app también permite
 Exportar JSON manual. Tests:
 
 ```bash
-python3 backend/tests/test_server.py   # backend: 56 tests (solo stdlib)
+python3 backend/tests/test_server.py   # backend: 61 tests (solo stdlib)
 python3 backend/tests/test_market.py    # mercado: 20 tests (sin red, con mock)
-python3 backend/tests/test_telemetry_forward.py   # forward: 29 tests
+python3 backend/tests/test_telemetry_forward.py   # forward: 35 tests
 python3 backend/tests/test_telemetry_pairing.py   # emparejamiento: 19 tests
 python3 backend/tests/test_integration.py   # integración HTTP: 2 tests
-python3 backend/tests/test_money.py     # céntimos y formato de datos: 10 tests
-python3 backend/tests/test_integrity.py # diagnóstico de datos: 19 tests
+python3 backend/tests/test_money.py     # céntimos y formato de datos: 13 tests
+python3 backend/tests/test_integrity.py # diagnóstico de datos: 20 tests
 python3 backend/tests/test_diagnose.py  # CLI de diagnóstico: 10 tests
 python3 backend/tests/test_migrate.py   # migración y copia previa: 19 tests
-python3 backend/tests/test_snapshots.py # historial de versiones: 18 tests
-python3 backend/tests/test_packaging.py # empaquetados con todos los módulos: 1 test
-node --test frontend/tests/*.test.mjs   # frontal: 74 tests ESM (contabilidad, mercado, simuladores, SW, carcasa, historial y accesibilidad; sin dependencias)
+python3 backend/tests/test_snapshots.py # historial de versiones: 21 tests
+python3 backend/tests/test_packaging.py # empaquetados con todos los módulos y destino de telemetría: 4 tests
+node --test frontend/tests/*.test.mjs   # frontal: 103 tests ESM (contabilidad, mercado, simuladores, SW, carcasa, historial y accesibilidad; sin dependencias)
 ```
 
-Total: **291** (217 backend + 74 frontal). Además el selftest de Windows (28) corre en su máquina.
+Total: **339** (236 backend + 103 frontal). Además el selftest de Windows (28) corre en su máquina.
 
 ## Releases (automáticas con GitHub Actions)
 
@@ -449,14 +449,27 @@ La app puede ayudar a mejorar registrando **qué funciones se usan**. Está
 **apagada por defecto**: en el primer arranque se pregunta una sola vez
 (Sí / Ahora no).
 
-**Qué se recopila:** solo conteos anónimos —qué vistas se abren y cuántas
-veces se usa cada acción (crear un asiento, importar un CSV…). Nunca
-importes, textos, nombres ni ningún dato personal o contable.
+**Qué se recopila:** cuántas veces se usa cada función (abrir una vista, crear
+un asiento, importar un CSV…), agrupado por día y hora, la versión de la app,
+el sistema operativo y el recuento de envíos y fallos. Nunca importes, textos,
+nombres, correos ni ningún dato contable.
 
-**Cómo cambiarlo:** en cualquier momento, pie de la app → **Telemetría**,
-donde puedes activar o desactivar el envío. Al desactivarlo, se borra el
-historial acumulado; también se borra al eliminar la cuenta. Los datos se
-guardan en tu propio servidor con purga automática a los 90 días.
+**A quién se envía:** los datos se guardan primero en tu propio servidor, con
+purga automática a los 90 días. Si la instalación tiene un receptor
+configurado, los conteos **salen de tu equipo** hacia él. Los paquetes
+oficiales traen el de quien mantiene NeverRed; puedes verlo, cambiarlo o
+quitarlo en `telemetry.conf`. Sin receptor no sale nada.
+
+**Con qué identificador:** los envíos llevan un identificador aleatorio y fijo
+de la instalación (`install.id`) y, salvo con token compartido, van firmados con
+una clave propia de ella. Son datos **seudónimos, no anónimos**: no dicen quién eres, pero
+permiten reconocer los envíos de una misma instalación. Se crean cuando alguien da su
+consentimiento y hay un receptor; hasta entonces no se contacta con él.
+
+**Cómo cambiarlo:** en cualquier momento, pie de la app → **Telemetría**. Al
+desactivarla se borra lo que hubiera en tu servidor y, si nadie más la tiene
+activada en la instalación, cesan los envíos; también se borra al eliminar la
+cuenta. Lo ya enviado **no** se borra del receptor.
 
 La operación del receptor y el procedimiento de release están en
 [`docs/ops/telemetry.md`](docs/ops/telemetry.md) y

@@ -5,6 +5,10 @@ import sqlite3
 
 from config import DB_PATH
 
+# Versión del texto de consentimiento de telemetría. Subirla vuelve a preguntar
+# a quien aceptó uno anterior: solo si cambia qué se envía, a quién o cómo.
+CONSENT_NOTICE = 1
+
 
 def etag_of(data):
     """ETag canónico de los datos contables (misma forma que el frontal)."""
@@ -171,6 +175,20 @@ def init_db():
     if "asked" not in cols:
         con.execute("ALTER TABLE telemetry_consent ADD COLUMN asked INTEGER NOT NULL DEFAULT 0")
         con.commit()
+    # Migración: versión del texto que aceptó cada usuario (S-17).
+    if "notice" not in cols:
+        con.execute("ALTER TABLE telemetry_consent ADD COLUMN notice INTEGER NOT NULL DEFAULT 0")
+        con.commit()
+    # Quien aceptó un texto anterior debe volver a responder. Hasta entonces
+    # cuenta como retirado: sin permiso no se registra, ni se conserva lo
+    # pendiente, que saldría si otro usuario de la instalación aceptara. Todo
+    # va en una transacción y es idempotente; quien dijo que no, no se toca.
+    con.execute("DELETE FROM telemetry_events WHERE user_id IN (SELECT user_id"
+                " FROM telemetry_consent WHERE enabled = 1 AND notice < ?)",
+                (CONSENT_NOTICE,))
+    con.execute("UPDATE telemetry_consent SET enabled = 0, asked = 0"
+                " WHERE enabled = 1 AND notice < ?", (CONSENT_NOTICE,))
+    con.commit()
     # Migración: contadores acumulados de envíos para la media de reintentos.
     cols = [r[1] for r in con.execute("PRAGMA table_info(telemetry_forward)")]
     for col in ("total_sends", "total_fails"):

@@ -297,6 +297,93 @@ class ServerCase(unittest.TestCase):
         self.assertGreaterEqual(deletes, 1)
         con.close()
 
+    def test_borrar_cuenta_no_deja_el_correo_en_ninguna_tabla(self):
+        """S-20: tampoco el de los accesos fallidos, que no llevan user_id."""
+        email = "rastro@t.local"
+        tok = mkuser(self.port, "rastro")
+        for who in (email, "ajeno-rastro@t.local"):
+            st, _, _ = call(self.port, "/api/login", "POST",
+                            {"email": who, "password": "no-es-esta"})
+            self.assertEqual(st, 401)
+        st, _, _ = call(self.port, "/api/account", "DELETE",
+                        {"current": "secreta123"}, token=tok)
+        self.assertEqual(st, 200)
+        con = server.db()
+        tables = [r[0] for r in con.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'")]
+        for table in tables:
+            for row in con.execute('SELECT * FROM "%s"' % table):
+                self.assertNotIn(email, [str(v) for v in tuple(row)], table)
+        # El de otra persona se conserva: solo se limpia el propio.
+        self.assertEqual(con.execute(
+            "SELECT COUNT(*) FROM audit_log WHERE detail = 'ajeno-rastro@t.local'"
+        ).fetchone()[0], 1)
+        con.close()
+
+    def _put_text(self, tok, amount):
+        """PUT con el importe escrito tal cual en el JSON (sin pasar por float)."""
+        text = json.dumps(VALID_DATA).replace('"debit": 100', '"debit": %s' % amount, 1)
+        self.assertIn(amount, text)
+        con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        try:
+            started = time.time()
+            con.request("PUT", "/api/data", text,
+                        {"Content-Type": "application/json",
+                         "Authorization": "Bearer " + tok})
+            res = con.getresponse()
+            res.read()
+            return res.status, time.time() - started
+        finally:
+            con.close()
+
+    def test_importes_enormes_se_rechazan_al_momento(self):
+        """S-13: ni el exponente ni un entero larguísimo bloquean el servidor."""
+        tok = mkuser(self.port, "enorme")
+        for amount in ("1e300000", "1e999990", "1e3", "9" * 2000000,
+                       '"1_000"', "10000000000000", "Infinity"):
+            status, seconds = self._put_text(tok, amount)
+            self.assertEqual(status, 400, amount[:20])
+            self.assertLess(seconds, 2, amount[:20])
+        # Sin sesión tampoco: el límite está en la lectura del JSON.
+        con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        started = time.time()
+        con.request("POST", "/api/login", '{"email": %s}' % ("9" * 2000000),
+                    {"Content-Type": "application/json"})
+        self.assertEqual(con.getresponse().status, 400)
+        self.assertLess(time.time() - started, 2)
+        con.close()
+
+    def test_datos_guardados_fuera_de_limites_no_se_pierden(self):
+        """D-62: lo que la 2.9.1 aceptó se sigue leyendo o se explica."""
+        tok = mkuser(self.port, "antiguo")
+        st, _, _ = call(self.port, "/api/data", "PUT", VALID_DATA, token=tok)
+        self.assertEqual(st, 200)
+        con = server.db()
+        uid = con.execute("SELECT id FROM users WHERE email = 'antiguo@t.local'"
+                          ).fetchone()["id"]
+        raw = con.execute("SELECT data FROM user_data WHERE user_id = ?",
+                          (uid,)).fetchone()["data"]
+
+        def store(cents):
+            con.execute("UPDATE user_data SET data = ? WHERE user_id = ?",
+                        (raw.replace("10000", cents), uid))
+            con.commit()
+
+        # Por encima del máximo: se lee para poder corregirlo.
+        store("9007199254740993")
+        st, _, body = call(self.port, "/api/data", token=tok)
+        self.assertEqual(st, 200)
+        self.assertGreater(body["data"]["entries"][0]["lines"][0]["debit"], 9e13)
+        st, _, rep = call(self.port, "/api/diagnose", token=tok)
+        self.assertFalse(rep["ok"])
+        # `1e300000` guardado: antes devolvía Infinity, que no es JSON.
+        store("1" + "0" * 300002)
+        started = time.time()
+        st, _, body = call(self.port, "/api/data", token=tok)
+        self.assertEqual((st, body["code"]), (500, "data_unreadable"))
+        self.assertLess(time.time() - started, 2)
+        con.close()
+
     def test_audit_tope_por_tamano(self):
         # B-8/A-3-9: audit_log no puede engordar sin límite entre purgas por
         # fecha — tras cada inserción solo se conservan las AUDIT_MAX filas
@@ -638,6 +725,73 @@ class ServerCase(unittest.TestCase):
             self.assertIn("token_hash", cols)
             self.assertNotIn("token", cols)
             self.assertEqual(count, 0)  # las sesiones antiguas quedan invalidadas
+        finally:
+            os.unlink(path)
+
+    def test_consentimiento_anterior_se_vuelve_a_preguntar(self):
+        """S-17: lo aceptado con el texto antiguo no vale; un «no», sí."""
+        toks = {t: mkuser(self.port, "aviso-" + t) for t in ("si", "no", "nuevo")}
+        good = {"events": [{"event": "vista_diario", "props": {}}]}
+        for tag, tok in toks.items():
+            st, _, _ = call(self.port, "/api/telemetry-consent", "PUT",
+                            {"enabled": tag != "no"}, token=tok)
+            self.assertEqual(st, 200)
+            if tag != "no":
+                st, _, _ = call(self.port, "/api/telemetry", "POST", good, token=tok)
+                self.assertEqual(st, 200)
+        con = server.db()
+        uid = {t: con.execute("SELECT id FROM users WHERE email = ?",
+                              ("aviso-%s@t.local" % t,)).fetchone()[0] for t in toks}
+        con.execute("UPDATE telemetry_consent SET notice = 0 WHERE user_id IN (?,?)",
+                    (uid["si"], uid["no"]))  # como lo dejó la 2.9.1
+        con.commit()
+        count = lambda t: con.execute(  # noqa: E731
+            "SELECT COUNT(*) FROM telemetry_events WHERE user_id = ?",
+            (uid[t],)).fetchone()[0]
+        state = lambda t: call(self.port, "/api/telemetry-consent",  # noqa: E731
+                               token=toks[t])[2]
+        server.init_db()
+        self.assertEqual(state("si"), {"enabled": False, "asked": False})
+        self.assertEqual(state("no"), {"enabled": False, "asked": True})
+        self.assertEqual(state("nuevo"), {"enabled": True, "asked": True})
+        self.assertEqual((count("si"), count("nuevo")), (0, 1))
+        st, _, _ = call(self.port, "/api/telemetry", "POST", good, token=toks["si"])
+        self.assertEqual(st, 403)
+        # Responde de nuevo: vale y sobrevive a los reinicios.
+        call(self.port, "/api/telemetry-consent", "PUT", {"enabled": True},
+             token=toks["si"])
+        server.init_db()
+        self.assertEqual(state("si"), {"enabled": True, "asked": True})
+        con.close()
+        for tok in toks.values():  # no deja filas a las demás pruebas
+            st, _, _ = call(self.port, "/api/account", "DELETE",
+                            {"current": "secreta123"}, token=tok)
+            self.assertEqual(st, 200)
+
+    def test_migracion_consentimiento_de_la_2_9_1(self):
+        """S-17: la tabla real de la 2.9.1, sin columna `notice`."""
+        import schema
+        path = tempfile.NamedTemporaryFile(suffix=".db", delete=False).name
+        try:
+            with unittest.mock.patch.object(schema, "DB_PATH", path):
+                schema.init_db()
+                con = sqlite3.connect(path)
+                con.executescript(
+                    "INSERT INTO users (id,name,email,password_hash,created_at)"
+                    " VALUES (1,'u','u@t.local','x',1),(2,'v','v@t.local','x',1);"
+                    "DROP TABLE telemetry_consent;"
+                    "CREATE TABLE telemetry_consent (user_id INTEGER PRIMARY KEY,"
+                    " enabled INTEGER NOT NULL DEFAULT 0,"
+                    " asked INTEGER NOT NULL DEFAULT 0);"
+                    "INSERT INTO telemetry_consent VALUES (1,1,1),(2,0,1);")
+                con.close()
+                schema.init_db()
+                schema.init_db()
+            con = sqlite3.connect(path)
+            rows = con.execute("SELECT user_id, enabled, asked FROM"
+                               " telemetry_consent ORDER BY user_id").fetchall()
+            con.close()
+            self.assertEqual(rows, [(1, 0, 0), (2, 0, 1)])
         finally:
             os.unlink(path)
 

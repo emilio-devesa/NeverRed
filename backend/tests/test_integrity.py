@@ -217,5 +217,17 @@ class RepairTest(unittest.TestCase):
         self.assertTrue(analyze_data(data)["ok"])
 
 
+class MaximoTest(unittest.TestCase):
+    def test_senala_importes_por_encima_del_maximo(self):
+        """D-62: lo ya guardado se señala; no se convierte ni se oculta."""
+        for version, amount in ((2, 10 ** 15), (1, 10 ** 13)):
+            data = {"schema_version": version, "entries": [{"id": "e1", "lines": [
+                {"accountId": "a", "debit": amount, "credit": 0},
+                {"accountId": "b", "debit": 0, "credit": amount}]}]}
+            report = analyze_data(data)
+            self.assertFalse(report["ok"])
+            self.assertIn("máximo", report["invalid_amounts"][0]["error"])
+
+
 if __name__ == "__main__":
     unittest.main()

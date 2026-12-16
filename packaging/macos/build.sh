@@ -15,9 +15,10 @@ else
 fi
 SUFFIX="${2:-}"
 DMG="NeverRed-macOS-$VERSION$SUFFIX.dmg"
-# Destino de telemetría por defecto en los paquetes. El token sigue siendo
-# solo vía entorno (pendiente de análisis); aquí solo va la dirección.
-: "${NEVERRED_BUILD_SINK=https://neverred-dev.tail2f2ed4.ts.net}"
+# Destino de telemetría de los paquetes: vacío salvo que se indique al compilar
+# (S-21). Las versiones oficiales lo reciben en NEVERRED_BUILD_SINK.
+NEVERRED_BUILD_SINK="${NEVERRED_BUILD_SINK:-}"
+[ -n "$NEVERRED_BUILD_SINK" ] || echo "AVISO: paquete sin destino de telemetría (NEVERRED_BUILD_SINK vacío)." >&2
 
 STAGE="$ROOT/dist/macos"
 APP="$STAGE/NeverRed.app"

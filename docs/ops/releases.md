@@ -40,11 +40,12 @@
    python3 backend/tests/test_diagnose.py
    python3 backend/tests/test_migrate.py
    python3 backend/tests/test_packaging.py
+   python3 backend/tests/test_snapshots.py
    node --test frontend/tests/*.test.mjs
    python3 packaging/windows/selftest.py
    ```
 
-   Estado actual: **217** backend + **74** frontal + **28** selftest.
+   Estado actual: **236** backend + **103** frontal + **28** selftest.
 
 4. **Migración de datos (solo si cambia el formato):** con el servidor
    detenido, revisar y migrar los importes al formato en céntimos (2.9.0):
@@ -124,19 +125,22 @@ confianza la sigue dando la `.sig` Ed25519, no el certificado.
 `packaging/windows/build.ps1` aceptan `NEVERRED_BUILD_SINK` y
 `NEVERRED_BUILD_TOKEN` (token vacío por defecto). Sustituyen los marcadores
 en `Launcher.sh` / `AppRun` / `launcher.py`; el lanzador escribe
-`telemetry.conf` en el primer arranque. Para una release sin destino:
+`telemetry.conf` en el primer arranque. Sin esas variables el paquete sale
+**sin destino** y el script lo avisa: compilar el proyecto no envía nada a
+nadie.
+
+Para la versión oficial, los workflows leen el secreto de Actions
+`NEVERRED_BUILD_SINK` del repositorio (Settings → Secrets and variables →
+Actions → Secrets), que no aparece en los registros. Debe existir **antes**
+de subir la etiqueta. En local:
 
 ```bash
-NEVERRED_BUILD_SINK= ./packaging/macos/build.sh X.Y.Z
-NEVERRED_BUILD_SINK= ./packaging/linux/build.sh X.Y.Z
+NEVERRED_BUILD_SINK=https://<tu-destino> ./packaging/macos/build.sh X.Y.Z
+NEVERRED_BUILD_SINK=https://<tu-destino> ./packaging/linux/build.sh X.Y.Z
 ```
 
-En Windows, si no vienen ni por parámetro ni por entorno se usa el mismo
-destino default que mac/Linux; un build sin destino se pide explícito
-(PowerShell no distingue entorno vacío de no definido):
-
 ```powershell
-powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 -SinkUrl ''
+powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 -SinkUrl 'https://<tu-destino>'
 ```
 
 Verificar en un paquete instalado que `telemetry.conf` contiene lo esperado.

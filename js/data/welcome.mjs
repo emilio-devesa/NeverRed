@@ -1,4 +1,22 @@
 /* NeverRed — asistente de bienvenida (usuario nuevo sin asientos). */
+import { MAX_AMOUNT, TOO_BIG } from '../core/document.mjs';
+import { NR } from '../core/nr.mjs';
+
+/** Líneas del asiento de apertura, siempre cuadradas. Si las deudas superan al
+ *  dinero, la diferencia va al debe de «Capital inicial» (D-30). */
+export function openingLines({ cash, bank, debt }, ids) {
+  const [c, b, d] = [cash, bank, debt].map(v => Math.max(0, NR.toCents(v)));
+  const line = (accountId, debit, credit) =>
+    ({ accountId, debit: NR.fromCents(debit), credit: NR.fromCents(credit) });
+  const lines = [];
+  if (c) lines.push(line(ids.cash, c, 0));
+  if (b) lines.push(line(ids.bank, b, 0));
+  if (d) lines.push(line(ids.debt, 0, d));
+  const capital = c + b - d;
+  if (capital) lines.push(line(ids.capital, Math.max(0, -capital), Math.max(0, capital)));
+  return lines;
+}
+
 export function createWelcome(ctx) {
   const welcomeModal = document.getElementById('welcomeModal');
 
@@ -11,17 +29,22 @@ export function createWelcome(ctx) {
       const { firstOf, findAccByName } = ctx.views.journal;
       ctx.state.user.name = document.getElementById('wName').value.trim() || 'contable';
       ctx.state.user.currency = document.getElementById('wCurrency').value;
-      const cash = ctx.round2(document.getElementById('wCash').value);
-      const bank = ctx.round2(document.getElementById('wBank').value);
-      const debt = ctx.round2(document.getElementById('wDebt').value);
-      const lines = [];
-      if (cash > 0) lines.push({ accountId: findAccByName('efectivo') || firstOf('Activo'), debit: cash, credit: 0 });
-      if (bank > 0) lines.push({ accountId: findAccByName('principal') || firstOf('Activo'), debit: bank, credit: 0 });
-      const capital = ctx.round2(cash + bank - debt);
-      if (debt > 0) lines.push({ accountId: findAccByName('tarjeta') || firstOf('Pasivo'), debit: 0, credit: debt });
-      if (capital > 0) lines.push({ accountId: findAccByName('capital') || firstOf('Patrimonio'), debit: 0, credit: capital });
-      if (lines.length >= 2) ctx.state.entries.push({ id: ctx.uid(), n: ctx.state.seq++, date: ctx.todayISO(), desc: 'Asiento de apertura', lines });
+      const lines = openingLines({
+        cash: document.getElementById('wCash').value,
+        bank: document.getElementById('wBank').value,
+        debt: document.getElementById('wDebt').value,
+      }, {
+        cash: findAccByName('efectivo') || firstOf('Activo'),
+        bank: findAccByName('principal') || firstOf('Activo'),
+        debt: findAccByName('tarjeta') || firstOf('Pasivo'),
+        capital: findAccByName('capital') || firstOf('Patrimonio'),
+      });
+      const problem = lines.some(l => !l.accountId)
+        ? 'falta una cuenta de activo, pasivo o patrimonio'
+        : (lines.some(l => Math.max(l.debit, l.credit) > MAX_AMOUNT) ? 'tiene ' + TOO_BIG : '');
+      if (lines.length >= 2 && !problem) ctx.state.entries.push({ id: ctx.uid(), n: ctx.state.seq++, date: ctx.todayISO(), desc: 'Asiento de apertura', lines });
       ctx.save(); ctx.closeModal(welcomeModal); ctx.renderAll();
+      if (problem) ctx.showAlert(`No se ha creado el asiento de apertura: ${problem}. Añádelo a mano desde el diario.`, 'Asiento de apertura');
     });
   }
 

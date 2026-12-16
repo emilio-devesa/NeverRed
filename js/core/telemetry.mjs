@@ -3,6 +3,7 @@
  * envía por lotes al endpoint con allowlist del servidor. */
 export function createTelemetry({ api, authHeaders, getCurrentUser, dialogs }) {
   let on = false;
+  let known = false; // ¿se ha podido leer el consentimiento del servidor?
   let asked = true; // si el servidor no dice lo contrario, no preguntar
   let queue = [];
   const consentModal = document.getElementById('consentModal');
@@ -21,44 +22,63 @@ export function createTelemetry({ api, authHeaders, getCurrentUser, dialogs }) {
       const res = await fetch(api('/api/telemetry'), {
         method: 'POST', headers: authHeaders(), body: JSON.stringify({ events: batch }),
       });
-      // 403 = consentimiento revocado en otro dispositivo: no reintentar.
-      if (!res.ok && res.status !== 403) queue.unshift(...batch);
+      // Solo se repite un fallo pasajero. Un 400 se repetiría siempre y
+      // atascaría la cola (D-56); un 403 es un consentimiento revocado.
+      if (res.status >= 500 || res.status === 429) queue.unshift(...batch);
     } catch { queue.unshift(...batch); }
   }
 
   async function loadConsent() {
     on = false;
+    known = false;
     asked = true;
     if (!getCurrentUser()) return;
     try {
       const res = await fetch(api('/api/telemetry-consent'), { headers: authHeaders() });
-      const data = await res.json().catch(() => ({}));
-      on = !!data.enabled;
+      if (!res.ok) return;
+      const data = await res.json();
+      on = data.enabled === true;
       asked = !!data.asked;
+      known = true;
     } catch {}
   }
 
-  async function answer(enabled) {
+  /** Cambia el consentimiento. El estado solo cambia si el servidor lo
+   *  confirma: mostrar «desactivada» sin estarlo sería engañar (S-16). */
+  async function setConsent(enabled) {
     try {
-      await fetch(api('/api/telemetry-consent'), {
+      const res = await fetch(api('/api/telemetry-consent'), {
         method: 'PUT', headers: authHeaders(),
         body: JSON.stringify({ enabled }),
       });
-    } catch {}
+      const data = await res.json();
+      if (!res.ok || data.enabled !== enabled) return false;
+    } catch { return false; }
     on = enabled;
+    known = true;
     asked = true;
-    if (!enabled) queue = [];
+    if (!on) queue = [];
+    return true;
+  }
+
+  async function answer(enabled) {
+    const saved = await setConsent(enabled);
     dialogs.closeModal(consentModal);
+    if (!saved && getCurrentUser()) {
+      await dialogs.showAlert('No se ha podido guardar tu respuesta. El registro de uso sigue ' +
+        (on ? 'activado' : 'desactivado') + '. Puedes cambiarlo en el pie → Telemetría.', 'Telemetría');
+    }
   }
 
   function updateState() {
     const el = document.getElementById('telemetryState');
-    if (el) el.textContent = 'Estado: ' + (on ? 'activada.' : 'desactivada.');
+    if (el) el.textContent = 'Estado: ' + (!known ? 'no se ha podido comprobar.' : (on ? 'activada.' : 'desactivada.'));
   }
 
   function reset() {
     queue = [];
     on = false;
+    known = false;
     asked = true;
   }
 
@@ -67,10 +87,12 @@ export function createTelemetry({ api, authHeaders, getCurrentUser, dialogs }) {
     document.getElementById('btnConsentYes').addEventListener('click', () => answer(true));
     document.getElementById('btnConsentNo').addEventListener('click', () => answer(false));
 
-    document.getElementById('btnTelemetry').addEventListener('click', () => {
-      document.getElementById('telemetryToggle').checked = on;
+    document.getElementById('btnTelemetry').addEventListener('click', async () => {
+      const toggle = document.getElementById('telemetryToggle');
+      toggle.checked = on;
       dialogs.openModal(telemetryModal); updateState();
       document.getElementById('btnCloseTelemetry').focus();
+      if (!known) { await loadConsent(); toggle.checked = on; updateState(); }
     });
     document.getElementById('btnCloseTelemetry').addEventListener('click', () => dialogs.closeModal(telemetryModal));
     document.getElementById('btnForwardNow').addEventListener('click', async () => {
@@ -79,22 +101,27 @@ export function createTelemetry({ api, authHeaders, getCurrentUser, dialogs }) {
       try {
         const res = await fetch(api('/api/telemetry-forward'), { method: 'POST', headers: authHeaders() });
         const f = await res.json().catch(() => ({}));
-        fwdP.textContent = !f.configured ? 'Sin receptor configurado.'
+        fwdP.textContent = !res.ok ? 'No se pudo enviar; se reintentará solo.'
+          : !f.configured ? 'Sin receptor configurado.'
+          : f.consent === false ? 'No se envía nada: el registro de uso está desactivado.'
+          : f.discarded ? 'El receptor ha rechazado el lote y se ha descartado.'
           : f.sent ? 'Enviado ✓ (o nada pendiente).'
+          : f.enroll === 'pending' ? 'Instalación pendiente de aprobación: todavía no se han enviado datos de uso.'
           : 'No se pudo enviar; se reintentará solo.';
       } catch { fwdP.textContent = 'Fallo de envío; se reintentará solo.'; }
     });
     document.getElementById('telemetryToggle').addEventListener('change', async ev => {
-      try {
-        const res = await fetch(api('/api/telemetry-consent'), {
-          method: 'PUT', headers: authHeaders(),
-          body: JSON.stringify({ enabled: ev.target.checked }),
-        });
-        const data = await res.json().catch(() => ({}));
-        on = !!data.enabled;
-        if (!on) queue = [];
-      } catch { ev.target.checked = on; }
+      const toggle = ev.target;
+      const wanted = toggle.checked;
+      toggle.disabled = true;
+      const saved = await setConsent(wanted);
+      toggle.disabled = false;
+      toggle.checked = on;
       updateState();
+      if (!saved) {
+        document.getElementById('telemetryState').textContent +=
+          ` No se ha podido ${wanted ? 'activar' : 'desactivar'}: inténtalo de nuevo.`;
+      }
     });
 
     setInterval(flush, 30000);

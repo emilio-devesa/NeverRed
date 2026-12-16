@@ -55,6 +55,7 @@ jobs:
       - run: python3 backend/tests/test_diagnose.py
       - run: python3 backend/tests/test_migrate.py
       - run: python3 backend/tests/test_packaging.py
+      - run: python3 backend/tests/test_snapshots.py
 
   frontend:
     runs-on: ubuntu-latest

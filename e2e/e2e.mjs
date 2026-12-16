@@ -10,7 +10,7 @@
 // Requiere: Python 3, Node >= 22 (WebSocket global) y Chrome/Chromium o la
 // shell headless de Playwright. NEVERRED_CHROME permite indicar el binario.
 
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -213,6 +213,290 @@ function consoleErrors(cdp) {
   // El sondeo de sesión del arranque devuelve 401 antes del registro: es
   // esperado. El resto de errores sí cuenta.
   return cdp.errors.filter(text => !/favicon|status of 401/i.test(text));
+}
+
+/**
+ * Guardado y pérdida de datos (2.9.2, fase 1): provoca en el navegador real
+ * los fallos del informe. `window.nrNet` decide qué ocurre con cada PUT.
+ */
+async function savingScenarios(cdp, app, dataDir) {
+  const js = (expr) => cdp.evaluate(expr);
+  const visible = id => `!document.getElementById('${id}').hidden`;
+  const synced = () => cdp.waitFor(
+    'document.getElementById("syncBadge").textContent === "✓ sincronizado"', 'sincronizado', 20000);
+  const onServer = () => js('nrFetch("/api/data").then(r => r.json()).then(d => d.data)');
+  const diary = () => js('document.getElementById("diarioList").textContent');
+  const noConflict = async () => assert(!await js(visible('conflictBar')), 'conflicto falso');
+  const hook = () => js(`(() => {
+    if (window.nrFetch) return;
+    window.nrFetch = window.fetch.bind(window);
+    window.nrNet = { mode: 'ok', delay: 0 };
+    window.fetch = async (url, opts) => {
+      if (opts && opts.method === 'PUT' && url === '/api/data') {
+        if (nrNet.mode === 'down') throw new TypeError('corte simulado');
+        const res = await nrFetch(url, opts);
+        if (nrNet.delay) await new Promise(r => setTimeout(r, nrNet.delay));
+        return res;
+      }
+      return nrFetch(url, opts);
+    };
+  })()`);
+  const reload = async () => {
+    await cdp.send('Page.reload');
+    await sleep(300);
+    await cdp.waitFor('document.readyState === "complete" && document.getElementById("authOverlay")?.hidden === true',
+      'entrada tras recargar');
+    await js('document.getElementById("btnSkipWelcome").click(); document.getElementById("tab-diario").click()');
+    await hook();
+  };
+  const addEntry = desc => js(`(() => {
+    document.getElementById('tab-diario').click();
+    document.getElementById('btnNewEntry').click();
+    document.getElementById('entryDesc').value = ${JSON.stringify(desc)};
+    const rows = document.querySelectorAll('#entryLines tr');
+    rows[0].querySelectorAll('input')[0].value = '25';
+    rows[1].querySelectorAll('input')[1].value = '25';
+    document.getElementById('btnSaveEntry').click();
+  })()`);
+  const importFile = text => js(`(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([${JSON.stringify(text)}], 'x.json', { type: 'application/json' }));
+    const input = document.getElementById('fileImport');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change'));
+  })()`);
+  const dismiss = async () => {
+    await cdp.waitFor(visible('msgModal'), 'aviso');
+    const text = await js('document.getElementById("msgText").textContent');
+    await js('document.getElementById("msgOk").click()');
+    return text;
+  };
+  const localCopy = () => js(`Object.entries(localStorage)
+    .filter(([k]) => /^neverred_v1:\\d+$/.test(k)).map(([, v]) => v).join()`);
+
+  await hook();
+  await synced();
+
+  // D-34: recargar a los 150 ms, con red y con el envío cortado.
+  for (const mode of ['ok', 'down']) {
+    await js(`nrNet.mode = '${mode}'`);
+    await addEntry(`Recarga ${mode}`);
+    await sleep(150);
+    await reload();
+    assert((await diary()).includes(`Recarga ${mode}`), `se perdió el asiento al recargar (${mode})`);
+    await synced();
+    await noConflict();
+    assert((await onServer()).entries.some(e => e.desc === `Recarga ${mode}`), 'el asiento no llegó al servidor');
+  }
+
+  // D-35: corte de 3 s sin ninguna edición posterior.
+  await js('nrNet.mode = "down"');
+  await addEntry('Corte');
+  await cdp.waitFor('document.getElementById("syncBadge").textContent.includes("reintentando")', 'reintento visible');
+  await sleep(3000);
+  await js('nrNet.mode = "ok"');
+  await synced();
+  assert((await onServer()).entries.some(e => e.desc === 'Corte'), 'el cambio no se subió tras el corte');
+
+  // D-36: dos ediciones con el servidor a 2 s.
+  await js('nrNet.delay = 2000');
+  await addEntry('Lenta 1');
+  await sleep(1200);
+  await addEntry('Lenta 2');
+  await synced();
+  await noConflict();
+  await js('nrNet.delay = 0');
+  assert((await onServer()).entries.filter(e => e.desc.startsWith('Lenta')).length === 2, 'falta una edición');
+
+  // Un conflicto real sigue avisando; se conserva lo propio.
+  await js(`nrFetch('/api/data').then(r => r.json()).then(({ data }) => {
+    data.entries[0].desc = 'Desde otro equipo';
+    return nrFetch('/api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  })`);
+  await addEntry('Conflicto');
+  await cdp.waitFor(visible('conflictBar'), 'conflicto real');
+  await js('document.getElementById("btnConflictKeep").click()');
+  await synced();
+
+  // D-29 y D-31: plantilla mensual nueva y borrado de una cuenta que solo usa ella.
+  await js('document.querySelector("#diarioList [data-monthly]").click()');
+  await synced();
+  const withTemplate = await onServer();
+  assert(/^\d{4}-\d{2}$/.test(withTemplate.recurring[0].lastRun), 'la plantilla no guarda su mes');
+  const spare = withTemplate.accounts.find(a => a.type === 'Ingreso');
+  await importFile(JSON.stringify({ ...withTemplate, entries: [], schema_version: 2, amount_unit: 'decimal',
+    budgets: { [spare.id]: 10 }, recurring: [{ ...withTemplate.recurring[0], lastRun: null }] }));
+  assert((await dismiss()).includes('importados correctamente'), 'no se importó una copia con lastRun null');
+  const used = withTemplate.recurring[0].lines[0].accountId;
+  await js(`document.getElementById('tab-cuentas').click(); document.querySelector('[data-acc-del="${used}"]').click()`);
+  await js(`document.querySelector('[data-acc-del="${spare.id}"]').click()`);
+  await cdp.waitFor(visible('confirmModal'), 'confirmación al eliminar');
+  await js('document.getElementById("confirmOk").click()');
+  await synced();
+  let data = await onServer();
+  assert(data.accounts.find(a => a.id === used).archived === true, 'la cuenta de la plantilla no se archivó');
+  assert(!data.accounts.some(a => a.id === spare.id) && !(spare.id in data.budgets), 'queda rastro de la cuenta borrada');
+
+  // D-38: archivos inválidos; nada cambia en memoria, local ni servidor.
+  await addEntry('Intacto');
+  await synced();
+  const before = [await localCopy(), JSON.stringify(await onServer()), await diary()];
+  assert(before[0].includes('Intacto') && before[2].includes('Intacto'), 'la comparación no ve el asiento');
+  const bad = { ...data, entries: [{ id: 'x', date: '2026-01-01', desc: 'Roto' }] };
+  for (const text of ['{', 'null', JSON.stringify(bad), JSON.stringify({ ...data, schema_version: 3 })]) {
+    await importFile(text);
+    assert((await dismiss()).includes('Tus datos no han cambiado'), 'falta el aviso del archivo');
+    assert(JSON.stringify([await localCopy(), JSON.stringify(await onServer()), await diary()]) === JSON.stringify(before),
+      'un archivo inválido cambió los datos');
+  }
+  await synced();
+
+  // D-33: salir con cambios que no llegan al servidor.
+  await js('nrNet.mode = "down"');
+  await addEntry('Sin subir');
+  await js('document.getElementById("btnLogout").click()');
+  await cdp.waitFor(visible('confirmModal'), 'pregunta al salir');
+  await js('document.getElementById("confirmCancel").click()');
+  await sleep(100);
+  assert(await js('document.getElementById("authOverlay").hidden'), 'cancelar cerró la sesión');
+  assert((await diary()).includes('Sin subir'), 'cancelar perdió el asiento');
+  await js('nrNet.mode = "ok"');
+  await synced();
+
+  // D-37: fila truncada; se explica y se restaura la última versión válida.
+  execFileSync('python3', ['-c',
+    'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("UPDATE user_data SET data = substr(data, 1, 40)"); c.commit()',
+    path.join(dataDir, 'neverred.db')]);
+  await cdp.send('Page.reload');
+  await sleep(300);
+  await cdp.waitFor(`document.getElementById('confirmModal') && ${visible('confirmModal')}`, 'aviso de datos dañados');
+  assert((await js('document.getElementById("confirmText").textContent')).includes('dañados'), 'no explica el daño');
+  await js('document.getElementById("confirmOk").click()');
+  await cdp.waitFor('document.getElementById("authOverlay").hidden', 'entrada tras restaurar');
+  await js('document.getElementById("btnSkipWelcome").click()');
+  await hook();
+  await synced();
+  assert((await onServer()).accounts.length > 0, 'la restauración no recuperó datos');
+
+  // S-18: importar con la sesión caducada no deja datos en la página ni locales.
+  await addEntry('Secreto visible');
+  await synced();
+  await js('document.getElementById("tab-inicio").click()');
+  const copy = JSON.stringify(await onServer());
+  await js('nrFetch("/api/logout", { method: "POST" })');
+  await importFile(copy);
+  await cdp.waitFor(visible('authOverlay'), 'acceso tras caducar');
+  await dismiss();
+  assert(!await js('document.body.textContent.includes("Secreto visible")'), 'quedan asientos en la página');
+  assert(await js('localStorage.getItem("neverred_v1:local") === null'), 'queda una copia sin dueño');
+
+  // D-30: usuario nuevo con más deudas que dinero; salir enseguida no pierde nada.
+  const email = `deuda-${Date.now()}@neverred.test`;
+  await js(`(() => {
+    document.getElementById('tabRegister').click();
+    document.getElementById('regName').value = 'Deuda';
+    document.getElementById('regEmail').value = '${email}';
+    document.getElementById('regPassword').value = ${JSON.stringify(PASSWORD)};
+    document.getElementById('formRegister').requestSubmit();
+  })()`);
+  await cdp.waitFor(`document.getElementById("authOverlay").hidden && ${visible('welcomeModal')}`, 'bienvenida');
+  await cdp.waitFor(visible('consentModal'), 'consentimiento');
+  await js(`(() => {
+    document.getElementById('btnConsentNo').click();
+    document.getElementById('wCash').value = '100';
+    document.getElementById('wBank').value = '';
+    document.getElementById('wDebt').value = '500';
+    document.getElementById('btnStartWelcome').click();
+  })()`);
+  await synced();
+  data = await onServer();
+  assert(data.entries.length === 1 && data.entries[0].lines.length === 3, 'falta el asiento de apertura');
+  await addEntry('Justo antes de salir');
+  await js('document.getElementById("btnLogout").click()');
+  await cdp.waitFor(visible('authOverlay'), 'salida');
+  await js(`(() => {
+    document.getElementById('loginEmail').value = '${email}';
+    document.getElementById('loginPassword').value = ${JSON.stringify(PASSWORD)};
+    document.getElementById('formLogin').requestSubmit();
+  })()`);
+  await cdp.waitFor('document.getElementById("authOverlay").hidden', 'nueva entrada');
+  await js('document.getElementById("tab-diario").click()');
+  assert((await diary()).includes('Justo antes de salir'), 'salir perdió el último asiento');
+  await js(`window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }`);
+  // Los 401, 409 y 500 de este recorrido son provocados.
+  cdp.errors = cdp.errors.filter(text => !/status of (401|409|500)/.test(text));
+}
+
+/** D-39: editar o duplicar un asiento conserva sus cuentas archivadas. */
+async function archivedScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  const synced = () => cdp.waitFor(
+    'document.getElementById("syncBadge").textContent === "✓ sincronizado"', 'sincronizado', 20000);
+  const onServer = () => js('fetch("/api/data").then(r => r.json()).then(d => d.data)');
+  const original = (await onServer()).entries.find(e => e.lines.length === 3);
+  const [line] = original.lines.filter(l => l.credit > 0);
+  await js(`document.getElementById('tab-cuentas').click();
+    document.querySelector('[data-acc-del="${line.accountId}"]').click();
+    document.getElementById('tab-diario').click()`);
+  await synced();
+  assert((await onServer()).accounts.find(a => a.id === line.accountId).archived, 'la cuenta no se archivó');
+
+  const amounts = e => JSON.stringify(e.lines.map(l => [l.accountId, l.debit, l.credit]));
+  const options = () => js(`[...document.querySelectorAll('#entryLines option[value="${line.accountId}"]')].map(o => o.textContent)`);
+  for (const [action, desc] of [['edit', 'Solo cambia el texto'], ['dupe', 'Copia con archivada']]) {
+    await js(`document.querySelector('[data-${action}="${original.id}"]').click()`);
+    const shown = await options();
+    assert(shown.length === 1 && shown[0].includes('archivada'), `la cuenta archivada no se señala al usar ${action}`);
+    await js(`document.getElementById('entryDesc').value = '${desc}'; document.getElementById('btnSaveEntry').click()`);
+    await synced();
+    const saved = (await onServer()).entries.find(e => e.desc === desc);
+    assert(saved && amounts(saved) === amounts(original), `${action} cambió cuentas o importes`);
+    assert(!saved.lines.some(l => 'invalid' in l), `${action} guardó un campo interno del formulario`);
+  }
+  await js('document.getElementById("btnNewEntry").click()');
+  assert((await options()).length === 0, 'un asiento nuevo ofrece la cuenta archivada');
+  await js('document.getElementById("btnCancelEntry").click()');
+}
+
+/** Telemetría e importes fuera de límites (2.9.2, fase 2). */
+async function privacyScenarios(cdp, dataDir) {
+  const js = expr => cdp.evaluate(expr);
+  const state = () => js('document.getElementById("telemetryState").textContent');
+  // S-16: el servidor no confirma el cambio; el interruptor vuelve a su valor.
+  await js(`(() => {
+    window.nrTelemetry = 200;
+    const real = window.fetch;
+    window.fetch = (url, opts) => (url === '/api/telemetry-consent' && opts?.method === 'PUT' && nrTelemetry !== 200
+      ? Promise.resolve(new Response('{}', { status: nrTelemetry })) : real(url, opts));
+    document.getElementById('btnTelemetry').click();
+    document.getElementById('telemetryToggle').click();
+  })()`);
+  await cdp.waitFor('document.getElementById("telemetryState").textContent === "Estado: activada."', 'activación');
+  await js('nrTelemetry = 500; document.getElementById("telemetryToggle").click()');
+  await cdp.waitFor('document.getElementById("telemetryState").textContent.includes("No se ha podido")', 'error visible');
+  assert(await js('document.getElementById("telemetryToggle").checked'), 'se muestra desactivada sin estarlo');
+  await js('nrTelemetry = 200; document.getElementById("telemetryToggle").click()');
+  await cdp.waitFor('document.getElementById("telemetryState").textContent === "Estado: desactivada."', 'desactivación');
+  assert(!(await state()).includes('No se ha'), 'queda un error antiguo');
+  await js('document.getElementById("btnCloseTelemetry").click()');
+
+  // D-62: un importe guardado por encima del máximo se señala al entrar.
+  execFileSync('python3', ['-c', `
+import json, sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+for uid, raw in c.execute("SELECT user_id, data FROM user_data").fetchall():
+    data = json.loads(raw)
+    for e in data["entries"]:
+        e["lines"] = [dict(l, debit=l["debit"] and 10**15, credit=l["credit"] and 10**15) for l in e["lines"][:2]]
+    c.execute("UPDATE user_data SET data = ? WHERE user_id = ?", (json.dumps(data), uid))
+c.commit()`, path.join(dataDir, 'neverred.db')]);
+  await cdp.send('Page.reload');
+  await sleep(300);
+  await cdp.waitFor('document.getElementById("msgModal")?.hidden === false', 'aviso de importe fuera de límites');
+  const text = await js('document.getElementById("msgText").textContent');
+  assert(/máximo/.test(text) && text.includes('No se ha borrado nada'), `aviso inesperado: ${text}`);
+  await js('document.getElementById("msgOk").click()');
+  await js('window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }');
 }
 
 async function run() {
@@ -420,6 +704,10 @@ async function run() {
     await cdp.waitFor(
       '!document.getElementById("diarioList").textContent.includes("E2E asiento")',
       'el diario refleja la versión restaurada');
+
+    await savingScenarios(cdp, app, dataDir);
+    await archivedScenario(cdp);
+    await privacyScenarios(cdp, dataDir);
 
     // Salida: vuelve el acceso, el fondo queda inerte y el foco entra dentro.
     await cdp.evaluate('e2eClick("btnLogout")');

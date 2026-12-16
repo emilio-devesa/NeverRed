@@ -1,6 +1,9 @@
 /* NeverRed — diario, plantillas recurrentes y modal de asiento. */
 import { NR } from '../core/nr.mjs';
-import { setFieldError } from '../core/util.mjs';
+import { MAX_AMOUNT } from '../core/document.mjs';
+import { isCalendarDate, setFieldError } from '../core/util.mjs';
+
+const AMOUNT_HELP = 'Cada importe admite como máximo dos decimales y no puede pasar de 9.999.999.999.999,99.';
 
 export function createJournalView(ctx) {
   const DIARIO_PAGE = 50;
@@ -62,7 +65,8 @@ export function createJournalView(ctx) {
       id: ctx.uid(), desc: e.desc,
       day: Math.min(28, parseInt(e.date.slice(8), 10) || 1),
       lines: e.lines.map(l => ({ accountId: l.accountId, debit: l.debit, credit: l.credit })),
-      lastRun: null,
+      // El asiento de origen ya cubre su mes. El servidor no admite `null` (D-29).
+      lastRun: e.date.slice(0, 7),
     });
     ctx.save(); ctx.renderAll();
   }
@@ -118,9 +122,11 @@ export function createJournalView(ctx) {
     });
   }
 
+  /** Las archivadas no se ofrecen, salvo la que ya usa la línea: sin ella, el
+   *  selector elegiría la primera y cambiaría la cuenta sin avisar (D-39). */
   function accountOptions(selected) {
-    return ctx.state.accounts.filter(a => !a.archived).map(a =>
-      `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${ctx.esc(a.code + ' · ' + a.name + ' (' + a.type + ')')}</option>`).join('');
+    return ctx.state.accounts.filter(a => !a.archived || a.id === selected).map(a =>
+      `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${ctx.esc(a.code + ' · ' + a.name + ' (' + a.type + (a.archived ? ', archivada' : '') + ')')}</option>`).join('');
   }
 
   function firstOf(type) { return ctx.state.accounts.find(a => a.type === type && !a.archived)?.id || ''; }
@@ -143,7 +149,7 @@ export function createJournalView(ctx) {
     if (!raw) return { cents: 0, ok: true };
     // La API y el servidor aceptan como máximo dos decimales; no redondeamos
     // en silencio lo que el usuario escribe.
-    if (!/^\d+(?:\.\d{0,2})?$/.test(raw)) return { cents: 0, ok: false };
+    if (!/^\d+(?:\.\d{0,2})?$/.test(raw) || Number(raw) > MAX_AMOUNT) return { cents: 0, ok: false };
     return { cents: NR.toCents(raw), ok: true };
   }
 
@@ -168,7 +174,7 @@ export function createJournalView(ctx) {
     document.getElementById('totalHaber').textContent = ctx.fmt(h);
     const err = document.getElementById('entryError');
     if (lines.some(l => l.invalid)) {
-      setFieldError(err, 'Cada importe admite como máximo dos decimales.');
+      setFieldError(err, AMOUNT_HELP);
       return;
     }
     setFieldError(err, d === h && d > 0 ? '' : `Debe (${ctx.fmt(d)}) ≠ Haber (${ctx.fmt(h)}). Ajusta los importes para poder guardar.`);
@@ -263,10 +269,12 @@ export function createJournalView(ctx) {
       const rawLines = readLines();
       const err = document.getElementById('entryError');
       if (rawLines.some(l => l.invalid)) {
-        setFieldError(err, 'Cada importe admite como máximo dos decimales.');
+        setFieldError(err, AMOUNT_HELP);
         return;
       }
-      const lines = rawLines.filter(l => l.accountId && (l.debit > 0 || l.credit > 0));
+      const lines = rawLines.filter(l => l.accountId && (l.debit > 0 || l.credit > 0))
+        .map(({ accountId, debit, credit }) => ({ accountId, debit, credit })); // sin `invalid`, que es del formulario
+      if (!isCalendarDate(date)) { setFieldError(err, 'La fecha del asiento no es válida.'); return; }
       if (!desc) { setFieldError(err, 'Pon una descripción al asiento.'); return; }
       if (lines.length < 2) { setFieldError(err, 'La partida doble exige al menos 2 líneas con importe.'); return; }
       if (lines.some(l => l.debit > 0 && l.credit > 0)) { setFieldError(err, 'Una misma línea no puede tener debe y haber a la vez.'); return; }
@@ -290,7 +298,17 @@ export function createJournalView(ctx) {
     ctx.dialogs.registerModal(entryModal);
   }
 
+  /** Al cerrar sesión no debe quedar ningún asiento en la página. */
+  function reset() {
+    editingEntryId = null;
+    document.getElementById('entryLines').innerHTML = '';
+    document.getElementById('entryDesc').value = '';
+    ctx.closeModal(entryModal);
+    jumpToMonth(NR.currentMonth());
+  }
+
   return {
+    reset,
     render, bind, entryCard, setMonth, jumpToMonth, clearFilters: clearDiarioFilters,
     firstOf, findAccByName,
     get month() { return diarioMonth; },

@@ -23,6 +23,16 @@ Con una base de datos temporal y un servidor real:
    de `file://` queda oculto al servir por HTTP.
 7. Al salir, vuelve el acceso, el fondo queda inerte y el foco entra dentro.
 8. No hay errores de consola (se ignora el `401` esperado del sondeo inicial).
+9. Guardado y pérdida de datos (2.9.2, fase 1): recarga a los 150 ms, corte de
+   3 s, respuesta de 2 s, conflicto real, salida con cambios sin subir,
+   archivos inválidos, sesión caducada al importar, plantillas mensuales,
+   apertura con más deudas que dinero y fila de datos dañada. Los fallos se
+   provocan en la página y en la base de datos temporal.
+10. Telemetría e importes (2.9.2, fase 2): el interruptor no cambia si el
+    servidor falla y un importe guardado por encima del máximo se señala al
+    entrar.
+11. Cuentas archivadas (`D-39`): editar o duplicar un asiento conserva sus
+    cuentas y un asiento nuevo no las ofrece.
 
 ## Requisitos
 

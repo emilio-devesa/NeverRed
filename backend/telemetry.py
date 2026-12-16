@@ -77,7 +77,7 @@ def forward_once(force=False):
     """Intenta un envío al receptor. Devuelve dict de estado (siempre)."""
     con = db()
     try:
-        return _fwd.forward_once(con, get_install_id(), VERSION, _forward_cfg(),
+        return _fwd.forward_once(con, get_install_id, VERSION, _forward_cfg(),
                                  _key_dir(), force)
     finally:
         con.close()

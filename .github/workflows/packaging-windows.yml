@@ -40,6 +40,8 @@ jobs:
           exit $code
       - name: Build (exe + portable + instalador)
         shell: powershell
+        env:
+          NEVERRED_BUILD_SINK: ${{ secrets.NEVERRED_BUILD_SINK }}
         run: ./packaging/windows/build.ps1
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
