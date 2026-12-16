@@ -41,7 +41,8 @@ jobs:
         run: python3 packaging/windows/selftest.py
 
   backend:
-    runs-on: ubuntu-latest
+    # GitHub no ofrece Python 3.9 en las imágenes posteriores a Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -96,7 +97,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
       - name: Construir la imagen
-        run: docker build -t neverred-ci .
+        # La imagen base es pública: se descarga sin las credenciales de Docker
+        # Hub que trae el runner, que el registro puede rechazar (401).
+        run: |
+          docker logout
+          docker build -t neverred-ci .
       - name: La comprobación de salud acierta con HTTP, otro puerto y TLS
         run: |
           set -e
