@@ -256,45 +256,30 @@ def mark_skipped(data, remote):
         pass
 
 
-def unskip_if_failed_swap(data, remote, local):
-    """Si de una pasada anterior quedó un intercambio pendiente sin éxito,
-    borra la marca de «omitido» para que la versión vuelva a ofrecerse."""
+def unskip_if_failed_swap(data, local):
+    """True si el intercambio anterior no llegó a instalarse. Borra la marca de
+    «omitido» para que la versión vuelva a ofrecerse.
+
+    update.cmd quita `.update_pending` al terminar bien. Se compara la versión
+    que anota, y no `.update_ok`: ese puede ser de una actualización anterior y
+    daría por bueno el fallo (D-83)."""
     pend = os.path.join(data, ".update_pending")
-    ok = os.path.join(data, ".update_ok")
-    ok_ver = ""
     try:
-        if os.path.isfile(ok):
-            with open(ok, encoding="utf-8") as f:
-                ok_ver = f.read().strip()
+        with open(pend, encoding="utf-8") as f:
+            fields = f.read().split("|")
     except OSError:
-        ok_ver = ""
-    if os.path.isfile(ok) and ok_ver == local:
-        # Intercambio cumplido: soltar los restos (pending y skip).
-        for p in (pend,):
-            try:
-                os.remove(p)
-            except OSError:
-                pass
-        return
-    if os.path.isfile(pend):
-        # Había un intercambio a medias: no se logró (o solo principio).
-        ulog(data, "intercambio anterior no concluido: se reofrece la %s" % remote)
+        return False
+    failed = len(fields) == 6 and plain_version(fields[5]) != local
+    if failed:
+        ulog(data, "intercambio anterior no concluido: se volverá a ofrecer la %s" % fields[5])
+    # Windows no deja borrar un fichero abierto: aquí ya está cerrado.
+    for path in (pend,) + ((os.path.join(data, "skipped_version"),)
+                           if failed and is_skipped(data, fields[5]) else ()):
         try:
-            if is_skipped(data, remote):
-                sp = os.path.join(data, "skipped_version")
-                # Windows no deja borrar un fichero aún abierto por el propio
-                # proceso: leer y CERRAR antes del remove (no dentro del with).
-                skip = False
-                with open(sp, encoding="utf-8") as f:
-                    skip = plain_version(f.read()) == plain_version(remote)
-                if skip:
-                    os.remove(sp)
+            os.remove(path)
         except OSError:
             pass
-        try:
-            os.remove(pend)
-        except OSError:
-            pass
+    return failed
 
 
 def download(url, dest, timeout=120):
@@ -494,7 +479,11 @@ def do_check():
         os.makedirs(data, exist_ok=True)
     except OSError:
         return 0
-    unskip_if_failed_swap(data, remote, local)
+    if unskip_if_failed_swap(data, local):
+        # update.cmd acaba de reabrir la versión anterior: se explica y se ofrece
+        # en la siguiente apertura, en vez de repetir el intento sin más.
+        notify_failure(remote, local)
+        return 0
     if is_skipped(data, remote) or not version_newer(remote, local):
         ulog(data, "al día (local=%s remota=%s)" % (local, remote))
         return 0

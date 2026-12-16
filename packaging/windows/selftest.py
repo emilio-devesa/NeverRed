@@ -501,10 +501,34 @@ class SkipYPendiente(unittest.TestCase):
             update_run.mark_skipped(d, "2.6.9")
             with open(os.path.join(d, ".update_pending"), "w") as f:
                 f.write("t|o|s|d|NeverRed.bat|2.6.9")
-            update_run.unskip_if_failed_swap(d, "2.6.9", local="2.6.8")
+            update_run.unskip_if_failed_swap(d, local="2.6.8")
             self.assertFalse(update_run.is_skipped(d, "2.6.9"))
             self.assertFalse(os.path.exists(
                 os.path.join(d, ".update_pending")))
+
+    def test_un_exito_anterior_no_tapa_el_fallo(self):
+        with tempfile.TemporaryDirectory() as d:  # D-83
+            root = os.path.join(d, "app")
+            os.makedirs(os.path.join(root, "backend"))
+            with open(os.path.join(root, "backend", "config.py"), "w") as f:
+                f.write('os.environ.get("NEVERRED_VERSION", "2.6.8")')
+            with open(os.path.join(d, ".update_ok"), "w") as f:
+                f.write("2.6.8")
+            with open(os.path.join(d, ".update_pending"), "w") as f:
+                f.write("t|o|s|d|NeverRed.bat|2.6.9")
+            update_run.mark_skipped(d, "2.6.9")
+            rel = {"tag_name": "v2.6.9", "assets": [
+                {"browser_download_url": "https://x/NeverRed-windows-2.6.9-portable.zip"}]}
+            avisos, ofertas = [], []
+            with mock.patch.object(sys, "argv", ["u", "--root", root, "--data", d]), \
+                    mock.patch.dict(os.environ, {"NEVERRED_NO_UPDATE": ""}), \
+                    mock.patch.object(update_run, "fetch_latest_release", lambda: rel), \
+                    mock.patch.object(update_run, "notify_failure", lambda *a: avisos.append(a)), \
+                    mock.patch.object(update_run, "run_dialog", lambda *a: ofertas.append(a) or "later"):
+                update_run.do_check()
+                self.assertEqual((avisos, len(ofertas)), ([("2.6.9", "2.6.8")], 0))
+                update_run.do_check()  # la siguiente apertura la ofrece
+            self.assertEqual((len(avisos), len(ofertas)), (1, 1))
 
     def test_swap_reducido_deja_marcas(self):
         # .update_ok con versión verifica: cierre normal (solo queda pending por limpiar).
@@ -513,7 +537,7 @@ class SkipYPendiente(unittest.TestCase):
                 f.write("2.6.9")
             with open(os.path.join(d, ".update_pending"), "w") as f:
                 f.write("x")
-            update_run.unskip_if_failed_swap(d, "2.6.9", local="2.6.9")
+            update_run.unskip_if_failed_swap(d, local="2.6.9")
             self.assertFalse(os.path.exists(
                 os.path.join(d, ".update_pending")))
             # y el skip, si existía, ya no bloquea una siguiente oferta
