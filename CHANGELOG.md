@@ -126,7 +126,7 @@ intercambiables con la 2.9.1.
   (W-12). El CI añade el recorrido en un navegador, Docker y Python 3.9 (W-13).
 - `server.py` se divide por temas, sin cambiar rutas (D-80).
 
-- **Tests:** backend 282, frontal 183 y selftest de Windows 35: **500 en
+- **Tests:** backend 282, frontal 184 y selftest de Windows 35: **501 en
   total**, todas en verde, más el recorrido en Chromium.
 
 ## v2.9.2 — guardado fiable, privacidad de la telemetría y cuentas archivadas

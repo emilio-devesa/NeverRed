@@ -117,3 +117,35 @@ jobs:
           for c in http puerto tls; do
             docker exec "$c" python3 backend/healthcheck.py || { docker logs "$c"; exit 1; }
           done
+
+  # Paquetes de verdad: instalar, actualizar, fallar y volver atrás.
+  update-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+      - run: sudo apt-get update && sudo apt-get install -y librsvg2-bin fuse3 xvfb xdotool zenity
+      - name: Actualización completa del AppImage
+        run: xvfb-run -a python3 packaging/e2e_update.py linux
+      - name: Sin python3, la app lo explica
+        run: |
+          docker logout
+          docker run --rm -v "$PWD/packaging:/p:ro" ubuntu:24.04 sh -c '
+            ! command -v python3 || exit 9
+            mkdir /a && cp /p/linux/AppRun /a/ && sh /a/AppRun' 2>&1 | tee salida.txt || true
+          grep -q "Falta python3" salida.txt
+
+  update-windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (Node 24)
+        with:
+          python-version: "3.12"
+      - name: Herramientas (las mismas versiones que packaging-windows.yml)
+        run: |
+          choco install innosetup --version 6.7.1 -y --no-progress
+          python -m pip install --quiet pyinstaller==6.22.3
+      - name: Actualización completa del instalador y del portable
+        run: python -X utf8 -u packaging/e2e_update.py windows

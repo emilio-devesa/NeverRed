@@ -54,7 +54,10 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
    *  copia local no hay nada que recuperar después: no se deja marca (D-66). */
   function markPending() {
     if (!persisted) { store.clearOfflinePending(); return; }
-    store.markOfflinePending({ base: offlineMode ? null : serverEtag, sent });
+    // Con un conflicto sin decidir, `serverEtag` puede ser la versión del otro
+    // equipo: anotarla haría que al recargar se pisara sin preguntar (D-81).
+    const undecided = offlineMode || conflictData || pendingConflict;
+    store.markOfflinePending({ base: undecided ? null : serverEtag, sent });
   }
 
   /** Copia en el navegador; si no cabe se dice, una sola vez por usuario. */

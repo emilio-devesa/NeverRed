@@ -343,3 +343,21 @@ test('D-66: solo se sube sin preguntar la copia que se anotó', async () => {
   assert.ok(!tab.store.canResume('v0', 'x'));
   tab.sync.reset();
 });
+
+test('D-81: editar con un conflicto a la vista y recargar no pisa lo del servidor', async () => {
+  const tab = makeTab(server, { slow: { debounce: 5 } });
+  // Como al entrar: se conoce la versión actual, pero la copia local es anterior.
+  server.commit({ accounts: [{ id: 'z', name: 'de otro equipo' }] });
+  tab.sync.etag = server.etag;
+  tab.sync.conflict = { server: server.data, etag: server.etag };
+  tab.edit('mío');
+  await sleep(30);
+  assert.ok(tab.store.hasOfflinePending(), 'la edición queda anotada');
+  assert.ok(!tab.store.canResume(server.etag, fingerprint(server.data)), 'al recargar se subiría sin preguntar');
+  assert.deepEqual(names(server.data), ['de otro equipo']);
+  // Al decidir, vuelve a guardarse con normalidad.
+  await document.getElementById('btnConflictKeep').handlers.click();
+  await until(() => !tab.sync.hasUnsaved(), 'decisión');
+  assert.deepEqual(names(server.data), ['mío']);
+  tab.sync.reset();
+});

@@ -320,6 +320,14 @@ async function savingScenarios(cdp, app, dataDir) {
   })`);
   await addEntry('Conflicto');
   await cdp.waitFor(visible('conflictBar'), 'conflicto real');
+  // D-81: recargar, seguir editando sin decidir y recargar otra vez no lo olvida.
+  for (const round of [1, 2]) {
+    await reload();
+    await cdp.waitFor(visible('conflictBar'), `conflicto tras la recarga ${round}`);
+    assert((await onServer()).entries.some(e => e.desc === 'Desde otro equipo'), 'se ha pisado el cambio del otro equipo');
+    if (round === 1) { await addEntry('Sin decidir'); await sleep(1200); }
+  }
+  assert((await diary()).includes('Sin decidir'), 'se ha perdido la edición propia');
   await js('document.getElementById("btnConflictKeep").click()');
   await synced();
 
