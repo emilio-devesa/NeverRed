@@ -12,9 +12,17 @@ export function createAuth(ctx) {
   const welcomeModal = document.getElementById('welcomeModal');
 
   let quickUser = null;
+  let firstEntry = false; // usuario sin nada guardado: solo entonces hay bienvenida (U-08)
+  let repaired = []; // correcciones hechas al cargar, para avisar (D-63)
   let damaged = null; // detalle del 500 `data_unreadable` (D-37)
   let resetToken = null;
-  try { resetToken = new URLSearchParams(location.search).get('reset'); } catch { resetToken = null; }
+  // Tras `#` el token no llega al servidor (S-26). `?reset=` es la forma de los
+  // correos enviados por la 2.9.2; se acepta mientras puedan seguir vigentes.
+  try {
+    resetToken = new URLSearchParams(location.hash.slice(1)).get('reset')
+      || new URLSearchParams(location.search).get('reset');
+  } catch { resetToken = null; }
+  let demoAllowed = true;
 
   function setAuthTab(which) {
     const reg = which === 'register';
@@ -68,10 +76,10 @@ export function createAuth(ctx) {
         <button class="btn ghost known-row" data-known="${esc(u.email)}" type="button">
           <span class="who">${esc(u.name)}<small>${esc(maskEmail(u.email))}</small></span>
         </button>
-        <button class="btn ghost small known-forget" data-forget="${esc(u.email)}" type="button" title="Olvidar en este navegador">✕</button>
+        <button class="btn ghost small known-forget" data-forget="${esc(u.email)}" type="button" title="Olvidar en este navegador" aria-label="Olvidar a ${esc(u.name)} en este navegador">✕</button>
       </div>`).join('');
     document.getElementById('knownBox').hidden = !!quickUser;
-    document.getElementById('knownList').innerHTML = rows + demoRow(); // Demo siempre el último
+    document.getElementById('knownList').innerHTML = rows + (demoAllowed ? demoRow() : ''); // Demo siempre el último
   }
 
   async function enterDemo() {
@@ -201,11 +209,13 @@ export function createAuth(ctx) {
       authNote.textContent = 'Vuelve a iniciar sesión para continuar.';
       return;
     }
-    const ok = await ctx.showConfirm('Vas a trabajar sin conexión.\n\nLo que cambies se guardará solo en este navegador. Cuando vuelva la conexión se te preguntará si quieres subir esta copia o conservar la del servidor.\n\n¿Continuar?', {
+    const cached = ctx.store.cachedState();
+    const ok = await ctx.showConfirm('Vas a trabajar sin conexión.\n\n' +
+      (cached ? '' : 'En este navegador no hay ninguna copia de tu contabilidad: verás un libro vacío, no tus datos. ') +
+      'Lo que cambies se guardará solo en este navegador. Cuando vuelva la conexión se te preguntará si quieres subir esta copia o conservar la del servidor.\n\n¿Continuar?', {
       title: 'Trabajar sin conexión', ok: 'Continuar', okClass: 'btn primary',
     });
     if (!ok) return;
-    const cached = ctx.store.cachedState();
     ctx.state = repairDocument(cached) || ctx.store.freshState(ctx.currentUser.name);
     if (!ctx.state.budgets || typeof ctx.state.budgets !== 'object') ctx.state.budgets = {};
     if (!Array.isArray(ctx.state.recurring)) ctx.state.recurring = [];
@@ -234,7 +244,6 @@ export function createAuth(ctx) {
     clearViews();
     ctx.views.tools.resetMarket(); // tampoco tickers ni gráficas de Mercado del anterior
     ctx.views.tools.resetSimulators(); // ni resultados de simuladores (solo viven en el DOM)
-    nukeServiceWorker(); // la próxima entrada cargará la última versión, nunca caché vieja
     try { localStorage.removeItem('neverred_session'); } catch {}
     quickUser = null;
     document.getElementById('quickLogin').hidden = true;
@@ -284,6 +293,7 @@ export function createAuth(ctx) {
    */
   async function loadUserData() {
     let server = null;
+    firstEntry = false;
     try {
       const res = await fetch(ctx.api('/api/data'), { headers: ctx.authHeaders() });
       if (res.status === 401) { endSession(true); return 'unauthorized'; }
@@ -301,14 +311,13 @@ export function createAuth(ctx) {
     // perdió), se sube sola; si no, se pide una decisión explícita.
     if (ctx.store.hasOfflinePending()) {
       const cached = repairDocument(ctx.store.cachedState());
-      const detail = ctx.store.pendingDetail();
       const theirs = fingerprint(server);
       if (cached && theirs === fingerprint(payloadOf({ user: {}, ...cached }))) {
         ctx.store.clearOfflinePending(); // ya estaba guardado
-      } else if (cached && detail && ((detail.base && detail.base === ctx.sync.etag) || detail.sent.includes(theirs))) {
+      } else if (cached && ctx.store.canResume(ctx.sync.etag, theirs)) {
         ctx.state = cached;
         ctx.state.user = { name: ctx.currentUser.name, currency: (ctx.state.user && ctx.state.user.currency) || 'EUR' };
-        ctx.sync.resume(detail);
+        ctx.sync.resume(ctx.store.pendingDetail());
         return 'ok';
       } else if (cached) {
         ctx.state = cached;
@@ -321,12 +330,15 @@ export function createAuth(ctx) {
     }
     const hasServerData = server && ((server.accounts || []).length || (server.entries || []).length);
     if (hasServerData) {
-      ctx.state.accounts = server.accounts;
+      const notes = [];
+      repairDocument(server, notes);
+      ctx.state.accounts = server.accounts || [];
       ctx.state.entries = server.entries || [];
       ctx.state.seq = server.seq || ctx.state.entries.length + 1;
       ctx.state.budgets = (server.budgets && typeof server.budgets === 'object') ? server.budgets : {};
       ctx.state.recurring = Array.isArray(server.recurring) ? server.recurring : [];
       ctx.state.user = { name: ctx.currentUser.name, currency: server.currency || 'EUR' };
+      if (notes.length) { repaired = notes; ctx.save(); }
     } else {
       // Usuario sin datos en la BD: NUNCA hereda la contabilidad de otro usuario.
       // 1) caché local propia (si este usuario ya usó este navegador),
@@ -343,6 +355,7 @@ export function createAuth(ctx) {
           try { localStorage.removeItem(STORAGE_KEY); } catch {}
         } else {
           ctx.state = ctx.store.freshState(ctx.currentUser.name);
+          firstEntry = true;
         }
       }
       ctx.state.user = { name: ctx.currentUser.name, currency: (ctx.state.user && ctx.state.user.currency) || 'EUR' };
@@ -378,7 +391,9 @@ export function createAuth(ctx) {
       ctx.switchTab('inicio'); // al entrar siempre se muestra la vista general (+vista_inicio)
     });
     ctx.renderAll();
-    if (!ctx.state.entries.length) {
+    const welcome = firstEntry;
+    firstEntry = false;
+    if (welcome) {
       document.getElementById('wName').value = ctx.currentUser.name === 'contable' ? '' : ctx.currentUser.name;
       ctx.openModal(welcomeModal);
       document.getElementById('wName').focus();
@@ -386,10 +401,14 @@ export function createAuth(ctx) {
     // Datos antiguos que las reglas actuales no admiten: se señalan al entrar,
     // antes de que un guardado los rechace, y siguen siendo visibles y editables.
     const problem = validateDocument(payloadOf(ctx.state));
-    if (problem && !ctx.sync.hasUnsaved()) {
-      ctx.showAlert('Tus datos contienen un elemento que hay que corregir: ' + problem +
+    const fixed = repaired.length
+      ? 'Tus datos venían de una versión anterior y se han corregido:\n• ' + repaired.join('\n• ') + '\n\nNo ha cambiado ningún importe.' : '';
+    if (fixed && !problem) ctx.showAlert(fixed, 'Datos corregidos');
+    if (problem && (fixed || !ctx.sync.hasUnsaved())) {
+      ctx.showAlert((fixed ? fixed + '\n\n' : '') + 'Tus datos contienen un elemento que hay que corregir: ' + problem +
         '\n\nHasta que lo corrijas, el servidor no aceptará cambios nuevos. No se ha borrado nada.', 'Revisa tus datos');
     }
+    repaired = [];
     // Copia local hecha sin conexión esperando decisión: se pregunta al entrar.
     if (ctx.sync.pendingConflict) {
       ctx.sync.conflict = ctx.sync.pendingConflict;
@@ -412,8 +431,20 @@ export function createAuth(ctx) {
         headers: ctx.authHeaders(),
         body: JSON.stringify({ current }),
       });
-      if (!res.ok) { await ctx.showAlert('No se pudo eliminar: la contraseña no es correcta.', 'Eliminar cuenta'); return; }
-    } catch { return; }
+      if (res.status === 401) {
+        ctx.endSession(true);
+        await ctx.showAlert('Tu sesión ha caducado y no se ha eliminado nada. Vuelve a entrar e inténtalo de nuevo.', 'Eliminar cuenta');
+        return;
+      }
+      if (!res.ok) {
+        await ctx.showAlert(res.status === 403 ? 'No se pudo eliminar: la contraseña no es correcta.'
+          : `El servidor ha fallado (error ${res.status}) y no consta que la cuenta se haya eliminado. Inténtalo de nuevo.`, 'Eliminar cuenta');
+        return;
+      }
+    } catch {
+      await ctx.showAlert('Sin conexión con el servidor: no consta que la cuenta se haya eliminado. Inténtalo de nuevo cuando vuelva la conexión.', 'Eliminar cuenta');
+      return;
+    }
     try { localStorage.removeItem(ctx.store.userKey()); } catch {}
     endSession();
     await ctx.showAlert('Tu cuenta ha sido eliminada.', 'Eliminar cuenta');
@@ -483,6 +514,9 @@ export function createAuth(ctx) {
       const r = await fetch(ctx.api('/api/health'));
       const h = await r.json().catch(() => ({}));
       if (h.version) document.getElementById('appVersion').textContent = 'v' + h.version;
+      demoAllowed = h.demo !== false;
+      document.getElementById('tabRegister').hidden = h.registration === false;
+      renderKnown();
     } catch {}
     document.getElementById('btnRetryBackend').hidden = true;
     document.getElementById('btnWorkOffline').hidden = true;
@@ -574,11 +608,16 @@ export function createAuth(ctx) {
       setFieldError(err, '');
       err.style.color = '';
       try {
-        await fetch(ctx.api('/api/reset-request'), {
+        const res = await fetch(ctx.api('/api/reset-request'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: document.getElementById('resetEmail').value.trim() }),
         });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          setFieldError(err, data.error || 'No se pudo pedir el enlace. Inténtalo más tarde.');
+          return;
+        }
         err.style.color = 'var(--green)';
         err.textContent = 'Si el correo está registrado, recibirás el enlace en unos minutos.';
       } catch { setFieldError(err, 'Sin conexión con el servidor.'); }
@@ -602,6 +641,10 @@ export function createAuth(ctx) {
       } catch { setFieldError(err, 'Sin conexión con el servidor.'); }
     });
 
+    // Abrir el enlace en la pestaña que ya está en la app no recarga la página.
+    window.addEventListener('hashchange', () => {
+      if (/^#reset=./.test(location.hash)) location.reload();
+    });
     document.getElementById('btnRetryBackend').addEventListener('click', boot);
     ctx.dialogs.registerModal(resetModal);
   }
@@ -610,16 +653,4 @@ export function createAuth(ctx) {
     bind, boot, startSession, endSession, endSessionKeepOverlay, focusAuth,
     renderKnown, setAuthTab, ensureFreshShell, loadUserData, enterApp,
   };
-}
-
-/** Anula el service worker y borra su caché: la próxima entrada carga la
- *  última versión, nunca una carcasa vieja. */
-export async function nukeServiceWorker() {
-  try {
-    if (!('serviceWorker' in navigator) || !('caches' in window)) return;
-    const regs = await navigator.serviceWorker.getRegistrations();
-    await Promise.all(regs.map(r => r.unregister()));
-    const keys = await caches.keys();
-    await Promise.all(keys.map(k => caches.delete(k)));
-  } catch {}
 }

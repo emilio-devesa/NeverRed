@@ -18,8 +18,8 @@ packaging/windows/
 ├─ NeverRed-stop.bat    detiene el servidor portable por PID
 ├─ build.ps1            build para Windows: .exe (PyInstaller) + ZIP portable
 ├─ cacert.pem           bundle de CAs (curl.se) para TLS en Windows sin roots modernos
-└─ selftest.py          23 pruebas de la lógica (corren en cualquier SO)
-.github/workflows/packaging-windows.yml   CI en tags v* (windows-latest)
+└─ selftest.py          pruebas de la lógica (corren en cualquier SO)
+.github/workflows/packaging-windows.yml   lo llama release.yml en tags v* (windows-latest)
 ```
 
 ## Cómo corre la app en Windows
@@ -244,5 +244,5 @@ PyInstaller 3.5 (el último compatible con 3.4). Hallazgos aplicados:
   (no abre ventana; para automatizar).
 - `NEVERRED_CA` — fuerza la ruta de un bundle de CAs para el TLS del
   actualizador (si no, usa `cacert.pem` junto al exe si existe).
-- `python3 packaging/windows/selftest.py` — 23 unittests del paquete
-  (en Windows sin OpenSSH: 22 + 1 skip).
+- `python3 packaging/windows/selftest.py` — pruebas del paquete
+  (en Windows sin OpenSSH se salta la de la firma).

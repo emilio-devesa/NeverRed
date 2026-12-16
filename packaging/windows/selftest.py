@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))   # packaging/windows -> repo
@@ -58,8 +59,8 @@ class CAs(unittest.TestCase):
 
 class Versiones(unittest.TestCase):
     def test_version_oficial(self):
-        self.assertEqual(launcher.config_version(REPO), "2.9.2")
-        self.assertEqual(update_run.read_installed_version(REPO), "2.9.2")
+        self.assertEqual(launcher.config_version(REPO), "2.10.0")
+        self.assertEqual(update_run.read_installed_version(REPO), "2.10.0")
 
     def test_version_otro_arbol(self):
         with tempfile.TemporaryDirectory() as d:
@@ -273,6 +274,179 @@ class ZipYStage(unittest.TestCase):
                 os.path.join(d, "maligno.txt")))
 
 
+class Arranque(unittest.TestCase):
+    """D-77: el navegador se abre cuando NeverRed responde, y solo él."""
+
+    def _responde(self, body):
+        return mock.patch.object(launcher.urllib.request, "urlopen", lambda *a, **k: _Resp(body))
+
+    def test_solo_vale_neverred(self):
+        with self._responde(b'{"ok": true, "build": "x"}'):
+            self.assertTrue(launcher.health_ok("http://x"))
+        for body in (b"<h1>Otro</h1>", b'{"ok": true}', b"[]"):
+            with self._responde(body):
+                self.assertFalse(launcher.health_ok("http://x"))
+
+    def test_si_no_arranca_avisa_y_no_abre(self):
+        with tempfile.TemporaryDirectory() as d:
+            vistos = []
+            with mock.patch.object(launcher, "health_ok", lambda url: False), \
+                    mock.patch.object(launcher.subprocess, "Popen", lambda *a, **k: _Muerto()), \
+                    mock.patch.object(launcher, "open_browser", lambda *a: vistos.append("navegador")), \
+                    mock.patch.object(launcher, "warn", vistos.append):
+                self.assertEqual(launcher.run_server_child(d, d, 8000, False), 1)
+            self.assertEqual(len(vistos), 1, vistos)
+            self.assertIn("8000", vistos[0])
+            self.assertFalse(os.path.exists(os.path.join(d, "server.pid")))
+
+    def test_el_actualizador_no_recibe_un_pid_caducado(self):
+        for vivo in (True, False):  # D-82
+            with tempfile.TemporaryDirectory() as d:
+                pid = os.path.join(d, "server.pid")
+                with open(pid, "w") as f:
+                    f.write("4321")
+                vistos = []
+
+                def actualizador(*a, **k):
+                    vistos.append(os.path.exists(pid))
+                    return mock.Mock(returncode=launcher.UPDATED_EXIT)
+                with mock.patch.object(launcher, "data_dir", lambda: d), \
+                        mock.patch.object(launcher, "health_ok", lambda url: vivo), \
+                        mock.patch.object(launcher, "updater_command", lambda root: ["u"]), \
+                        mock.patch.object(launcher.subprocess, "run", actualizador), \
+                        mock.patch.dict(os.environ, {"NEVERRED_NO_UPDATE": ""}), \
+                        mock.patch.object(sys, "argv", ["launcher"]):
+                    self.assertEqual(launcher.main(), 0)
+                self.assertEqual(vistos, [vivo])
+
+    def test_el_registro_no_crece_sin_limite(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "server.log")
+            with open(p, "w") as f:
+                f.write("x" * 50)
+            launcher.rotate_log(p, limit=100)
+            self.assertTrue(os.path.exists(p))
+            launcher.rotate_log(p, limit=10)
+            self.assertEqual(os.listdir(d), ["server.log.1"])
+
+
+class _Resp:
+    status = 200
+
+    def __init__(self, body):
+        self.body = body
+
+    def read(self, n=-1):
+        return self.body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class _Muerto:
+    pid = 1
+
+    def poll(self):
+        return 1
+
+
+class ActualizacionCompleta(unittest.TestCase):
+    """D-67: do_check() de principio a fin con la etiqueta real (`vX.Y.Z`)."""
+
+    _zip = ZipYStage._zip
+    _zip_portable = ZipYStage._zip_portable
+
+    def _check(self, d, root, zap, so="nt", firma=True):
+        data = os.path.join(d, "datos con espacios y ñ")
+        nombre = "NeverRed-windows-2.6.9%s.zip" % (
+            "" if os.path.isfile(os.path.join(root, "NeverRed.exe")) else "-portable")
+        rel = {"tag_name": "v2.6.9", "body": "notas", "assets": [
+            {"browser_download_url": "https://x.invalid/" + nombre},
+            {"browser_download_url": "https://x.invalid/" + nombre + ".sig"}]}
+
+        def descarga(url, dest, timeout=0):
+            shutil.copyfile(zap, dest)
+            return 1
+        lanzado = []
+        # swap_and_relaunch mira el sistema; el resto corre con el real.
+        real = update_run.swap_and_relaunch
+
+        def swap(command, datos):
+            with mock.patch.object(update_run.os, "name", so), \
+                    mock.patch.object(update_run.subprocess, "CREATE_NO_WINDOW", 0x08000000, create=True), \
+                    mock.patch.object(update_run.subprocess, "Popen",
+                                      lambda *a, **k: lanzado.append((a[0], k))):
+                return real(command, datos)
+        with mock.patch.object(sys, "argv", ["u", "--check", "--root", root, "--data", data]), \
+                mock.patch.object(update_run, "fetch_latest_release", lambda: rel), \
+                mock.patch.object(update_run, "download", descarga), \
+                mock.patch.object(update_run, "verify_sig", lambda *a: firma), \
+                mock.patch.object(update_run, "run_dialog", lambda *a: "install"), \
+                mock.patch.object(update_run, "swap_and_relaunch", swap), \
+                mock.patch.object(update_run, "notify_failure",
+                                  lambda *a: lanzado.append(a)):
+            code = update_run.do_check()
+        return code, lanzado, data
+
+    def _instalada(self, d, portable=False):
+        root = os.path.join(d, "NeverRed")
+        os.makedirs(os.path.join(root, "backend"))
+        with open(os.path.join(root, "backend", "config.py"), "w") as f:
+            f.write('VERSION = os.environ.get("NEVERRED_VERSION", "2.6.8")')
+        open(os.path.join(root, "NeverRed.bat" if portable else "NeverRed.exe"), "w").close()
+        return root
+
+    def test_instala_con_etiqueta_v(self):
+        for portable in (False, True):
+            with self.subTest(portable=portable), tempfile.TemporaryDirectory() as d:
+                root = self._instalada(d, portable)
+                zap = self._zip_portable(d) if portable else self._zip(d)
+                code, lanzado, data = self._check(d, root, zap)
+                self.assertEqual(code, update_run.UPDATED_EXIT)
+                (command, kw), = lanzado
+                # Siete argumentos tras el script, todos entrecomillados.
+                args = command[len('cmd /d /s /c "'):-1].strip('"').split('" "')
+                self.assertEqual(args[1:], [
+                    root, os.path.join(d, ".NeverRed.update-old"),
+                    os.path.join(d, ".NeverRed.update-new"), data,
+                    "NeverRed.bat" if portable else "NeverRed.exe", "2.6.9",
+                    ".NeverRed.update-old"])
+                # La carpeta de trabajo no puede ser la que se va a renombrar.
+                self.assertEqual(kw["cwd"], data)
+                with open(os.path.join(args[3], ".update_version")) as f:
+                    self.assertEqual(f.read(), args[6])
+
+    def test_fallo_avisa_y_vuelve_a_ofrecer(self):
+        for caso in ({"firma": False}, {"so": "posix"}):
+            with self.subTest(**caso), tempfile.TemporaryDirectory() as d:
+                root = self._instalada(d)
+                code, lanzado, data = self._check(d, root, self._zip(d), **caso)
+                self.assertEqual(code, 0)
+                self.assertEqual(lanzado, [("2.6.9", "2.6.8")], "no se avisó")
+                self.assertFalse(update_run.is_skipped(data, "2.6.9"))
+                self.assertFalse(os.path.exists(os.path.join(data, ".update_pending")))
+                self.assertFalse(os.path.exists(os.path.join(d, ".NeverRed.update-new")))
+
+    def test_omitida_con_el_formato_anterior(self):
+        with tempfile.TemporaryDirectory() as d:
+            update_run.mark_skipped(d, "v2.6.9")   # así lo escribía la 2.9.2
+            self.assertTrue(update_run.is_skipped(d, "2.6.9"))
+
+    def test_el_portable_encuentra_su_actualizador(self):
+        # Tal como lo monta build.ps1.
+        with open(os.path.join(HERE, "build.ps1"), encoding="utf-8") as f:
+            self.assertIn(r'"packaging\windows\update_run.py"', f.read())
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(launcher.updater_command(d))
+            upd = os.path.join(d, "packaging", "windows", "update_run.py")
+            os.makedirs(os.path.dirname(upd))
+            open(upd, "w").close()
+            self.assertEqual(launcher.updater_command(d)[1], upd)
+
+
 class UpdateCmd(unittest.TestCase):
     """El .cmd es la pieza más delicada: comprobamos el texto resultante."""
 
@@ -289,6 +463,11 @@ class UpdateCmd(unittest.TestCase):
         finally:
             shutil.rmtree(data, ignore_errors=True)
         self.assertIn("\r\n", text)               # CRLF (cmd)
+        self.assertNotIn("\r\r\n", text)
+        # Un .bat abierto con `start` a secas deja una consola en la carpeta (D-84).
+        for line in text.splitlines():
+            if line.startswith("start") or " start " in line:
+                self.assertIn('"%~x5"==".bat"', line)
         # el ren de cmd exige SOLO el nombre: ren "%~1" "%~7".
         self.assertIn('ren "%~1" "%~7"', text)
         self.assertNotIn('ren "%~1" "%~2"', text)
@@ -300,6 +479,12 @@ class UpdateCmd(unittest.TestCase):
         self.assertIn('.update_version', text)
         self.assertIn(".update_ok", text)
         self.assertIn(".update_pending", text)
+        # El desinstalador no viaja en el ZIP: se conserva el instalado.
+        self.assertLess(text.index('copy /y "%~2\\unins*"'),
+                        text.index('del "%~1\\.update_version"'))
+        # Todo final, bueno o malo, reabre la aplicación.
+        finales = text.count("exit /b 1") - 3   # 3 salidas previas al cambio
+        self.assertEqual(text.count('start "" "%~1\\%~5"'), finales + 1)
 
     def test_oldname_es_basename(self):
         import ntpath
@@ -320,10 +505,34 @@ class SkipYPendiente(unittest.TestCase):
             update_run.mark_skipped(d, "2.6.9")
             with open(os.path.join(d, ".update_pending"), "w") as f:
                 f.write("t|o|s|d|NeverRed.bat|2.6.9")
-            update_run.unskip_if_failed_swap(d, "2.6.9", local="2.6.8")
+            update_run.unskip_if_failed_swap(d, local="2.6.8")
             self.assertFalse(update_run.is_skipped(d, "2.6.9"))
             self.assertFalse(os.path.exists(
                 os.path.join(d, ".update_pending")))
+
+    def test_un_exito_anterior_no_tapa_el_fallo(self):
+        with tempfile.TemporaryDirectory() as d:  # D-83
+            root = os.path.join(d, "app")
+            os.makedirs(os.path.join(root, "backend"))
+            with open(os.path.join(root, "backend", "config.py"), "w") as f:
+                f.write('os.environ.get("NEVERRED_VERSION", "2.6.8")')
+            with open(os.path.join(d, ".update_ok"), "w") as f:
+                f.write("2.6.8")
+            with open(os.path.join(d, ".update_pending"), "w") as f:
+                f.write("t|o|s|d|NeverRed.bat|2.6.9")
+            update_run.mark_skipped(d, "2.6.9")
+            rel = {"tag_name": "v2.6.9", "assets": [
+                {"browser_download_url": "https://x/NeverRed-windows-2.6.9-portable.zip"}]}
+            avisos, ofertas = [], []
+            with mock.patch.object(sys, "argv", ["u", "--root", root, "--data", d]), \
+                    mock.patch.dict(os.environ, {"NEVERRED_NO_UPDATE": ""}), \
+                    mock.patch.object(update_run, "fetch_latest_release", lambda: rel), \
+                    mock.patch.object(update_run, "notify_failure", lambda *a: avisos.append(a)), \
+                    mock.patch.object(update_run, "run_dialog", lambda *a: ofertas.append(a) or "later"):
+                update_run.do_check()
+                self.assertEqual((avisos, len(ofertas)), ([("2.6.9", "2.6.8")], 0))
+                update_run.do_check()  # la siguiente apertura la ofrece
+            self.assertEqual((len(avisos), len(ofertas)), (1, 1))
 
     def test_swap_reducido_deja_marcas(self):
         # .update_ok con versión verifica: cierre normal (solo queda pending por limpiar).
@@ -332,7 +541,7 @@ class SkipYPendiente(unittest.TestCase):
                 f.write("2.6.9")
             with open(os.path.join(d, ".update_pending"), "w") as f:
                 f.write("x")
-            update_run.unskip_if_failed_swap(d, "2.6.9", local="2.6.9")
+            update_run.unskip_if_failed_swap(d, local="2.6.9")
             self.assertFalse(os.path.exists(
                 os.path.join(d, ".update_pending")))
             # y el skip, si existía, ya no bloquea una siguiente oferta

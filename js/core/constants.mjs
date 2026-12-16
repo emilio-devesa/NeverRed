@@ -3,6 +3,12 @@
 /** Clave local histórica (datos de la versión anterior a las cuentas). */
 export const STORAGE_KEY = 'neverred_v1';
 
+/** Colores de los gráficos. Se distinguen entre sí con los tipos habituales de
+ *  daltonismo y sobre los dos temas (U-09): `usability.test.mjs` lo comprueba.
+ *  Las muestras de la leyenda (`.legend-chip`, styles.css) son las mismas. */
+export const SERIES_COLORS = ['#3987e5', '#d95926', '#008877', '#8822ff', '#cc66aa'];
+export const [INCOME_COLOR, EXPENSE_COLOR, GAIN_COLOR] = SERIES_COLORS;
+
 /** Plan de cuentas base con el que empieza cada usuario. */
 export const BASE_ACCOUNTS = [
   { code: '570', name: 'Caja · Efectivo', type: 'Activo' },

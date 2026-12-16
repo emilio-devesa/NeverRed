@@ -35,6 +35,7 @@ export function createStore({ baseAccounts, newId }) {
   // (`base`), qué envíos quedaron sin confirmar (`sent`) y qué pestaña lo anotó.
   const pendingKey = () => STORAGE_KEY + ':pending:' + (currentUser ? currentUser.id : 'local');
   const owner = newId();
+  let copySize = 0; // longitud de la última copia que escribió esta pestaña
 
   // La 2.9.1 podía dejar una copia sin dueño al caducar la sesión (S-18).
   try {
@@ -46,7 +47,7 @@ export function createStore({ baseAccounts, newId }) {
     try {
       localStorage.setItem(offlineKey(), '1');
       localStorage.setItem(pendingKey(), JSON.stringify({
-        owner, base: (detail && detail.base) || null, sent: (detail && detail.sent) || [],
+        owner, base: (detail && detail.base) || null, sent: (detail && detail.sent) || [], size: copySize,
       }));
     } catch {}
   }
@@ -66,11 +67,43 @@ export function createStore({ baseAccounts, newId }) {
     try { const c = JSON.parse(localStorage.getItem(userKey()) || 'null'); return c || null; }
     catch { return null; }
   }
-  /** Guarda la copia local. Sin usuario no escribe nada: no habría de quién. */
+  /**
+   * ¿La copia local es la que se anotó como pendiente y parte de lo que tiene el
+   * servidor (`etag`, o un envío de aquí con huella `theirs`)? Solo entonces se
+   * puede subir sin preguntar: otra copia borraría lo que le falte (D-66).
+   */
+  function canResume(etag, theirs) {
+    const detail = pendingDetail();
+    if (!detail || !detail.size) return false;
+    try { if ((localStorage.getItem(userKey()) || '').length !== detail.size) return false; } catch { return false; }
+    return (!!detail.base && detail.base === etag) || (detail.sent || []).includes(theirs);
+  }
+  /**
+   * Guarda la copia local. Sin usuario no escribe nada: no habría de quién.
+   * Si no cabe se elimina la anterior: una copia atrasada sería peor que ninguna,
+   * porque al volver a entrar pasaría por la buena (D-66).
+   */
   function persist() {
     if (!currentUser) return false;
-    try { localStorage.setItem(userKey(), JSON.stringify(state)); return true; }
-    catch { return false; }
+    try {
+      const copy = JSON.stringify(state);
+      localStorage.setItem(userKey(), copy);
+      copySize = copy.length;
+      return true;
+    } catch {
+      copySize = 0;
+      try { localStorage.removeItem(userKey()); } catch {}
+      return false;
+    }
+  }
+  /** true la primera vez que la copia de este usuario no cabe en el navegador. */
+  function firstMisfit() {
+    const key = STORAGE_KEY + ':nofit:' + (currentUser ? currentUser.id : 'local');
+    try {
+      if (localStorage.getItem(key)) return false;
+      localStorage.setItem(key, '1');
+    } catch {}
+    return true;
   }
 
   return {
@@ -88,6 +121,8 @@ export function createStore({ baseAccounts, newId }) {
     clearOwnPending,
     pendingDetail,
     cachedState,
+    canResume,
+    firstMisfit,
     persist,
   };
 }

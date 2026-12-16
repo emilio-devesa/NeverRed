@@ -246,7 +246,7 @@ async function savingScenarios(cdp, app, dataDir) {
     await sleep(300);
     await cdp.waitFor('document.readyState === "complete" && document.getElementById("authOverlay")?.hidden === true',
       'entrada tras recargar');
-    await js('document.getElementById("btnSkipWelcome").click(); document.getElementById("tab-diario").click()');
+    await js('document.getElementById("tab-diario").click()');
     await hook();
   };
   const addEntry = desc => js(`(() => {
@@ -258,6 +258,11 @@ async function savingScenarios(cdp, app, dataDir) {
     rows[1].querySelectorAll('input')[1].value = '25';
     document.getElementById('btnSaveEntry').click();
   })()`);
+  const accept = async text => {
+    await cdp.waitFor(visible('confirmModal'), 'confirmación: ' + text);
+    assert((await js('document.getElementById("confirmText").textContent')).includes(text), 'falta en la confirmación: ' + text);
+    await js('document.getElementById("confirmOk").click()');
+  };
   const importFile = text => js(`(() => {
     const dt = new DataTransfer();
     dt.items.add(new File([${JSON.stringify(text)}], 'x.json', { type: 'application/json' }));
@@ -315,6 +320,14 @@ async function savingScenarios(cdp, app, dataDir) {
   })`);
   await addEntry('Conflicto');
   await cdp.waitFor(visible('conflictBar'), 'conflicto real');
+  // D-81: recargar, seguir editando sin decidir y recargar otra vez no lo olvida.
+  for (const round of [1, 2]) {
+    await reload();
+    await cdp.waitFor(visible('conflictBar'), `conflicto tras la recarga ${round}`);
+    assert((await onServer()).entries.some(e => e.desc === 'Desde otro equipo'), 'se ha pisado el cambio del otro equipo');
+    if (round === 1) { await addEntry('Sin decidir'); await sleep(1200); }
+  }
+  assert((await diary()).includes('Sin decidir'), 'se ha perdido la edición propia');
   await js('document.getElementById("btnConflictKeep").click()');
   await synced();
 
@@ -326,6 +339,7 @@ async function savingScenarios(cdp, app, dataDir) {
   const spare = withTemplate.accounts.find(a => a.type === 'Ingreso');
   await importFile(JSON.stringify({ ...withTemplate, entries: [], schema_version: 2, amount_unit: 'decimal',
     budgets: { [spare.id]: 10 }, recurring: [{ ...withTemplate.recurring[0], lastRun: null }] }));
+  await accept('0 asientos');
   assert((await dismiss()).includes('importados correctamente'), 'no se importó una copia con lastRun null');
   const used = withTemplate.recurring[0].lines[0].accountId;
   await js(`document.getElementById('tab-cuentas').click(); document.querySelector('[data-acc-del="${used}"]').click()`);
@@ -385,6 +399,7 @@ async function savingScenarios(cdp, app, dataDir) {
   const copy = JSON.stringify(await onServer());
   await js('nrFetch("/api/logout", { method: "POST" })');
   await importFile(copy);
+  await accept('Sustituirá');
   await cdp.waitFor(visible('authOverlay'), 'acceso tras caducar');
   await dismiss();
   assert(!await js('document.body.textContent.includes("Secreto visible")'), 'quedan asientos en la página');
@@ -425,6 +440,146 @@ async function savingScenarios(cdp, app, dataDir) {
   await js(`window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }`);
   // Los 401, 409 y 500 de este recorrido son provocados.
   cdp.errors = cdp.errors.filter(text => !/status of (401|409|500)/.test(text));
+}
+
+/** 2.10.0: extracto del banco, cuentas archivadas y balance mensual. */
+async function importScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  const visible = id => `document.getElementById('${id}').hidden === false`;
+  const synced = () => cdp.waitFor(
+    'document.getElementById("syncBadge").textContent === "✓ sincronizado"', 'sincronizado', 20000);
+  const onServer = () => js('fetch("/api/data").then(r => r.json()).then(d => d.data)');
+  const preview = () => js('document.getElementById("csvPreview").textContent');
+  const dismiss = async () => {
+    await cdp.waitFor(visible('msgModal'), 'aviso');
+    const text = await js('document.getElementById("msgText").textContent');
+    await js('document.getElementById("msgOk").click()');
+    return text;
+  };
+  // Bytes de Windows-1252, como los exportan muchos bancos.
+  const csv = [...'Fecha;Concepto;Importe\r\n01/02/2026;Nómina febrero;1.500,00\r\n02/02/2026;"Café; bar";-2,50\r\n30/02/2026;Imposible;-5,00']
+    .map(c => c.charCodeAt(0));
+  const pick = async () => {
+    await js('document.getElementById("tab-diario").click(); document.getElementById("btnCsv").click()');
+    await js(`(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([new Uint8Array(${JSON.stringify(csv)})], 'banco.csv', { type: 'text/csv' }));
+      const input = document.getElementById('csvFileInput');
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change'));
+    })()`);
+    await cdp.waitFor('document.getElementById("csvPreview").textContent.includes("leídas")', 'vista previa del CSV');
+  };
+
+  const before = (await onServer()).entries.length;
+  const copies = () => js('fetch("/api/data/snapshots").then(r => r.json()).then(d => d.snapshots.filter(s => s.reason === "import").length)');
+  const copiesBefore = await copies();
+  await pick();
+  const text = await preview();
+  assert(text.includes('3 filas leídas') && text.includes('Nómina febrero') && text.includes('línea 4'), 'vista previa incompleta: ' + text);
+  await js('document.getElementById("btnSaveCsv").click()');
+  assert((await dismiss()).includes('2 movimientos'), 'no se importaron 2 movimientos');
+  await synced();
+  const { entries } = await onServer();
+  assert(entries.length === before + 2 && entries.some(e => e.desc === 'Café; bar' && e.lines[0].debit === 2.5), 'el CSV no llegó bien al servidor');
+  assert(await copies() > copiesBefore, 'el CSV se importó sin copia previa');
+
+  // Reimportar no añade nada salvo que se marque.
+  await pick();
+  assert((await preview()).includes('2 posibles duplicados'), 'no se detectan los duplicados');
+  assert(await js('document.getElementById("btnSaveCsv").disabled'), 'se pueden reimportar duplicados sin elegirlos');
+  await js('document.querySelector("[data-csv-dup]").click()');
+  assert(!await js('document.getElementById("btnSaveCsv").disabled'), 'marcar un duplicado no permite importarlo');
+  await js('document.getElementById("btnCancelCsv").click()');
+
+  // D-46: la cuenta archivada en el paso anterior se puede restaurar.
+  const { id } = (await onServer()).accounts.find(a => a.archived);
+  await js(`document.getElementById('tab-cuentas').click(); document.querySelector('[data-acc-restore="${id}"]').click()`);
+  await synced();
+  assert(!(await onServer()).accounts.find(a => a.id === id).archived, 'la cuenta no se restauró');
+
+  // D-41: el balance del mes en curso es el acumulado.
+  await js('document.getElementById("tab-informes").click()');
+  const figures = () => js(`[...document.querySelectorAll('#balanceBox td.num')].map(td => td.textContent).join('|')`);
+  const total = await figures();
+  await js('document.getElementById("pnlViewToggle").click()');
+  assert(await figures() === total, 'el balance mensual no coincide con el acumulado');
+}
+
+/** Auditoría de 2.10.0: móvil, Escape, nombres accesibles y salir sin red. */
+async function interfaceScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  const hidden = id => js(`document.getElementById('${id}').hidden`);
+  const key = async name => {
+    for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: name, code: name });
+  };
+  const views = ['inicio', 'diario', 'mayor', 'cuentas', 'informes', 'herramientas'];
+
+  // U-13: ningún control se queda sin nombre, tampoco en el asiento.
+  const unnamed = async place => {
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    const bad = nodes.filter(n => !n.ignored && /^(button|textbox|searchbox|combobox|spinbutton|checkbox|Date|tab|link)$/.test(n.role?.value || '')
+      && !String(n.name?.value || '').trim());
+    assert(!bad.length, `controles sin nombre en ${place}: ${bad.map(n => n.role.value).join()}`);
+    return nodes.map(n => n.name?.value);
+  };
+  for (const view of views) {
+    await js(`document.getElementById('tab-${view}').click()`);
+    await unnamed(view);
+  }
+  await js('document.getElementById("tab-diario").click(); document.getElementById("btnNewEntry2").click()');
+  const names = await unnamed('el asiento');
+  for (const name of ['Cuenta, línea 1', 'Debe, línea 2', 'Haber, línea 2', 'Quitar línea 1']) assert(names.includes(name), `falta «${name}»`);
+
+  // U-12: Escape cierra sin cambios y pregunta si los hay.
+  await key('Escape');
+  assert(await hidden('entryModal'), 'Escape no cierra un asiento sin tocar');
+  await js('document.getElementById("btnNewEntry2").click(); document.getElementById("entryDesc").value = "A medias"');
+  await key('Escape');
+  assert(!await hidden('entryModal') && !await hidden('confirmModal'), 'Escape descarta el asiento sin preguntar');
+  await js('document.getElementById("confirmOk").click()');
+  await cdp.waitFor('document.getElementById("entryModal").hidden', 'asiento descartado');
+
+  // U-14: subpestañas con teclado.
+  await js('document.getElementById("tab-herramientas").click(); document.getElementById("subtab-mercado").focus()');
+  await key('ArrowRight');
+  assert(await js('document.getElementById("subtab-prestamos").getAttribute("aria-selected")') === 'true'
+    && !await hidden('sub-prestamos'), 'las flechas no cambian de subpestaña');
+  await key('Home');
+
+  // U-11: ninguna vista se sale de la pantalla en un móvil.
+  for (const width of [320, 375]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 2, mobile: false });
+    for (const view of views) {
+      await js(`document.getElementById('tab-${view}').click()`);
+      if (view === 'diario') { // con un asiento a la vista: su fila de botones es lo más ancho
+        for (let i = 0; i < 24 && !await js('!!document.querySelector("#diarioList .entry")'); i++) {
+          await js('document.getElementById("diarioPrev").click()');
+        }
+        assert(await js('!!document.querySelector("#diarioList .entry")'), 'no hay ningún asiento que medir');
+      }
+      const real = await js('document.documentElement.scrollWidth');
+      const wide = await js(`[...document.querySelectorAll('header *, main .view.active *, footer *')].filter(el => el.getBoundingClientRect().right > ${width} && !el.closest('.card')).map(el => el.id || el.className || el.tagName).slice(0, 5).join()`);
+      // La barra de desplazamiento también quita sitio.
+      assert(real <= await js('document.documentElement.clientWidth'), `${view} mide ${real} px en una pantalla de ${width}: ${wide}`);
+    }
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await js('document.getElementById("tab-inicio").click()');
+}
+
+/** D-75: cerrar la sesión no impide abrir la app sin conexión. */
+async function offlineAfterLogout(cdp, stopServer) {
+  const js = expr => cdp.evaluate(expr);
+  await sleep(300);
+  assert(await js('navigator.serviceWorker.getRegistrations().then(r => r.length)') === 1, 'salir elimina el service worker');
+  const keys = await js('caches.keys().then(async ks => { const out = []; for (const k of ks) for (const r of await (await caches.open(k)).keys()) out.push(r.url); return out; })');
+  assert(keys.length > 10 && !keys.some(u => u.includes('/api/')), 'la caché está vacía o tiene respuestas de la API');
+  await stopServer();
+  await js('window.antes = true');
+  await cdp.send('Page.reload');
+  await cdp.waitFor('!window.antes && document.readyState === "complete" && document.getElementById("authOverlay")?.hidden === false',
+    'pantalla de acceso sin servidor');
 }
 
 /** D-39: editar o duplicar un asiento conserva sus cuentas archivadas. */
@@ -479,6 +634,28 @@ async function privacyScenarios(cdp, dataDir) {
   await cdp.waitFor('document.getElementById("telemetryState").textContent === "Estado: desactivada."', 'desactivación');
   assert(!(await state()).includes('No se ha'), 'queda un error antiguo');
   await js('document.getElementById("btnCloseTelemetry").click()');
+
+  // D-63: lo que guardaba la 2.9.2 se corrige al entrar, se avisa y se sube.
+  execFileSync('python3', ['-c', `
+import json, sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+for uid, raw in c.execute("SELECT user_id, data FROM user_data").fetchall():
+    data = json.loads(raw)
+    del data["entries"][0]["desc"]
+    data["recurring"] = [{"desc": "Antigua", "day": 5, "lines": data["entries"][0]["lines"]}]
+    data["budgets"] = {"no-existe": 500}
+    c.execute("UPDATE user_data SET data = ? WHERE user_id = ?", (json.dumps(data), uid))
+c.commit()`, path.join(dataDir, 'neverred.db')]);
+  await cdp.send('Page.reload');
+  await sleep(300);
+  await cdp.waitFor('document.getElementById("msgModal")?.hidden === false', 'aviso de datos corregidos');
+  const fixedText = await js('document.getElementById("msgText").textContent');
+  assert(['descripción', 'plantilla', 'presupuesto'].every(t => fixedText.includes(t)), `aviso inesperado: ${fixedText}`);
+  await js('document.getElementById("msgOk").click()');
+  await cdp.waitFor('document.getElementById("syncBadge").textContent === "✓ sincronizado"', 'subida de lo corregido');
+  const fixed = await js('fetch("/api/data").then(r => r.json()).then(d => d.data)');
+  assert(fixed.entries[0].desc === 'Sin descripción' && fixed.recurring[0].id && !('no-existe' in fixed.budgets),
+    'los datos corregidos no llegaron al servidor');
 
   // D-62: un importe guardado por encima del máximo se señala al entrar.
   execFileSync('python3', ['-c', `
@@ -578,6 +755,13 @@ async function run() {
     await cdp.waitFor(
       'document.getElementById("consentModal").hidden && document.getElementById("welcomeModal").hidden',
       'modales de primer arranque cerrados');
+
+    // U-08: saltarse la bienvenida es definitivo, aunque no haya asientos.
+    await cdp.send('Page.reload');
+    await sleep(300);
+    await cdp.waitFor('document.readyState === "complete" && document.getElementById("authOverlay")?.hidden === true',
+      'nueva entrada sin asientos');
+    assert(await cdp.evaluate('document.getElementById("welcomeModal").hidden'), 'la bienvenida reaparece');
 
     await cdp.evaluate(`(() => {
       window.e2eClick = id => {
@@ -707,6 +891,8 @@ async function run() {
 
     await savingScenarios(cdp, app, dataDir);
     await archivedScenario(cdp);
+    await importScenario(cdp);
+    await interfaceScenario(cdp);
     await privacyScenarios(cdp, dataDir);
 
     // Salida: vuelve el acceso, el fondo queda inerte y el foco entra dentro.
@@ -720,6 +906,8 @@ async function run() {
 
     const errors = consoleErrors(cdp);
     assert(errors.length === 0, `errores de consola:\n${errors.join('\n')}`);
+
+    await offlineAfterLogout(cdp, () => stop(server)); // el último: apaga el servidor
 
     console.log('e2e OK: registro, vistas, modales, foco, asiento y cierre de sesión.');
   } catch (error) {

@@ -1,5 +1,140 @@
 # NeverRed — Historial de cambios
 
+## v2.10.0 — importaciones seguras, cifras exactas y mercado sin sorpresas
+Corrige 28 de los 29 fallos que quedaban pendientes de la auditoría; el otro
+(W-08) solo afectaba si `main` pasaba a ser la app nativa. Corrige también los
+hallazgos de una segunda auditoría, hecha antes de publicar. No cambia el formato
+de los datos (`schema_version: 2`) y las exportaciones siguen siendo
+intercambiables con la 2.9.1.
+
+**Qué notarás al actualizar:**
+
+- **Windows y Linux, desde la 2.9.x:** instala esta versión a mano una vez. El
+  actualizador de esas versiones no termina el cambio en Windows (D-67) y en
+  Linux tu icono seguiría abriendo la antigua (D-68). Los datos se conservan.
+- **Recurrentes:** si faltan meses por generar, se muestran y eliges si crear
+  todos o solo el mes en curso. Antes se perdían sin avisar (D-73).
+- **Escape** pregunta antes de descartar un formulario con cambios (U-12).
+- **Balance de un mes:** incluye todo lo anterior a ese mes, no solo sus
+  movimientos. Las cifras de un mes pasado cambian respecto a la 2.9.x (D-41).
+- **Simulador de préstamos:** el total es exactamente el capital más los
+  intereses del cuadro. Puede variar unos céntimos (D-64).
+- **Importar** una copia necesita conexión con el servidor: sin ella no se puede
+  guardar antes una copia de lo que tienes (D-51).
+- **Extractos del banco:** las filas dudosas se descartan y se explican, en vez
+  de importarse con una cifra adivinada (D-47).
+- **Datos antiguos** que las reglas actuales no admiten se corrigen al entrar,
+  con un aviso y sin tocar ningún importe (D-63).
+- **Aviso de copia:** quien nunca ha exportado en una cuenta creada antes de la
+  2.10.0 puede tardar hasta 30 días en verlo, porque el alta anotaba una
+  exportación que no existió (D-55).
+
+**Cifras e informes**
+
+- «Hoy» y los meses usan la zona horaria de tu equipo, no UTC (D-42).
+- Los asientos del mismo día salen siempre en el orden en que se crearon
+  (D-43).
+- Los presupuestos avisan con el porcentaje exacto, igual en Inicio y en
+  Informes (D-44). No admiten límites negativos ni con más de dos decimales, y se
+  quitan si la cuenta deja de ser de gasto (D-45).
+- Generar los recurrentes dos veces, o con el reloj atrasado, no los duplica
+  (D-40).
+- Las cuentas archivadas se ven y se pueden restaurar (D-46).
+- Un asiento antiguo sin descripción ya no rompe la búsqueda (D-63).
+
+**Importar y exportar**
+
+- **Copias:** antes de sustituir nada se enseña un resumen y se pide
+  confirmación; se conserva la divisa, se exige la unidad de los importes y cada
+  fallo tiene su mensaje (D-50 a D-53, S-19).
+- **CSV del banco:** se reconocen la codificación, el separador, las columnas y
+  los formatos de importe y fecha. Los posibles duplicados salen sin marcar
+  (D-47, D-48, D-49).
+- **Balance en CSV:** lleva coma decimal y marca de codificación, como espera
+  una hoja de cálculo en español (D-54), y un texto que empiece por `=` no se
+  ejecuta como fórmula (S-14).
+
+**Mercado y simuladores**
+
+- Cada fallo de Alpha Vantage dice su causa: clave, símbolo, plan de pago,
+  límite por minuto, cuota diaria o conexión (D-58). Los precios que no son
+  mayores que cero se ignoran (D-59).
+- Todos los valores caducados se renuevan, de uno en uno (D-60), y lo que falla
+  se puede reintentar o quitar. Máximo: 20 valores; quien tenga más los conserva
+  (D-61).
+- Los simuladores piden el interés en vez de suponer un 0 % y avisan si el
+  resultado es desmedido (D-64).
+
+**Uso**
+
+- Gráficos con colores que se distinguen con daltonismo: ingresos en azul y
+  gastos en naranja. Desde la sexta cuenta se agrupan como «Otras cuentas»
+  (U-09).
+- Los enlaces de Mercado y del acceso se leen también en el tema oscuro.
+- La bienvenida solo aparece la primera vez (U-08).
+- «↻ Mensual» avisa si la plantilla ya existe, el límite de un presupuesto usa tu
+  divisa y eliminar la cuenta solo culpa a la contraseña si es la causa (U-10).
+- Este historial recupera las 22 versiones que faltaban (W-07).
+
+**Datos**
+
+- Un libro que ya no cabe en el navegador no pierde asientos al recargar, y la
+  app avisa de que no habrá copia sin conexión (D-66).
+- Con un conflicto entre dos equipos sin decidir, editar y recargar ya no pisa los
+  datos del otro: se vuelve a preguntar (D-81).
+- El diagnóstico detecta todo lo que el servidor rechazaría (D-71) y la copia de
+  seguridad nunca se borra a sí misma ni pisa otra (D-72).
+- Dos avisos a la vez se muestran uno detrás de otro (D-69), y las acciones que
+  fallan lo dicen (D-70).
+
+**Móvil y accesibilidad**
+
+- Ninguna vista se sale de la pantalla a 320 px (U-11). Todos los controles tienen
+  nombre para un lector de pantalla (U-13) y las subpestañas se manejan con las
+  flechas (U-14).
+- **Mayor:** número de asiento, descripción y contrapartida en su columna (U-15),
+  cuentas archivadas (U-16) y los 200 últimos movimientos, con un botón para ver
+  los anteriores (D-76).
+- Los gráficos se leen en el tema claro (U-17) y la bienvenida ya no propone saldos
+  inventados (U-18). La app abre sin conexión también tras cerrar sesión (D-75).
+
+**Si alojas tu propio servidor**
+
+- Cambios que pueden requerir algo de tu parte:
+  - El certificado del servidor de correo se comprueba; para una autoridad propia
+    está `NEVERRED_SMTP_CA` (S-25).
+  - Con TLS a medias o sin el fichero, el servidor no arranca (S-27).
+  - Las escrituras que lanza otra web reciben un 403. Los programas que no son un
+    navegador no cambian (S-33).
+  - Tras un proxy HTTPS de confianza, la cookie lleva `Secure` (S-28).
+- Acertar una contraseña ya no borra los fallos anteriores, y hay un límite por
+  cuenta (S-22, S-31). Una conexión callada no bloquea el servidor (S-23) y hay un
+  máximo de 256 a la vez (S-34).
+- La demo borra lo del visitante anterior (S-24). Se puede desactivar con
+  `NEVERRED_DEMO=0`, y cerrar el registro con `NEVERRED_REGISTRATION=0`.
+- El enlace de recuperación no queda en los registros (S-26) ni delata si una cuenta
+  existe (S-32). Un JSON que no es un objeto ya no da un error 500 (D-74).
+- La cuota de Alpha Vantage se cuenta por clave y los restos se limpian (D-79). El
+  contenedor se marca sano también con TLS u otro puerto (D-78).
+- **Monitor de telemetría:** no se puede sustituir la clave de una instalación ya
+  aprobada (S-29) y rechaza los datos imposibles (S-30). Hay que volver a
+  desplegarlo.
+
+**Paquetes y publicación**
+
+- **Actualizaciones en Windows:** si una falla, se avisa y se vuelve a ofrecer
+  (D-83); la versión portable ya no deja abierta una consola que bloqueaba las
+  siguientes (D-84), y no se puede cerrar por error otro programa (D-82).
+- Si el puerto está ocupado por otro programa, la app lo dice en vez de abrirlo
+  (D-77). En macOS avisa si falta Python 3 (W-11).
+- Una versión solo se publica si pasan todas las pruebas, y primero como borrador
+  (W-12). El CI añade el recorrido en un navegador, Docker, Python 3.9 (W-13) y
+  actualizaciones completas con paquetes reales en Windows y Linux.
+- `server.py` se divide por temas, sin cambiar rutas (D-80).
+
+- **Tests:** backend 282, frontal 184 y selftest de Windows 37: **503 en
+  total**, todas en verde, más el recorrido en Chromium.
+
 ## v2.9.2 — guardado fiable, privacidad de la telemetría y cuentas archivadas
 Publicado el 2026-12-16. Versión de mantenimiento que corrige 22 fallos de
 pérdida de datos, seguridad y privacidad. No cambia el formato de los datos
@@ -592,6 +727,139 @@ funcionando tal cual (con una limpieza de índice automática al arrancar).
 - Forward store-and-forward con backoff, relay público e idempotencia
 - Dashboard del coordinador: totales, picos, tartas y medias de reintentos
 - Diálogo de primer arranque; receptor y token beta por defecto en lanzadores
+
+## v2.3.9 — PyG como el Mayor + limpieza del lanzador
+- La cuenta de resultados vuelve a ser una sola tarjeta con enlace
+  **Vista mensual / Volver a la vista acumulada** (igual que el Mayor)
+- Fuera restos del lanzador nativo (ObjC/Swift): el ejecutable es el
+  script clásico y el primer arranque es el de siempre
+
+## v2.3.8 — Mayor mensual + vuelta al launcher shell
+- El Mayor tiene **Vista mensual / Vista global**: enlace sobre la tabla
+  con la misma navegación por meses (anterior/siguiente, volver al actual)
+  y fila de **saldo inicial** con el arrastre anterior
+- El ejecutable de macOS vuelve a ser el script clásico (flujo Gatekeeper
+  con Abrir igualmente); el lanzador nativo queda guardado en el repo
+
+## v2.3.7 — El diálogo cuenta las novedades
+- La actualización muestra qué trae la versión (antes enseñaba las
+  instrucciones de descarga); las releases traen "Novedades" del historial
+- El diálogo dice qué versión tienes y cuál hay, y tranquiliza: los datos
+  se conservan y la descarga se verifica con firma
+- "Ya instalada" en el diario cuando no hay nada que hacer (antes "omitida")
+
+## v2.3.6 — La app vuelve a abrirse (adiós al "dañado")
+- El lanzador es Objective-C universal (Intel + Apple Silicon) y el bundle
+  lleva firma ad-hoc: Gatekeeper vuelve al flujo normal (Abrir igualmente)
+  en vez de decir "está dañado" sin apelación (2.3.4–2.3.5)
+- El actualizador escribe `update.log`: cada paso deja rastro con su motivo
+
+## v2.3.5 — PyG del mes en Informes
+- Nueva tarjeta "PyG del mes" encima de la acumulada, con la misma
+  navegación del Diario (anterior/siguiente, mes centrado, volver al actual)
+- Balance de comprobación y Balance general siguen acumulados (son stock)
+
+## v2.3.4 — App de verdad en el Dock + actualizador con diario
+- Nuevo lanzador nativo (Swift, sin dependencias): icono con punto de
+  activa, sin rebote eterno; Salir desde el Dock detiene el servidor y
+  cerrar todas las pestañas cierra la app sola
+- El actualizador escribe `update.log` en la carpeta de datos (fin de
+  los fallos silenciosos: cada paso deja rastro con su motivo)
+- Diario: el mes/rango queda centrado también al ocultar los laterales
+
+## v2.3.3 — El rango de fechas manda
+- Elegir Desde/Hasta activa un modo propio sobre todo el histórico
+  (aunque cruce meses): oculta Mes anterior/Siguiente y el título
+  muestra el rango (p. ej. 01/09/2026 - 10/10/2026)
+- "Volver al mes en curso" desactiva el filtrado y devuelve el mes actual
+
+## v2.3.2 — CSS con versión (fin de la caché rancia)
+- La hoja de estilos lleva la versión en la URL: cada release invalida
+  la caché del Service Worker y los cambios visuales aparecen a la primera
+- Corregía el caso real de la 2.3.1 (HTML nuevo + CSS viejo: botones
+  apilados, grises y enlace sin estilo)
+
+## v2.3.1 — Navegación de mes pulida
+- Anterior a la izquierda, mes centrado, Siguiente a la derecha (rejilla real)
+- Botones deshabilitados en gris para que se entienda el límite
+- Enlace "Volver al mes en curso" bajo el mes cuando no es el actual
+
+## v2.3.0 — Diario paginado por meses
+- Los asientos se ven mes a mes, con "Mes anterior / Mes siguiente" encima
+  de la lista (anterior se deshabilita sin historial; siguiente, en el mes actual)
+- Desde/Hasta quedan como refinamiento por día dentro del mes visible
+- Crear, importar o generar salta al mes del asiento; la búsqueda convive igual
+
+## v2.2.2 — El Finder muestra la versión nueva
+- El actualizador de macOS re-registra la app en Launch Services tras
+  instalarla: el Finder ya no se queda mostrando la versión vieja
+  (el contenido sí se actualizaba; eran los metadatos cacheados)
+
+## v2.2.1 — Mensaje sin conexión + pidfile rancio
+- Sin servidor, la app de escritorio ahora dice "vuelve a abrir NeverRed"
+  en vez de mandar ejecutar `python3 backend/server.py` (era texto de desarrollo)
+- El lanzador (macOS y Linux) elimina el `server.pid` rancio tras el
+  autoapagado por inactividad, sin arrastrar estado muerto
+- Causa del reporte: al cerrar la última pestaña todo se apaga solo en
+  ~20 s (diseño); volver por el navegador sin reabrir la app dejaba la
+  cáscara en caché sin servidor detrás
+- La demo fallaba los días 1–5 de cada mes (`randint` con rango vacío):
+  los días aleatorios ahora parten del día 1 (afectaba a `/api/demo` y
+  a `seed_demo.py`)
+
+## v2.2.0 — Emparejamiento asimétrico
+- La app genera un par Ed25519 en el primer arranque y se enrola sola
+- Ingesta firmada; el coordinador aprueba/veta desde el dashboard
+- Sin aprobar no se almacena nada (la app retiene todo sin pérdidas)
+- Releases con `telemetry.conf` por defecto hacia el receptor
+- Guía de primera apertura en macOS (Gatekeeper) con capturas
+
+## v2.1.3 — Destino por defecto en build
+- El destino de telemetría se inyecta al construir el paquete
+  (prioridad: entorno > telemetry.conf > defecto del build)
+
+## v2.1.2 — Arranque 2.1.1
+- Los lanzadores usan `${VAR:-}` (el `set -u` tumbaba la app sin variables)
+
+## v2.1.1 — Arranque 2.1.0
+- Los instaladores incluyen los nuevos módulos de telemetría (la 2.1.0 no arrancaba)
+
+## v2.1.0 — Separación App / Monitor
+- Nuevo `telemetry_common.py`: contrato compartido (catálogo + validadores)
+- Nuevo `telemetry_forward.py`: forward y relay fuera de `server.py`
+- El monitor se despliega con dos ficheros (ya no importa la app)
+- Nuevo `telemetry.conf`: destino de telemetría externo, sin nada horneado
+- El botón "Enviar ahora" informa el éxito real del envío
+
+## v2.0.1 — Documentación y panel simple
+- README y web: telemetría y firmado solo a nivel usuario (detalles de coordinador fuera)
+- Panel de telemetría simplificado a interruptor sí/no + "Enviar ahora" discreto
+
+## v2.0.0 — Telemetría beta
+- Registro de uso con opt-in (catálogo cerrado, solo conteos, purga 90 días)
+- Forward store-and-forward con backoff, relay público e idempotencia
+- Dashboard del coordinador: totales, picos, tartas y medias de reintentos
+- Diálogo de primer arranque; receptor y token beta por defecto en lanzadores
+
+## v1.8.1 — Segunda ronda de endurecimiento
+- Al salir no queda copia local de la contabilidad; PBKDF2 a 600k con re-hash
+- Sesiones con caducidad por inactividad (7 días); auditoría con purga (90 días)
+- Contraseñas de 8–256 caracteres; CSP estricta; `?reset=` fuera del historial
+- Lanzadores que no señalizan PIDs ajenos; aviso de demo pública
+- Supply-chain: Actions pinneados por SHA e imagen Docker por digest
+
+## v1.8.0 — Endurecimiento de seguridad
+- Backups consistentes en caliente (API SQLite) con permisos 600
+- Auto-update con firma Ed25519 obligatoria + sin inyección en el comparador
+- Datos en reposo solo-legibles (umask 077 + chmod)
+- El token de reset ya no se imprime en logs
+- Login con tiempo constante (anti-enumeración)
+- Borrar cuenta exige la contraseña actual
+- Estáticos: bloqueados `.pem/.key/.env`, ocultos y volcados WAL
+
+## v1.7.5 — Carcasa siempre fresca
+- El SW ya no cachea errores y fuerza actualización en cada arranque
+- Guardián de versión frontal/servidor con autocorrección
 
 ## v1.7.4 — Caché bajo control
 - Al salir se anula el service worker y se borran cachés

@@ -23,29 +23,19 @@
 2. **CHANGELOG:** añadir una entrada `## vX.Y.Z — resumen` en
    `CHANGELOG.md`. El workflow de release la usa para las notas.
 
-3. **Tests (suites backend + frontal + selftest):**
+3. **Tests (backend, frontal, selftest y recorrido e2e):**
 
    ```bash
-   python3 backend/tests/test_server.py
-   python3 backend/tests/test_market.py
-   python3 backend/tests/test_telemetry_forward.py
-   python3 backend/tests/test_telemetry_pairing.py
-   python3 backend/tests/test_integration.py
-   python3 backend/tests/test_docker_context.py
-   python3 backend/tests/test_backup.py
-   python3 backend/tests/test_release_notes.py
-   python3 backend/tests/test_docs_env.py
-   python3 backend/tests/test_money.py
-   python3 backend/tests/test_integrity.py
-   python3 backend/tests/test_diagnose.py
-   python3 backend/tests/test_migrate.py
-   python3 backend/tests/test_packaging.py
-   python3 backend/tests/test_snapshots.py
+   for f in backend/tests/test_*.py; do python3 "$f" || break; done
    node --test frontend/tests/*.test.mjs
    python3 packaging/windows/selftest.py
+   node e2e/e2e.mjs      # necesita Chrome y Node 22 o posterior
    ```
 
-   Estado actual: **236** backend + **103** frontal + **28** selftest.
+   El CI ejecuta además `packaging/e2e_update.py`, que instala y actualiza
+   paquetes reales en Windows y Linux con una clave temporal. No se puede lanzar
+   en un equipo de uso: instala y desinstala NeverRed. El recuento de cada
+   versión se anota en `CHANGELOG.md`.
 
 4. **Migración de datos (solo si cambia el formato):** con el servidor
    detenido, revisar y migrar los importes al formato en céntimos (2.9.0):
@@ -72,13 +62,25 @@
    git push origin vX.Y.Z
    ```
 
-6. **Workflows del tag:** Release, DMG macOS, AppImage Linux y Windows.
-   Comprobar que los cuatro terminan en `success` y que la Release adjunta el
-   `.dmg`, el `.AppImage`, los zips de Windows y el instalador
-   `NeverRed-setup-<v>.exe` (más sus `.sig`, añadidos a mano tras firmar).
-   CI no se ejecuta con tags: corre en push a `main` y en pull requests.
-   Si un workflow de empaquetado falla porque su imagen de runner se retiró,
-   lánzalo a mano (`workflow_dispatch`) indicando el tag; no hay que moverlo.
+6. **Workflow del tag:** `release.yml` ejecuta las pruebas del CI y, solo si
+   pasan, crea la Release **en borrador** y lanza el DMG de macOS, el AppImage de
+   Linux, los paquetes de Windows y la imagen Docker. Comprobar que todos
+   terminan en `success` y que el borrador tiene el `.dmg`, el `.AppImage`, los
+   zips de Windows y el instalador `NeverRed-setup-<v>.exe`.
+   - Los usuarios y los actualizadores no ven el borrador. Primero se firma
+     (ver «Firma de los assets») y después se publica:
+
+     ```bash
+     gh release edit vX.Y.Z --draft=false --latest
+     ```
+
+   - La imagen Docker sí queda publicada, con `latest`, al terminar el workflow.
+   - Si un paquete falla, se repite solo ese trabajo desde GitHub («Re-run
+     failed jobs»). El DMG también se puede lanzar a mano indicando el tag; no
+     hay que moverlo.
+   - Las versiones de PyInstaller y de Inno Setup están fijadas en
+     `packaging-windows.yml`. Se suben a propósito, probando el instalador.
+   - Tras publicar, comprobar que `releases/latest` es la nueva versión.
 
 7. **Landing de la web (rama `docs`):** la portada no se genera desde el
    tag. Actualizar a mano en `docs/index.md` el badge de versión y la
@@ -90,17 +92,17 @@
 
 ## Firma de los assets
 
-La app solo instala actualizaciones con firma Ed25519 válida. Tras publicar
-la Release, firmar cada asset y subir el `.sig`:
+La app solo instala actualizaciones con firma Ed25519 válida. Con la Release
+aún en borrador, firmar cada asset y subir el `.sig`:
 
 ```bash
 # El asset exacto depende de la versión: dmg, AppImage, ambos zips de
 # Windows y el instalador NeverRed-setup-<v>.exe. Para cada uno:
-ssh-keygen -Y sign -f packaging/release-key -n neverred-update <asset>
+ssh-keygen -Y sign -f <ruta-de-la-clave-privada> -n neverred-update <asset>
 gh release upload vX.Y.Z <asset>.sig
 ```
 
-- La clave privada no está en git; la pública sí y va embebida en los
+- La clave privada no está en git ni en la carpeta del proyecto; la pública sí y va embebida en los
   scripts de actualización.
 - Guardar una copia cifrada de la privada fuera del equipo.
 - Si se pierde, no se pueden firmar más actualizaciones. Si se filtra, rotar
@@ -171,6 +173,7 @@ ejecutar la prueba sobre la base de datos de uso real.
 ## Límites conocidos de este equipo
 
 - Docker no está instalado: la imagen y `.dockerignore` no se construyen aquí.
-- El AppImage necesita Linux; en macOS solo se valida `sh -n` y los stubs.
+- El AppImage y los paquetes de Windows no se prueban aquí, sino en el CI
+  (trabajos `update-linux` y `update-windows`).
 - La instalación real de una actualización macOS requiere una Release firmada
   y la clave privada; la prueba positiva usa una clave temporal.

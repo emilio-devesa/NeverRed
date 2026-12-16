@@ -18,8 +18,10 @@
   --on-red: #ffffff;
   --danger-bg: #991b1b;
   --warn: #f59e0b;
+  --link: #7dd3fc;
 }
 * { box-sizing: border-box; }
+a { color: var(--link); }
 .skip-link {
   position: absolute; left: 12px; top: -60px; z-index: 100;
   background: var(--panel2); color: var(--text); padding: 10px 14px;
@@ -52,7 +54,7 @@ body {
   padding: 8px 14px; border-radius: 999px; cursor: pointer; font-size: 14px;
 }
 .tab.active, .tab:hover { color: var(--text); background: var(--panel2); border-color: var(--line); }
-.top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .badge { font-size: 12px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); }
 .badge.ok { background: var(--green-bg); color: var(--green-text); border-color: rgba(34,197,94,.4); }
 .badge.bad { background: var(--red-bg); color: var(--red-text); border-color: rgba(239,68,68,.4); }
@@ -119,14 +121,14 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--re
 .entry-lines { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
 .entry-lines td { padding: 3px 4px; border-top: 1px solid var(--line); color: var(--text); }
 .entry-lines td.num { text-align: right; font-variant-numeric: tabular-nums; }
-.entry-actions { display: flex; gap: 8px; margin-top: 8px; }
+.entry-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
 .table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .table th, .table td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; }
 .table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .table tfoot th { border-top: 2px solid var(--line); }
 
-.accounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.accounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; }
 .acc-group h3 { margin: 0 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
 .acc-row {
   display: flex; align-items: center; gap: 8px; padding: 8px 10px;
@@ -215,21 +217,19 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
 .legend { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 8px; font-size: 13px; }
 .legend-chip { white-space: nowrap; }
 .legend-chip i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 5px; }
-/* Paleta de activos/pasivos: mismas 8 muestras que ASSET_COLORS (app.js). */
-.legend-chip i.c0 { background: #38bdf8; }
-.legend-chip i.c1 { background: #22c55e; }
-.legend-chip i.c2 { background: #f59e0b; }
-.legend-chip i.c3 { background: #f472b6; }
-.legend-chip i.c4 { background: #a78bfa; }
-.legend-chip i.c5 { background: #2dd4bf; }
-.legend-chip i.c6 { background: #facc15; }
-.legend-chip i.c7 { background: #ef4444; }
+/* Mismas muestras que SERIES_COLORS (js/core/constants.mjs). */
+.legend-chip i.c0 { background: #3987e5; }
+.legend-chip i.c1 { background: #d95926; }
+.legend-chip i.c2 { background: #008877; }
+.legend-chip i.c3 { background: #8822ff; }
+.legend-chip i.c4 { background: #cc66aa; }
+.legend-chip i.rest { background: var(--muted); }
 .amount-pos { color: var(--green-text); }
 .amount-neg { color: var(--red-text); }
 .trend-up { color: var(--green-text); }
 .trend-down { color: var(--red-text); }
 .trend-flat { color: var(--muted); }
-.legend-chip.total i { background: transparent; border: 2px dashed var(--muted); width: 8px; height: 6px; }
+.legend-chip.total i { background: transparent; border: 2px dashed var(--text); width: 8px; height: 6px; }
 .assets-readout { min-height: 20px; margin: 6px 0 2px; }
 circle.pt { cursor: pointer; }
 #diarioPrev[hidden], #diarioNext[hidden] { display: none; }
@@ -276,6 +276,14 @@ canvas { width: 100%; height: auto; background: var(--panel2); border-radius: 10
   .form-grid { grid-template-columns: 1fr; }
   .form-grid .span2 { grid-column: span 1; }
 }
+/* Con la cabecera en varias filas, fijarla taparía media pantalla (U-11). */
+@media (max-width: 720px) { .topbar { position: static; } }
+/* Móvil estrecho: el mes va arriba y los botones debajo (U-11). */
+@media (max-width: 420px) {
+  .month-nav { grid-template-columns: 1fr 1fr; }
+  .month-mid { grid-column: 1 / -1; grid-row: 1; }
+  .acc-row { flex-wrap: wrap; }
+}
 @media (prefers-color-scheme: light) {
   :root {
     --bg: #f6f7f9;
@@ -293,6 +301,7 @@ canvas { width: 100%; height: auto; background: var(--panel2); border-radius: 10
     --on-red: #ffffff;
     --danger-bg: #991b1b;
     --warn: #b45309;
+    --link: #1e40af;
   }
 }
 /* Ninguna animación es imprescindible: si el sistema pide reducir movimiento,

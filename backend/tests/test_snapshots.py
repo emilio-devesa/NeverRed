@@ -22,6 +22,7 @@ _tmp.close()
 os.environ["NEVERRED_DB"] = _tmp.name
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import routes_data  # noqa: E402
 import server  # noqa: E402
 
 
@@ -226,6 +227,39 @@ class SnapshotsCase(unittest.TestCase):
                         "POST", token=token)
         self.assertEqual(st, 428)
 
+    def test_restaurar_repara_lo_que_antes_se_aceptaba(self):
+        """Una copia de la 2.9.2 que hoy no pasaría la validación (D-63)."""
+        token = mkuser(self.port, "antigua")
+        self.put(token, data_with("uno"))
+        self.put(token, data_with("dos"))
+        snap_id = self.snapshots(token)[0]["id"]
+        con = sqlite3.connect(os.environ["NEVERRED_DB"])
+        blob = json.loads(con.execute(
+            "SELECT data FROM data_snapshots WHERE id = ?", (snap_id,)).fetchone()[0])
+        del blob["entries"][0]["desc"]
+        blob["recurring"] = [{"desc": "Alquiler", "day": True,
+                              "lines": blob["entries"][0]["lines"]}]
+        blob["budgets"] = {"no-existe": 500}
+        con.execute("UPDATE data_snapshots SET data = ? WHERE id = ?",
+                    (json.dumps(blob), snap_id))
+        con.commit()
+        uid = con.execute("SELECT user_id FROM data_snapshots WHERE id = ?",
+                          (snap_id,)).fetchone()[0]
+        con.row_factory = sqlite3.Row
+        self.assertEqual(server._last_valid_snapshot(con, uid)["id"], snap_id)
+        con.close()
+        st, _, body = call(
+            self.port, "/api/data/snapshots/%d/restore" % snap_id, "POST",
+            token=token, headers={"If-Match": self.etag(token)})
+        self.assertEqual(st, 200, body)
+        _, _, current = call(self.port, "/api/data", token=token)
+        data = current["data"]
+        self.assertEqual(data["entries"][0]["desc"], "Sin descripción")
+        self.assertEqual(data["recurring"][0]["id"], "plantilla-1")
+        self.assertIs(type(data["recurring"][0]["day"]), int)
+        self.assertEqual(data["budgets"], {})
+        self.assertEqual(self.put(token, data)[0], 200)
+
     def test_restaurar_no_escribe_si_la_copia_es_invalida(self):
         token = mkuser(self.port, "corrupta")
         self.put(token, data_with("buena"))
@@ -310,7 +344,7 @@ class SnapshotsCase(unittest.TestCase):
     def test_retencion_por_usuario(self):
         token = mkuser(self.port, "retencion")
         self.put(token, data_with("base"))
-        with unittest.mock.patch.object(server, "SNAPSHOT_KEEP", 3):
+        with unittest.mock.patch.object(routes_data, "SNAPSHOT_KEEP", 3):
             for i in range(6):
                 st, _, _ = call(self.port, "/api/data/snapshots", "POST",
                                 {"reason": "import"}, token=token)
@@ -321,7 +355,7 @@ class SnapshotsCase(unittest.TestCase):
     def test_tope_de_bytes_por_usuario(self):
         token = mkuser(self.port, "bytes")
         self.put(token, data_with("base"))
-        with unittest.mock.patch.object(server, "SNAPSHOT_BYTES", 600):
+        with unittest.mock.patch.object(routes_data, "SNAPSHOT_BYTES", 600):
             for _ in range(6):
                 call(self.port, "/api/data/snapshots", "POST",
                      {"reason": "import"}, token=token)
@@ -336,7 +370,7 @@ class SnapshotsCase(unittest.TestCase):
         b = mkuser(self.port, "global_b")
         self.put(a, data_with("uno"))
         self.put(b, data_with("uno"))
-        with unittest.mock.patch.object(server, "SNAPSHOT_GLOBAL_BYTES", 600):
+        with unittest.mock.patch.object(routes_data, "SNAPSHOT_GLOBAL_BYTES", 600):
             for _ in range(3):
                 call(self.port, "/api/data/snapshots", "POST",
                      {"reason": "import"}, token=a)

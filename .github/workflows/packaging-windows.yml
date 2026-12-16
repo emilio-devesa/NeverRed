@@ -1,12 +1,10 @@
-# Al publicar un tag v*: construye el paquete de Windows (NeverRed.exe +
+# Parte de la publicación de un tag v* (release.yml): construye el paquete de Windows (NeverRed.exe +
 # NeverRed-Update.exe vía PyInstaller y el ZIP portable) y lo adjunta a la
 # Release. Ejecuta en un runner windows-latest.
 name: Windows
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_call:   # lo llama release.yml cuando pasan las pruebas
 
 permissions:
   contents: write
@@ -14,6 +12,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
         with:
@@ -22,10 +21,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (Node 24)
         with:
           python-version: "3.12"
+      # Versiones fijas: dos compilaciones del mismo tag usan lo mismo. Se
+      # suben a propósito, probando después el instalador.
       - name: Inno Setup 6 (instalador)
-        run: choco install innosetup -y --no-progress
+        run: choco install innosetup --version 6.7.1 -y --no-progress
       - name: PyInstaller
-        run: python -m pip install --quiet pyinstaller
+        run: python -m pip install --quiet pyinstaller==6.22.3
       - name: Humo del backend
         run: python backend/tests/test_server.py
       - name: Selftest del paquete
@@ -43,9 +44,9 @@ jobs:
         env:
           NEVERRED_BUILD_SINK: ${{ secrets.NEVERRED_BUILD_SINK }}
         run: ./packaging/windows/build.ps1
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          files: |
-            dist/windows/*.zip
-            dist/windows/*.exe
+      - name: Adjuntar a la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: gh release upload "$TAG" dist/windows/*.zip dist/windows/*.exe --clobber

@@ -78,6 +78,9 @@ def _print_findings(report, prefix="  "):
             prefix, item["kind"], item["id"], item["error"]))
     for item in report["invalid_structure"]:
         print("%s- estructura inválida: %s" % (prefix, item))
+    for item in report["invalid_content"]:
+        print("%s- %s%s" % (prefix, item["reason"], (
+            " (%s %r)" % (item["field"], item["id"]) if "id" in item else "")))
     if report["unsupported_schema"]:
         print("%s- versión de formato desconocida." % prefix)
 
@@ -91,6 +94,7 @@ def _summary(report):
                 len(report["unbalanced_entries"]),
                 len(report["invalid_amounts"])
                 + len(report["invalid_structure"])
+                + len(report["invalid_content"])
                 + (1 if report["unsupported_schema"] else 0)))
 
 

@@ -1,11 +1,9 @@
-# Al publicar un tag v*: construye el AppImage x86_64 de Linux y lo
+# Parte de la publicación de un tag v* (release.yml): construye el AppImage x86_64 de Linux y lo
 # adjunta a la Release. Sin dependencias extra en el resultado.
 name: Linux AppImage
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_call:   # lo llama release.yml cuando pasan las pruebas
 
 permissions:
   contents: write
@@ -13,6 +11,7 @@ permissions:
 jobs:
   appimage:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
         with:
@@ -21,7 +20,8 @@ jobs:
       - run: ./packaging/linux/build.sh "${GITHUB_REF_NAME#v}"
         env:
           NEVERRED_BUILD_SINK: ${{ secrets.NEVERRED_BUILD_SINK }}
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          files: dist/*.AppImage
+      - name: Adjuntar a la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" dist/*.AppImage --clobber

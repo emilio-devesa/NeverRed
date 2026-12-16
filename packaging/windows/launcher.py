@@ -196,19 +196,50 @@ def updater_command(root):
         if os.path.isfile(upd):
             return [upd, "--check", "--root", root, "--data", data_dir()]
         return None
-    upd = os.path.join(root, "update_run.py")
-    if os.path.isfile(upd):
-        return [sys.executable, upd, "--check", "--root", root, "--data",
-                data_dir()]
+    # build.ps1 lo deja junto al launcher, en packaging\windows.
+    for upd in (os.path.join(root, "packaging", "windows", "update_run.py"),
+                os.path.join(root, "update_run.py")):
+        if os.path.isfile(upd):
+            return [sys.executable, upd, "--check", "--root", root, "--data",
+                    data_dir()]
     return None
 
 
 def health_ok(url):
     try:
         with urllib.request.urlopen(url + "/api/health", timeout=2) as r:
-            return r.status == 200
+            # Cualquier otro programa puede contestar 200 en ese puerto.
+            return r.status == 200 and "build" in json.loads(r.read(65536))
     except Exception:
         return False
+
+
+def wait_health(proc, url, seconds=15):
+    """Espera a que el servidor responda. False si no arranca."""
+    end = time.time() + seconds
+    while time.time() < end:
+        if health_ok(url):
+            return True
+        if proc.poll() is not None:
+            return health_ok(url)
+        time.sleep(0.25)
+    return False
+
+
+def rotate_log(path, limit=1_000_000):
+    """Conserva el registro anterior y evita que crezca sin límite."""
+    try:
+        if os.path.getsize(path) > limit:
+            os.replace(path, path + ".1")
+    except OSError:
+        pass
+
+
+def warn(text):
+    print("[neverred] " + text)
+    if os.name == "nt":
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, text, "NeverRed", 0x30)
 
 
 def open_browser(url, no_browser):
@@ -267,6 +298,18 @@ def serve(root, data):
     return 0
 
 
+def drop_stale_pid(data, port):
+    """Olvida el servidor que ya no responde antes de actualizar (D-82).
+    Windows reutiliza los números de proceso: update.cmd cerraría otro programa,
+    o a sí mismo, creyendo que es el servidor."""
+    pidfile = os.path.join(data, "server.pid")
+    if os.path.isfile(pidfile) and not health_ok("http://127.0.0.1:%s" % port):
+        try:
+            os.remove(pidfile)
+        except OSError:
+            pass
+
+
 def run_server_child(root, data, port, no_browser):
     """Modo por defecto: hijo servidor, abrir navegador, esperar y salir."""
     port = str(port)
@@ -295,12 +338,27 @@ def run_server_child(root, data, port, no_browser):
         args = [sys.executable, "--serve", "--root", root, "--data", data]
     else:
         args = [sys.executable, os.path.abspath(__file__), "--serve"]
-    log = open(os.path.join(data, "server.log"), "ab")
+    log_path = os.path.join(data, "server.log")
+    rotate_log(log_path)
+    log = open(log_path, "ab")
     creation = CREATE_NO_WINDOW if os.name == "nt" else 0
     proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, env=env,
                             creationflags=creation, cwd=root)
     with open(pidfile, "w", encoding="utf-8") as f:
         f.write(str(proc.pid))
+    if not wait_health(proc, url):
+        ulog(data, "el servidor no responde en el puerto %s" % port)
+        if proc.poll() is None:
+            proc.terminate()
+        try:
+            os.remove(pidfile)
+        except OSError:
+            pass
+        if not no_browser:
+            warn("NeverRed no ha podido arrancar. Puede que otro programa esté "
+                 "usando el puerto %s: ciérralo y vuelve a abrir NeverRed.\n\n"
+                 "Detalles: %s" % (port, log_path))
+        return 1
     open_browser(url, no_browser)
     ulog(data, "servidor arrancado pid=%d puerto=%s" % (proc.pid, port))
     try:
@@ -357,6 +415,7 @@ def main():
 
     port = int(os.environ.get("PORT", "8000"))
     if not no_update:
+        drop_stale_pid(data, port)
         cmd = updater_command(root)
         if cmd:
             creation = CREATE_NO_WINDOW if os.name == "nt" else 0

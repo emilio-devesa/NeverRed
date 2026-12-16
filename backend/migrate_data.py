@@ -237,7 +237,8 @@ def _describe(report):
     return ("duplicados=%d subcéntimos=%d descuadres=%d inválidos=%d"
             % (len(report["duplicate_ids"]), len(report["subcent_amounts"]),
                len(report["unbalanced_entries"]),
-               len(report["invalid_amounts"]) + len(report["invalid_structure"])))
+               len(report["invalid_amounts"]) + len(report["invalid_structure"])
+               + len(report["invalid_content"])))
 
 
 def _print_findings(out, report):
@@ -255,6 +256,9 @@ def _print_findings(out, report):
             item["kind"], item["id"], item["error"]))
     for item in report["invalid_structure"]:
         out.line("  - estructura inválida: %s" % (item,))
+    for item in report["invalid_content"]:
+        out.line("  - %s%s" % (item["reason"], (
+            " (%s %r)" % (item["field"], item["id"]) if "id" in item else "")))
     if report["unsupported_schema"]:
         out.line("  - versión de formato desconocida.")
 
@@ -308,7 +312,8 @@ def main():
 
         dest = args.backup_dest or os.path.join(
             os.path.dirname(os.path.abspath(args.db)), "backups")
-        backup_path = backup.create_backup(args.db, dest)
+        # Sin límite: migrar no puede costar la copia más antigua (D-72).
+        backup_path = backup.create_backup(args.db, dest, keep=None)
         status = _integrity(backup_path)
         out.line("Copia previa: %s (integrity_check=%s)" % (backup_path, status))
         if status != "ok":

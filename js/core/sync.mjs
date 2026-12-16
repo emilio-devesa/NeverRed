@@ -1,7 +1,7 @@
 /* NeverRed — guardado, sincronización y trabajo sin conexión (A-04.1).
  * La copia local nunca se borra si hay cambios pendientes; un 409 obliga a
  * decidir explícitamente qué copia se conserva. */
-import { fingerprint, payloadOf, validateDocument } from './document.mjs';
+import { fingerprint, payloadOf, repairDocument, validateDocument } from './document.mjs';
 
 const DEFAULT_DELAYS = { debounce: 800, retry: 2000, retryMax: 60000, request: 60000 };
 
@@ -44,18 +44,33 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       : (s === 'offline' ? '⚠ sin conexión' : '⚠ revisa sincronización')));
     b.title = s === 'ok' ? 'Datos sincronizados con la base de datos'
       : (s === 'dirty' ? 'Subiendo cambios…'
+      : (!persisted ? 'Tus cambios no caben en este navegador y aún no están en el servidor: no cierres esta página'
       : (s === 'retry' ? 'El servidor no responde: los cambios están en este navegador y se reintenta solo'
       : (s === 'offline' ? 'Sin conexión: los cambios están solo en este navegador'
-      : (detail || 'Sin conexión o conflicto: tus cambios están a salvo en este navegador'))));
+      : (detail || 'Sin conexión o conflicto: tus cambios están a salvo en este navegador')))));
   }
 
-  /** Anota lo pendiente junto a la versión del servidor de la que parte. */
+  /** Anota lo pendiente junto a la versión del servidor de la que parte. Sin
+   *  copia local no hay nada que recuperar después: no se deja marca (D-66). */
   function markPending() {
-    store.markOfflinePending({ base: offlineMode ? null : serverEtag, sent });
+    if (!persisted) { store.clearOfflinePending(); return; }
+    // Con un conflicto sin decidir, `serverEtag` puede ser la versión del otro
+    // equipo: anotarla haría que al recargar se pisara sin preguntar (D-81).
+    const undecided = offlineMode || conflictData || pendingConflict;
+    store.markOfflinePending({ base: undecided ? null : serverEtag, sent });
+  }
+
+  /** Copia en el navegador; si no cabe se dice, una sola vez por usuario. */
+  function keepCopy() {
+    persisted = store.persist();
+    if (persisted || !store.currentUser || !store.firstMisfit()) return;
+    dialogs.showAlert('Tu contabilidad ya no cabe en el almacenamiento de este navegador (o no permite usarlo).\n\n' +
+      'Se sigue guardando en el servidor, pero aquí no podrás trabajar sin conexión. Antes de cerrar o recargar, ' +
+      'espera a ver «✓ sincronizado» en la cabecera.', 'Sin copia en este navegador');
   }
 
   function save() {
-    persisted = store.persist();
+    keepCopy();
     revision++;
     markPending();
     queueSync();
@@ -67,7 +82,8 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     if (conflictData) { setSync('conflict'); return; }
     setSync(offlineMode ? 'offline' : 'dirty');
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(syncToServer, wait.debounce);
+    // Sin copia local, cada instante de espera es un cambio que se puede perder.
+    saveTimer = setTimeout(syncToServer, persisted ? wait.debounce : 0);
   }
 
   function stopTimers() {
@@ -107,7 +123,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       if (res.status === 401) return { kind: 'unauthorized' };
       if (res.status === 409 && data.server) return { kind: 'conflict', data };
       // Un fallo pasajero del servidor se reintenta; un rechazo, no.
-      if ((res.status >= 500 && data.code !== 'data_unreadable') || res.status === 429) return { kind: 'network' };
+      if ((res.status >= 500 && data.code !== 'data_unreadable') || res.status === 429) return { kind: 'network', status: res.status };
       return { kind: 'rejected', status: res.status, error: data.error };
     } catch {
       return { kind: mySession === session ? 'network' : 'stale' };
@@ -165,7 +181,8 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     lastRejection = reason;
     dialogs.showAlert('El servidor rechazó los datos: ' + reason +
       '\n\nMientras no se corrija, no se guardará ningún cambio en el servidor. ' +
-      'Tus cambios siguen guardados en este navegador.', 'No se pudo sincronizar');
+      (persisted ? 'Tus cambios siguen guardados en este navegador.'
+        : 'Tus cambios solo están en esta página: no la cierres. Puedes exportar una copia.'), 'No se pudo sincronizar');
     return reason;
   }
 
@@ -189,7 +206,11 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       if (res.kind === 'unauthorized') {
         // Sesión caducada: la copia local es lo único que conserva los cambios
         // aún no subidos; la marca impide borrarla al cerrar sesión.
+        const lost = !persisted;
         onUnauthorized(true);
+        if (lost) {
+          dialogs.showAlert('Tu sesión ha caducado y el último cambio no se pudo guardar, porque tu contabilidad no cabe en este navegador. Vuelve a entrar y repítelo.', 'Cambio sin guardar');
+        }
         return false;
       }
       if (res.kind === 'network') { scheduleRetry(); return null; }
@@ -283,6 +304,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   function resume(detail) {
     sent = (detail && detail.sent) || [];
     revision++;
+    persisted = store.persist();
     markPending();
     queueSync();
   }
@@ -366,13 +388,14 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   function bind() {
     document.getElementById('btnConflictReload').addEventListener('click', () => {
       if (!conflictData) return;
-      const s = conflictData.server;
+      const s = repairDocument(conflictData.server);
       const state = store.state;
       state.accounts = s.accounts || [];
       state.entries = s.entries || [];
       state.seq = s.seq || state.entries.length + 1;
       state.budgets = s.budgets || {};
       state.recurring = s.recurring || [];
+      if (s.currency) state.user.currency = s.currency; // si no, se guardaría la de aquí (D-50)
       serverEtag = conflictData.etag || null;
       conflictData = null;
       document.getElementById('conflictBar').hidden = true;

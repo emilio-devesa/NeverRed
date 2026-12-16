@@ -6,8 +6,9 @@ import { setFieldError } from '../core/util.mjs';
 export function createDialogs() {
   const authOverlay = document.getElementById('authOverlay');
   const modalReturnFocus = new WeakMap();
-  const extraModals = new Set();
-  let dialogResolve = null;
+  const extraModals = new Map(); // modal → función que dice si hay algo sin guardar
+  let current = null;            // diálogo abierto: {modal, prepare, resolve}
+  const waiting = [];            // los que han llegado mientras tanto
 
   function openModal(modal) {
     if (!modal) return;
@@ -47,32 +48,51 @@ export function createDialogs() {
 
   /** Registra un modal para que Escape lo cierre (además de los diálogos). */
   function registerModal(...modals) {
-    for (const m of modals) if (m) extraModals.add(m);
+    for (const m of modals) if (m) extraModals.set(m, extraModals.get(m) || null);
   }
+  /** Con `isDirty()` cierto, Escape pregunta antes de descartar (U-12). */
+  function guardModal(modal, isDirty) { extraModals.set(modal, isDirty); }
 
   const msgModal = document.getElementById('msgModal');
   const confirmModal = document.getElementById('confirmModal');
   const promptModal = document.getElementById('promptModal');
 
+  // De uno en uno: un aviso de sincronización puede llegar con una pregunta
+  // abierta, y quien preguntó tiene que recibir su respuesta (D-69).
+  function ask(modal, prepare) {
+    return new Promise(resolve => {
+      const job = { modal, prepare, resolve };
+      if (current) waiting.push(job); else start(job);
+    });
+  }
+
+  function start(job) {
+    current = job;
+    const focus = job.prepare();
+    openModal(job.modal);
+    document.getElementById(focus).focus();
+  }
+
   function closeDialog(modal, value) {
-    if (modal.hidden) return;
+    if (!current || current.modal !== modal) return;
+    const { resolve } = current;
+    current = null;
     closeModal(modal);
-    if (dialogResolve) { const r = dialogResolve; dialogResolve = null; r(value); }
+    resolve(value);
+    if (waiting.length) start(waiting.shift());
   }
 
   function showAlert(message, title = 'Aviso') {
-    return new Promise(resolve => {
+    return ask(msgModal, () => {
       document.getElementById('msgTitle').textContent = title;
       document.getElementById('msgText').textContent = message;
-      dialogResolve = resolve;
-      openModal(msgModal);
-      document.getElementById('msgOk').focus();
+      return 'msgOk';
     });
   }
 
   /** Resuelve true, false o, si se pulsa la opción adicional `opts.alt`, 'alt'. */
   function showConfirm(message, opts = {}) {
-    return new Promise(resolve => {
+    return ask(confirmModal, () => {
       document.getElementById('confirmTitle').textContent = opts.title || 'Confirmar';
       document.getElementById('confirmText').textContent = message;
       const ok = document.getElementById('confirmOk');
@@ -81,14 +101,12 @@ export function createDialogs() {
       const alt = document.getElementById('confirmAlt');
       alt.hidden = !opts.alt;
       alt.textContent = opts.alt || '';
-      dialogResolve = resolve;
-      openModal(confirmModal);
-      document.getElementById('confirmCancel').focus();
+      return 'confirmCancel';
     });
   }
 
   function showPrompt(message, opts = {}) {
-    return new Promise(resolve => {
+    return ask(promptModal, () => {
       document.getElementById('promptTitle').textContent = opts.title || 'Confirmar';
       document.getElementById('promptText').textContent = message;
       const input = document.getElementById('promptInput');
@@ -99,9 +117,7 @@ export function createDialogs() {
       const ok = document.getElementById('promptOk');
       ok.textContent = opts.ok || 'Aceptar';
       ok.className = opts.okClass || 'btn primary';
-      dialogResolve = resolve;
-      openModal(promptModal);
-      input.focus();
+      return 'promptInput';
     });
   }
 
@@ -126,7 +142,15 @@ export function createDialogs() {
     if (!msgModal.hidden) { closeDialog(msgModal); return; }
     if (!confirmModal.hidden) { closeDialog(confirmModal, false); return; }
     if (!promptModal.hidden) { closeDialog(promptModal, null); return; }
-    for (const m of extraModals) closeModal(m);
+    // Solo el de encima: el último visible en el DOM.
+    const top = [...document.querySelectorAll('.modal-backdrop')]
+      .filter(m => !m.hidden && extraModals.has(m)).pop();
+    if (!top) return;
+    const isDirty = extraModals.get(top);
+    if (!isDirty || !isDirty()) { closeModal(top); return; }
+    showConfirm('Hay cambios sin guardar. Si cierras ahora, se pierden.', {
+      title: 'Descartar cambios', ok: 'Descartar',
+    }).then(ok => { if (ok === true) closeModal(top); });
   });
 
   // Trampa de foco: el Tab no sale del modal abierto (accesibilidad)
@@ -146,7 +170,7 @@ export function createDialogs() {
 
   return {
     authOverlay, msgModal, confirmModal, promptModal,
-    openModal, closeModal, setBackgroundInert, registerModal,
+    openModal, closeModal, setBackgroundInert, registerModal, guardModal,
     showAlert, showConfirm, showPrompt, closeDialog,
   };
 }

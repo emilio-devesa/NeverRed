@@ -1041,8 +1041,13 @@ class ServerCase(unittest.TestCase):
             st, _, _ = call(self.port, "/api/reset-request", "POST",
                             {"email": "rst@t.local"})
             self.assertEqual(st, 200)
+            for _ in range(100):  # el correo sale en otro hilo
+                if links:
+                    break
+                time.sleep(0.02)
             self.assertEqual(len(links), 1)
-            token = links[0][1].split("reset=")[1]
+            # Tras `#`: el token no viaja al servidor al abrir el enlace (S-26).
+            token = links[0][1].split("/#reset=")[1]
             st, _, _ = call(self.port, "/api/reset-confirm", "POST",
                             {"token": token, "new": "corta"})
             self.assertEqual(st, 400)

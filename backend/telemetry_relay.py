@@ -89,6 +89,7 @@ def client_ip(args):
 
 
 class RelayHandler(BaseHTTPRequestHandler):
+    timeout = 15  # corta a quien abre la conexión y no termina de enviar (S-30)
     protocol_version = "HTTP/1.1"
     server_version = "NeverRedRelay"
     sys_version = ""  # sin «Python/x.y» en Server (B-12)
@@ -113,6 +114,10 @@ class RelayHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         for k, v in headers:
             self.send_header(k, v)
+        if code >= 400:
+            # Puede quedar cuerpo sin leer: en keep-alive pasaría por otra petición.
+            self.close_connection = True
+            self.send_header("Connection", "close")
         self._cors()
         self.end_headers()
         self.wfile.write(resp)

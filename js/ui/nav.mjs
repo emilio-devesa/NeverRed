@@ -1,5 +1,32 @@
 /* NeverRed — navegación entre vistas y repintado (A-04.1).
  * Solo se repinta la vista visible: las ocultas se actualizan al entrar. */
+
+/** Flechas, Inicio y Fin entre pestañas (patrón ARIA). */
+export function tabKeys(list, tabs) {
+  list.addEventListener('keydown', ev => {
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    let j = null;
+    if (ev.key === 'ArrowRight') j = (i + 1) % tabs.length;
+    else if (ev.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+    else if (ev.key === 'Home') j = 0;
+    else if (ev.key === 'End') j = tabs.length - 1;
+    if (j === null) return;
+    ev.preventDefault();
+    tabs[j].focus();
+    tabs[j].click();
+  });
+}
+
+/** Deja `on` como única pestaña activa, también para el lector de pantalla. */
+export function selectTab(tabs, on) {
+  tabs.forEach(x => {
+    x.classList.toggle('active', x === on);
+    x.setAttribute('aria-selected', x === on ? 'true' : 'false');
+    x.tabIndex = x === on ? 0 : -1;
+  });
+}
+
 export function createNav({ track }) {
   let activeView = 'inicio';
   const views = new Map();
@@ -19,12 +46,7 @@ export function createNav({ track }) {
 
   function bind() {
     mainTabs.forEach(b => b.addEventListener('click', () => {
-      mainTabs.forEach(x => {
-        const on = x === b;
-        x.classList.toggle('active', on);
-        x.setAttribute('aria-selected', on ? 'true' : 'false');
-        x.tabIndex = on ? 0 : -1;
-      });
+      selectTab(mainTabs, b);
       document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
       document.getElementById('view-' + b.dataset.view).classList.add('active');
       if (b.dataset.view) {
@@ -35,20 +57,7 @@ export function createNav({ track }) {
         track('vista_' + b.dataset.view);
       }
     }));
-    // Navegación de pestañas con teclado (patrón ARIA: flechas, Home y End).
-    document.querySelector('.tabs').addEventListener('keydown', ev => {
-      const i = mainTabs.indexOf(document.activeElement);
-      if (i < 0) return;
-      let j = null;
-      if (ev.key === 'ArrowRight') j = (i + 1) % mainTabs.length;
-      else if (ev.key === 'ArrowLeft') j = (i - 1 + mainTabs.length) % mainTabs.length;
-      else if (ev.key === 'Home') j = 0;
-      else if (ev.key === 'End') j = mainTabs.length - 1;
-      if (j === null) return;
-      ev.preventDefault();
-      mainTabs[j].focus();
-      mainTabs[j].click();
-    });
+    tabKeys(document.querySelector('.tabs'), mainTabs);
   }
 
   return {

@@ -6,9 +6,9 @@ Contabilidad personal con el sistema de **doble partida**. Simple para empezar, 
 
 📖 **Documentación web**: [emilio-devesa.github.io/NeverRed](https://emilio-devesa.github.io/NeverRed/) (guía de uso, despliegue, API y desarrollo).
 
-- [Descargar para macOS](#descargar-para-macos-sin-instalar-nada) · [Descargar para Windows](#descargar-para-windows-sin-instalar-nada) · [Puesta en marcha](#puesta-en-marcha-con-usuarios-y-base-de-datos) · [Qué incluye](#qué-incluye) · [Capturas](#capturas) · [Reglas contables](#reglas-contables-aplicadas) · [Estructura](#estructura) · [API](#api) · [Despliegue](#despliegue) · [Releases](#releases-automáticas-con-github-actions)
+- [Descargar para macOS](#descargar-para-macos) · [Descargar para Linux](#descargar-para-linux) · [Descargar para Windows](#descargar-para-windows-sin-instalar-nada) · [Puesta en marcha](#puesta-en-marcha-con-usuarios-y-base-de-datos) · [Qué incluye](#qué-incluye) · [Capturas](#capturas) · [Reglas contables](#reglas-contables-aplicadas) · [Estructura](#estructura) · [API](#api) · [Despliegue](#despliegue) · [Releases](#releases-automáticas-con-github-actions)
 
-## Descargar para macOS (sin instalar nada)
+## Descargar para macOS
 
 1. Descarga el `.dmg` desde **Releases** en GitHub (vale para Intel
    y Apple Silicon).
@@ -24,16 +24,22 @@ Contabilidad personal con el sistema de **doble partida**. Simple para empezar, 
    app "está dañada". No vuelve a pedirlo nunca más).
 4. Doble clic en NeverRed: se abre en tu navegador. Listo.
 
-No pide instalar Python ni nada más (usa lo que ya trae macOS). Tus datos
-quedan en tu Mac (`~/Library/Application Support/NeverRed`).
+Necesita Python 3, que no siempre está en un Mac nuevo. Si falta, la app te lo
+dice al abrirla: instálalo desde [python.org](https://www.python.org/downloads/)
+o escribe `xcode-select --install` en el Terminal, y vuelve a abrirla. No hace
+falta nada más. Tus datos quedan en tu Mac
+(`~/Library/Application Support/NeverRed`).
 Las siguientes actualizaciones llegan solas desde la propia app
 y no necesitan repetir este paso.
 
-## Descargar para Linux (sin instalar nada)
+## Descargar para Linux
 
 1. Descarga el `.AppImage` desde **Releases** en GitHub.
 2. Dale permiso de ejecución (clic derecho → Propiedades → Permisos, o
    `chmod +x NeverRed-*.AppImage`) y haz doble clic.
+
+Necesita `python3`, que casi todas las distribuciones ya traen; si falta, la app
+te avisa.
 
 Tus datos quedan en `~/.local/share/NeverRed`. Para detenerlo del todo:
 `./NeverRed-*.AppImage --stop`. Al abrir comprueba actualizaciones
@@ -77,6 +83,10 @@ actualizaciones al abrirse y las instala sola (diálogo con los cambios).
 > certificado Authenticode a propósito (igual que el DMG que no se
 > firma con certificado Apple): la integridad la garantiza la firma
 > Ed25519 que acompaña a cada release.
+
+> **Si vienes de la 2.9.x en Windows**, instala esta versión a mano una sola vez,
+> con el `NeverRed-setup-*.exe`: el actualizador de esas versiones no completa el
+> cambio. Tus datos se conservan.
 
 También hay un **ZIP portable** (`NeverRed-windows-*-portable.zip`) para
 llevarla en una carpeta sin instalar nada. Requiere Python 3.12 en el
@@ -124,6 +134,12 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
   equipo propio puedes mostrarlo arrancando el servidor desde un terminal con
   `NEVERRED_DEBUG=1` y `NEVERRED_DB` apuntando a tu base de datos. Afecta
   también a la app de escritorio, que no trae SMTP configurado.
+  El certificado del servidor de correo se comprueba siempre; si usa una
+  autoridad propia, indícala con `NEVERRED_SMTP_CA` (fichero PEM).
+- **Demo y registro**: abiertos por defecto. En un servidor expuesto puedes
+  desactivar la demo con `NEVERRED_DEMO=0` y, cuando ya hayas creado las cuentas
+  que necesitas, cerrar el registro con `NEVERRED_REGISTRATION=0`. La demo es
+  compartida: cada entrada la restablece y cierra las sesiones anteriores.
 - **Sesiones**: listado propio y rotación (`GET /api/sessions`,
   `POST /api/sessions/rotate`). Caducan a los `NEVERRED_SESSION_DAYS` días
   (30 por defecto) o, antes, tras `NEVERRED_SESSION_IDLE_DAYS` días sin uso
@@ -131,14 +147,18 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
 - **Autoapagado** (modo `.app`): `NEVERRED_QUIT_WHEN_IDLE=1` apaga el
   servidor al cerrar la última pestaña (`NEVERRED_IDLE_TIMEOUT`, 20 s).
 - **Auditoría**: `audit_log` registra accesos, cambios de clave, resets y borrados.
-- **Rate-limit**: máx. 10 intentos de login/registro por IP cada 10 min (`NEVERRED_RATE_MAX/WINDOW`).
+- **Rate-limit**: máx. 10 intentos de login/registro por IP cada 10 min (`NEVERRED_RATE_MAX/WINDOW`)
+  y 50 por cuenta, vengan de donde vengan. Acertar no borra los fallos anteriores.
+  Cambiar la contraseña y eliminar la cuenta admiten 10 fallos por usuario.
   Tras un proxy (Caddy, Docker) todos los clientes se ven como una sola IP:
   activa `NEVERRED_TRUST_PROXY=1` **solo** si el proxy es de tu confianza
   (Caddy ya envía `X-Forwarded-For`) para que el límite distinga clientes.
   El servidor toma el **primer** valor de `X-Forwarded-For`; no lo actives si
   tu proxy añade la cadena en lugar de reemplazarla, porque un cliente podría
   inyectar una IP y saltarse el límite. Es una decisión de despliegue (S-04).
-- **CORS restringido** al mismo origen.
+- **CORS restringido** al mismo origen, y las escrituras que lanza otra web se
+  rechazan con `403`. Los programas que no son un navegador no se ven afectados.
+- **Conexiones**: 256 simultáneas como máximo; las siguientes reciben `503`.
 - **HTTP/1.1 con keep-alive**: los estáticos van comprimidos con gzip, con
   `ETag`/`Last-Modified` y `304`; `HEAD` responde con las mismas cabeceras y
   sin cuerpo. Los estáticos usan `Cache-Control: no-cache` (revalidan siempre)
@@ -149,7 +169,9 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
 - **Métricas de latencia**: con `NEVERRED_METRICS=1` (o `NEVERRED_LOG_FILE`)
   cada petición deja una línea JSON con método, ruta, estado, milisegundos e
   `user_id`; nunca incluye cuerpos. Los latidos `/api/ping` se omiten.
-- **HTTPS**: con `NEVERRED_TLS_CERT` + `NEVERRED_TLS_KEY` el servidor habla TLS. En producción, sírvelo siempre por HTTPS (directo o tras Caddy; ver `Caddyfile`).
+- **HTTPS**: con `NEVERRED_TLS_CERT` + `NEVERRED_TLS_KEY` el servidor habla TLS; si falta uno de los dos o no existe, no arranca. En producción, sírvelo siempre por HTTPS (directo o tras Caddy; ver `Caddyfile`).
+  Tras un proxy, la cookie `Secure` y HSTS necesitan `NEVERRED_TRUST_PROXY=1` y
+  que el proxy envíe `X-Forwarded-Proto` (Caddy lo hace).
 - Cada guardado en la app se sincroniza con la BD (con copia local por usuario como caché).
 - **Sincronización completa**: cada guardado envía `accounts`, `entries`,
   `budgets` y `recurring` completos (con 800 ms de debounce). Es adecuado para
@@ -215,16 +237,21 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 - **Informes**: balance general y PyG lado a lado, evolución diaria de activos
   y pasivos (con gráficas plegables), balance de comprobación (con CSV).
 - **Herramientas**: Mercado (gráficas de tickers con tu clave gratuita de
-  Alpha Vantage y cuota visible; reordenables arrastrando o con ↑/↓),
+  Alpha Vantage y cuota visible; hasta 20, reordenables arrastrando
+  o con ↑/↓),
   simulador de préstamos y simulador de rendimientos.
 - **Panel**: patrimonio neto, ecuación fundamental en vivo, gráfico ingresos vs gastos 6 meses, accesos rápidos (sueldo, gasto, transferencia).
 - **Presupuestos**: límite mensual por gasto con avisos al 80 % y al superar.
 - **Recurrentes**: plantillas mensuales (nómina, alquiler) con generación sin duplicados.
-- **Importar CSV** del banco (`fecha;descripción;importe`) como asientos cuadrados.
+- **Importar CSV** del banco como asientos cuadrados: reconoce separador,
+  codificación y columnas, y antes de guardar enseña los totales, las filas que
+  no entiende y los posibles duplicados (sin marcar).
 - **PWA**: instalable y carcasa offline (la API necesita red).
 - **Tus datos**: viven en la base de datos del servidor y se sincronizan con
   una caché local por usuario. Exporta/importa JSON para copia o traslado
-  (la app te avisa si llevas más de 30 días sin exportar).
+  (la app te avisa si llevas más de 30 días sin exportar). Importar muestra un
+  resumen, pide confirmación y exige poder guardar antes una copia, así que
+  necesita conexión con el servidor.
 - **Historial de versiones**: el servidor guarda copias del estado anterior
   (una automática por hora como máximo, otra al importar y otra antes de
   restaurar). Desde la cabecera puedes descargarlas o restaurarlas con
@@ -233,7 +260,8 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 - **Accesibilidad**: objetivo WCAG 2.1 AAA en los pares de contraste críticos
   (7:1 para texto), foco visible y atrapado en diálogos, enlace de salto,
   pestañas y modales con patrón ARIA, errores anunciados con `aria-invalid`,
-  tablas con cabeceras `scope` y alternativa textual a los gráficos.
+  tablas con cabeceras `scope` y alternativa textual a los gráficos. Los
+  colores de los gráficos se distinguen con los tipos habituales de daltonismo.
 
 ## Capturas
 
@@ -293,7 +321,10 @@ lib/contabilidad.js       — lógica contable pura (navegador y tests node)
 lib/served.js             — marca la carcasa servida por HTTP (aviso de file://)
 icon.svg                  — icono pixelado estilo panel de bolsa
 manifest.webmanifest, sw.js — PWA instalable con carcasa offline
-backend/server.py         — API HTTP, rutas y arranque (solo stdlib)
+backend/server.py         — arranque, conexiones, límites, sesión y cuentas (solo stdlib)
+backend/routes_*.py       — rutas de datos e historial, mercado y telemetría
+backend/demo.py           — usuario y datos de la demo de la pantalla de acceso
+backend/healthcheck.py    — comprobación de salud de la imagen Docker
 backend/config.py         — rutas, versión y configuración compartida
 backend/schema.py         — conexión SQLite, esquema y migraciones
 backend/auth.py           — contraseñas, usuarios públicos y validación
@@ -313,7 +344,7 @@ packaging/macos/          — Launcher.sh + build.sh (.app + .dmg sin dependenci
 packaging/windows/        — launcher.py + update_run.py + build.ps1 + installer.iss (Inno Setup)
 packaging/update-common.sh — firma, descarga y versiones comunes a macOS/Linux
 Dockerfile, compose.yaml, Caddyfile — despliegue
-.github/workflows/       — CI (suites de Python y node), release + packaging-macos/-linux/-windows (tags v*)
+.github/workflows/       — CI (pruebas, e2e y Docker) y release, que llama a packaging-macos/-linux/-windows (tags v*)
 docs/                     — capturas y notas de operación redactadas (la web se mantiene en la rama `docs`)
 ```
 
@@ -385,11 +416,33 @@ docker compose up -d --build
   a `-p 8000:8000` y pon delante Caddy/TLS (ver `Caddyfile`) o configura
   `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`. No lo expongas directo a Internet.
 - Variables: `HOST` (por defecto `0.0.0.0` en Docker), `PORT`, `NEVERRED_DB`.
-- La imagen usa `python:3.12-slim`, usuario no-root y healthcheck contra `/api/health`.
+- La imagen usa `python:3.12-slim`, usuario no-root y un healthcheck contra
+  `/api/health` que respeta el `PORT` y el TLS configurados.
 - Backup externo del contenedor (cron del host):
   ```bash
   0 3 * * * docker exec neverred python3 backend/backup.py --db /data/neverred.db --dest /data/backups
   ```
+
+<details><summary>Más variables de configuración (todas opcionales)</summary>
+
+| Variable | Por defecto | Para qué sirve |
+|---|---|---|
+| `NEVERRED_SMTP_PORT`, `NEVERRED_SMTP_USER`, `NEVERRED_SMTP_PASS`, `NEVERRED_SMTP_FROM` | `587`, —, —, `neverred@localhost` | Correo de recuperación, junto con `NEVERRED_SMTP_HOST` |
+| `NEVERRED_RESET_TTL` | `3600` | Segundos que vale el enlace de recuperación |
+| `NEVERRED_RATE_WINDOW` | `600` | Segundos de la ventana de `NEVERRED_RATE_MAX` |
+| `NEVERRED_RATE_MAX_KEYS` | `10000` | Direcciones que se recuerdan a la vez |
+| `NEVERRED_PING_MAX` | `240` | Latidos por minuto y dirección |
+| `NEVERRED_AUDIT_MAX` | `5000` | Filas del registro de actividad |
+| `NEVERRED_MAX_TABS` | `64` | Pestañas que vigila el autoapagado |
+| `NEVERRED_FORWARD_EVERY` | `900` | Segundos entre envíos de telemetría |
+| `NEVERRED_SINK_DB`, `NEVERRED_RELAY_RATE_WINDOW`, `NEVERRED_RELAY_RATE_KEYS` | ver cada módulo | Solo para quien aloja el receptor de telemetría |
+| `NEVERRED_NO_BROWSER` | `0` | `1`: el AppImage no abre el navegador ni muestra avisos |
+
+`NEVERRED_FAST_HASH`, `NEVERRED_PARENT_PID`, `NEVERRED_APPDATA_ROOT`,
+`NEVERRED_VERSION` y `NEVERRED_DIALOG_TIMEOUT_MS` son internas: las usan las
+pruebas y los lanzadores.
+
+</details>
 
 ### Opción B — Servidor/VPS clásico
 
@@ -402,7 +455,8 @@ El servidor escucha en localhost; el acceso externo debe ir por un proxy con TLS
 producción, sirve siempre por **HTTPS**: tras Caddy o con TLS directo usando
 `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`, y supervísalo
 con systemd o similar. Tras Caddy, exporta `NEVERRED_TRUST_PROXY=1` para que
-el rate-limit vea la IP real de cada cliente. Copias de seguridad:
+el rate-limit vea la IP real de cada cliente y la cookie de sesión lleve `Secure`.
+Copias de seguridad:
 
 ```bash
 python3 backend/backup.py              # backend/backups/, conserva las 14 últimas
@@ -412,28 +466,23 @@ o por cron cada noche (ver cabecera del script). La app también permite
 Exportar JSON manual. Tests:
 
 ```bash
-python3 backend/tests/test_server.py   # backend: 61 tests (solo stdlib)
-python3 backend/tests/test_market.py    # mercado: 20 tests (sin red, con mock)
-python3 backend/tests/test_telemetry_forward.py   # forward: 35 tests
-python3 backend/tests/test_telemetry_pairing.py   # emparejamiento: 19 tests
-python3 backend/tests/test_integration.py   # integración HTTP: 2 tests
-python3 backend/tests/test_money.py     # céntimos y formato de datos: 13 tests
-python3 backend/tests/test_integrity.py # diagnóstico de datos: 20 tests
-python3 backend/tests/test_diagnose.py  # CLI de diagnóstico: 10 tests
-python3 backend/tests/test_migrate.py   # migración y copia previa: 19 tests
-python3 backend/tests/test_snapshots.py # historial de versiones: 21 tests
-python3 backend/tests/test_packaging.py # empaquetados con todos los módulos y destino de telemetría: 4 tests
-node --test frontend/tests/*.test.mjs   # frontal: 103 tests ESM (contabilidad, mercado, simuladores, SW, carcasa, historial y accesibilidad; sin dependencias)
+for f in backend/tests/test_*.py; do python3 "$f" || break; done   # backend (solo stdlib)
+node --test frontend/tests/*.test.mjs                              # frontal (sin dependencias)
+python3 packaging/windows/selftest.py                              # paquete de Windows
+node e2e/e2e.mjs                                                   # recorrido en Chrome (ver e2e/README.md)
 ```
 
-Total: **339** (236 backend + 103 frontal). Además el selftest de Windows (28) corre en su máquina.
+Todas usan bases de datos temporales y servidores locales. El número de pruebas de
+cada versión está en `CHANGELOG.md`.
 
 ## Releases (automáticas con GitHub Actions)
 
-Publicar un tag `v*` dispara los workflows, que verifican todo (suite Python +
-tests node), construyen la imagen Docker (→ `ghcr.io/emilio-devesa/neverred`
-con tags `X.Y.Z`, `X.Y` y `latest`), generan los `.dmg` de macOS (Intel y ARM),
-el instalador y los zips de Windows, y crean la Release con notas y comandos de despliegue:
+Publicar un tag `v*` ejecuta todas las pruebas y, solo si pasan, crea una Release
+**en borrador** con las notas, le adjunta el `.dmg` (Intel y ARM), el `.AppImage`,
+el instalador y los zips de Windows, y sube la imagen Docker (→
+`ghcr.io/emilio-devesa/neverred`, con `X.Y.Z`, `X.Y` y `latest`). El borrador se
+publica a mano después de firmar los paquetes
+([`docs/ops/releases.md`](docs/ops/releases.md)):
 
 ```bash
 git tag -a vX.Y.Z -m "NeverRed vX.Y.Z" && git push origin vX.Y.Z

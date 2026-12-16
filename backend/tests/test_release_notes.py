@@ -39,5 +39,29 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertIn("Caddy", out)
 
 
+class ChangelogTest(unittest.TestCase):
+    """Cada versión publicada tiene su apartado, uno solo y en orden (W-07)."""
+
+    # Las 22 que faltaban: en CI el checkout no trae las etiquetas.
+    RECOVERED = ["1.7.5", "1.8.0", "1.8.1", "2.0.0", "2.0.1",
+                 *("2.1.%d" % n for n in range(4)),
+                 *("2.2.%d" % n for n in range(3)),
+                 *("2.3.%d" % n for n in range(10))]
+
+    def test_una_seccion_por_version(self):
+        text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        found = re.findall(r"^## v(\d+\.\d+\.\d+) — \S", text, re.M)
+        numbers = [tuple(map(int, v.split("."))) for v in found]
+        self.assertEqual(numbers, sorted(set(numbers), reverse=True))
+        wanted = set(self.RECOVERED)
+        try:
+            wanted |= {t[1:] for t in subprocess.run(
+                ["git", "tag", "-l", "v*"], cwd=str(ROOT), text=True,
+                capture_output=True, check=True).stdout.split()}
+        except (OSError, subprocess.CalledProcessError):
+            pass  # sin git: basta la lista fija
+        self.assertEqual(sorted(wanted - set(found)), [])
+
+
 if __name__ == "__main__":
     unittest.main()

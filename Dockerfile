@@ -25,6 +25,6 @@ VOLUME ["/data"]
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s \
-  CMD python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"
+  CMD ["python3", "backend/healthcheck.py"]
 
 CMD ["python3", "backend/server.py"]

@@ -1,7 +1,10 @@
 # NeverRed tras Caddy con HTTPS automático (Let's Encrypt).
 # Uso: cambia contabilidad.ejemplo.com por tu dominio y ejecuta
 #   caddy run   (o `docker run -p 80:80 -p 443:443 -v $PWD/Caddyfile:/etc/caddy/Caddyfile caddy`)
-# con la app en local: HOST=127.0.0.1 PORT=8000 python3 backend/server.py
+# con la app en local:
+#   NEVERRED_TRUST_PROXY=1 HOST=127.0.0.1 PORT=8000 python3 backend/server.py
+# NEVERRED_TRUST_PROXY=1 hace que el servidor crea las cabeceras de Caddy: la IP
+# de cada cliente y que se entra por HTTPS (cookie `Secure` y HSTS).
 contabilidad.ejemplo.com {
 	reverse_proxy 127.0.0.1:8000
 }

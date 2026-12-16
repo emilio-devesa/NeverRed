@@ -1,13 +1,18 @@
 /* NeverRed — herramientas: mercado (Alpha Vantage) y simuladores locales. */
 import { NR } from '../core/nr.mjs';
-import { setFieldError } from '../core/util.mjs';
-import { SIM_DEFAULTS } from '../core/constants.mjs';
+import { prepareCanvas, setFieldError, themeColor } from '../core/util.mjs';
+import { selectTab, tabKeys } from '../ui/nav.mjs';
+import { EXPENSE_COLOR, GAIN_COLOR, INCOME_COLOR, SIM_DEFAULTS } from '../core/constants.mjs';
 
-const TREND_COLOR = { up: '#22c55e', down: '#ef4444', flat: '#e5e7eb' };
+const TREND_COLOR = { up: 'var(--green-text)', down: 'var(--red-text)', flat: 'var(--muted)' };
 const TREND_CLASS = { up: 'trend-up', down: 'trend-down', flat: 'trend-flat' };
 const TREND_ARROW = { up: '▲', down: '▼', flat: '●' };
 const TREND_WORD = { up: 'al alza', down: 'a la baja', flat: 'plana' };
 const MES_S = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+// Pausa mínima del servidor entre consultas (MARKET_MIN_GAP), con un margen.
+const GAP_SECONDS = 12;
+const GAP_MARGIN_MS = 500;
 
 export function createToolsView(ctx) {
   let marketTickers = [];
@@ -15,6 +20,11 @@ export function createToolsView(ctx) {
   let marketLoaded = false;
   let marketDrawn = {}; // símbolo → gráfica ya pintada (no repintar en cada render)
   let marketSeries = {}; // símbolo → última serie recibida (repintado sin red)
+  let marketNotes = {}; // símbolo → por qué no hay precios nuevos (D-58)
+  let marketError = ''; // fallo al cargar la lista (D-61)
+  let renewQueue = []; // [{symbol, force}] a la espera de la pausa (D-60)
+  let renewTimer = null;
+  let marketSession = 0; // invalida las respuestas de una sesión anterior
   let dragSymbol = null;
   const marketLoading = new Set();
 
@@ -26,13 +36,18 @@ export function createToolsView(ctx) {
     marketLoaded = false;
     marketDrawn = {};
     marketSeries = {};
+    marketNotes = {};
+    marketError = '';
+    marketSession++;
+    marketLoading.clear();
+    renewQueue = [];
+    clearTimeout(renewTimer);
+    renewTimer = null;
   }
 
-  function marketSVG(dates, closes, color, events, symbol) {
+  function marketSVG(dates, closes, color, symbol) {
     const W = 640, H = 140, padL = 56, padR = 10, padT = 8, padB = 20;
     const n = dates.length;
-    const idx = {};
-    dates.forEach((d, i) => { idx[d] = i; });
     let lo = Math.min(...closes), hi = Math.max(...closes);
     if (lo === hi) { lo -= 1; hi += 1; }
     const X = i => n < 2 ? padL : padL + (i * (W - padL - padR)) / (n - 1);
@@ -57,18 +72,6 @@ export function createToolsView(ctx) {
     closes.forEach((v, i) => {
       s += `<circle class="pt" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="2" fill="${color}" data-i="${i}"><title>${ctx.esc(NR.fmtDateES(dates[i]))} · ${ctx.esc(ctx.fmtNum(v))}</title></circle>`;
     });
-    // Eventos: dividendo = rombo azul, split = triángulo dorado (con tooltip).
-    (events || []).forEach(ev => {
-      const i = idx[ev.date];
-      if (i == null) return;
-      const x = f1(X(i));
-      if (ev.type === 'split') {
-        s += `<polygon points="${x},${padT} ${x - 5},${padT + 8} ${x + 5},${padT + 8}" fill="#facc15"><title>Split ${ctx.esc(ev.date)} · coeficiente ${ctx.esc(ev.coef)}</title></polygon>`;
-      } else {
-        const cy = f1(Y(closes[i]));
-        s += `<rect x="${x - 3}" y="${cy - 3}" width="6" height="6" transform="rotate(45 ${x} ${cy})" fill="#38bdf8"><title>Dividendo ${ctx.esc(ev.date)} · ${ctx.esc(ctx.fmtNum(ev.amount))}</title></rect>`;
-      }
-    });
     return s + '</svg>';
   }
 
@@ -83,20 +86,32 @@ export function createToolsView(ctx) {
     const res = await fetch(ctx.api(path), { headers: ctx.authHeaders(), ...(opts || {}) });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) { ctx.endSession(true); throw new Error('sesión'); }
-    if (!res.ok) throw new Error(data.error || 'Error de red.');
+    if (!res.ok) throw Object.assign(new Error(data.error || `Error ${res.status} del servidor.`), { retryAfter: data.retry_after });
     return data;
   }
 
+  /** Un corte de red llega como `TypeError`, con un texto en inglés. */
+  const why = e => (e instanceof TypeError ? 'Sin conexión con el servidor.' : e.message);
+
   async function loadMarket() {
     if (!ctx.currentUser) return;
+    const mine = marketSession;
+    marketError = '';
+    renderMarket();
     try {
       const st = await marketFetch('/api/market/status');
+      if (mine !== marketSession) return;
       marketConfigured = !!st.configured;
       paintQuota(st.quota);
       const lt = await marketFetch('/api/market/tickers');
+      if (mine !== marketSession) return;
       marketTickers = lt.tickers || [];
       marketLoaded = true;
-    } catch { marketTickers = []; }
+    } catch (e) {
+      if (mine !== marketSession || e.message === 'sesión') return;
+      marketTickers = [];
+      marketError = why(e);
+    }
     renderMarket();
   }
 
@@ -124,9 +139,17 @@ export function createToolsView(ctx) {
     const list = document.getElementById('marketList');
     const cards = marketTickers.filter(t => t.last != null);
     const pending = marketTickers.filter(t => t.last == null);
-    list.innerHTML = (!marketLoaded ? '<p class="muted">Cargando…</p>'
-      : (!marketTickers.length ? '<p class="muted">Sin valores. Añade tu primer ticker arriba (p. ej. AAPL).</p>' : '')) +
-      pending.map(t => `<div class="card ticker-card"><div class="ticker-head"><strong>${ctx.esc(t.symbol)}</strong><span class="muted small">cargando serie…</span></div><div class="ticker-chart" data-chart="${ctx.esc(t.symbol)}"></div></div>`).join('') +
+    const note = t => (marketNotes[t.symbol]
+      ? `<p class="muted small ticker-note" role="status">⚠️ ${ctx.esc(marketNotes[t.symbol])}</p>` : '');
+    list.innerHTML = (marketError
+      ? `<p class="error">No se ha podido cargar Mercado. ${ctx.esc(marketError)}</p><button class="btn ghost small" data-market-retry="1" type="button">Reintentar</button>`
+      : (!marketLoaded ? '<p class="muted">Cargando…</p>'
+        : (!marketTickers.length ? '<p class="muted">Sin valores. Añade tu primer ticker arriba (p. ej. AAPL).</p>' : ''))) +
+      pending.map(t => `<div class="card ticker-card"><div class="ticker-head"><strong>${ctx.esc(t.symbol)}</strong>${marketNotes[t.symbol]
+        ? `<span class="spacer"></span>
+            <button class="btn ghost small" data-refresh="${ctx.esc(t.symbol)}" type="button">Reintentar</button>
+            <button class="btn ghost small" data-del="${ctx.esc(t.symbol)}" type="button">Quitar</button>`
+        : '<span class="muted small">cargando serie…</span>'}</div>${note(t)}<div class="ticker-chart" data-chart="${ctx.esc(t.symbol)}"></div></div>`).join('') +
       cards.map(t => {
         const tcls = TREND_CLASS[t.trend] || TREND_CLASS.flat;
         const pct = (t.change_pct >= 0 ? '+' : '') + ctx.fmtNum(t.change_pct) + ' %';
@@ -134,13 +157,13 @@ export function createToolsView(ctx) {
         return `<div class="card ticker-card" draggable="true" data-ticker="${ctx.esc(t.symbol)}">
           <div class="ticker-head"><span class="drag-handle" title="Arrastrar para reordenar">⠿</span><strong><a href="https://es.finance.yahoo.com/quote/${encodeURIComponent(t.symbol)}/" target="_blank" rel="noopener" title="Ver ${ctx.esc(t.symbol)} en Yahoo Finanzas">${ctx.esc(t.symbol)} ↗</a></strong>
             <span class="${tcls}">${TREND_ARROW[t.trend] || ''} ${pct} (${TREND_WORD[t.trend] || ''})</span>
-            <span class="muted small">cierre: ${ctx.esc(ctx.fmtNum(t.last))} · ${ctx.esc(marketWhen(t.cached_at))}${t.stale ? ' · desactualizado' : ''}</span>
+            <span class="muted small">cierre: ${ctx.esc(ctx.fmtNum(t.last))} · ${ctx.esc(marketWhen(t.cached_at))}${t.stale ? (isQueued(t.symbol) ? ' · se renueva en breve' : ' · desactualizado') : ''}</span>
             <span class="spacer"></span>
-            <button class="btn ghost small" data-move="up" data-sym="${ctx.esc(t.symbol)}" type="button" title="Subir" ${idx <= 0 ? 'disabled' : ''}>↑</button>
-            <button class="btn ghost small" data-move="down" data-sym="${ctx.esc(t.symbol)}" type="button" title="Bajar" ${idx >= marketTickers.length - 1 ? 'disabled' : ''}>↓</button>
+            <button class="btn ghost small" data-move="up" data-sym="${ctx.esc(t.symbol)}" type="button" title="Subir" aria-label="Subir ${ctx.esc(t.symbol)}" ${idx <= 0 ? 'disabled' : ''}>↑</button>
+            <button class="btn ghost small" data-move="down" data-sym="${ctx.esc(t.symbol)}" type="button" title="Bajar" aria-label="Bajar ${ctx.esc(t.symbol)}" ${idx >= marketTickers.length - 1 ? 'disabled' : ''}>↓</button>
             <button class="btn ghost small" data-refresh="${ctx.esc(t.symbol)}" type="button">Actualizar</button>
             <button class="btn ghost small" data-del="${ctx.esc(t.symbol)}" type="button">Quitar</button>
-          </div>
+          </div>${note(t)}
           <div class="ticker-chart" data-chart="${ctx.esc(t.symbol)}"></div>
           <div class="muted small ticker-readout" data-readout="${ctx.esc(t.symbol)}"></div>
           <details class="small muted"><summary>Máximos y mínimos del periodo</summary>
@@ -150,9 +173,6 @@ export function createToolsView(ctx) {
               <tr><td>Variación del periodo</td><td class="num ${tcls}"><strong>${pct}</strong></td></tr>
               <tr><td>Puntos de cotización</td><td class="num">${t.points}</td></tr>
             </tbody></table>
-            ${(t.events && t.events.length) ? `<table class="table" aria-label="Eventos del valor"><thead><tr><th scope="col">Fecha</th><th scope="col">Evento</th><th scope="col" class="num">Detalle</th></tr></thead><tbody>` +
-              t.events.map(ev => `<tr><td>${ctx.esc(NR.fmtDateES(ev.date))}</td><td>${ev.type === 'split' ? '🔀 Split' : '💰 Dividendo'}</td><td class="num">${ev.type === 'split' ? ctx.esc(ev.coef) : ctx.esc(ctx.fmtNum(ev.amount))}</td></tr>`).join('') +
-              `</tbody></table>` : ''}
           </details>
         </div>`;
       }).join('');
@@ -163,15 +183,34 @@ export function createToolsView(ctx) {
     marketTickers.forEach(t => {
       const h = marketSeries[t.symbol];
       if (h && marketDrawn[t.symbol]) paintTickerChart(t.symbol, h);
-      else if (toolsVisible && !marketDrawn[t.symbol]) loadTickerChart(t.symbol);
+      // Lo que ya ha fallado espera a «Reintentar»: cada intento gasta cuota.
+      else if (toolsVisible && !marketDrawn[t.symbol] && !marketNotes[t.symbol] && !isQueued(t.symbol)) loadTickerChart(t.symbol);
     });
+  }
+
+  const isQueued = symbol => renewQueue.some(x => x.symbol === symbol);
+
+  /** El servidor deja pasar una consulta por pausa: los demás valores
+   *  caducados se renuevan después, de uno en uno (D-60). */
+  function queueRenewal(symbol, force, seconds) {
+    if (!isQueued(symbol)) renewQueue.push({ symbol, force });
+    scheduleRenewal(seconds);
+  }
+  function scheduleRenewal(seconds) {
+    if (renewTimer || !renewQueue.length) return;
+    renewTimer = setTimeout(async () => {
+      renewTimer = null;
+      const { symbol, force } = renewQueue.shift();
+      if (marketTickers.some(t => t.symbol === symbol)) await loadTickerChart(symbol, force);
+      scheduleRenewal(GAP_SECONDS);
+    }, seconds * 1000 + GAP_MARGIN_MS);
   }
 
   function paintTickerChart(symbol, h) {
     const slot = document.querySelector(`[data-chart="${symbol}"]`);
     if (!slot || !h) return;
     const c = TREND_COLOR[h.trend] || TREND_COLOR.flat;
-    slot.innerHTML = marketSVG(h.dates, h.closes, c, h.events, symbol);
+    slot.innerHTML = marketSVG(h.dates, h.closes, c, symbol);
     const readout = document.querySelector(`[data-readout="${symbol}"]`);
     const last = h.dates.length - 1;
     const showLast = () => { if (readout) readout.textContent = `${NR.fmtDateES(h.dates[last])} · cierre: ${ctx.fmtNum(h.closes[last])}`; };
@@ -192,32 +231,48 @@ export function createToolsView(ctx) {
     // Herramientas) ya no duplican peticiones ni gastan cuota.
     if (!force && marketLoading.has(symbol)) return;
     marketLoading.add(symbol);
+    const mine = marketSession;
     try {
       const h = await marketFetch(`/api/market/history?symbol=${encodeURIComponent(symbol)}${force ? '&refresh=1' : ''}`);
+      if (mine !== marketSession) return;
       marketDrawn[symbol] = true;
       marketSeries[symbol] = h;
-      paintTickerChart(symbol, h);
-      // Refresca la cabecera con los stats recién llegados (p. ej. ticker nuevo).
+      if (h.notice) marketNotes[symbol] = h.notice; else delete marketNotes[symbol];
+      if (h.retry_after) queueRenewal(symbol, !!force, h.retry_after);
+      // Cabecera y gráfico salen siempre de la misma respuesta.
       const i = marketTickers.findIndex(t => t.symbol === symbol);
-      if (i >= 0 && marketTickers[i].last == null) {
-        marketTickers[i] = { ...marketTickers[i], last: h.last, change_pct: h.change_pct, trend: h.trend, min: h.min, max: h.max, points: h.points, events: h.events || [], cached_at: h.cached_at, stale: h.stale };
-        renderMarket();
-      }
+      if (i >= 0) marketTickers[i] = { ...marketTickers[i], last: h.last, change_pct: h.change_pct, trend: h.trend, min: h.min, max: h.max, points: h.points, cached_at: h.cached_at, stale: h.stale };
+      renderMarket();
     } catch (e) {
-      if (String(e.message) !== 'sesión') slot.innerHTML = `<p class="muted small">Sin serie: ${ctx.esc(e.message)}</p>`;
+      if (mine !== marketSession || e.message === 'sesión') return;
+      if (e.retryAfter) { queueRenewal(symbol, !!force, e.retryAfter); return; }
+      // Si ya había una serie, se conserva y se explica por qué no cambia.
+      if (marketSeries[symbol]) marketDrawn[symbol] = true;
+      marketNotes[symbol] = why(e);
+      renderMarket();
     } finally {
-      marketLoading.delete(symbol);
+      if (mine === marketSession) marketLoading.delete(symbol);
     }
   }
 
   async function applyMarketOrder(order) {
     // Reordena en local al instante (las gráficas van con el símbolo, no se repintan)
     // y persiste en el servidor sin gastar cuota.
-    marketTickers.sort((a, b) => order.indexOf(a.symbol) - order.indexOf(b.symbol));
+    const err = document.getElementById('marketError');
+    const mine = marketSession;
+    const before = marketTickers.map(t => t.symbol);
+    const sortBy = list => marketTickers.sort((a, b) => list.indexOf(a.symbol) - list.indexOf(b.symbol));
+    setFieldError(err, '');
+    sortBy(order);
     renderMarket();
     try {
       await marketFetch('/api/market/order', { method: 'PUT', body: JSON.stringify({ order }) });
-    } catch {}
+    } catch (e) {
+      if (mine !== marketSession || e.message === 'sesión') return;
+      sortBy(before); // lo que se ve es lo que hay guardado
+      renderMarket();
+      setFieldError(err, 'No se ha guardado el orden. ' + why(e));
+    }
   }
 
   function resetSimulators() {
@@ -238,14 +293,23 @@ export function createToolsView(ctx) {
     }
   }
 
+  const drawn = {}; // últimos datos de cada lienzo, para repintarlo
+  /** Al cambiar de tema, los lienzos no se repintan solos. */
+  function repaintCharts() {
+    for (const args of Object.values(drawn)) {
+      if (!document.getElementById(args[0]).hidden) drawStackedBars(...args);
+    }
+  }
+
   function drawStackedBars(canvasId, rows, cA, cB, legendA, legendB) {
     const cv = document.getElementById(canvasId);
     if (!cv) return;
+    drawn[canvasId] = [canvasId, rows, cA, cB, legendA, legendB];
     // Responsive: la resolución lógica es el ancho disponible (nunca excede
     // la página) y si los años no caben como barras legibles se agrupan.
     const availW = Math.max(280, Math.round(
       (cv.parentElement && cv.parentElement.clientWidth) || 600));
-    const W = availW, H = 160, SCALE = 2;
+    const W = availW, H = 160;
     const maxBars = Math.max(6, Math.floor(availW / 18));
     let buckets = rows.map(r => ({ ...r, label: 'año ' + r.year }));
     if (rows.length > maxBars) {
@@ -261,10 +325,8 @@ export function createToolsView(ctx) {
         });
       }
     }
-    cv.width = W * SCALE; cv.height = H * SCALE;
-    const g = cv.getContext('2d');
-    g.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-    g.clearRect(0, 0, W, H);
+    const g = prepareCanvas(cv, W, H);
+    const ink = themeColor('--muted');
     const max = Math.max(1, ...buckets.map(r => r.a + r.b));
     const n = buckets.length, slot = W / n, bw = Math.min(26, slot * 0.55);
     const base = H - 20, step = Math.max(1, Math.ceil(n / 12));
@@ -274,22 +336,23 @@ export function createToolsView(ctx) {
       g.fillStyle = cB; g.fillRect(x, base - ha - hb, bw, Math.max(0, hb));
       g.fillStyle = cA; g.fillRect(x, base - ha, bw, Math.max(0, ha));
       if (i % step === 0) {
-        g.fillStyle = '#9aa5b4'; g.font = '11px system-ui'; g.textAlign = 'center';
+        g.fillStyle = ink; g.font = '11px system-ui'; g.textAlign = 'center';
         g.fillText(r.label, x + bw / 2, H - 6);
       }
     });
     g.font = '11px system-ui'; g.textAlign = 'left';
     g.fillStyle = cA; g.fillRect(8, 8, 10, 10);
-    g.fillStyle = '#9aa5b4'; g.fillText(legendA, 22, 17);
+    g.fillStyle = ink; g.fillText(legendA, 22, 17);
     const off = 30 + g.measureText(legendA).width;
     g.fillStyle = cB; g.fillRect(off, 8, 10, 10);
-    g.fillStyle = '#9aa5b4'; g.fillText(legendB, off + 14, 17);
+    g.fillStyle = ink; g.fillText(legendB, off + 14, 17);
   }
 
   function bind() {
-    document.querySelectorAll('.subtab').forEach(b => b.addEventListener('click', () => {
-      document.querySelectorAll('.subtab').forEach(x => x.classList.remove('active'));
-      b.classList.add('active');
+    const subtabs = [...document.querySelectorAll('.subtab')];
+    if (subtabs.length) tabKeys(subtabs[0].parentElement, subtabs);
+    subtabs.forEach(b => b.addEventListener('click', () => {
+      selectTab(subtabs, b);
       document.getElementById('sub-mercado').hidden = b.dataset.sub !== 'mercado';
       document.getElementById('sub-prestamos').hidden = b.dataset.sub !== 'prestamos';
       document.getElementById('sub-rendimientos').hidden = b.dataset.sub !== 'rendimientos';
@@ -306,16 +369,21 @@ export function createToolsView(ctx) {
         await marketFetch('/api/market/key', { method: 'POST', body: JSON.stringify({ key }) });
         document.getElementById('marketKeyInput').value = '';
         marketConfigured = true;
+        // Lo que falló con la clave anterior se vuelve a pedir.
+        for (const symbol of Object.keys(marketNotes)) delete marketDrawn[symbol];
+        marketNotes = {};
         renderMarket();
-      } catch (e) { setFieldError(err, e.message); }
+      } catch (e) { setFieldError(err, why(e)); }
     });
     document.getElementById('btnMarketKeyDel').addEventListener('click', async () => {
       if (!await ctx.showConfirm('¿Quitar la clave de Alpha Vantage de este servidor? Los tickers se conservan.', { title: 'Clave de Alpha Vantage', ok: 'Quitar clave', okClass: 'btn primary' })) return;
       try {
-        await fetch(ctx.api('/api/market/key'), { method: 'DELETE', headers: ctx.authHeaders() });
+        await marketFetch('/api/market/key', { method: 'DELETE' });
         marketConfigured = false;
         renderMarket();
-      } catch {}
+      } catch (e) {
+        if (e.message !== 'sesión') ctx.showAlert('La clave no se ha quitado. ' + why(e), 'Clave de Alpha Vantage');
+      }
     });
     document.getElementById('btnMarketAdd').addEventListener('click', async () => {
       const err = document.getElementById('marketError');
@@ -329,11 +397,11 @@ export function createToolsView(ctx) {
         marketLoaded = true;
         const h = data.history;
         if (!marketTickers.some(t => t.symbol === h.symbol)) {
-          marketTickers.push({ symbol: h.symbol, added_at: Date.now() / 1000, last: h.last, change_pct: h.change_pct, trend: h.trend, min: h.min, max: h.max, points: h.points, events: h.events || [], cached_at: h.cached_at, stale: h.stale });
+          marketTickers.push({ symbol: h.symbol, added_at: Date.now() / 1000, last: h.last, change_pct: h.change_pct, trend: h.trend, min: h.min, max: h.max, points: h.points, cached_at: h.cached_at, stale: h.stale });
         }
         updateQuota();
         renderMarket();
-      } catch (e) { setFieldError(err, e.message); }
+      } catch (e) { setFieldError(err, why(e)); }
     });
     document.getElementById('marketList').addEventListener('click', async ev => {
       const mv = ev.target.dataset.move;
@@ -347,26 +415,29 @@ export function createToolsView(ctx) {
         applyMarketOrder(order);
         return;
       }
+      if (ev.target.dataset.marketRetry) { await loadMarket(); return; }
       const del = ev.target.dataset.del;
       const ref = ev.target.dataset.refresh;
       if (del) {
+        const err = document.getElementById('marketError');
+        setFieldError(err, '');
+        try { await marketFetch('/api/market/tickers?symbol=' + encodeURIComponent(del), { method: 'DELETE' }); }
+        catch (e) {
+          if (e.message !== 'sesión') setFieldError(err, `No se ha quitado ${del}. ` + why(e));
+          return;
+        }
         marketTickers = marketTickers.filter(t => t.symbol !== del);
         delete marketDrawn[del];
         delete marketSeries[del];
+        delete marketNotes[del];
+        renewQueue = renewQueue.filter(x => x.symbol !== del);
         renderMarket();
-        try { await fetch(ctx.api('/api/market/tickers?symbol=' + encodeURIComponent(del)), { method: 'DELETE', headers: ctx.authHeaders() }); }
-        catch {}
       } else if (ref) {
         const slot = document.querySelector(`[data-chart="${ref}"]`);
         if (slot) slot.innerHTML = '<p class="muted small">Actualizando…</p>';
         delete marketDrawn[ref];
         await loadTickerChart(ref, true);
         updateQuota();
-        try {
-          const lt = await marketFetch('/api/market/tickers');
-          marketTickers = lt.tickers || [];
-          renderMarket();
-        } catch {}
       }
     });
 
@@ -419,7 +490,7 @@ export function createToolsView(ctx) {
         document.getElementById('loanDetails').hidden = !ok;
       };
       if (!q) {
-        setFieldError(err, 'Revisa los datos: importe > 0, TIN 0–100 %, plazo entero 1–50 años.');
+        setFieldError(err, 'Revisa los datos: importe > 0, TIN 0–100 % (escribe 0 si no hay intereses), plazo entero 1–50 años.');
         box.innerHTML = ''; show(false); return;
       }
       box.innerHTML = `<table class="table" aria-label="Resumen del préstamo"><tbody>
@@ -428,9 +499,9 @@ export function createToolsView(ctx) {
         <tr><td>Intereses totales</td><td class="num amount-neg">${ctx.fmt(q.interest)}</td></tr>
         </tbody></table>`;
       drawStackedBars('loanChart', q.schedule.map(s => ({ year: s.year, a: s.capital, b: s.interest })),
-        '#22c55e', '#ef4444', 'Capital', 'Intereses');
+        INCOME_COLOR, EXPENSE_COLOR, 'Capital', 'Intereses');
       document.getElementById('loanTable').innerHTML = `<table class="table" aria-label="Cuadro de amortización"><thead><tr><th scope="col">Año</th><th scope="col" class="num">Capital</th><th scope="col" class="num">Intereses</th><th scope="col" class="num">Cuota anual</th></tr></thead><tbody>` +
-        q.schedule.map(s => `<tr><td>${s.year}</td><td class="num">${ctx.fmtNum(s.capital)}</td><td class="num">${ctx.fmtNum(s.interest)}</td><td class="num">${ctx.fmtNum(ctx.round2(q.monthly * 12))}</td></tr>`).join('') +
+        q.schedule.map(s => `<tr><td>${s.year}</td><td class="num">${ctx.fmtNum(s.capital)}</td><td class="num">${ctx.fmtNum(s.interest)}</td><td class="num">${ctx.fmtNum(ctx.round2(s.capital + s.interest))}</td></tr>`).join('') +
         `</tbody></table>`;
       show(true);
     });
@@ -445,8 +516,9 @@ export function createToolsView(ctx) {
         document.getElementById('yieldChart').hidden = !ok;
         document.getElementById('yieldDetails').hidden = !ok;
       };
-      if (!g) {
-        setFieldError(err, 'Revisa los datos: importes ≥ 0, rentabilidad 0–100 %, plazo entero 1–50 años.');
+      if (!g || g.tooBig) {
+        setFieldError(err, g ? 'El resultado es demasiado grande para ser realista: reduce el importe, la rentabilidad o el plazo.'
+          : 'Revisa los datos: importes ≥ 0, rentabilidad 0–100 % (escribe 0 si no hay), plazo entero 1–50 años.');
         box.innerHTML = ''; show(false); return;
       }
       box.innerHTML = `<table class="table" aria-label="Resumen de la inversión"><tbody>
@@ -455,7 +527,7 @@ export function createToolsView(ctx) {
         <tr><td>Ganancia</td><td class="num ${g.gain < 0 ? 'amount-neg' : 'amount-pos'}"><strong>${ctx.fmt(g.gain)}</strong></td></tr>
         </tbody></table>`;
       drawStackedBars('yieldChart', g.yearly.map(y => ({ year: y.year, a: y.invested, b: ctx.round2(y.value - y.invested) })),
-        '#38bdf8', '#22c55e', 'Aportado', 'Ganancia');
+        INCOME_COLOR, GAIN_COLOR, 'Aportado', 'Ganancia');
       document.getElementById('yieldTable').innerHTML = `<table class="table" aria-label="Evolución anual de la inversión"><thead><tr><th scope="col">Año</th><th scope="col" class="num">Aportado</th><th scope="col" class="num">Valor</th><th scope="col" class="num">Ganancia</th></tr></thead><tbody>` +
         g.yearly.map(y => `<tr><td>${y.year}</td><td class="num">${ctx.fmtNum(y.invested)}</td><td class="num">${ctx.fmtNum(y.value)}</td><td class="num">${ctx.fmtNum(ctx.round2(y.value - y.invested))}</td></tr>`).join('') +
         `</tbody></table>`;
@@ -463,5 +535,5 @@ export function createToolsView(ctx) {
     });
   }
 
-  return { render: renderMarket, bind, resetMarket, resetSimulators };
+  return { render: renderMarket, bind, resetMarket, resetSimulators, repaintCharts };
 }

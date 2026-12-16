@@ -15,6 +15,7 @@ NOTA: importar siempre como `import telemetry_common as _tc` (nunca
 provoca pérdidas de nombres con la segunda forma tras varias importaciones.
 """
 
+import datetime
 import ipaddress
 import json
 import os
@@ -57,6 +58,7 @@ TELEMETRY_DAYS = 90
 TELEMETRY_MAX_BATCH = 100
 AGGREGATE_MAX_BATCH = 500
 COUNT_MAX = 1_000_000
+STAT_MAX = 1_000_000_000_000
 
 # Emparejamiento asimétrico (v1): la App genera un par Ed25519 y el Monitor
 # aprueba su pubkey. Espacio de nombres de firma (ssh-keygen -Y).
@@ -96,6 +98,17 @@ def validate_telemetry(events):
     return None
 
 
+def _real_date(text):
+    """True si es una fecha AAAA-MM-DD que existe en el calendario."""
+    if not isinstance(text, str) or not re.match(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\Z", text):
+        return False
+    try:
+        datetime.date(int(text[:4]), int(text[5:7]), int(text[8:]))
+    except ValueError:
+        return False
+    return True
+
+
 def validate_payload(body):
     """None = lote de agregados válido; str = error. Usado por el monitor."""
     if not isinstance(body, dict):
@@ -109,15 +122,15 @@ def validate_payload(body):
     for a in aggs:
         if not isinstance(a, dict):
             return "Agregado inválido."
-        if a.get("event") not in TELEMETRY_EVENTS:
-            return "Evento no catalogado: %r." % (a.get("event"),)
-        if not isinstance(a.get("date"), str) or \
-                not re.match(r"^\d{4}-\d{2}-\d{2}$", a["date"]):
+        # Primero el tipo: una lista o un objeto no se pueden buscar (S-30).
+        if not isinstance(a.get("event"), str) or a["event"] not in TELEMETRY_EVENTS:
+            return "Evento no catalogado: %r." % (str(a.get("event"))[:40],)
+        if not _real_date(a.get("date")):
             return "Fecha inválida."
         # Tolerancia con emisores de la primera beta (sin hora): hora 00.
         a["hour"] = a.get("hour") or "00"
         if not isinstance(a["hour"], str) or \
-                not re.match(r"^([01]\d|2[0-3])$", a["hour"]):
+                not re.match(r"\A([01][0-9]|2[0-3])\Z", a["hour"]):
             return "Hora inválida."
         if not isinstance(a.get("count"), int) or isinstance(a.get("count"), bool) \
                 or not 0 <= a["count"] <= COUNT_MAX:
@@ -127,7 +140,8 @@ def validate_payload(body):
         return "Stats inválidas."
     for k in ("total_sends", "total_fails"):
         v = stats.get(k, 0)
-        if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+        # SQLite guarda enteros de 64 bits: uno mayor hacía fallar la escritura.
+        if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= STAT_MAX:
             return "Stat inválida: %s." % k
     return None
 

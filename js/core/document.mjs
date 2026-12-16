@@ -16,6 +16,12 @@ export const MAX_AMOUNT = 9999999999999.99;
 const MAX_CENTS = 999999999999999n;
 export const TOO_BIG = 'un importe por encima del máximo permitido (9.999.999.999.999,99)';
 
+/** ¿Es un importe escrito que se puede guardar tal cual? Dos decimales como
+ *  máximo: no se redondea en silencio lo que el usuario escribe. */
+export function isAmountText(raw) {
+  return /^\d+(?:\.\d{0,2})?$/.test(raw) && Number(raw) <= MAX_AMOUNT;
+}
+
 const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** Documento que se envía en el PUT a partir del estado en memoria. */
@@ -90,6 +96,7 @@ export function validateDocument(doc) {
     if (entryIds.has(e.id)) return `${label} repite el identificador de otro asiento.`;
     entryIds.add(e.id);
     if (!isCalendarDate(e.date)) return `${label} tiene una fecha que no existe.`;
+    if (typeof e.desc !== 'string') return `${label} no tiene descripción.`;
     const problem = linesProblem(e.lines, ids);
     if (problem) return `${label} ${problem}.`;
   }
@@ -106,11 +113,9 @@ export function validateDocument(doc) {
   for (const [i, r] of recurring.entries()) {
     if (!isObject(r)) return `La plantilla mensual n.º ${i + 1} no es válida.`;
     const label = `La plantilla mensual «${r.desc || 'n.º ' + (i + 1)}»`;
-    if ('id' in r) {
-      if (typeof r.id !== 'string' || !ID_RE.test(r.id)) return `${label} no tiene un identificador válido.`;
-      if (recIds.has(r.id)) return `${label} repite el identificador de otra plantilla.`;
-      recIds.add(r.id);
-    }
+    if (typeof r.id !== 'string' || !ID_RE.test(r.id)) return `${label} no tiene un identificador válido.`;
+    if (recIds.has(r.id)) return `${label} repite el identificador de otra plantilla.`;
+    recIds.add(r.id);
     if (typeof r.desc !== 'string' || !r.desc.trim()) return `${label} no tiene descripción.`;
     if (!Number.isInteger(r.day) || r.day < 1 || r.day > 28) return `${label} tiene un día no válido.`;
     if ('lastRun' in r && (typeof r.lastRun !== 'string' || !/^\d{4}-\d{2}$/.test(r.lastRun))) {
@@ -122,12 +127,62 @@ export function validateDocument(doc) {
   return null;
 }
 
-/** Repara lo que dejó la 2.9.1 y el servidor rechaza: `lastRun: null` en las
- *  plantillas recién creadas (D-29). Modifica el documento recibido. */
-export function repairDocument(doc) {
-  for (const r of (doc && Array.isArray(doc.recurring)) ? doc.recurring : []) {
-    if (r && r.lastRun === null) delete r.lastRun;
+const noFinalBreak = v => (typeof v === 'string' && v.endsWith('\n') ? v.slice(0, -1) : v);
+
+/**
+ * Repara lo que aceptaban versiones anteriores y el servidor ya rechaza (D-29,
+ * D-63), con las mismas reglas que `repair_data()` (backend/auth.py). Modifica
+ * y devuelve el documento; en `notes` deja un texto por cada cambio que el
+ * usuario debe conocer. Nunca toca importes ni cuentas.
+ */
+export function repairDocument(doc, notes = []) {
+  if (!isObject(doc)) return doc;
+  const items = field => (Array.isArray(doc[field]) ? doc[field].filter(isObject) : []);
+  let breaks = 0, descs = 0, templates = 0, orphans = 0;
+  const clean = (item, ...fields) => {
+    for (const f of fields) {
+      const v = noFinalBreak(item[f]);
+      if (v !== item[f]) { item[f] = v; breaks++; }
+    }
+  };
+  clean(doc, 'currency');
+  for (const a of items('accounts')) clean(a, 'id');
+  for (const x of [...items('entries'), ...items('recurring')]) {
+    clean(x, 'id', 'date', 'lastRun');
+    for (const l of Array.isArray(x.lines) ? x.lines : []) if (isObject(l)) clean(l, 'accountId');
   }
+  for (const e of items('entries')) {
+    if (typeof e.desc === 'string') continue;
+    e.desc = typeof e.desc === 'number' ? String(e.desc) : 'Sin descripción';
+    descs++;
+  }
+  const recurring = items('recurring');
+  const used = new Set(recurring.map(r => r.id));
+  recurring.forEach((r, i) => {
+    if (r.id === undefined || r.id === null) {
+      let n = i + 1;
+      while (used.has('plantilla-' + n)) n++;
+      r.id = 'plantilla-' + n;
+      used.add(r.id);
+      templates++;
+    }
+    if (r.day === true) { r.day = 1; templates++; }
+    if (r.lastRun === null) delete r.lastRun;
+  });
+  if (isObject(doc.budgets)) {
+    const known = new Set(items('accounts').map(a => a.id));
+    const kept = {};
+    for (const [k, v] of Object.entries(doc.budgets)) {
+      const id = noFinalBreak(k);
+      if (known.has(id)) kept[id] = v; else orphans++;
+    }
+    doc.budgets = kept;
+  }
+  const note = (n, one, many) => { if (n) notes.push(n === 1 ? one : many.replace('#', n)); };
+  note(descs, '1 asiento no tenía descripción.', '# asientos no tenían descripción.');
+  note(templates, '1 plantilla mensual estaba incompleta.', '# plantillas mensuales estaban incompletas.');
+  note(orphans, '1 presupuesto era de una cuenta que no existe y se ha quitado.', '# presupuestos eran de cuentas que no existen y se han quitado.');
+  note(breaks, '1 identificador o fecha tenía un salto de línea sobrante.', '# identificadores o fechas tenían un salto de línea sobrante.');
   return doc;
 }
 

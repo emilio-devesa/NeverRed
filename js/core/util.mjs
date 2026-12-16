@@ -58,6 +58,22 @@ export function applyDynamicStyles(root) {
   });
 }
 
+/** Valor actual de una variable de color de `styles.css`: un lienzo no
+ *  entiende `var()` y un color fijo no se lee en los dos temas (U-17). */
+export function themeColor(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+/** Prepara un lienzo de W×H unidades, nítido en pantallas de alta densidad. */
+export function prepareCanvas(cv, W, H) {
+  const scale = Math.max(2, globalThis.devicePixelRatio || 1);
+  cv.width = W * scale; cv.height = H * scale;
+  const g = cv.getContext('2d');
+  g.setTransform(scale, 0, 0, scale, 0, 0);
+  g.clearRect(0, 0, W, H);
+  return g;
+}
+
 /** Lista de usuarios recordados (tolerante a datos corruptos). */
 export function readJson(key, fallback) {
   try {
