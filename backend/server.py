@@ -47,6 +47,7 @@ from money import (
     parse_json_exact,
 )
 from market import (
+    MARKET_MAX_TICKERS,
     MARKET_SYMBOL_RE,
     MARKET_TTL,
     _av_quota,
@@ -1636,6 +1637,14 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         key = user_market_key(user["id"])
         if not key:
             return self._send_json(400, {"error": "Configura primero tu clave de Alpha Vantage."})
+        con = db()
+        mine = {r[0] for r in con.execute(
+            "SELECT symbol FROM market_tickers WHERE user_id = ?", (user["id"],))}
+        con.close()
+        if symbol not in mine and len(mine) >= MARKET_MAX_TICKERS:
+            return self._send_json(409, {
+                "error": "Has llegado al máximo de %d valores: quita alguno"
+                         " para añadir otro." % MARKET_MAX_TICKERS})
         code, obj = market_history(symbol, key)
         if code != 200:
             return self._send_json(code, obj)

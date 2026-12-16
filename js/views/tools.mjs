@@ -9,12 +9,21 @@ const TREND_ARROW = { up: '▲', down: '▼', flat: '●' };
 const TREND_WORD = { up: 'al alza', down: 'a la baja', flat: 'plana' };
 const MES_S = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
+// Pausa mínima del servidor entre consultas (MARKET_MIN_GAP), con un margen.
+const GAP_SECONDS = 12;
+const GAP_MARGIN_MS = 500;
+
 export function createToolsView(ctx) {
   let marketTickers = [];
   let marketConfigured = false;
   let marketLoaded = false;
   let marketDrawn = {}; // símbolo → gráfica ya pintada (no repintar en cada render)
   let marketSeries = {}; // símbolo → última serie recibida (repintado sin red)
+  let marketNotes = {}; // símbolo → por qué no hay precios nuevos (D-58)
+  let marketError = ''; // fallo al cargar la lista (D-61)
+  let renewQueue = []; // [{symbol, force}] a la espera de la pausa (D-60)
+  let renewTimer = null;
+  let marketSession = 0; // invalida las respuestas de una sesión anterior
   let dragSymbol = null;
   const marketLoading = new Set();
 
@@ -26,6 +35,13 @@ export function createToolsView(ctx) {
     marketLoaded = false;
     marketDrawn = {};
     marketSeries = {};
+    marketNotes = {};
+    marketError = '';
+    marketSession++;
+    marketLoading.clear();
+    renewQueue = [];
+    clearTimeout(renewTimer);
+    renewTimer = null;
   }
 
   function marketSVG(dates, closes, color, events, symbol) {
@@ -83,20 +99,29 @@ export function createToolsView(ctx) {
     const res = await fetch(ctx.api(path), { headers: ctx.authHeaders(), ...(opts || {}) });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) { ctx.endSession(true); throw new Error('sesión'); }
-    if (!res.ok) throw new Error(data.error || 'Error de red.');
+    if (!res.ok) throw Object.assign(new Error(data.error || `Error ${res.status} del servidor.`), { retryAfter: data.retry_after });
     return data;
   }
 
   async function loadMarket() {
     if (!ctx.currentUser) return;
+    const mine = marketSession;
+    marketError = '';
+    renderMarket();
     try {
       const st = await marketFetch('/api/market/status');
+      if (mine !== marketSession) return;
       marketConfigured = !!st.configured;
       paintQuota(st.quota);
       const lt = await marketFetch('/api/market/tickers');
+      if (mine !== marketSession) return;
       marketTickers = lt.tickers || [];
       marketLoaded = true;
-    } catch { marketTickers = []; }
+    } catch (e) {
+      if (mine !== marketSession || e.message === 'sesión') return;
+      marketTickers = [];
+      marketError = e instanceof TypeError ? 'Sin conexión con el servidor.' : e.message;
+    }
     renderMarket();
   }
 
@@ -124,9 +149,17 @@ export function createToolsView(ctx) {
     const list = document.getElementById('marketList');
     const cards = marketTickers.filter(t => t.last != null);
     const pending = marketTickers.filter(t => t.last == null);
-    list.innerHTML = (!marketLoaded ? '<p class="muted">Cargando…</p>'
-      : (!marketTickers.length ? '<p class="muted">Sin valores. Añade tu primer ticker arriba (p. ej. AAPL).</p>' : '')) +
-      pending.map(t => `<div class="card ticker-card"><div class="ticker-head"><strong>${ctx.esc(t.symbol)}</strong><span class="muted small">cargando serie…</span></div><div class="ticker-chart" data-chart="${ctx.esc(t.symbol)}"></div></div>`).join('') +
+    const note = t => (marketNotes[t.symbol]
+      ? `<p class="muted small ticker-note" role="status">⚠️ ${ctx.esc(marketNotes[t.symbol])}</p>` : '');
+    list.innerHTML = (marketError
+      ? `<p class="error">No se ha podido cargar Mercado. ${ctx.esc(marketError)}</p><button class="btn ghost small" data-market-retry="1" type="button">Reintentar</button>`
+      : (!marketLoaded ? '<p class="muted">Cargando…</p>'
+        : (!marketTickers.length ? '<p class="muted">Sin valores. Añade tu primer ticker arriba (p. ej. AAPL).</p>' : ''))) +
+      pending.map(t => `<div class="card ticker-card"><div class="ticker-head"><strong>${ctx.esc(t.symbol)}</strong>${marketNotes[t.symbol]
+        ? `<span class="spacer"></span>
+            <button class="btn ghost small" data-refresh="${ctx.esc(t.symbol)}" type="button">Reintentar</button>
+            <button class="btn ghost small" data-del="${ctx.esc(t.symbol)}" type="button">Quitar</button>`
+        : '<span class="muted small">cargando serie…</span>'}</div>${note(t)}<div class="ticker-chart" data-chart="${ctx.esc(t.symbol)}"></div></div>`).join('') +
       cards.map(t => {
         const tcls = TREND_CLASS[t.trend] || TREND_CLASS.flat;
         const pct = (t.change_pct >= 0 ? '+' : '') + ctx.fmtNum(t.change_pct) + ' %';
@@ -134,13 +167,13 @@ export function createToolsView(ctx) {
         return `<div class="card ticker-card" draggable="true" data-ticker="${ctx.esc(t.symbol)}">
           <div class="ticker-head"><span class="drag-handle" title="Arrastrar para reordenar">⠿</span><strong><a href="https://es.finance.yahoo.com/quote/${encodeURIComponent(t.symbol)}/" target="_blank" rel="noopener" title="Ver ${ctx.esc(t.symbol)} en Yahoo Finanzas">${ctx.esc(t.symbol)} ↗</a></strong>
             <span class="${tcls}">${TREND_ARROW[t.trend] || ''} ${pct} (${TREND_WORD[t.trend] || ''})</span>
-            <span class="muted small">cierre: ${ctx.esc(ctx.fmtNum(t.last))} · ${ctx.esc(marketWhen(t.cached_at))}${t.stale ? ' · desactualizado' : ''}</span>
+            <span class="muted small">cierre: ${ctx.esc(ctx.fmtNum(t.last))} · ${ctx.esc(marketWhen(t.cached_at))}${t.stale ? (isQueued(t.symbol) ? ' · se renueva en breve' : ' · desactualizado') : ''}</span>
             <span class="spacer"></span>
             <button class="btn ghost small" data-move="up" data-sym="${ctx.esc(t.symbol)}" type="button" title="Subir" ${idx <= 0 ? 'disabled' : ''}>↑</button>
             <button class="btn ghost small" data-move="down" data-sym="${ctx.esc(t.symbol)}" type="button" title="Bajar" ${idx >= marketTickers.length - 1 ? 'disabled' : ''}>↓</button>
             <button class="btn ghost small" data-refresh="${ctx.esc(t.symbol)}" type="button">Actualizar</button>
             <button class="btn ghost small" data-del="${ctx.esc(t.symbol)}" type="button">Quitar</button>
-          </div>
+          </div>${note(t)}
           <div class="ticker-chart" data-chart="${ctx.esc(t.symbol)}"></div>
           <div class="muted small ticker-readout" data-readout="${ctx.esc(t.symbol)}"></div>
           <details class="small muted"><summary>Máximos y mínimos del periodo</summary>
@@ -163,8 +196,27 @@ export function createToolsView(ctx) {
     marketTickers.forEach(t => {
       const h = marketSeries[t.symbol];
       if (h && marketDrawn[t.symbol]) paintTickerChart(t.symbol, h);
-      else if (toolsVisible && !marketDrawn[t.symbol]) loadTickerChart(t.symbol);
+      // Lo que ya ha fallado espera a «Reintentar»: cada intento gasta cuota.
+      else if (toolsVisible && !marketDrawn[t.symbol] && !marketNotes[t.symbol] && !isQueued(t.symbol)) loadTickerChart(t.symbol);
     });
+  }
+
+  const isQueued = symbol => renewQueue.some(x => x.symbol === symbol);
+
+  /** El servidor deja pasar una consulta por pausa: los demás valores
+   *  caducados se renuevan después, de uno en uno (D-60). */
+  function queueRenewal(symbol, force, seconds) {
+    if (!isQueued(symbol)) renewQueue.push({ symbol, force });
+    scheduleRenewal(seconds);
+  }
+  function scheduleRenewal(seconds) {
+    if (renewTimer || !renewQueue.length) return;
+    renewTimer = setTimeout(async () => {
+      renewTimer = null;
+      const { symbol, force } = renewQueue.shift();
+      if (marketTickers.some(t => t.symbol === symbol)) await loadTickerChart(symbol, force);
+      scheduleRenewal(GAP_SECONDS);
+    }, seconds * 1000 + GAP_MARGIN_MS);
   }
 
   function paintTickerChart(symbol, h) {
@@ -192,21 +244,27 @@ export function createToolsView(ctx) {
     // Herramientas) ya no duplican peticiones ni gastan cuota.
     if (!force && marketLoading.has(symbol)) return;
     marketLoading.add(symbol);
+    const mine = marketSession;
     try {
       const h = await marketFetch(`/api/market/history?symbol=${encodeURIComponent(symbol)}${force ? '&refresh=1' : ''}`);
+      if (mine !== marketSession) return;
       marketDrawn[symbol] = true;
       marketSeries[symbol] = h;
-      paintTickerChart(symbol, h);
-      // Refresca la cabecera con los stats recién llegados (p. ej. ticker nuevo).
+      if (h.notice) marketNotes[symbol] = h.notice; else delete marketNotes[symbol];
+      if (h.retry_after) queueRenewal(symbol, !!force, h.retry_after);
+      // Cabecera y gráfico salen siempre de la misma respuesta.
       const i = marketTickers.findIndex(t => t.symbol === symbol);
-      if (i >= 0 && marketTickers[i].last == null) {
-        marketTickers[i] = { ...marketTickers[i], last: h.last, change_pct: h.change_pct, trend: h.trend, min: h.min, max: h.max, points: h.points, events: h.events || [], cached_at: h.cached_at, stale: h.stale };
-        renderMarket();
-      }
+      if (i >= 0) marketTickers[i] = { ...marketTickers[i], last: h.last, change_pct: h.change_pct, trend: h.trend, min: h.min, max: h.max, points: h.points, events: h.events || [], cached_at: h.cached_at, stale: h.stale };
+      renderMarket();
     } catch (e) {
-      if (String(e.message) !== 'sesión') slot.innerHTML = `<p class="muted small">Sin serie: ${ctx.esc(e.message)}</p>`;
+      if (mine !== marketSession || e.message === 'sesión') return;
+      if (e.retryAfter) { queueRenewal(symbol, !!force, e.retryAfter); return; }
+      // Si ya había una serie, se conserva y se explica por qué no cambia.
+      if (marketSeries[symbol]) marketDrawn[symbol] = true;
+      marketNotes[symbol] = e instanceof TypeError ? 'Sin conexión con el servidor.' : e.message;
+      renderMarket();
     } finally {
-      marketLoading.delete(symbol);
+      if (mine === marketSession) marketLoading.delete(symbol);
     }
   }
 
@@ -306,6 +364,9 @@ export function createToolsView(ctx) {
         await marketFetch('/api/market/key', { method: 'POST', body: JSON.stringify({ key }) });
         document.getElementById('marketKeyInput').value = '';
         marketConfigured = true;
+        // Lo que falló con la clave anterior se vuelve a pedir.
+        for (const symbol of Object.keys(marketNotes)) delete marketDrawn[symbol];
+        marketNotes = {};
         renderMarket();
       } catch (e) { setFieldError(err, e.message); }
     });
@@ -347,12 +408,15 @@ export function createToolsView(ctx) {
         applyMarketOrder(order);
         return;
       }
+      if (ev.target.dataset.marketRetry) { await loadMarket(); return; }
       const del = ev.target.dataset.del;
       const ref = ev.target.dataset.refresh;
       if (del) {
         marketTickers = marketTickers.filter(t => t.symbol !== del);
         delete marketDrawn[del];
         delete marketSeries[del];
+        delete marketNotes[del];
+        renewQueue = renewQueue.filter(x => x.symbol !== del);
         renderMarket();
         try { await fetch(ctx.api('/api/market/tickers?symbol=' + encodeURIComponent(del)), { method: 'DELETE', headers: ctx.authHeaders() }); }
         catch {}
@@ -362,11 +426,6 @@ export function createToolsView(ctx) {
         delete marketDrawn[ref];
         await loadTickerChart(ref, true);
         updateQuota();
-        try {
-          const lt = await marketFetch('/api/market/tickers');
-          marketTickers = lt.tickers || [];
-          renderMarket();
-        } catch {}
       }
     });
 

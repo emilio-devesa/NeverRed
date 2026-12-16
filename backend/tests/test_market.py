@@ -106,6 +106,40 @@ class ParseCase(unittest.TestCase):
         self.assertIsNone(err)
         self.assertEqual(len(data["dates"]), 60)
 
+    def test_causa_del_fallo(self):
+        """Textos reales del proveedor; cada causa es distinta (D-58)."""
+        for payload, cause in (
+            ({"Error Message": "the parameter apikey is invalid or missing. Please "
+              "claim your free API key on (https://www.alphavantage.co/support/)."}, "key"),
+            ({"Information": "The **demo** API key is for demo purposes only. Please "
+              "claim your free API key at (https://www.alphavantage.co/support/)"}, "key"),
+            ({"Error Message": "Invalid API call. Please retry or visit the "
+              "documentation for TIME_SERIES_DAILY."}, "invalid"),
+            ({"Information": "Thank you for using Alpha Vantage! This is a premium "
+              "endpoint. You may subscribe to any of the premium plans."}, "premium"),
+            ({"Information": "Please consider spreading out your free API requests more "
+              "sparingly (1 request per second). Subscribe to lift the free key rate "
+              "limit (25 requests per day) and unlock all premium endpoints"}, "burst"),
+            ({"Information": "We have detected your API key as ABCDEF123456 and our "
+              "standard API rate limit is 25 requests per day."}, "daily"),
+            (None, "net"),
+            ({"Time Series (Daily)": {"2026-01-02": {"4. close": "-5"}}}, "empty"),
+        ):
+            self.assertEqual(market.failure_cause(payload), cause, payload)
+            # Nunca se repite el texto del proveedor: puede llevar la clave.
+            code, text = market.failure_message(cause, "AAPL")
+            self.assertNotIn("ABCDEF123456", text)
+            self.assertNotEqual(code, 401)  # cerraría la sesión del usuario
+        texts = {market.failure_message(c, "AAPL")[1]
+                 for c in ("key", "invalid", "premium", "burst", "daily", "net", "empty")}
+        self.assertEqual(len(texts), 7)
+
+    def test_precios_no_positivos_se_descartan(self):
+        closes = {"2026-01-02": "-5", "2026-01-05": "0", "2026-01-06": "3",
+                  "2026-01-07": "NaN", "2026-01-08": "x"}
+        ts = {d: {"4. close": c} for d, c in closes.items()}
+        self.assertEqual(market.valid_points(ts), [("2026-01-06", 3.0)])
+
     def test_normaliza(self):
         self.assertEqual(market.normalize_symbol(" aapl "), "AAPL")
         self.assertEqual(market.normalize_symbol("brk.b"), "BRK.B")
@@ -258,6 +292,80 @@ class MarketApiCase(unittest.TestCase):
             self.assertEqual(st, 404, body)
         finally:
             type(self).payload = cls_payload
+
+    def _with_payload(self, payload, path, *args, **kw):
+        market._market_last_call = 0
+        saved, type(self).payload = type(self).payload, payload
+        try:
+            return call(self.port, path, *args, **kw)
+        finally:
+            type(self).payload = saved
+
+    def test_fallos_con_su_mensaje(self):
+        tok = mkuser(self.port, "mktcausa")
+        add = ("/api/market/tickers", "POST", {"symbol": "FALLA"})
+        for payload, status, text in (
+            ({"Error Message": "the parameter apikey is invalid or missing."}, 400, "clave"),
+            ({"Error Message": "Invalid API call."}, 404, "FALLA"),
+            ({"Information": "This is a premium endpoint."}, 403, "pago"),
+            ({"Information": "rate limit is 25 requests per day."}, 429, "diaria"),
+            ({"Information": "more sparingly (1 request per second)"}, 429, "minuto"),
+            (None, 429, "no responde"),
+        ):
+            st, body = self._with_payload(payload, *add, token=tok)
+            self.assertEqual(st, status, body)
+            self.assertIn(text, body["error"])
+        # Con precios guardados se sirven, diciendo por qué no son de hoy.
+        self.assertEqual(self._with_payload(type(self).payload, *add, token=tok)[0], 200)
+        st, body = self._with_payload(
+            {"Error Message": "the parameter apikey is invalid or missing."},
+            "/api/market/history?symbol=FALLA&refresh=1", token=tok)
+        self.assertEqual(st, 200)
+        self.assertTrue(body["stale"])
+        self.assertIn("clave", body["notice"])
+        self.assertNotIn("retry_after", body)
+
+    def test_la_pausa_dice_cuando_reintentar(self):
+        tok = mkuser(self.port, "mktgap")
+        for sym in ("COLA1", "COLA2", "COLA3"):
+            market._market_last_call = 0
+            self.assertEqual(call(self.port, "/api/market/tickers", "POST",
+                                  {"symbol": sym}, token=tok)[0], 200)
+        con = server.db()
+        con.execute("UPDATE market_cache SET fetched_at = 1000 WHERE symbol LIKE 'COLA%'")
+        con.commit()
+        con.close()
+        market._market_last_call = 0
+        _, first = call(self.port, "/api/market/history?symbol=COLA1", token=tok)
+        self.assertFalse(first["stale"])
+        for sym in ("COLA2", "COLA3"):
+            st, body = call(self.port, "/api/market/history?symbol=" + sym, token=tok)
+            self.assertEqual(st, 200)
+            self.assertTrue(body["stale"])
+            self.assertTrue(1 <= body["retry_after"] <= market.MARKET_MIN_GAP)
+            market._market_last_call = 0  # ha pasado la pausa
+            _, body = call(self.port, "/api/market/history?symbol=" + sym, token=tok)
+            self.assertFalse(body["stale"])
+
+    def test_maximo_de_valores(self):
+        tok = mkuser(self.port, "mktmax")
+        con = server.db()
+        uid = con.execute("SELECT id FROM users WHERE email = 'mktmax@m.local'").fetchone()["id"]
+        # Quien ya tenga más los conserva, pero no puede añadir otros.
+        con.executemany("INSERT INTO market_tickers (user_id, symbol, added_at, position)"
+                        " VALUES (?,?,1,?)", [(uid, "M%d" % i, i) for i in range(23)])
+        con.commit()
+        con.close()
+        type(self).calls.clear()
+        st, body = call(self.port, "/api/market/tickers", "POST", {"symbol": "OTRO"}, token=tok)
+        self.assertEqual(st, 409)
+        self.assertIn("20", body["error"])
+        self.assertEqual(type(self).calls, [])  # sin gastar cuota
+        self.assertEqual(len(call(self.port, "/api/market/tickers", token=tok)[1]["tickers"]), 23)
+        for i in range(4):
+            call(self.port, "/api/market/tickers?symbol=M%d" % i, "DELETE", token=tok)
+        st, _ = call(self.port, "/api/market/tickers", "POST", {"symbol": "OTRO"}, token=tok)
+        self.assertEqual(st, 200)
 
     def test_daily_compact_una_llamada(self):
         # Serie diaria en compact: 1 sola llamada por ticker nuevo.
