@@ -80,6 +80,8 @@ intercambiables con la 2.9.1.
 
 - Un libro que ya no cabe en el navegador no pierde asientos al recargar, y la
   app avisa de que no habrá copia sin conexión (D-66).
+- Con un conflicto entre dos equipos sin decidir, editar y recargar ya no pisa los
+  datos del otro: se vuelve a preguntar (D-81).
 - El diagnóstico detecta todo lo que el servidor rechazaría (D-71) y la copia de
   seguridad nunca se borra a sí misma ni pisa otra (D-72).
 - Dos avisos a la vez se muestran uno detrás de otro (D-69), y las acciones que
@@ -120,13 +122,17 @@ intercambiables con la 2.9.1.
 
 **Paquetes y publicación**
 
+- **Actualizaciones en Windows:** si una falla, se avisa y se vuelve a ofrecer
+  (D-83); la versión portable ya no deja abierta una consola que bloqueaba las
+  siguientes (D-84), y no se puede cerrar por error otro programa (D-82).
 - Si el puerto está ocupado por otro programa, la app lo dice en vez de abrirlo
   (D-77). En macOS avisa si falta Python 3 (W-11).
 - Una versión solo se publica si pasan todas las pruebas, y primero como borrador
-  (W-12). El CI añade el recorrido en un navegador, Docker y Python 3.9 (W-13).
+  (W-12). El CI añade el recorrido en un navegador, Docker, Python 3.9 (W-13) y
+  actualizaciones completas con paquetes reales en Windows y Linux.
 - `server.py` se divide por temas, sin cambiar rutas (D-80).
 
-- **Tests:** backend 282, frontal 184 y selftest de Windows 35: **501 en
+- **Tests:** backend 282, frontal 184 y selftest de Windows 37: **503 en
   total**, todas en verde, más el recorrido en Chromium.
 
 ## v2.9.2 — guardado fiable, privacidad de la telemetría y cuentas archivadas

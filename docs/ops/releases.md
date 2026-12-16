@@ -32,8 +32,10 @@
    node e2e/e2e.mjs      # necesita Chrome y Node 22 o posterior
    ```
 
-   Son las mismas que ejecuta el CI. El recuento de cada versión se anota en
-   `CHANGELOG.md`.
+   El CI ejecuta además `packaging/e2e_update.py`, que instala y actualiza
+   paquetes reales en Windows y Linux con una clave temporal. No se puede lanzar
+   en un equipo de uso: instala y desinstala NeverRed. El recuento de cada
+   versión se anota en `CHANGELOG.md`.
 
 4. **Migración de datos (solo si cambia el formato):** con el servidor
    detenido, revisar y migrar los importes al formato en céntimos (2.9.0):
@@ -171,6 +173,7 @@ ejecutar la prueba sobre la base de datos de uso real.
 ## Límites conocidos de este equipo
 
 - Docker no está instalado: la imagen y `.dockerignore` no se construyen aquí.
-- El AppImage necesita Linux; en macOS solo se valida `sh -n` y los stubs.
+- El AppImage y los paquetes de Windows no se prueban aquí, sino en el CI
+  (trabajos `update-linux` y `update-windows`).
 - La instalación real de una actualización macOS requiere una Release firmada
   y la clave privada; la prueba positiva usa una clave temporal.
