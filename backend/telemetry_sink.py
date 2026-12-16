@@ -38,7 +38,7 @@ TOKEN = os.environ.get("NEVERRED_SINK_TOKEN", "")
 DB_PATH = os.environ.get("NEVERRED_SINK_DB",
                          os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                       "telemetry-sink.db"))
-PLATFORMS = ("macOS", "Linux", "Windows", "desconocida")
+PLATFORMS = ("macOS", "iOS", "Linux", "Windows", "desconocida")
 
 
 def db():
