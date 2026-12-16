@@ -6,7 +6,7 @@ title: Inicio
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.8.0 · publicada y firmada</p>
+      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.9.2 · publicada y firmada</p>
       <h1>Contabilidad personal por partida doble.<br><span class="accent">Nunca en rojo.</span></h1>
       <p class="lead">Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.</p>
       <div class="hero-actions">
@@ -99,7 +99,7 @@ title: Inicio
           <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/></svg>
         </span>
         <h3>Copias sin sustos</h3>
-        <p>Exporta JSON cuando quieras, programa copias con retención de 14 versiones y recibe un aviso si llevas 30 días sin guardar una copia.</p>
+        <p>Historial de versiones restaurable desde la app, exportación a JSON, copias programadas con las 14 últimas y un aviso si llevas 30 días sin guardar la tuya.</p>
       </article>
 
       <article class="feature">
@@ -107,7 +107,7 @@ title: Inicio
           <svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
         </span>
         <h3>Privacidad por diseño</h3>
-        <p>Cada usuario tiene su contabilidad aislada. Contraseñas con PBKDF2-HMAC-SHA256, sesiones HttpOnly, recuperación por correo y borrado completo de la cuenta.</p>
+        <p>Cada usuario tiene su contabilidad aislada. Contraseñas con PBKDF2-HMAC-SHA256, sesiones HttpOnly y borrado completo de la cuenta. La telemetría está apagada hasta que tú la aceptas.</p>
       </article>
 
       <article class="feature">
@@ -244,7 +244,7 @@ python3 backend/server.py</code></pre>
           <button class="copy-button" type="button" data-copy-target="snippet-docker">Copiar</button>
         </header>
         <p>La imagen se publica en GHCR con cada release. Monta el volumen <code>neverred-data</code> para conservar la base de datos.</p>
-        <pre id="snippet-docker"><code>docker run -d --name neverred -p 8000:8000 \
+        <pre id="snippet-docker"><code>docker run -d --name neverred -p 127.0.0.1:8000:8000 \
   -v neverred-data:/data --restart unless-stopped \
   ghcr.io/emilio-devesa/neverred:latest</code></pre>
       </article>
@@ -254,8 +254,8 @@ python3 backend/server.py</code></pre>
           <h3>Servidor propio</h3>
           <button class="copy-button" type="button" data-copy-target="snippet-server">Copiar</button>
         </header>
-        <p>Arranca el servidor con Python y sírvelo siempre por HTTPS, directamente o detrás de Caddy. La guía completa está en <a href="{{ '/despliegue/' | relative_url }}">Despliegue</a>.</p>
-        <pre id="snippet-server"><code>python3 backend/server.py --host 0.0.0.0 --port 8000</code></pre>
+        <p>Arranca el servidor con Python y publícalo solo por HTTPS, detrás de Caddy o con TLS directo. La guía completa está en <a href="{{ '/despliegue/' | relative_url }}">Despliegue</a>.</p>
+        <pre id="snippet-server"><code>python3 backend/server.py --host 127.0.0.1 --port 8000</code></pre>
       </article>
     </div>
 
@@ -323,19 +323,19 @@ python3 backend/server.py</code></pre>
     </header>
 
     <div class="doc-grid">
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.8.0">
-        <h3>v2.8.0</h3>
-        <p>Guardado atómico, sesiones con hash, validación estricta y accesibilidad. Al actualizar, hay que iniciar sesión de nuevo.</p>
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.9.2">
+        <h3>v2.9.2</h3>
+        <p>Guardado fiable ante cortes y recargas, telemetría que no contacta con nadie sin tu permiso y cuentas archivadas que se conservan al editar. Si habías aceptado la telemetría, se te vuelve a preguntar.</p>
         <span aria-hidden="true">Ver la release →</span>
       </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.7.0">
-        <h3>v2.7.0</h3>
-        <p>Mercado más claro cuando falla la red, borrado de cuenta sin rastro, actualizaciones más robustas y diálogos propios.</p>
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.9.1">
+        <h3>v2.9.1</h3>
+        <p>Mejoras del panel local de telemetría: fichas plegables, listados ordenables y copias de seguridad. Sin cambios en la app.</p>
         <span aria-hidden="true">Ver la release →</span>
       </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.6.9">
-        <h3>v2.6.9</h3>
-        <p>Primera versión de Windows publicada de fábrica, instalador Inno Setup y receptor permanente de telemetría.</p>
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.9.0">
+        <h3>v2.9.0</h3>
+        <p>Importes exactos en céntimos, historial de versiones en el servidor y contraste y teclado revisados para accesibilidad.</p>
         <span aria-hidden="true">Ver la release →</span>
       </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/blob/main/CHANGELOG.md">

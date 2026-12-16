@@ -6,7 +6,7 @@ eyebrow: Documentación
 description: Endpoints HTTP, autenticación por sesión, mercado, telemetría y códigos de respuesta.
 ---
 
-Sesión en cookie `HttpOnly` (`Bearer` solo para el modo archivo local). CORS restringido al mismo origen.
+Sesión en cookie `HttpOnly`; para scripts también se acepta `Authorization: Bearer`. CORS restringido al mismo origen.
 
 <div class="doc-grid">
   <a class="doc-card" href="#autenticacion">
@@ -61,9 +61,17 @@ Sesión en cookie `HttpOnly` (`Bearer` solo para el modo archivo local). CORS re
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/api/data` | Contabilidad del usuario |
-| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado: asientos cuadrados) |
+| GET | `/api/data` | Contabilidad del usuario, con importes en decimal y `ETag`. Si lo guardado está dañado, `500` con `code: "data_unreadable"` |
+| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` completo o nada (400 si algo no es válido). Con `If-Match`, 409 si otro dispositivo guardó antes |
+| DELETE | `/api/data` | Borra tus datos contables y tu historial de versiones |
+| GET | `/api/data/snapshots` | Historial de versiones: fecha, motivo y tamaño |
+| POST | `/api/data/snapshots` | `{reason: "import"}` guarda una copia antes de importar |
+| POST | `/api/data/snapshots/<id>/restore` | Restaura esa versión; exige `If-Match` y guarda antes la actual |
+| GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en JSON |
+| GET | `/api/diagnose` | Diagnóstico de tus datos, solo lectura |
 | POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
+
+Los importes se escriben con cifras y punto decimal, con dos decimales como máximo y hasta `9999999999999.99`. Exponentes (`1e3`), separadores de miles y cantidades mayores reciben un 400.
 
 ## Mercado {#mercado}
 
@@ -83,7 +91,7 @@ Sesión en cookie `HttpOnly` (`Bearer` solo para el modo archivo local). CORS re
 | Método | Ruta | Descripción |
 |---|---|---|
 | POST | `/api/ping` | `{tab}` latido de pestaña para el autoapagado (sin auth) |
-| GET | `/api/health` | `200 {ok: true, version}` |
-| POST | `/api/telemetry` | Envío de telemetría opt-in (solo conteos, 403 sin consentimiento) |
+| GET | `/api/health` | `200 {ok: true, version, build}` |
+| POST | `/api/telemetry` | Registra el uso de funciones (403 sin consentimiento) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |
-| PUT | `/api/telemetry-consent` | Activa o desactiva (desactivar borra lo acumulado) |
+| PUT | `/api/telemetry-consent` | `{enabled}` activa o desactiva. Desactivar borra lo guardado en tu servidor, no lo ya enviado |

@@ -37,6 +37,11 @@ description: Instalación en macOS, Windows y Linux, primeros pasos y recorrido 
     <p>Estado entre dispositivos, conflictos y trabajo sin conexión.</p>
     <span aria-hidden="true">Ir al apartado →</span>
   </a>
+  <a class="doc-card" href="#telemetria">
+    <h3>Telemetría</h3>
+    <p>Qué se envía si la aceptas, a quién y cómo desactivarla.</p>
+    <span aria-hidden="true">Ir al apartado →</span>
+  </a>
 </div>
 
 ## Instalar en macOS (primera vez) {#instalar-en-macos-primera-vez}
@@ -44,12 +49,12 @@ description: Instalación en macOS, Windows y Linux, primeros pasos y recorrido 
 1. Descarga el `.dmg` de [Releases](https://github.com/emilio-devesa/NeverRed/releases) (vale para Intel y Apple Silicon), ábrelo y arrastra **NeverRed** a **Aplicaciones**.
 2. Haz doble clic en NeverRed. Como la app aún no lleva firma de pago de Apple, macOS la bloquea con el aviso **"No se ha abierto NeverRed.app"**. No es un virus: pulsa **Aceptar**.
 
-   ![Aviso de Gatekeeper](assets/screenshots/NeverRed-MacOS-GateKeeper-Alerta.png)
+   ![Aviso de Gatekeeper]({{ '/assets/screenshots/NeverRed-MacOS-GateKeeper-Alerta.png' | relative_url }})
 3. Abre **Ajustes → Privacidad y seguridad**, baja hasta el apartado de seguridad y verás el aviso del bloqueo con el botón **Abrir igualmente**. Púlsalo y confirma una vez más.
 
-   ![Abrir igualmente en Privacidad y seguridad](assets/screenshots/NeverRed-MacOS-Ajustes-Privacidad-y-seguridad.png)
+   ![Abrir igualmente en Privacidad y seguridad]({{ '/assets/screenshots/NeverRed-MacOS-Ajustes-Privacidad-y-seguridad.png' | relative_url }})
 
-   ![Confirmación](assets/screenshots/NeverRed-MacOS-GateKeeper-Confirmación.png)
+   ![Confirmación]({{ '/assets/screenshots/NeverRed-MacOS-GateKeeper-Confirmación.png' | relative_url }})
 4. La app arranca su servidor y se abre en tu navegador. Solo pasa la primera vez.
 
 A partir de ahí la app abre con normalidad. Las siguientes actualizaciones llegan solas desde la propia app y no necesitan repetir este paso.
@@ -77,7 +82,7 @@ sin pedir contraseña y sin tocar a otros usuarios).
 
 ## La idea en 30 segundos {#la-idea-en-30-segundos}
 
-Cada movimiento se registra **dos veces** por el mismo importe: un **debe** y un **haber**. Ejemplo: cobras 1.500 € → `Debe: Banco 1.500` / `Haber: Sueldos 1.500`. Si algo no cuadra, NeverRed no te deja guardarlo.
+Cada movimiento se registra **dos veces** por el mismo importe: un **debe** y un **haber**. Ejemplo: cobras 1.500 € → `Debe: Banco 1.500` / `Haber: Sueldos 1.500`. Si algo no cuadra, NeverRed no te deja guardarlo. Cada importe admite dos decimales y un máximo de 9.999.999.999.999,99.
 
 ## Inicio {#inicio}
 
@@ -95,7 +100,7 @@ Movimientos y saldo acumulado de cada cuenta, con su naturaleza (**deudora**: Ac
 
 ## Cuentas {#cuentas}
 
-Tu plan de cuentas en 5 familias. Crea, edita o archiva cuentas: archivar oculta la cuenta de los desplegables, pero su saldo sigue contando en todos los informes.
+Tu plan de cuentas en 5 familias. Crea, edita o archiva cuentas: archivar oculta la cuenta de los desplegables, pero su saldo sigue contando en todos los informes. Si editas o duplicas un asiento que usa una cuenta archivada, la conserva y aparece marcada como «archivada».
 
 ## Informes {#informes}
 
@@ -115,13 +120,27 @@ Todo se calcula en tu navegador: nada se guarda ni se envía.
 
 ## Tu cuenta {#tu-cuenta}
 
-En el pie: cambiar contraseña, ver sesiones activas (y cerrar las demás) o eliminar tu cuenta con todos sus datos. ¿Olvidaste la clave? Usa el enlace de recuperación del login.
+En el pie: cambiar contraseña, ver sesiones activas (y cerrar las demás) o eliminar tu cuenta con todos sus datos. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no lo trae configurado: guarda bien tu contraseña y exporta copias.
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 
 La insignia junto a tu correo indica el estado: ✓ sincronizado, ● subiendo, ⚠ revisa. Si editas en dos sitios a la vez, la app te avisa y eliges: recargar esos datos o mantener los tuyos.
 
-Si al entrar el servidor no responde (o se cae la conexión), verás una barra de aviso con dos botones: **Recargar del servidor** y **Trabajar sin conexión**. En ningún caso tus datos se machacan solos: sin tu selección, la app espera y reintenta.
+Si al entrar el servidor no responde (o se cae la conexión), verás una barra de aviso con dos botones: **Recargar del servidor** y **Trabajar sin conexión**. En ningún caso tus datos se machacan solos: sin tu selección, la app espera y reintenta. Si cierras sesión con cambios sin sincronizar, te avisa antes.
+
+## Historial y copias {#historial}
+
+El botón **Historial** de la cabecera muestra las versiones guardadas en el servidor: una automática por hora como máximo, otra al importar y otra antes de restaurar. Puedes descargarlas o restaurarlas. Se conservan las 20 últimas (5 MB por usuario) y **Borrar todo** también las elimina, así que no sustituyen a una copia: exporta tu JSON de vez en cuando.
+
+Si tus datos guardados se dañan, la app lo explica y te ofrece restaurar la última versión válida. Si importas un archivo que no es válido, tus datos no cambian.
+
+## Telemetría (opcional) {#telemetria}
+
+Está **apagada** hasta que la aceptas. Si lo haces, se registra cuántas veces usas cada función y a qué hora, la versión de la app, el sistema operativo y el recuento de envíos. Nunca importes, textos, nombres ni correos.
+
+En los paquetes oficiales esos datos se envían a quien mantiene NeverRed con un identificador aleatorio y fijo de tu instalación: son seudónimos, no anónimos. Desde el código o con Docker no hay receptor y no sale nada de tu servidor.
+
+Puedes cambiarlo en el pie de la app → **Telemetría**. Al desactivarla se borra lo guardado en tu equipo, pero lo ya enviado permanece en el receptor. Desde la 2.9.2 se vuelve a preguntar a quien la había aceptado, porque ahora se explica mejor qué se envía.
 
 ## Cerrar la app (macOS y Windows) {#cerrar-la-app}
 

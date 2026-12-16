@@ -13,7 +13,7 @@ description: Docker, VPS con Python, variables de entorno y copias de seguridad.
       <button class="copy-button" type="button" data-copy-target="snippet-docker">Copiar</button>
     </header>
     <p>La imagen se publica en GHCR con cada release. La base de datos persiste en el volumen <code>neverred-data</code>.</p>
-    <pre id="snippet-docker"><code>docker run -d --name neverred -p 8000:8000 \
+    <pre id="snippet-docker"><code>docker run -d --name neverred -p 127.0.0.1:8000:8000 \
   -v neverred-data:/data --restart unless-stopped \
   ghcr.io/emilio-devesa/neverred:latest</code></pre>
   </article>
@@ -23,14 +23,16 @@ description: Docker, VPS con Python, variables de entorno y copias de seguridad.
       <h3>Servidor propio</h3>
       <button class="copy-button" type="button" data-copy-target="snippet-vps">Copiar</button>
     </header>
-    <p>Arranca el servidor con Python y sírvelo siempre por HTTPS, directamente o detrás de Caddy.</p>
-    <pre id="snippet-vps"><code>python3 backend/server.py --host 0.0.0.0 --port 8000</code></pre>
+    <p>Arranca el servidor con Python y publícalo solo por HTTPS, detrás de Caddy o con TLS directo.</p>
+    <pre id="snippet-vps"><code>python3 backend/server.py --host 127.0.0.1 --port 8000</code></pre>
   </article>
 </div>
 
 ## Docker {#docker}
 
-La imagen la construye y publica el workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.8.0`, con también `:2.8` y `:latest`). También puedes usar el `compose.yaml` incluido: `docker compose up -d --build`. La base de datos persiste en el volumen.
+La imagen la construye y publica el workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.9.2`, con también `:2.9` y `:latest`). También puedes usar el `compose.yaml` incluido: `docker compose up -d --build`. La base de datos persiste en el volumen.
+
+El ejemplo solo escucha en tu equipo. Para acceder desde otro, pon delante un proxy con TLS: no expongas el puerto en claro.
 
 ## VPS clásico {#vps}
 
@@ -51,9 +53,14 @@ Sirve siempre por **HTTPS**: tras Caddy con TLS automático (ejemplo en `Caddyfi
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = apaga el servidor al cerrar la última pestaña (modo `.app` macOS) |
 | `NEVERRED_IDLE_TIMEOUT` | `20` | Segundos sin latidos antes de apagar |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Anti fuerza bruta |
-| `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Correos de recuperación |
+| `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Correos de recuperación. Sin SMTP no se envía ningún enlace |
+| `NEVERRED_DEBUG` | — | `1` = sin SMTP, muestra el enlace de recuperación en la consola. Solo para uso local |
 | `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | Enlaces del correo |
-| `NEVERRED_VERSION` | (de `backend/config.py`, p. ej. `2.6.8`) | Anula la versión que informa `/api/health`; mejor no tocarla |
+| `NEVERRED_VERSION` | (de `backend/config.py`) | Anula la versión que informa `/api/health`; mejor no tocarla |
+
+## Telemetría {#telemetria}
+
+Un servidor arrancado desde el código o con Docker no tiene receptor de telemetría: no envía nada. Los paquetes de escritorio oficiales sí lo traen, pero no contactan con él hasta que alguien de la instalación lo acepta. Más detalles en la [guía de uso]({{ '/guia/' | relative_url }}#telemetria).
 
 ## Copias de seguridad {#copias}
 
@@ -62,3 +69,5 @@ python3 backend/backup.py   # backend/backups/, conserva las 14 últimas
 ```
 
 Automatízala por cron cada noche (ver cabecera del script). La app también exporta JSON manualmente.
+
+El historial de versiones de la app no sustituye a estas copias: vive en la misma base de datos.

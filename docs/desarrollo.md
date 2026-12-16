@@ -35,8 +35,8 @@ description: Estructura del código, pruebas y proceso de release de NeverRed.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>151 tests</h3>
-    <p>106 pruebas de backend y 45 de frontend; el selftest de Windows se ejecuta en su máquina. CI en push a <code>main</code> y en pull requests.</p>
+    <h3>367 tests</h3>
+    <p>236 pruebas de backend, 103 de frontend y 28 del selftest de Windows. CI en push a <code>main</code> y a las ramas de desarrollo, y en pull requests.</p>
   </article>
 </div>
 
@@ -44,42 +44,58 @@ description: Estructura del código, pruebas y proceso de release de NeverRed.
 
 Sin dependencias de terceros: Python stdlib en el backend y JS vainilla en el frontal.
 
-- `app.js` + `lib/contabilidad.js` (lógica pura compartida con los tests)
+- `app.js` (composición y arranque) + `js/` (módulos ES: `core`, `views`, `data` y `ui`) + `lib/contabilidad.js` (lógica pura compartida con los tests)
 - `index.html`, `styles.css`, `icon.svg`, PWA (`manifest.webmanifest`, `sw.js`)
 - `backend/`:
   - `server.py` — API HTTP (Handler, rutas, sesiones) y arranque
-  - `config.py` — rutas, directorios y la **versión única** (ahora `2.8.0`)
+  - `config.py` — rutas, directorios y la **versión única** (ahora `2.9.2`)
   - `schema.py` — conexión SQLite (WAL, FKs), esquema y migraciones
   - `auth.py` — contraseñas (PBKDF2), usuarios y validación
   - `static.py` — lista blanca, ETag/gzip/304, CSP
+  - `money.py`, `integrity.py` — importes exactos en céntimos y diagnóstico de datos
+  - `diagnose_data.py`, `migrate_data.py` — utilidades de revisión y migración
   - `market.py` — proxy Alpha Vantage y caché por símbolo
   - `telemetry.py`, `telemetry_forward.py`, `telemetry_sink.py` — telemetría opt-in (store, envío firmado y dashboard)
   - `backup.py`, `seed_demo.py`, `tests/`
-- `frontend/tests/` — tests node de la lógica pura (contabilidad, mercado, simuladores y SW)
-- `packaging/macos/` (`.app` + `.dmg` universal), `packaging/linux/` (AppImage) y `packaging/update-common.sh` (firma Ed25519, verificación y actualización comunes)
+- `frontend/tests/` — tests node de la lógica, la sincronización, la telemetría, el service worker y la accesibilidad
+- `e2e/` — recorrido en un navegador Chromium real (no forma parte de la app ni del CI)
+- `packaging/macos/` (`.app` + `.dmg` universal), `packaging/linux/` (AppImage), `packaging/windows/` (instalador y ZIP) y `packaging/update-common.sh` (firma Ed25519, verificación y actualización comunes)
 - `Dockerfile`, `compose.yaml`, `Caddyfile`; CI y workflows de release en `.github/workflows/`
 - `docs/ops/` — operación redactada de telemetría y releases (sin secretos)
 
 ## Tests {#tests}
 
 ```bash
-python3 backend/tests/test_server.py               # 48
+python3 backend/tests/test_server.py               # 61
+python3 backend/tests/test_telemetry_forward.py    # 35
+python3 backend/tests/test_snapshots.py            # 21 (historial de versiones)
 python3 backend/tests/test_market.py               # 20
-python3 backend/tests/test_telemetry_forward.py    # 17
+python3 backend/tests/test_integrity.py            # 20
 python3 backend/tests/test_telemetry_pairing.py    # 19
+python3 backend/tests/test_migrate.py              # 19
+python3 backend/tests/test_money.py                # 13
+python3 backend/tests/test_diagnose.py             # 10
+python3 backend/tests/test_docker_context.py       # 6
+python3 backend/tests/test_packaging.py            # 4
+python3 backend/tests/test_docs_env.py             # 3
 python3 backend/tests/test_integration.py          # 2 (integración HTTP)
-node --test frontend/tests/*.test.js               # 45
+python3 backend/tests/test_backup.py               # 2
+python3 backend/tests/test_release_notes.py        # 1
+node --test frontend/tests/*.test.mjs              # 103
+python3 packaging/windows/selftest.py              # 28
 ```
 
-Total: **151 tests** (106 en backend, 45 en frontend; además el selftest de Windows, 28, se ejecuta en su máquina). El glob `*.test.js` es necesario: `node --test frontend/tests/` falla en Node ≥ 22. CI en push a `main` y en PR (`.github/workflows/ci.yml`).
+Total: **367 tests** (236 en backend, 103 en frontend y 28 del selftest de Windows). El glob `*.test.mjs` es necesario: `node --test frontend/tests/` falla en Node ≥ 22. El CI (`.github/workflows/ci.yml`) usa Python 3.12 y Node 20.
 
 ## Releases {#releases}
 
 Cada tag `v*` dispara los workflows de Release (suites completas, imagen Docker en GHCR y notas del `CHANGELOG.md`), macOS DMG, Linux AppImage y Windows:
 
 ```bash
-git tag -a v2.8.0 -m "NeverRed v2.8.0" && git push origin v2.8.0
+git tag -a vX.Y.Z -m "NeverRed vX.Y.Z" && git push origin vX.Y.Z
 ```
+
+Los paquetes salen sin destino de telemetría salvo que se indique `NEVERRED_BUILD_SINK` al compilar; compilar el proyecto por tu cuenta no envía nada a nadie.
 
 Tras publicar, firma los assets (`ssh-keygen -Y sign`, Ed25519) y sube sus `.sig` a la Release: sin firma la app no instala actualizaciones (falla cerrado). El procedimiento completo está en `docs/ops/releases.md` del repositorio.
 
