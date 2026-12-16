@@ -189,12 +189,18 @@ def sign_envelope(priv_path, canonical):
         shutil.rmtree(tmpd, ignore_errors=True)
 
 
-def _post_json(url, payload, timeout=15):
+def has_consent(con):
+    """True si algún usuario de esta instalación ha activado la telemetría."""
+    return con.execute("SELECT 1 FROM telemetry_consent WHERE enabled = 1"
+                       " LIMIT 1").fetchone() is not None
+
+
+def _post_json(url, payload, timeout=15, headers=None):
     """(código|None, dict)."""
     try:
         req = urllib.request.Request(
             url, data=json.dumps(payload).encode(), method="POST",
-            headers={"Content-Type": "application/json"})
+            headers=dict({"Content-Type": "application/json"}, **(headers or {})))
         with urllib.request.urlopen(req, timeout=timeout) as r:
             try:
                 return r.status, json.loads(r.read().decode() or "{}")
@@ -225,6 +231,23 @@ def _backoff(con, st, now, max_delay):
     return fails, delay
 
 
+# El receptor ha leído el lote y no lo acepta: repetirlo daría lo mismo y
+# dejaría bloqueados los siguientes (D-57). El resto de fallos son pasajeros.
+REJECTED = (400, 413)
+
+
+def _discard(con, max_id, now, cfg, code, status):
+    """Descarta un lote rechazado: avanza el cursor y lo deja anotado."""
+    print("[neverred] el receptor rechazó un lote (http %s): se descarta y se"
+          " sigue con los siguientes." % code)
+    con.execute("UPDATE telemetry_forward SET last_id = ?, watermark = ?, "
+                "fails = 0, next_retry = ?, total_fails = total_fails + 1"
+                " WHERE id = 1", (max_id, now, now + cfg.every))
+    con.commit()
+    status.update(pending=0, discarded=True, fails=0, next_retry_in=cfg.every)
+    return status
+
+
 def _forward_legacy(con, install_id, version, cfg, status, st, now):
     """Comportamiento histórico con bearer compartido (transición)."""
     status["enroll"] = "legacy"
@@ -237,22 +260,16 @@ def _forward_legacy(con, install_id, version, cfg, status, st, now):
     # El intento cuenta antes de enviar: lo que viaja ya incluye este envío.
     con.execute("UPDATE telemetry_forward SET total_sends = total_sends + 1 WHERE id = 1")
     con.commit()
-    body = json.dumps({"install_id": install_id, "version": version,
-                       "platform": cfg.platform,
-                       "client_stats": {"total_sends": st["total_sends"] + 1,
-                                        "total_fails": st["total_fails"]},
-                       "aggregates": aggs}).encode()
-    req = urllib.request.Request(
-        cfg.sink + "/api/telemetry-ingest", data=body, method="POST",
-        headers={"Content-Type": "application/json",
-                 "Authorization": "Bearer " + cfg.token})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            ok = r.status == 200
-    except Exception as e:
-        print("[neverred] forward fallido (%s); reintento con backoff." % e)
-        ok = False
-    if ok:
+    payload = {"install_id": install_id, "version": version,
+               "platform": cfg.platform,
+               "client_stats": {"total_sends": st["total_sends"] + 1,
+                                "total_fails": st["total_fails"]},
+               "aggregates": aggs}
+    code, _ = _post_json(cfg.sink + "/api/telemetry-ingest", payload,
+                         headers={"Authorization": "Bearer " + cfg.token})
+    if code in REJECTED:
+        return _discard(con, max_id, now, cfg, code, status)
+    if code == 200:
         con.execute("UPDATE telemetry_forward SET last_id = ?, watermark = ?, "
                     "last_ok = ?, fails = 0, next_retry = ? WHERE id = 1",
                     (max_id, now, now, now + cfg.every))
@@ -260,6 +277,7 @@ def _forward_legacy(con, install_id, version, cfg, status, st, now):
         status.update(pending=0, sent=True, last_ok=now, fails=0,
                       next_retry_in=cfg.every)
     else:
+        print("[neverred] forward fallido (http %s); reintento con backoff." % code)
         fails, delay = _backoff(con, st, now, cfg.max_delay)
         status.update(fails=fails, next_retry_in=delay)
     return status
@@ -271,6 +289,10 @@ def forward_once(con, install_id, version, cfg, key_dir, force=False):
     Sin token: emparejamiento asimétrico (genera clave, enrola, envía
     firmado cuando el coordinador aprueba). Lo no aprobado se queda en
     local tras el watermark: nada se pierde.
+
+    Sin el consentimiento de ningún usuario no hay identidad, clave ni
+    tráfico, tampoco con `force` (S-15). `install_id` puede ser una función,
+    para no crear el identificador hasta que haga falta.
     """
     st = forward_state(con)
     now = int(time.time())
@@ -278,8 +300,11 @@ def forward_once(con, install_id, version, cfg, key_dir, force=False):
               "enrolled": False, "enroll": "none",
               "last_ok": st["last_ok"], "fails": st["fails"],
               "next_retry_in": max(0, st["next_retry"] - now)}
-    if not cfg.sink:
+    status["consent"] = has_consent(con)
+    if not cfg.sink or not status["consent"]:
         return status
+    if callable(install_id):
+        install_id = install_id()
     if not force and now < st["next_retry"]:
         return status
     if cfg.token:
@@ -327,6 +352,8 @@ def forward_once(con, install_id, version, cfg, key_dir, force=False):
         status.update(pending=0, sent=True, last_ok=now, fails=0,
                       next_retry_in=cfg.every)
         return status
+    if code in REJECTED:
+        return _discard(con, max_id, now, cfg, code, status)
     if code == 403 and isinstance(resp, dict) and resp.get("enroll") in (
             "required", "pending", "approved", "rejected"):
         new = "none" if resp["enroll"] == "required" else resp["enroll"]
@@ -348,7 +375,7 @@ def forward_loop(db_fn, install_id_fn, version, cfg_fn, key_dir_fn):
             if cfg_fn().sink:
                 con = db_fn()
                 try:
-                    forward_once(con, install_id_fn(), version, cfg_fn(),
+                    forward_once(con, install_id_fn, version, cfg_fn(),
                                  key_dir_fn())
                 finally:
                     con.close()

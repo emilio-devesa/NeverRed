@@ -32,11 +32,23 @@ Ubicaciones habituales:
 - Linux: `~/.local/share/NeverRed/telemetry.conf`
 - Manual: junto a `NEVERRED_DB`
 
-Sin destino configurado no sale nada del servidor.
+Sin destino configurado no sale nada del servidor. Con destino, tampoco hasta
+que al menos un usuario da su consentimiento: antes no se crean `install.id` ni
+la clave, ni se contacta con el receptor. Si se retira el último
+consentimiento, los envíos cesan; lo ya recibido permanece en el monitor.
+
+`CONSENT_NOTICE` (`backend/schema.py`) es la versión del texto de
+consentimiento. Al subirla, quien aceptó uno anterior vuelve a ser preguntado:
+hasta que responda no se registra ni se envía nada suyo, y se borran de la BD
+local sus eventos. Quien había dicho que no, no vuelve a ser preguntado.
+
+Un `400` o `413` del receptor es definitivo: el lote se descarta, se anota en
+el registro y el cursor avanza. El resto de fallos se reintenta con espera
+creciente.
 
 ## Emparejamiento asimétrico
 
-- Primera ejecución con destino y sin token: la app genera
+- Primer envío con consentimiento, con destino y sin token: la app genera
   `telemetry-key[.pub]` (Ed25519 con `ssh-keygen`, permisos `600`) junto a la
   BD y se enrola sola.
 - Sin aprobar, el monitor responde `pending` y la app retiene los agregados
@@ -95,7 +107,7 @@ loopback y `Origin`/`Referer` propio si el navegador los envía.
 {
   "format": "neverred-sink",
   "format_version": 1,
-  "panel_version": "2.9.1",
+  "panel_version": "2.9.2",
   "exported_at": "2026-12-14T18:30:00Z",
   "counts": {"batches": 1, "identities": 1, "stats": 1},
   "batches": [{"install_id": "...", "day": "2026-12-13", "hour": "10",
