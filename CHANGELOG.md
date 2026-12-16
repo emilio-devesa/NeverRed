@@ -1,5 +1,76 @@
 # NeverRed — Historial de cambios
 
+## v2.10.0 — importaciones seguras, cifras exactas y mercado sin sorpresas
+Corrige 28 de los 29 fallos que quedaban pendientes de la auditoría; el otro
+(W-08) solo afectaba si `main` pasaba a ser la app nativa. No cambia el formato
+de los datos (`schema_version: 2`) y las exportaciones siguen siendo
+intercambiables con la 2.9.1.
+
+**Qué notarás al actualizar:**
+
+- **Balance de un mes:** incluye todo lo anterior a ese mes, no solo sus
+  movimientos. Las cifras de un mes pasado cambian respecto a la 2.9.x (D-41).
+- **Simulador de préstamos:** el total es exactamente el capital más los
+  intereses del cuadro. Puede variar unos céntimos (D-64).
+- **Importar** una copia necesita conexión con el servidor: sin ella no se puede
+  guardar antes una copia de lo que tienes (D-51).
+- **Extractos del banco:** las filas dudosas se descartan y se explican, en vez
+  de importarse con una cifra adivinada (D-47).
+- **Datos antiguos** que las reglas actuales no admiten se corrigen al entrar,
+  con un aviso y sin tocar ningún importe (D-63).
+- **Aviso de copia:** quien nunca ha exportado en una cuenta creada antes de la
+  2.10.0 puede tardar hasta 30 días en verlo, porque el alta anotaba una
+  exportación que no existió (D-55).
+
+**Cifras e informes**
+
+- «Hoy» y los meses usan la zona horaria de tu equipo, no UTC (D-42).
+- Los asientos del mismo día salen siempre en el orden en que se crearon
+  (D-43).
+- Los presupuestos avisan con el porcentaje exacto, igual en Inicio y en
+  Informes (D-44). No admiten límites negativos ni con más de dos decimales, y se
+  quitan si la cuenta deja de ser de gasto (D-45).
+- Generar los recurrentes dos veces, o con el reloj atrasado, no los duplica
+  (D-40).
+- Las cuentas archivadas se ven y se pueden restaurar (D-46).
+- Un asiento antiguo sin descripción ya no rompe la búsqueda (D-63).
+
+**Importar y exportar**
+
+- **Copias:** antes de sustituir nada se enseña un resumen y se pide
+  confirmación; se conserva la divisa, se exige la unidad de los importes y cada
+  fallo tiene su mensaje (D-50 a D-53, S-19).
+- **CSV del banco:** se reconocen la codificación, el separador, las columnas y
+  los formatos de importe y fecha. Los posibles duplicados salen sin marcar
+  (D-47, D-48, D-49).
+- **Balance en CSV:** lleva coma decimal y marca de codificación, como espera
+  una hoja de cálculo en español (D-54), y un texto que empiece por `=` no se
+  ejecuta como fórmula (S-14).
+
+**Mercado y simuladores**
+
+- Cada fallo de Alpha Vantage dice su causa: clave, símbolo, plan de pago,
+  límite por minuto, cuota diaria o conexión (D-58). Los precios que no son
+  mayores que cero se ignoran (D-59).
+- Todos los valores caducados se renuevan, de uno en uno (D-60), y lo que falla
+  se puede reintentar o quitar. Máximo: 20 valores; quien tenga más los conserva
+  (D-61).
+- Los simuladores piden el interés en vez de suponer un 0 % y avisan si el
+  resultado es desmedido (D-64).
+
+**Uso**
+
+- Gráficos con colores que se distinguen con daltonismo: ingresos en azul y
+  gastos en naranja. Desde la sexta cuenta se agrupan como «Otras cuentas»
+  (U-09).
+- La bienvenida solo aparece la primera vez (U-08).
+- «↻ Mensual» avisa si la plantilla ya existe, el límite de un presupuesto usa tu
+  divisa y eliminar la cuenta solo culpa a la contraseña si es la causa (U-10).
+- Este historial recupera las 22 versiones que faltaban (W-07).
+
+- **Tests:** backend 243, frontal 173 y selftest de Windows 28: **444 en
+  total**, todas en verde.
+
 ## v2.9.2 — guardado fiable, privacidad de la telemetría y cuentas archivadas
 Publicado el 2026-12-16. Versión de mantenimiento que corrige 22 fallos de
 pérdida de datos, seguridad y privacidad. No cambia el formato de los datos

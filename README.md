@@ -215,16 +215,21 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 - **Informes**: balance general y PyG lado a lado, evolución diaria de activos
   y pasivos (con gráficas plegables), balance de comprobación (con CSV).
 - **Herramientas**: Mercado (gráficas de tickers con tu clave gratuita de
-  Alpha Vantage y cuota visible; reordenables arrastrando o con ↑/↓),
+  Alpha Vantage y cuota visible; hasta 20, reordenables arrastrando
+  o con ↑/↓),
   simulador de préstamos y simulador de rendimientos.
 - **Panel**: patrimonio neto, ecuación fundamental en vivo, gráfico ingresos vs gastos 6 meses, accesos rápidos (sueldo, gasto, transferencia).
 - **Presupuestos**: límite mensual por gasto con avisos al 80 % y al superar.
 - **Recurrentes**: plantillas mensuales (nómina, alquiler) con generación sin duplicados.
-- **Importar CSV** del banco (`fecha;descripción;importe`) como asientos cuadrados.
+- **Importar CSV** del banco como asientos cuadrados: reconoce separador,
+  codificación y columnas, y antes de guardar enseña los totales, las filas que
+  no entiende y los posibles duplicados (sin marcar).
 - **PWA**: instalable y carcasa offline (la API necesita red).
 - **Tus datos**: viven en la base de datos del servidor y se sincronizan con
   una caché local por usuario. Exporta/importa JSON para copia o traslado
-  (la app te avisa si llevas más de 30 días sin exportar).
+  (la app te avisa si llevas más de 30 días sin exportar). Importar muestra un
+  resumen, pide confirmación y exige poder guardar antes una copia, así que
+  necesita conexión con el servidor.
 - **Historial de versiones**: el servidor guarda copias del estado anterior
   (una automática por hora como máximo, otra al importar y otra antes de
   restaurar). Desde la cabecera puedes descargarlas o restaurarlas con
@@ -233,7 +238,8 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 - **Accesibilidad**: objetivo WCAG 2.1 AAA en los pares de contraste críticos
   (7:1 para texto), foco visible y atrapado en diálogos, enlace de salto,
   pestañas y modales con patrón ARIA, errores anunciados con `aria-invalid`,
-  tablas con cabeceras `scope` y alternativa textual a los gráficos.
+  tablas con cabeceras `scope` y alternativa textual a los gráficos. Los
+  colores de los gráficos se distinguen con los tipos habituales de daltonismo.
 
 ## Capturas
 
@@ -413,7 +419,7 @@ Exportar JSON manual. Tests:
 
 ```bash
 python3 backend/tests/test_server.py   # backend: 61 tests (solo stdlib)
-python3 backend/tests/test_market.py    # mercado: 20 tests (sin red, con mock)
+python3 backend/tests/test_market.py    # mercado: 25 tests (sin red, con mock)
 python3 backend/tests/test_telemetry_forward.py   # forward: 35 tests
 python3 backend/tests/test_telemetry_pairing.py   # emparejamiento: 19 tests
 python3 backend/tests/test_integration.py   # integración HTTP: 2 tests
@@ -421,12 +427,12 @@ python3 backend/tests/test_money.py     # céntimos y formato de datos: 13 tests
 python3 backend/tests/test_integrity.py # diagnóstico de datos: 20 tests
 python3 backend/tests/test_diagnose.py  # CLI de diagnóstico: 10 tests
 python3 backend/tests/test_migrate.py   # migración y copia previa: 19 tests
-python3 backend/tests/test_snapshots.py # historial de versiones: 21 tests
+python3 backend/tests/test_snapshots.py # historial de versiones: 22 tests
 python3 backend/tests/test_packaging.py # empaquetados con todos los módulos y destino de telemetría: 4 tests
-node --test frontend/tests/*.test.mjs   # frontal: 103 tests ESM (contabilidad, mercado, simuladores, SW, carcasa, historial y accesibilidad; sin dependencias)
+node --test frontend/tests/*.test.mjs   # frontal: 173 tests ESM (contabilidad, importaciones, mercado, simuladores, SW, carcasa, historial y accesibilidad; sin dependencias)
 ```
 
-Total: **339** (236 backend + 103 frontal). Además el selftest de Windows (28) corre en su máquina.
+Total: **416** (243 backend + 173 frontal). Además el selftest de Windows (28) corre en su máquina.
 
 ## Releases (automáticas con GitHub Actions)
 
