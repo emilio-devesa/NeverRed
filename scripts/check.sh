@@ -20,6 +20,10 @@ step "Estilo"
 xcrun swift-format lint --strict --recursive --configuration .swift-format \
   Apps NeverRedKit/Package.swift NeverRedKit/Sources NeverRedKit/Tests
 
+step "Icono"
+# Xcode no admite enlaces en un .icon, así que cada app tiene su copia.
+diff -r Apps/iOS/AppIcon.icon Apps/macOS/AppIcon.icon
+
 step "Pruebas en Mac"
 xcodebuild test -quiet -project NeverRed.xcodeproj -scheme NeverRed-macOS \
   -destination 'platform=macOS,arch=arm64'
@@ -34,19 +38,7 @@ xcodebuild build -quiet -project NeverRed.xcodeproj -scheme NeverRed-macOS \
   -derivedDataPath "$build"
 
 step "Permisos de la app de Mac"
-app="$build/Build/Products/Release/NeverRed.app"
-codesign --verify --strict "$app"
-# Uno por línea y ordenados: plutil no los devuelve siempre en el mismo orden.
-granted="$(codesign -d --entitlements - --xml "$app" 2>/dev/null |
-  plutil -convert json -o - - | tr -d '{}' | tr ',' '\n' | sort)"
-# Solo el aislamiento, los archivos que elige el usuario y conexiones salientes.
-expected='"com.apple.security.app-sandbox":true
-"com.apple.security.files.user-selected.read-write":true
-"com.apple.security.network.client":true'
-if [ "$granted" != "$expected" ]; then
-  printf 'Permisos inesperados: %s\n' "$granted" >&2
-  exit 1
-fi
+scripts/verify-mac-app.sh "$build/Build/Products/Release/NeverRed.app"
 
 step "Compilación de publicación para iPhone (sin firmar)"
 xcodebuild build -quiet -project NeverRed.xcodeproj -scheme NeverRed-iOS \

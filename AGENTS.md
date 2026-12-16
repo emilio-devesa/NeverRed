@@ -47,7 +47,9 @@ The rewrite specification is `~/Desktop/NeverRed/NeverRed-v3.0.0.md`, outside th
   - `NeverRedMarket`: Alpha Vantage client, downloaded prices, quota and the user's key. `MarketStore` is the only code that touches those files.
   - `NeverRedTelemetry`: consent, hourly counts, identity, signing and sending. `TelemetryStore` is the only code that touches those files.
   - `NeverRedUI`: SwiftUI views, the String Catalog and the privacy manifest.
+- `Apps/iOS/AppIcon.icon`, `Apps/macOS/AppIcon.icon`: the same icon twice, because Xcode does not accept links. Edit one with Icon Composer and copy it to the other folder.
 - `scripts/check.sh`: complete local check (see section 9).
+- `scripts/build-dmg.sh`: builds the DMG and its SHA-256 checksum in `build/`. It publishes nothing. It uses `scripts/verify-mac-app.sh`, which checks the signature and the entitlements.
 - `scripts/generate-fixtures.sh`: regenerates the parity cases in the `Fixtures` folders of `NeverRedCoreTests`, `NeverRedStoreTests`, `NeverRedMarketTests` and `NeverRedTelemetryTests` by running the 2.9.1 code from the `v2.9.1` tag. It needs Node.js, Python 3 and Xcode.
 
 ### Product decisions
@@ -165,6 +167,17 @@ Approved on 2026-12-15 and 2026-12-16 with phase F5. Do not change them without 
 - **Key:** on the iPhone, in the Keychain as an item that stays on the device. On the Mac, in a private file (`0600`) excluded from Time Machine, like the Alpha Vantage key.
 - **Storage:** in `Telemetry/`, next to `Ledger/`. It is not in the export, the snapshots or the device backup.
 - **Privacy manifest:** `PrivacyInfo.xcprivacy` declares this data and the system APIs that need a reason. Update it when either changes.
+
+### Distribution decisions
+
+Approved on 2026-12-16 with phase F7. Do not change them without approval.
+
+- **Version:** 3.0.0, published as a pre-release.
+- **Tag:** `native-vX.Y.Z`. The `v*` tags belong to 2.9.1 and run its workflows.
+- **DMG:** always built from a commit, never from the working copy, with `xcodebuild archive`. A normal build contains paths of the computer, including the user name.
+- **Signature:** ad hoc. On macOS 27.3 Gatekeeper classifies the app as `NotDeveloperID`, not as damaged.
+- **Icon:** the one of 2.9.1, adapted.
+- **Publishing:** manual, with the steps in `docs/ops/releases.md`, and only with explicit authorization.
 
 ### Intentional differences from 2.9.1
 
@@ -598,7 +611,7 @@ Real user data must never be used as a disposable test environment.
 - Update the README and the documentation website when implementation changes affect installation, usage, data format, security, privacy or releases.
 - The documentation website is maintained in the `gh-pages` branch, under `docs/`. It still describes 2.9.1; keep the native app and the frozen version clearly separated.
 - Keep documentation consistent with actual behavior. Do not document planned features as implemented.
-- Update `CHANGELOG.md` when appropriate, using the format and language of the one in `legacy`. This branch does not have one yet.
+- Update `CHANGELOG.md` when appropriate, using the format and language of the one in `legacy`.
 - Preserve existing documentation conventions and language.
 - Record relevant implementation decisions and their rationale so future work does not accidentally reverse them.
 - Keep the audit report updated with files changed, tests performed, remaining risks and manual verification requirements. Do not remove historical findings or decisions merely to make the report appear complete.
@@ -633,7 +646,8 @@ The version-related locations are:
 
 - `Config/Shared.xcconfig`, `MARKETING_VERSION`: the public version of both apps.
 - `Config/Shared.xcconfig`, `CURRENT_PROJECT_VERSION`: the build number, which must increase with every published build.
-- `CHANGELOG.md`, once it exists: a new entry in the 2.9.1 format (`## vX.Y.Z — summary`).
+- `CHANGELOG.md`: a new entry in the 2.9.1 format (`## vX.Y.Z — summary`).
+- `README.md`: the name and the link of the DMG.
 - `schema_version`: identifies the data format, not the app version. Change it only when the format changes.
 
 Also inspect CI and release workflows, documentation and any other reference found with a repository-wide search. Inspect the purpose of each occurrence before deciding whether it needs to change.
@@ -649,7 +663,7 @@ Before modifying version references:
 
 After applying it, verify that no unintended stale version references remain. Do not blindly change test fixtures or historical documentation.
 
-Do not create a Git tag, upload a build, publish a release or trigger release workflows unless explicitly requested. The workflows in `legacy` run on `v*` tags and belong to the Python/web version: agree on the tag scheme of the native app before creating its first tag.
+Do not create a Git tag, upload a build, publish a release or trigger release workflows unless explicitly requested. The workflows in `legacy` run on `v*` tags and belong to the Python/web version: native releases use `native-vX.Y.Z`.
 
 Before any release-related Git operation, inspect the relevant workflow configuration and explain its effects. A version bump does not authorize creating a tag, pushing, publishing or signing release assets.
 
