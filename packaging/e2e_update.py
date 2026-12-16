@@ -279,8 +279,11 @@ def windows(release, src, key, wrong_key):
             return subprocess.Popen(start, env=dict(env, **extra), cwd=str(WORK))
 
         def stop():
+            # Cerrarlo antes de que el lanzador lo confirme parecería un fallo.
             pid = data / "server.pid"
-            if suffix and pid.exists():
+            until(lambda: pid.exists() and "arrancado pid=%s " % pid.read_text() in
+                  (data / "update.log").read_text(encoding="utf-8", errors="replace"), "arranque confirmado", 30)
+            if suffix:
                 subprocess.run(["taskkill", "/F", "/T", "/PID", pid.read_text().strip()],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             subprocess.run(["taskkill", "/F", "/T", "/IM", "NeverRed.exe"],
