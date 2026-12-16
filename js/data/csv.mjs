@@ -27,7 +27,9 @@ export function decodeCsv(buffer) {
   if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(buffer);
   if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(buffer);
   try { return new TextDecoder('utf-8', { fatal: true }).decode(buffer); }
-  catch { return new TextDecoder('windows-1252').decode(buffer); }
+  // `stream` no cambia nada en una codificación de un byte, pero evita un atajo
+  // de Node 20 que la lee como Latin-1 y pierde el «€».
+  catch { return new TextDecoder('windows-1252').decode(buffer, { stream: true }); }
 }
 
 /** Separa filas y columnas respetando las comillas. Cada celda recuerda si
