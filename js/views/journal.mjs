@@ -122,9 +122,11 @@ export function createJournalView(ctx) {
     });
   }
 
+  /** Las archivadas no se ofrecen, salvo la que ya usa la línea: sin ella, el
+   *  selector elegiría la primera y cambiaría la cuenta sin avisar (D-39). */
   function accountOptions(selected) {
-    return ctx.state.accounts.filter(a => !a.archived).map(a =>
-      `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${ctx.esc(a.code + ' · ' + a.name + ' (' + a.type + ')')}</option>`).join('');
+    return ctx.state.accounts.filter(a => !a.archived || a.id === selected).map(a =>
+      `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${ctx.esc(a.code + ' · ' + a.name + ' (' + a.type + (a.archived ? ', archivada' : '') + ')')}</option>`).join('');
   }
 
   function firstOf(type) { return ctx.state.accounts.find(a => a.type === type && !a.archived)?.id || ''; }
@@ -270,7 +272,8 @@ export function createJournalView(ctx) {
         setFieldError(err, AMOUNT_HELP);
         return;
       }
-      const lines = rawLines.filter(l => l.accountId && (l.debit > 0 || l.credit > 0));
+      const lines = rawLines.filter(l => l.accountId && (l.debit > 0 || l.credit > 0))
+        .map(({ accountId, debit, credit }) => ({ accountId, debit, credit })); // sin `invalid`, que es del formulario
       if (!isCalendarDate(date)) { setFieldError(err, 'La fecha del asiento no es válida.'); return; }
       if (!desc) { setFieldError(err, 'Pon una descripción al asiento.'); return; }
       if (lines.length < 2) { setFieldError(err, 'La partida doble exige al menos 2 líneas con importe.'); return; }

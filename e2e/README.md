@@ -31,6 +31,8 @@ Con una base de datos temporal y un servidor real:
 10. Telemetría e importes (2.9.2, fase 2): el interruptor no cambia si el
     servidor falla y un importe guardado por encima del máximo se señala al
     entrar.
+11. Cuentas archivadas (`D-39`): editar o duplicar un asiento conserva sus
+    cuentas y un asiento nuevo no las ofrece.
 
 ## Requisitos
 

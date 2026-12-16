@@ -427,6 +427,37 @@ async function savingScenarios(cdp, app, dataDir) {
   cdp.errors = cdp.errors.filter(text => !/status of (401|409|500)/.test(text));
 }
 
+/** D-39: editar o duplicar un asiento conserva sus cuentas archivadas. */
+async function archivedScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  const synced = () => cdp.waitFor(
+    'document.getElementById("syncBadge").textContent === "✓ sincronizado"', 'sincronizado', 20000);
+  const onServer = () => js('fetch("/api/data").then(r => r.json()).then(d => d.data)');
+  const original = (await onServer()).entries.find(e => e.lines.length === 3);
+  const [line] = original.lines.filter(l => l.credit > 0);
+  await js(`document.getElementById('tab-cuentas').click();
+    document.querySelector('[data-acc-del="${line.accountId}"]').click();
+    document.getElementById('tab-diario').click()`);
+  await synced();
+  assert((await onServer()).accounts.find(a => a.id === line.accountId).archived, 'la cuenta no se archivó');
+
+  const amounts = e => JSON.stringify(e.lines.map(l => [l.accountId, l.debit, l.credit]));
+  const options = () => js(`[...document.querySelectorAll('#entryLines option[value="${line.accountId}"]')].map(o => o.textContent)`);
+  for (const [action, desc] of [['edit', 'Solo cambia el texto'], ['dupe', 'Copia con archivada']]) {
+    await js(`document.querySelector('[data-${action}="${original.id}"]').click()`);
+    const shown = await options();
+    assert(shown.length === 1 && shown[0].includes('archivada'), `la cuenta archivada no se señala al usar ${action}`);
+    await js(`document.getElementById('entryDesc').value = '${desc}'; document.getElementById('btnSaveEntry').click()`);
+    await synced();
+    const saved = (await onServer()).entries.find(e => e.desc === desc);
+    assert(saved && amounts(saved) === amounts(original), `${action} cambió cuentas o importes`);
+    assert(!saved.lines.some(l => 'invalid' in l), `${action} guardó un campo interno del formulario`);
+  }
+  await js('document.getElementById("btnNewEntry").click()');
+  assert((await options()).length === 0, 'un asiento nuevo ofrece la cuenta archivada');
+  await js('document.getElementById("btnCancelEntry").click()');
+}
+
 /** Telemetría e importes fuera de límites (2.9.2, fase 2). */
 async function privacyScenarios(cdp, dataDir) {
   const js = expr => cdp.evaluate(expr);
@@ -675,6 +706,7 @@ async function run() {
       'el diario refleja la versión restaurada');
 
     await savingScenarios(cdp, app, dataDir);
+    await archivedScenario(cdp);
     await privacyScenarios(cdp, dataDir);
 
     // Salida: vuelve el acceso, el fondo queda inerte y el foco entra dentro.
