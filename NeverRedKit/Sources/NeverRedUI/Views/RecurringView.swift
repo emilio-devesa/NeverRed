@@ -12,7 +12,7 @@ struct RecurringLink: View {
             } trailing: {
                 let pending = model.ledger.pendingTemplates(in: model.today.month).count
                 if pending > 0 {
-                    Text(.recurringPending(count: pending)).foregroundStyle(.secondary)
+                    Text(.recurringPending(count: pending)).secondaryText()
                 }
             }
         }
@@ -34,6 +34,7 @@ struct RecurringView: View {
                     Label(.recurringEmpty, systemImage: "repeat")
                 } description: {
                     Text(.recurringEmptyHelp)
+                        .secondaryText()
                 }
             } else {
                 Section {
@@ -47,9 +48,10 @@ struct RecurringView: View {
                         .accessibilityIdentifier("recurring.generate")
                     }
                 } header: {
-                    Text(verbatim: model.today.month.formatted())
+                    Text(verbatim: model.today.month.formatted()).secondaryText()
                 } footer: {
                     Text(.recurringGenerateHelp)
+                        .secondaryText()
                 }
                 Section {
                     ForEach(templates) { template in
@@ -59,6 +61,9 @@ struct RecurringView: View {
             }
         }
         .navigationTitle(Text(.recurringTitle))
+        #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+        #endif
         .alert(
             Text(.recurringTitle),
             isPresented: Binding {
@@ -105,7 +110,7 @@ private struct TemplateRow: View {
                 Text(status)
             }
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .secondaryText()
         }
         .accessibilityElement(children: .combine)
         .contextMenu { removeButton }
@@ -130,7 +135,7 @@ private struct TemplateRow: View {
     // Sin `role: .destructive`: quitaría la fila antes de confirmar.
     private var removeButton: some View {
         Button(.recurringRemove, systemImage: "trash") { isConfirming = true }
-            .tint(.red)
+            .tint(.dangerFill)
     }
 
     private func remove() {

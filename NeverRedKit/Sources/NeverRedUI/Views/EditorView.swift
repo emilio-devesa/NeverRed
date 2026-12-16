@@ -60,12 +60,11 @@ private struct QuickEntryView: View {
                 )
                 .focused($isAmountFocused)
                 .accessibilityIdentifier("quick.amount")
-                TextField(
-                    text: $draft.description, prompt: Text(.entryDescriptionExample)
-                ) {
-                    Text(.entryDescription)
-                }
-                .accessibilityIdentifier("entry.description")
+                NamedField(
+                    title: .entryDescription, text: $draft.description,
+                    identifier: "entry.description",
+                    example: .entryDescriptionExample
+                )
             }
             Section {
                 AccountPicker(
@@ -129,12 +128,11 @@ private struct EntryView: View {
         Form {
             Section {
                 DayPicker(title: .entryDate, day: $draft.day)
-                TextField(
-                    text: $draft.description, prompt: Text(.entryDescriptionExample)
-                ) {
-                    Text(.entryDescription)
-                }
-                .accessibilityIdentifier("entry.description")
+                NamedField(
+                    title: .entryDescription, text: $draft.description,
+                    identifier: "entry.description",
+                    example: .entryDescriptionExample
+                )
             }
             ForEach($draft.lines) { $line in
                 Section {
@@ -142,7 +140,7 @@ private struct EntryView: View {
                         draft.lines.removeAll { $0.id == line.id }
                     }
                 } header: {
-                    Text(.entryLine(number: position(of: line)))
+                    Text(.entryLine(number: position(of: line))).secondaryText()
                 }
             }
             Section {
@@ -154,7 +152,7 @@ private struct EntryView: View {
                 TotalRow(title: .entryDebit, total: draft.total(.debit))
                 TotalRow(title: .entryCredit, total: draft.total(.credit))
             } header: {
-                Text(.entryTotals)
+                Text(.entryTotals).secondaryText()
             }
         }
         .modifier(
@@ -190,6 +188,7 @@ private struct LineFields: View {
         AmountField(title: .entryAmount, text: $line.amount, currency: model.document.currency)
             .accessibilityIdentifier("entry.amount")
         Button(.entryRemoveLine, systemImage: "minus.circle", role: .destructive, action: remove)
+            .foregroundStyle(Color.danger)
     }
 }
 
@@ -203,6 +202,7 @@ private struct TotalRow: View {
         LabeledContent {
             Text(verbatim: total?.formatted(model.document.currency) ?? "—")
                 .monospacedDigit()
+                .secondaryText()
         } label: {
             Text(title)
         }

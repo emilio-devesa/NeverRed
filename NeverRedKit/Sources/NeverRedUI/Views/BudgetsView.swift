@@ -18,13 +18,17 @@ struct BudgetsView: View {
                         BudgetRow(status: status, title: nil)
                     }
                 } header: {
-                    Text(verbatim: model.today.month.formatted())
+                    Text(verbatim: model.today.month.formatted()).secondaryText()
                 } footer: {
                     Text(.budgetHelp)
+                        .secondaryText()
                 }
             }
         }
         .navigationTitle(Text(.budgetTitle))
+        #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+        #endif
     }
 }
 
@@ -57,7 +61,7 @@ struct BudgetRow: View {
                 }
                 BudgetLevelText(status: status)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .secondaryText()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
@@ -104,9 +108,9 @@ private struct BudgetLevelText: View {
 extension BudgetStatus.Level {
     fileprivate var tint: Color {
         switch self {
-        case .unlimited, .normal: .accentColor
-        case .warning: .orange
-        case .exceeded: .red
+        case .unlimited, .normal: .action
+        case .warning: .expenses
+        case .exceeded: .danger
         }
     }
 }
@@ -124,7 +128,7 @@ struct BudgetAlerts: View {
                 }
                 Button(.budgetAll) { model.navigator.showBudgets() }
             } header: {
-                Text(.budgetAlerts)
+                Text(.budgetAlerts).secondaryText()
             }
         }
     }
@@ -147,9 +151,10 @@ struct BudgetForm: View {
                 .focused($isAmountFocused)
                 .accessibilityIdentifier("budget.limit")
             } header: {
-                Text(verbatim: account.title)
+                Text(verbatim: account.title).secondaryText()
             } footer: {
                 Text(.budgetLimitHelp)
+                    .secondaryText()
             }
         }
         .modifier(

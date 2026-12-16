@@ -33,9 +33,10 @@ struct ReportsView: View {
             AmountRow(.reportExpenses, totals[.expense])
             AmountRow(.reportResult, totals.result).fontWeight(.semibold)
         } header: {
-            Text(.reportResults)
+            Text(.reportResults).secondaryText()
         } footer: {
             Text(totals.resultMessage)
+                .secondaryText()
         }
     }
 
@@ -47,14 +48,18 @@ struct ReportsView: View {
             AmountRow(.reportEquity, totals[.equity])
             AmountRow(.reportCumulative, totals.result)
         } header: {
-            if let month {
-                Text(.reportBalanceMonth(month: month.formatted()))
-            } else {
-                Text(.reportBalance)
+            Group {
+                if let month {
+                    Text(.reportBalanceMonth(month: month.formatted()))
+                } else {
+                    Text(.reportBalance)
+                }
             }
+            .secondaryText()
         } footer: {
             // Un libro válido siempre cuadra: no puede existir de otra forma.
             Label(.reportBalanced, systemImage: "checkmark.circle")
+                .secondaryText()
         }
     }
 }
@@ -93,20 +98,23 @@ struct EvolutionView: View {
                 Section {
                     EvolutionChart(evolution: evolution, group: group).id(group)
                 } header: {
-                    Text(.evolutionPeriod)
+                    Text(.evolutionPeriod).secondaryText()
                 } footer: {
-                    #if os(iOS)
-                        Text(.evolutionHelpTouch)
-                    #else
-                        Text(.evolutionHelpPointer)
-                    #endif
+                    Group {
+                        #if os(iOS)
+                            Text(.evolutionHelpTouch)
+                        #else
+                            Text(.evolutionHelpPointer)
+                        #endif
+                    }
+                    .secondaryText()
                 }
                 Section {
                     ForEach(
                         model.ledger.monthEndBalances(of: group, through: model.today.month),
                         id: \.days, content: monthEnd)
                 } header: {
-                    Text(.evolutionMonthEnd)
+                    Text(.evolutionMonthEnd).secondaryText()
                 }
             }
         }
@@ -152,9 +160,10 @@ struct TrialBalanceView: View {
                     AmountRow(.entryDebit, trial.debit)
                     AmountRow(.entryCredit, trial.credit)
                 } header: {
-                    Text(.trialTotals)
+                    Text(.trialTotals).secondaryText()
                 } footer: {
                     Label(.trialBalanced, systemImage: "checkmark.circle")
+                        .secondaryText()
                 }
                 Section {
                     ForEach(trial.rows, id: \.account.id) { row in
@@ -163,7 +172,7 @@ struct TrialBalanceView: View {
                         }
                     }
                 } header: {
-                    Text(.sectionAccounts)
+                    Text(.sectionAccounts).secondaryText()
                 }
             }
         }
@@ -204,7 +213,7 @@ private struct TrialRow: View {
                 .monospacedDigit()
             }
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .secondaryText()
         }
         .accessibilityElement(children: .combine)
     }

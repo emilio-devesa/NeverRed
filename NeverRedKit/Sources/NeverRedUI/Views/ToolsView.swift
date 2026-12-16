@@ -20,6 +20,7 @@ struct ToolsView: View {
                 .accessibilityIdentifier("tools.market")
             } footer: {
                 Text(.toolsHelp)
+                    .secondaryText()
             }
         }
         .navigationTitle(Text(.sectionTools))
@@ -45,6 +46,7 @@ struct LoanView: View {
                     .accessibilityIdentifier("loan.years")
             } footer: {
                 Text(.loanHelp)
+                    .secondaryText()
             }
             SimulationResult(result: Result(catching: navigator.loan.quote)) { quote in
                 Section {
@@ -53,7 +55,7 @@ struct LoanView: View {
                     AmountRow(.loanTotal, quote.total)
                     AmountRow(.loanInterestTotal, quote.interest)
                 } header: {
-                    Text(.simulationResult)
+                    Text(.simulationResult).secondaryText()
                 }
                 YearlySections(
                     years: quote.simulatedYears, base: .loanPrincipal, top: .loanInterest,
@@ -88,6 +90,7 @@ struct SavingsView: View {
                     .accessibilityIdentifier("savings.years")
             } footer: {
                 Text(.savingsHelp)
+                    .secondaryText()
             }
             SimulationResult(result: Result(catching: navigator.savings.growth)) { growth in
                 Section {
@@ -96,7 +99,7 @@ struct SavingsView: View {
                     AmountRow(.savingsContributed, growth.contributed)
                     AmountRow(.savingsGain, growth.gain)
                 } header: {
-                    Text(.simulationResult)
+                    Text(.simulationResult).secondaryText()
                 }
                 YearlySections(
                     years: growth.simulatedYears, base: .savingsContributed, top: .savingsGain,
@@ -132,13 +135,16 @@ private struct YearlySections: View {
         Section {
             YearlyChart(years: years, base: base, top: top, total: total, label: chart)
         } header: {
-            Text(.simulationChart)
+            Text(.simulationChart).secondaryText()
         } footer: {
-            #if os(iOS)
-                Text(.simulationHelpTouch)
-            #else
-                Text(.simulationHelpPointer)
-            #endif
+            Group {
+                #if os(iOS)
+                    Text(.simulationHelpTouch)
+                #else
+                    Text(.simulationHelpPointer)
+                #endif
+            }
+            .secondaryText()
         }
         Section {
             ForEach(years) { year in
@@ -151,7 +157,7 @@ private struct YearlySections: View {
                 .accessibilityElement(children: .combine)
             }
         } header: {
-            Text(.simulationTable)
+            Text(.simulationTable).secondaryText()
         }
     }
 }

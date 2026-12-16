@@ -904,6 +904,28 @@
         }
       }
     },
+    "chart.periodAxis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Periodo"
+          }
+        }
+      }
+    },
+    "chart.valueAxis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valor"
+          }
+        }
+      }
+    },
     "csv.balance" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2638,6 +2660,17 @@
         }
       }
     },
+    "journal.find" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar en el diario"
+          }
+        }
+      }
+    },
     "journal.from" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3481,7 +3514,18 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Símbolo, por ejemplo AAPL"
+            "value" : "Símbolo"
+          }
+        }
+      }
+    },
+    "market.symbolExample" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ej. AAPL"
           }
         }
       }
@@ -3516,6 +3560,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%(used)lld de %(limit)lld"
+          }
+        }
+      }
+    },
+    "menu.go" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ir"
           }
         }
       }
@@ -3736,7 +3791,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gráfica de precios de cierre"
+            "value" : "Gráfica de precios de cierre. Debajo están las cifras."
           }
         }
       }
@@ -3749,6 +3804,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cierre del %(date)@"
+          }
+        }
+      }
+    },
+    "quote.closeName" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cierre"
           }
         }
       }
@@ -3861,6 +3927,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Desactualizado"
+          }
+        }
+      }
+    },
+    "quote.table" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver los cierres por día"
           }
         }
       }

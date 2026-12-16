@@ -1,6 +1,46 @@
 import NeverRedCore
 import SwiftUI
 
+/// Campo de texto con su nombre siempre a la vista.
+///
+/// En el iPhone, el sistema lo enseña dentro del campo, en un gris que apenas se
+/// lee y que desaparece al escribir.
+struct NamedField: View {
+    let title: LocalizedStringResource
+    @Binding var text: String
+    /// Para las pruebas de interfaz. Solo lo lleva el campo, no su nombre.
+    let identifier: String
+    var example: LocalizedStringResource?
+    var isSecure = false
+
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        #if os(iOS)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.caption).secondaryText().accessibilityHidden(true)
+                field(Text(example ?? "").foregroundStyle(Color.secondaryText))
+                    .focused($isFocused)
+                    .accessibilityLabel(Text(title))
+                    .accessibilityIdentifier(identifier)
+            }
+            .contentShape(.rect)
+            .onTapGesture { isFocused = true }
+        #else
+            field(example.map { Text($0) }).accessibilityIdentifier(identifier)
+        #endif
+    }
+
+    @ViewBuilder
+    private func field(_ prompt: Text?) -> some View {
+        if isSecure {
+            SecureField(text: $text, prompt: prompt) { Text(title) }
+        } else {
+            TextField(text: $text, prompt: prompt) { Text(title) }
+        }
+    }
+}
+
 /// Campo para escribir una cifra, con su unidad a la vista.
 private struct FigureField: View {
     let title: LocalizedStringResource
@@ -32,7 +72,7 @@ private struct FigureField: View {
                     .keyboardType(isWhole ? .numberPad : .decimalPad)
                 #endif
                 unit
-                    .foregroundStyle(.secondary)
+                    .secondaryText()
                     .accessibilityHidden(true)
             }
         } label: {
@@ -257,7 +297,9 @@ extension Account {
     var title: String { code.isEmpty ? name : "\(code) · \(name)" }
 
     /// Código y nombre, y si está archivada.
-    var label: Text {
-        isArchived ? Text(.entryAccountArchived(name: title)) : Text(verbatim: title)
+    var label: Text { Text(verbatim: labelText) }
+
+    var labelText: String {
+        isArchived ? String(localized: .entryAccountArchived(name: title)) : title
     }
 }

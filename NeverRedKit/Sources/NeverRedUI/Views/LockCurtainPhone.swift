@@ -63,7 +63,8 @@
             if window == nil {
                 let window = UIWindow(windowScene: scene)
                 window.windowLevel = .alert + 1
-                window.rootViewController = UIHostingController(rootView: LockView(lock: lock))
+                window.rootViewController = UIHostingController(
+                    rootView: LockView(lock: lock))
                 window.isHidden = false
                 content?.accessibilityElementsHidden = true
                 self.window = window

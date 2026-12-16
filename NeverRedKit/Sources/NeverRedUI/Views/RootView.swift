@@ -19,6 +19,7 @@ public struct RootView: View {
             }
         }
         .environment(model)
+        .appColors()
         #if os(iOS)
             .background { LockCurtainAnchor(lock: model.lock).accessibilityHidden(true) }
         #else

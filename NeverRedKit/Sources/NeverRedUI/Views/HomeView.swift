@@ -20,12 +20,12 @@ struct HomeView: View {
             Section {
                 EquationView(totals: model.ledger.typeTotals())
             } header: {
-                Text(.homeEquation)
+                Text(.homeEquation).secondaryText()
             }
             Section {
                 recentEntries
             } header: {
-                Text(.homeRecent)
+                Text(.homeRecent).secondaryText()
             }
             Section {
                 DisclosureGroup {
@@ -47,7 +47,7 @@ struct HomeView: View {
         }
         #if os(iOS)
             .sheet(isPresented: $isShowingSettings) {
-                NavigationStack { SettingsForm() }.environment(model)
+                NavigationStack { SettingsForm() }.environment(model).appColors()
             }
         #endif
     }
@@ -71,7 +71,7 @@ struct HomeView: View {
     private var recentEntries: some View {
         let entries = model.ledger.entries.suffix(Self.recentCount).reversed()
         if entries.isEmpty {
-            Text(.homeRecentEmpty).foregroundStyle(.secondary)
+            Text(.homeRecentEmpty).secondaryText()
         } else {
             ForEach(Array(entries)) { entry in
                 EntryRow(entry: entry).modifier(EntryActions(entry: entry))
@@ -94,14 +94,14 @@ private struct BackupReminder: View {
                     } else {
                         Text(.dataExportNever)
                     }
-                    Text(.backupDevice).font(.subheadline).foregroundStyle(.secondary)
+                    Text(.backupDevice).font(.subheadline).secondaryText()
                 }
                 Button(.dataExport, systemImage: "square.and.arrow.up") {
                     model.navigator.fileRequest = .exportAll
                 }
                 .accessibilityIdentifier("home.export")
             } header: {
-                Text(.backupTitle)
+                Text(.backupTitle).secondaryText()
             }
         }
     }
@@ -149,7 +149,7 @@ private struct FigureRow: View {
         AdaptiveRow {
             VStack(alignment: .leading) {
                 Text(title)
-                Text(help).font(.caption).foregroundStyle(.secondary)
+                Text(help).font(.caption).secondaryText()
             }
         } trailing: {
             Text(verbatim: amount.formatted(model.document.currency))
@@ -174,7 +174,7 @@ private struct EquationView: View {
                     income: text(.income), expenses: text(.expense))
             )
             .monospacedDigit()
-            .foregroundStyle(.secondary)
+            .secondaryText()
             // Un libro válido siempre cuadra: no puede existir de otra forma.
             Label(.homeEquationBalanced, systemImage: "checkmark.circle")
         }

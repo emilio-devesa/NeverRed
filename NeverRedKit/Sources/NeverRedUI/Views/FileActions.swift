@@ -35,6 +35,7 @@ struct FileActions: ViewModifier {
             .sheet(item: $candidate) { candidate in
                 NavigationStack { ImportView(url: candidate.url) }
                     .environment(model)
+                    .appColors()
             }
             .alert(.importInvalid, isPresenting: $importProblem)
             .alert(.dataExportFailed, isPresenting: $exportProblem)

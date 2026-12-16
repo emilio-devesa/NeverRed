@@ -60,13 +60,13 @@ struct AccountDetailView: View {
             .accessibilityElement(children: .combine)
             if !account.code.isEmpty {
                 LabeledContent {
-                    Text(verbatim: account.code)
+                    Text(verbatim: account.code).secondaryText()
                 } label: {
                     Text(.accountCode)
                 }
             }
             LabeledContent {
-                Text(account.type.name)
+                Text(account.type.name).secondaryText()
             } label: {
                 Text(.accountType)
             }
@@ -77,6 +77,7 @@ struct AccountDetailView: View {
                     Label(.accountArchived, systemImage: "archivebox")
                 }
             }
+            .secondaryText()
         }
     }
 
@@ -103,7 +104,7 @@ struct AccountDetailView: View {
                         .modifier(EntryActions(entry: item.movement.entry))
                 }
             } header: {
-                Text(.accountMovements(count: items.count))
+                Text(.accountMovements(count: items.count)).secondaryText()
             }
         }
     }
@@ -165,7 +166,7 @@ private struct MovementRow: View {
                 } trailing: {
                     HStack(spacing: 6) {
                         Text(movement.line.side == .debit ? .entryDebit : .entryCredit)
-                            .foregroundStyle(.secondary)
+                            .secondaryText()
                         AmountText(movement.line.amount)
                     }
                 }
@@ -179,7 +180,7 @@ private struct MovementRow: View {
                     .monospacedDigit()
                 }
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .secondaryText()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)

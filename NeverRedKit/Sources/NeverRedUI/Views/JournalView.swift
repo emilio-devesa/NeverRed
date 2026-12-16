@@ -30,11 +30,14 @@ struct JournalView: View {
                         EntryRow(entry: entry).modifier(EntryActions(entry: entry))
                     }
                 } header: {
-                    Text(.journalCount(count: entries.count))
+                    Text(.journalCount(count: entries.count)).secondaryText()
                 }
             }
         }
-        .searchable(text: $navigator.journal.query, prompt: Text(.journalSearch))
+        .searchable(
+            text: $navigator.journal.query, isPresented: $navigator.isSearchingJournal,
+            prompt: Text(.journalSearch)
+        )
         .navigationTitle(Text(.sectionJournal))
         .toolbar {
             ToolbarItem(placement: .primaryAction) { AddEntryMenu() }
@@ -48,6 +51,7 @@ struct JournalView: View {
                 Label(.journalNoResults, systemImage: "magnifyingglass")
             } description: {
                 Text(filter.range == nil ? .journalNoResultsMonth : .journalNoResultsRange)
+                    .secondaryText()
             }
         } else {
             ContentUnavailableView {

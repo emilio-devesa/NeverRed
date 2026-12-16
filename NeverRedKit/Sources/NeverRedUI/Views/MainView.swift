@@ -14,28 +14,28 @@ struct MainView: View {
             Tab(value: Navigator.Section.home) {
                 SectionStack(path: $navigator.homePath) { HomeView() }
             } label: {
-                Label(.sectionHome, systemImage: "house")
+                Label(Navigator.Section.home.name, systemImage: "house")
             }
             Tab(value: Navigator.Section.journal) {
                 SectionStack(path: $navigator.journalPath) { JournalView() }
             } label: {
-                Label(.sectionJournal, systemImage: "book")
+                Label(Navigator.Section.journal.name, systemImage: "book")
             }
             Tab(value: Navigator.Section.accounts) {
                 SectionStack(path: $navigator.accountsPath) { AccountsView() }
                     .onAppear { navigator.accountsAppeared() }
             } label: {
-                Label(.sectionAccounts, systemImage: "list.bullet.rectangle")
+                Label(Navigator.Section.accounts.name, systemImage: "list.bullet.rectangle")
             }
             Tab(value: Navigator.Section.reports) {
                 SectionStack(path: $navigator.reportsPath) { ReportsView() }
             } label: {
-                Label(.sectionReports, systemImage: "chart.bar")
+                Label(Navigator.Section.reports.name, systemImage: "chart.bar")
             }
             Tab(value: Navigator.Section.tools) {
                 SectionStack(path: $navigator.toolsPath) { ToolsView() }
             } label: {
-                Label(.sectionTools, systemImage: "function")
+                Label(Navigator.Section.tools.name, systemImage: "function")
             }
         }
         .tabViewStyle(.sidebarAdaptable)
@@ -43,6 +43,7 @@ struct MainView: View {
         .sheet(item: $navigator.editor) { editor in
             NavigationStack { EditorView(editor: editor) }
                 .environment(model)
+                .appColors()
         }
         .background {
             // Aparte, porque dos avisos en la misma vista se estorban.
@@ -140,6 +141,18 @@ struct AddEntryMenu: View {
     }
 }
 
+extension Navigator.Section {
+    fileprivate var name: LocalizedStringResource {
+        switch self {
+        case .home: .sectionHome
+        case .journal: .sectionJournal
+        case .accounts: .sectionAccounts
+        case .reports: .sectionReports
+        case .tools: .sectionTools
+        }
+    }
+}
+
 extension QuickEntryDraft.Kind {
     var name: LocalizedStringResource {
         switch self {
@@ -186,6 +199,19 @@ public struct AppCommands: Commands {
                 .disabled(!canAdd)
             Button(.dataExportCommand) { model.navigator.fileRequest = .exportAll }
                 .disabled(!canAdd)
+        }
+        CommandGroup(after: .textEditing) {
+            Button(.journalFind) { model.navigator.searchJournal() }
+                .keyboardShortcut("f")
+                .disabled(!canAdd)
+        }
+        CommandMenu(Text(.menuGo)) {
+            ForEach(Array(Navigator.Section.allCases.enumerated()), id: \.element) {
+                index, section in
+                Button(section.name) { model.navigator.section = section }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
+                    .disabled(!canAdd)
+            }
         }
     }
 

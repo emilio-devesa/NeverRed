@@ -22,6 +22,8 @@ struct SheetForm: ViewModifier {
                 if let message = problem ?? issue?.message(model.document.currency) {
                     IssueText(message)
                         .font(.callout)
+                        // Con letra mayor taparía media hoja.
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         .padding(.horizontal)
                         .padding(.vertical, 10)
                         .frame(maxWidth: .infinity)

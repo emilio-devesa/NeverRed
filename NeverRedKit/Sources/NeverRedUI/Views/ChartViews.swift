@@ -3,16 +3,6 @@ import NeverRedCore
 import NeverRedMarket
 import SwiftUI
 
-extension Color {
-    // Colores del sistema elegidos y ordenados para que se distingan con
-    // daltonismo. El verde y el rojo de la 2.9.1 se confunden entre sí.
-    static let income = Color.blue
-    static let expenses = Color.orange
-    static let simulationBase = Color.blue
-    static let simulationTop = Color.orange
-    static let accountSeries: [Color] = [.blue, .orange, .purple, .teal, .pink]
-}
-
 /// Ingresos y gastos de los últimos 6 meses, con las cifras de un mes.
 struct FlowSection: View {
     @Environment(AppModel.self) private var model
@@ -22,12 +12,12 @@ struct FlowSection: View {
         let flows = model.ledger.monthlyFlows(through: model.today.month)
         Section {
             if flows.allSatisfy({ $0.income == .zero && $0.expenses == .zero }) {
-                Text(.flowEmpty).foregroundStyle(.secondary)
+                Text(.flowEmpty).secondaryText()
             } else {
                 if let shown = flows.first(where: { $0.id == selection }) ?? flows.last {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(verbatim: shown.month.formatted()).font(.headline)
-                        chart(flows)
+                        chart(flows, shown: shown)
                     }
                     figures(shown)
                 }
@@ -45,11 +35,11 @@ struct FlowSection: View {
                 }
             }
         } header: {
-            Text(.flowTitle)
+            Text(.flowTitle).secondaryText()
         }
     }
 
-    private func chart(_ flows: [MonthlyFlow]) -> some View {
+    private func chart(_ flows: [MonthlyFlow], shown: MonthlyFlow) -> some View {
         Chart(flows) { flow in
             bar(flow, "income", flow.income, .income)
             bar(flow, "expenses", flow.expenses, .expenses)
@@ -60,16 +50,28 @@ struct FlowSection: View {
                     if let id = value.as(String.self),
                         let flow = flows.first(where: { $0.id == id })
                     {
-                        Text(verbatim: flow.month.shortName())
+                        Text(verbatim: flow.month.shortName()).secondaryText()
                     }
                 }
             }
         }
         .modifier(AmountAxis())
         .modifier(PointSelection(selection: $selection))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(.flowChart))
+        .reading(reading(flows), at: flows.firstIndex(of: shown) ?? 0) {
+            selection = flows[$0].id
+        }
         .accessibilityIdentifier("home.chart")
+    }
+
+    private func reading(_ flows: [MonthlyFlow]) -> ChartReading {
+        let currency = model.document.currency
+        return ChartReading(
+            label: .flowChart, count: flows.count, isContinuous: false,
+            series: [
+                .init(String(localized: .reportIncome), flows.map(\.income), currency),
+                .init(String(localized: .reportExpenses), flows.map(\.expenses), currency),
+            ]
+        ) { flows[$0].month.formatted() }
     }
 
     private func bar(
@@ -110,7 +112,7 @@ struct EvolutionChart: View {
                 color: color(of: line.id), isDashed: line.id == .total,
                 amount: line.balances[shown]
             ) {
-                name(of: line.id).fontWeight(line.id == .total ? .semibold : nil)
+                Text(verbatim: name(of: line.id)).fontWeight(line.id == .total ? .semibold : nil)
             }
         }
     }
@@ -136,7 +138,7 @@ struct EvolutionChart: View {
             }
             if selection != nil {
                 RuleMark(x: .value("day", shown))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(Color.secondaryText)
                     .lineStyle(StrokeStyle(lineWidth: 1))
             }
         }
@@ -146,32 +148,41 @@ struct EvolutionChart: View {
                 AxisGridLine()
                 AxisValueLabel(collisionResolution: .greedy) {
                     if let index = value.as(Int.self) {
-                        Text(verbatim: evolution.days[index].month.shortName())
+                        Text(verbatim: evolution.days[index].month.shortName()).secondaryText()
                     }
                 }
             }
         }
         .modifier(AmountAxis())
         .modifier(PointSelection(selection: $selection))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(.evolutionChart))
+        .reading(reading, at: shown) { selection = $0 }
         .accessibilityIdentifier("evolution.chart")
+    }
+
+    /// Cada gesto avanza una semana: de día en día serían 180.
+    private var reading: ChartReading {
+        ChartReading(
+            label: .evolutionChart, count: evolution.days.count, step: 7, isContinuous: true,
+            series: evolution.lines.map {
+                .init(name(of: $0.id), $0.balances, model.document.currency)
+            }
+        ) { evolution.days[$0].formatted() }
     }
 
     private func color(of line: Evolution.Kind) -> Color {
         switch line {
         case .account:
-            evolution.lines.firstIndex { $0.id == line }.map { Color.accountSeries[$0] } ?? .gray
-        case .others: .gray
+            evolution.lines.firstIndex { $0.id == line }.map { Color.accountSeries[$0] } ?? .others
+        case .others: .others
         case .total: .primary
         }
     }
 
-    private func name(of line: Evolution.Kind) -> Text {
+    private func name(of line: Evolution.Kind) -> String {
         switch line {
-        case .account(let id): model.ledger.account(id)?.label ?? Text(verbatim: "")
-        case .others: Text(.evolutionOthers)
-        case .total: Text(group.totalName)
+        case .account(let id): model.ledger.account(id)?.labelText ?? ""
+        case .others: String(localized: .evolutionOthers)
+        case .total: String(localized: group.totalName)
         }
     }
 }
@@ -184,6 +195,7 @@ struct YearlyChart: View {
     let total: LocalizedStringResource
     let label: LocalizedStringResource
 
+    @Environment(AppModel.self) private var model
     @State private var selection: String?
 
     var body: some View {
@@ -191,7 +203,7 @@ struct YearlyChart: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(.simulationYear(year: shown.number)).font(.headline)
                     .accessibilityIdentifier("simulation.year")
-                chart
+                chart(shown: shown)
             }
             SeriesRow(color: .simulationBase, amount: shown.base) { Text(base) }
             SeriesRow(color: .simulationTop, amount: shown.top) { Text(top) }
@@ -199,19 +211,32 @@ struct YearlyChart: View {
         }
     }
 
-    private var chart: some View {
+    private func chart(shown: SimulatedYear) -> some View {
         Chart(years) { year in
             bar(year, year.base, .simulationBase)
             bar(year, year.top, .simulationTop)
         }
         .chartXAxis {
-            AxisMarks(values: years.axisYears) { _ in AxisValueLabel() }
+            AxisMarks(values: years.axisYears) { _ in
+                AxisValueLabel().foregroundStyle(Color.secondaryText)
+            }
         }
         .modifier(AmountAxis())
         .modifier(PointSelection(selection: $selection))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(label))
+        .reading(reading, at: years.firstIndex(of: shown) ?? 0) { selection = years[$0].id }
         .accessibilityIdentifier("simulation.chart")
+    }
+
+    private var reading: ChartReading {
+        let currency = model.document.currency
+        return ChartReading(
+            label: label, count: years.count, isContinuous: false,
+            series: [
+                .init(String(localized: base), years.map(\.base), currency),
+                .init(String(localized: top), years.map(\.top), currency),
+                .init(String(localized: total), years.map(\.total), currency),
+            ]
+        ) { String(localized: .simulationYear(year: years[$0].number)) }
     }
 
     private func bar(_ year: SimulatedYear, _ amount: Money, _ color: Color) -> some ChartContent {
@@ -250,16 +275,16 @@ struct PriceChart: View {
                 LineMark(
                     x: .value("day", index), y: .value("close", series.points[index].close))
             }
-            .foregroundStyle(Color.blue)
+            .foregroundStyle(Color.prices)
             .lineStyle(StrokeStyle(lineWidth: 2))
             if selection != nil {
                 RuleMark(x: .value("day", shown))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(Color.secondaryText)
                     .lineStyle(StrokeStyle(lineWidth: 1))
                 PointMark(
                     x: .value("day", shown), y: .value("close", series.points[shown].close)
                 )
-                .foregroundStyle(Color.blue)
+                .foregroundStyle(Color.prices)
             }
         }
         .chartXScale(domain: 0...max(last, 1))
@@ -270,16 +295,35 @@ struct PriceChart: View {
                 AxisGridLine()
                 AxisValueLabel(collisionResolution: .greedy) {
                     if let index = value.as(Int.self) {
-                        Text(verbatim: series.points[index].day.month.shortName())
+                        Text(verbatim: series.points[index].day.month.shortName()).secondaryText()
                     }
                 }
             }
         }
         .modifier(ValueAxis { $0.formatted(.number.precision(.fractionLength(0...4))) })
         .modifier(PointSelection(selection: $selection))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(.quoteChart))
+        .reading(reading, at: shown) { selection = $0 }
         .accessibilityIdentifier("quote.chart")
+    }
+
+    /// Cada gesto avanza una semana de bolsa.
+    private var reading: ChartReading {
+        ChartReading(
+            label: .quoteChart, count: series.points.count, step: 5, isContinuous: true,
+            series: [
+                .init(
+                    name: String(localized: .quoteCloseName), values: series.points.map(\.close)
+                ) { series.points[$0].close.priceText() }
+            ]
+        ) { series.points[$0].day.formatted() }
+    }
+}
+
+extension ChartReading.Series {
+    fileprivate init(_ name: String, _ amounts: [Money], _ currency: CurrencyCode) {
+        self.init(name: name, values: amounts.map(\.plotted)) {
+            amounts[$0].formatted(currency)
+        }
     }
 }
 
@@ -359,7 +403,7 @@ private struct ValueAxis: ViewModifier {
                     AxisGridLine()
                     AxisValueLabel {
                         if let value = value.as(Double.self) {
-                            Text(verbatim: text(value))
+                            Text(verbatim: text(value)).secondaryText()
                         }
                     }
                 }

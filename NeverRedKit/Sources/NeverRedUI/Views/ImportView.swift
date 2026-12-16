@@ -29,8 +29,11 @@ struct ImportView: View {
                 ContentUnavailableView {
                     Label(.importInvalid, systemImage: "doc.badge.ellipsis")
                 } description: {
-                    Text(error.message).accessibilityIdentifier("import.error")
-                    Text(.importUntouched)
+                    Group {
+                        Text(error.message).accessibilityIdentifier("import.error")
+                        Text(.importUntouched)
+                    }
+                    .secondaryText()
                 }
             case .ready(let imported):
                 preview(imported)
@@ -39,6 +42,7 @@ struct ImportView: View {
                     Label(.importDone, systemImage: "checkmark.circle")
                 } description: {
                     Text(.importDoneText)
+                        .secondaryText()
                 }
             }
         }
@@ -65,12 +69,13 @@ struct ImportView: View {
             Section {
                 DocumentSummary(document: imported.document)
             } header: {
-                Text(.importContent)
+                Text(.importContent).secondaryText()
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(model.phase == .ready ? .importReplace : .importFirstHelp)
                     if let problem { IssueText(problem) }
                 }
+                .secondaryText()
             }
             if imported.droppedBudgets > 0 || imported.numberedEntries > 0 {
                 Section {
@@ -81,7 +86,7 @@ struct ImportView: View {
                         Text(.importWarningNumbers(count: imported.numberedEntries))
                     }
                 } header: {
-                    Text(.importWarnings)
+                    Text(.importWarnings).secondaryText()
                 }
             }
         }
@@ -149,7 +154,7 @@ struct DocumentSummary: View {
         AdaptiveRow {
             Text(title)
         } trailing: {
-            Text(verbatim: value).monospacedDigit().foregroundStyle(.secondary)
+            Text(verbatim: value).monospacedDigit().secondaryText()
         }
         .accessibilityElement(children: .combine)
     }

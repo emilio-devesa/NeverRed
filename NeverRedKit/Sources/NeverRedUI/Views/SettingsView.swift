@@ -11,7 +11,7 @@ public struct SettingsView: View {
 
     public var body: some View {
         if model.phase == .ready {
-            SettingsForm().environment(model)
+            SettingsForm().environment(model).appColors()
         } else {
             Text(.settingsUnavailable).padding()
         }
@@ -30,15 +30,16 @@ struct SettingsForm: View {
     var body: some View {
         Form {
             Section {
-                TextField(text: $name) { Text(.welcomeName) }
+                NamedField(title: .welcomeName, text: $name, identifier: "settings.name")
                 CurrencyPicker(selection: $currency)
             } header: {
-                Text(.settingsProfile)
+                Text(.settingsProfile).secondaryText()
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(.welcomeCurrencyHelp)
                     if let problem { IssueText(problem) }
                 }
+                .secondaryText()
             }
             DataSection(fileRequest: $fileRequest)
             LockSection()
@@ -133,10 +134,11 @@ private struct DataSection: View {
                             }
                     }
                     .environment(model)
+                    .appColors()
                 }
             #endif
         } header: {
-            Text(.dataTitle)
+            Text(.dataTitle).secondaryText()
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(.dataExportWarning)
@@ -146,6 +148,7 @@ private struct DataSection: View {
                     Text(.dataExportNever)
                 }
             }
+            .secondaryText()
         }
     }
 }
@@ -162,6 +165,7 @@ private struct EraseSection: View {
     var body: some View {
         Section {
             Button(.eraseCommand, role: .destructive) { isConfirming = true }
+                .foregroundStyle(Color.danger)
                 .accessibilityIdentifier("data.erase")
                 .confirmationDialog(
                     Text(.eraseConfirm), isPresented: $isConfirming, titleVisibility: .visible

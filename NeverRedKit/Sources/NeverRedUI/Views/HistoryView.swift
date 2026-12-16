@@ -20,6 +20,7 @@ struct HistoryView: View {
                         Label(.historyEmpty, systemImage: "clock.arrow.circlepath")
                     } description: {
                         Text(.historyEmptyHelp)
+                            .secondaryText()
                     }
                 } else {
                     list(snapshots)
@@ -64,12 +65,15 @@ struct HistoryView: View {
                     }
                 }
             } footer: {
-                // En el Mac, borrar la app no borra sus datos.
-                #if os(iOS)
-                    Text(.historyHelp)
-                #else
-                    Text(.historyHelpMac)
-                #endif
+                Group {
+                    // En el Mac, borrar la app no borra sus datos.
+                    #if os(iOS)
+                        Text(.historyHelp)
+                    #else
+                        Text(.historyHelpMac)
+                    #endif
+                }
+                .secondaryText()
             }
         }
         .formStyle(.grouped)
@@ -148,7 +152,7 @@ private struct SnapshotRow: View {
                 Text(verbatim: Int64(snapshot.size).formatted(.byteCount(style: .file)))
             }
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .secondaryText()
         }
         .accessibilityElement(children: .combine)
     }

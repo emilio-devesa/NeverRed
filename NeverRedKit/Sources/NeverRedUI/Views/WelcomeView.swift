@@ -18,15 +18,15 @@ struct WelcomeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     Text(.welcomeHelp)
-                        .foregroundStyle(.secondary)
+                        .secondaryText()
                 }
             }
             Section {
-                TextField(text: $draft.name) { Text(.welcomeName) }
-                    .accessibilityIdentifier("welcome.name")
+                NamedField(title: .welcomeName, text: $draft.name, identifier: "welcome.name")
                 CurrencyPicker(selection: $draft.currency)
             } footer: {
                 Text(.welcomeCurrencyHelp)
+                    .secondaryText()
             }
             Section {
                 AmountField(title: .welcomeCash, text: $draft.cash, currency: draft.currency)
@@ -37,6 +37,7 @@ struct WelcomeView: View {
                     .accessibilityIdentifier("welcome.debt")
             } footer: {
                 Text(.welcomeDebtHelp)
+                    .secondaryText()
             }
             Section {
                 Button(.welcomeStart) { start(draft) }
@@ -47,7 +48,7 @@ struct WelcomeView: View {
                 }
                 .accessibilityIdentifier("welcome.skip")
             } footer: {
-                if let problem { IssueText(problem) }
+                if let problem { IssueText(problem).secondaryText() }
             }
             .disabled(isSaving)
             Section {
@@ -57,6 +58,7 @@ struct WelcomeView: View {
                 .accessibilityIdentifier("welcome.import")
             } footer: {
                 Text(.welcomeImportHelp)
+                    .secondaryText()
             }
             .disabled(isSaving)
         }

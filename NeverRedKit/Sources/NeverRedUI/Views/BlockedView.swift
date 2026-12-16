@@ -12,6 +12,7 @@ struct BlockedView: View {
             Label(title, systemImage: image)
         } description: {
             Text(text)
+                .secondaryText()
         } actions: {
             switch obstacle {
             case .unrecoverable:

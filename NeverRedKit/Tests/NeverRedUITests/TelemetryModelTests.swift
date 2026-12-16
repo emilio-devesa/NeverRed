@@ -110,8 +110,8 @@ struct TelemetryModelTests {
         let ledger = model.ledger
         let (food, bank) = try (ledger.id("601"), ledger.id("572"))
         let content = try BalancedLines([
-            EntryLine(account: food, side: .debit, amount: Money(cents: 500)),
-            EntryLine(account: bank, side: .credit, amount: Money(cents: 500)),
+            EntryLine(account: food, side: .debit, amount: Money(cents: 7_654_321)),
+            EntryLine(account: bank, side: .credit, amount: Money(cents: 7_654_321)),
         ])
         try await model.saveEntry(
             nil, day: day("2026-12-10"), description: "Secreto", content: content)
@@ -131,7 +131,8 @@ struct TelemetryModelTests {
                 "asiento_creado": 1, "recurrentes_generados": 1, "asiento_eliminado": 1,
                 "export_json": 1,
             ])
-        #expect(!receiver.bodies.contains("Secreto") && !receiver.bodies.contains("500"))
+        // Un importe largo: uno corto puede salir en el identificador al azar.
+        #expect(!receiver.bodies.contains("Secreto") && !receiver.bodies.contains("7654321"))
     }
 
     @Test func importingCounts() async throws {

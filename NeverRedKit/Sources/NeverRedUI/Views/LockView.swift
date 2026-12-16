@@ -8,7 +8,7 @@ struct LockView: View {
         VStack(spacing: 16) {
             Image(systemName: "lock.fill")
                 .font(.largeTitle)
-                .foregroundStyle(.secondary)
+                .secondaryText()
                 .accessibilityHidden(true)
             // Tapada solo por el selector de apps, no hay nada que pulsar.
             if lock.isLocked {
@@ -19,6 +19,7 @@ struct LockView: View {
                 if lock.hasFailed { IssueText(.lockFailed) }
                 Button(.lockUnlock) { Task { await lock.unlock() } }
                     .buttonStyle(.borderedProminent)
+                    .tint(.actionFill)
                     .controlSize(.large)
                     .keyboardShortcut(.defaultAction)
                     .disabled(lock.isAuthenticating)
@@ -28,6 +29,7 @@ struct LockView: View {
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)
+        .appColors()
     }
 }
 
@@ -51,7 +53,7 @@ struct LockSection: View {
             .disabled(lock.isAuthenticating || (method == .none && !lock.isEnabled))
             .accessibilityIdentifier("settings.lock")
         } header: {
-            Text(.lockSection)
+            Text(.lockSection).secondaryText()
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 if lock.hasFailed { IssueText(.lockFailed) }
@@ -65,6 +67,7 @@ struct LockSection: View {
                     Text(.lockLimitsMac)
                 #endif
             }
+            .secondaryText()
         }
     }
 }

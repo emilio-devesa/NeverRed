@@ -21,7 +21,7 @@ struct EntryRow: View {
                 }
                 Text(verbatim: entry.day.formatted())
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .secondaryText()
                 ForEach(entry.lines.indices, id: \.self) { index in
                     LineRow(line: entry.lines[index])
                 }
@@ -49,7 +49,7 @@ private struct LineRow: View {
         } trailing: {
             HStack(spacing: 6) {
                 Text(line.side == .debit ? .entryDebit : .entryCredit)
-                    .foregroundStyle(.secondary)
+                    .secondaryText()
                 Text(verbatim: line.amount.formatted(model.document.currency))
                     .monospacedDigit()
             }
@@ -109,7 +109,7 @@ struct EntryActions: ViewModifier {
     // Sin `role: .destructive`: en una lista quitaría la fila antes de confirmar.
     private var deleteButton: some View {
         Button(.actionDelete, systemImage: "trash") { isConfirming = true }
-            .tint(.red)
+            .tint(.dangerFill)
     }
 
     private func duplicate() {

@@ -25,9 +25,10 @@ struct AccountsView: View {
                 Section {
                     rows(archived, totals: totals)
                 } header: {
-                    Text(.accountsArchived)
+                    Text(.accountsArchived).secondaryText()
                 } footer: {
                     Text(.accountsArchivedHelp)
+                        .secondaryText()
                 }
             }
             Section {
@@ -73,14 +74,15 @@ struct AccountsView: View {
         let accounts = model.ledger.accounts.filter { $0.type == type && !$0.isArchived }
         return Section {
             if accounts.isEmpty {
-                Text(.accountsEmpty).foregroundStyle(.secondary)
+                Text(.accountsEmpty).secondaryText()
             } else {
                 rows(accounts, totals: totals)
             }
         } header: {
-            Text(type.name)
+            Text(type.name).secondaryText()
         } footer: {
             Text(type.help)
+                .secondaryText()
         }
     }
 
@@ -95,7 +97,7 @@ struct AccountsView: View {
                         if !account.code.isEmpty {
                             Text(verbatim: account.code)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .secondaryText()
                         }
                     }
                 } trailing: {
@@ -153,14 +155,14 @@ struct AccountForm: View {
     var body: some View {
         Form {
             Section {
-                TextField(text: $draft.name, prompt: Text(.accountNameExample)) {
-                    Text(.accountName)
-                }
-                .accessibilityIdentifier("account.name")
-                TextField(text: $draft.code, prompt: Text(.accountCodeExample)) {
-                    Text(.accountCode)
-                }
-                .accessibilityIdentifier("account.code")
+                NamedField(
+                    title: .accountName, text: $draft.name, identifier: "account.name",
+                    example: .accountNameExample
+                )
+                NamedField(
+                    title: .accountCode, text: $draft.code, identifier: "account.code",
+                    example: .accountCodeExample
+                )
                 Picker(selection: $draft.type) {
                     ForEach(AccountType.allCases, id: \.self) { type in
                         Text(type.name).tag(type)
@@ -178,6 +180,7 @@ struct AccountForm: View {
                         IssueText(.accountTypeBudget)
                     }
                 }
+                .secondaryText()
             }
         }
         .modifier(

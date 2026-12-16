@@ -97,8 +97,20 @@ Approved on 2026-12-15 with phase F3. Do not change them without approval.
 - **Navigation:** every section uses the same route type, `Navigator.Route`. With different types, SwiftUI closes the Mac app when changing sections. `NavigationTests.swift` covers it.
 - **Adding entries:** quick (expense, income or transfer, starting without an amount) and full (debit and credit lines).
 - **Currencies:** EUR, USD, MXN and GBP. Changing the currency only changes the symbol.
-- **Appearance:** standard Apple controls and colors, with automatic light and dark themes.
+- **Appearance:** standard Apple controls, with automatic light and dark themes and the colors of «Accessibility decisions».
 - **Failed saves:** the editor stays open with what was typed and shows the error. There is no "unsaved changes" state.
+
+### Accessibility decisions
+
+Approved on 2026-12-16 with phase F6. Do not change them without approval.
+
+- **Colors:** the app has its own blue, grey, red and chart colors, in `Palette.swift`, because those of Apple do not reach the contrast below. Do not use `.secondary`, `.red` or `.accentColor` for text.
+- **Contrast:** at least 4.5 in texts and 3 in charts. With «Aumentar contraste», at least 7 and 4.5. `PaletteTests.swift` measures every color.
+- **Charts with VoiceOver:** each chart is a single element that reads the chosen point, can be adjusted and has an audio graph (`ChartReading`). On the Mac it is presented as a slider; otherwise it appears as an unknown element.
+- **Figures:** every chart has its figures in a table or list on the same screen.
+- **Text fields:** on the iPhone the name of the field is always visible above it (`NamedField`).
+- **Mac shortcuts:** ⌘1 to ⌘5 open the sections and ⌘F searches the journal.
+- **Language:** Spanish only.
 
 ### Data exchange decisions
 

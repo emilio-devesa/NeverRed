@@ -1,4 +1,5 @@
 #if os(macOS)
+    import Accessibility
     import AppKit
     import NeverRedCore
     import NeverRedMarket
@@ -54,6 +55,70 @@
                 try await Task.sleep(for: .milliseconds(60))
             }
             #expect(navigator.section == .home)
+        }
+
+        /// ⌘F abre el diario con el cursor en el buscador, también desde otra
+        /// pantalla del diario.
+        @Test func findOpensTheJournalSearch() async throws {
+            let (model, window) = try await open()
+            defer { window.close() }
+            let navigator = model.navigator
+            for section in [Navigator.Section.reports, .journal] {
+                navigator.isSearchingJournal = false
+                navigator.section = section
+                try await Task.sleep(for: .milliseconds(200))
+                navigator.journalPath = [.recurring]
+                try await Task.sleep(for: .milliseconds(200))
+                navigator.searchJournal()
+                try await Task.sleep(for: .milliseconds(200))
+                #expect(navigator.section == .journal)
+                #expect(navigator.journalPath.isEmpty)
+                #expect(navigator.isSearchingJournal)
+            }
+        }
+
+        /// VoiceOver lee el día elegido y lo cambia, una semana cada vez. La
+        /// gráfica va sola: las filas de una lista no exponen su contenido aquí.
+        @Test func voiceOverMovesAlongTheChart() async throws {
+            let (model, other) = try await open()
+            other.close()
+            let evolution = Evolution(
+                model.ledger.balanceSeries(of: .assets, endingOn: model.today))
+            let window = NSWindow(
+                contentViewController: NSHostingController(
+                    rootView: EvolutionChart(evolution: evolution, group: .assets)
+                        .environment(model).frame(width: 700, height: 400)))
+            defer { window.close() }
+            // Lo mismo que hace VoiceOver al arrancar: sin ello no hay árbol.
+            (NSApplication.shared as NSObject).perform(
+                NSSelectorFromString("accessibilitySetValue:forAttribute:"),
+                with: true as NSNumber, with: "AXEnhancedUserInterface")
+            try await Task.sleep(for: .milliseconds(500))
+            let root: NSObject = try #require(window.contentView)
+            func chart() throws -> NSObject {
+                let children = root.value(forKey: "accessibilityChildren") as? [NSObject]
+                return try #require(
+                    children?.first {
+                        $0.value(forKey: "accessibilityIdentifier") as? String == "evolution.chart"
+                    })
+            }
+            func spoken() throws -> String {
+                try #require(chart().value(forKey: "accessibilityValueDescription") as? String)
+            }
+            let first = try spoken()
+            #expect(first.hasPrefix("15 dic 2026"), "\(first)")
+            #expect(first.contains("Patrimonio neto 1000,00"), "\(first)")
+            let role = try chart().value(forKey: "accessibilityRole") as? String
+            #expect(role == NSAccessibility.Role.slider.rawValue)
+            let sound = try chart().value(forKey: "accessibilityChartDescriptor")
+            #expect((sound as? AXChartDescriptor)?.series.count == 2)
+            try chart().perform(NSSelectorFromString("accessibilityPerformDecrement"))
+            try await Task.sleep(for: .milliseconds(300))
+            let previous = try spoken()
+            #expect(previous.hasPrefix("8 dic 2026"), "\(previous)")
+            try chart().perform(NSSelectorFromString("accessibilityPerformIncrement"))
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(try spoken() == first)
         }
 
         /// SwiftUI vaciaba la ruta y el aviso de Inicio acababa en Cuentas.

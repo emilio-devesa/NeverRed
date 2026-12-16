@@ -6,7 +6,7 @@ import Observation
 @MainActor
 @Observable
 final class Navigator {
-    enum Section: Hashable {
+    enum Section: CaseIterable, Hashable {
         case home
         case journal
         case accounts
@@ -65,6 +65,8 @@ final class Navigator {
     var fileRequest: FileRequest?
     @ObservationIgnored private var isOpeningBudgets = false
     var journal: JournalFilter
+    /// El cursor está en el buscador del diario.
+    var isSearchingJournal = false
     var homePath: [Route] = []
     var journalPath: [Route] = []
     var accountsPath: [Route] = []
@@ -90,6 +92,13 @@ final class Navigator {
     /// Después de guardar, el diario muestra el mes del asiento.
     func showInJournal(_ day: CalendarDay) {
         journal = JournalFilter(month: day.month)
+    }
+
+    /// Lleva al buscador del diario desde cualquier sección.
+    func searchJournal() {
+        journalPath = []
+        section = .journal
+        isSearchingJournal = true
     }
 
     /// Cierra la pantalla de una cuenta que ya no existe, en cualquier sección.
@@ -118,6 +127,7 @@ final class Navigator {
         section = .home
         editor = nil
         fileRequest = nil
+        isSearchingJournal = false
         journal = JournalFilter(month: month)
         reportMonth = nil
         loan = LoanDraft()

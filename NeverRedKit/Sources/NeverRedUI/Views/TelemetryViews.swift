@@ -22,6 +22,7 @@ struct TelemetrySection: View {
                 if telemetry.isOn {
                     LabeledContent {
                         Text(telemetry.state)
+                            .secondaryText()
                             .multilineTextAlignment(.trailing)
                             .accessibilityIdentifier("telemetry.state")
                     } label: {
@@ -32,7 +33,7 @@ struct TelemetrySection: View {
                         .accessibilityIdentifier("telemetry.send")
                 }
             } header: {
-                Text(.telemetryTitle)
+                Text(.telemetryTitle).secondaryText()
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if let problem = telemetry.status.problem { IssueText(problem.message) }
@@ -40,6 +41,7 @@ struct TelemetrySection: View {
                     Text(.telemetryIdentifier)
                     Text(.telemetryOffHelp)
                 }
+                .secondaryText()
             }
         }
     }

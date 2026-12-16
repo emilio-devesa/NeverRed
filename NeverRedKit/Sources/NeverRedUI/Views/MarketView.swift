@@ -55,7 +55,7 @@ private struct QuoteList: View {
     var body: some View {
         Section {
             if content.quotes.isEmpty {
-                Text(.marketEmpty).foregroundStyle(.secondary)
+                Text(.marketEmpty).secondaryText()
             }
             ForEach(content.quotes) { quote in
                 NavigationLink(value: Navigator.Route.quote(quote.symbol)) {
@@ -75,12 +75,13 @@ private struct QuoteList: View {
             }
             .onMove { model.market.move(from: $0, to: $1) }
         } header: {
-            Text(.marketQuotes)
+            Text(.marketQuotes).secondaryText()
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 if model.market.isRefreshing { Text(.marketRefreshing) }
                 if !content.quotes.isEmpty { Text(.marketHelp) }
             }
+            .secondaryText()
         }
     }
 
@@ -103,7 +104,7 @@ private struct QuoteRow: View {
             }
             AdaptiveRow {
                 Text(.quoteClose(date: quote.series.last.day.formatted()))
-                    .foregroundStyle(.secondary)
+                    .secondaryText()
             } trailing: {
                 TrendLabel(series: quote.series)
             }
@@ -127,12 +128,12 @@ private struct QuoteStatus: View {
             } icon: {
                 ProgressView().controlSize(.small)
             }
-            .foregroundStyle(.secondary)
+            .secondaryText()
         } else if let problem = model.market.failures[quote.symbol] {
             IssueText(problem.message)
         } else if model.market.isStale(quote) {
             Label(.quoteStale, systemImage: "clock.badge.exclamationmark")
-                .foregroundStyle(.secondary)
+                .secondaryText()
         }
     }
 }
@@ -153,7 +154,7 @@ private struct TrendLabel: View {
                 Image(systemName: series.trend.image).accessibilityHidden(true)
                 Text(verbatim: series.change.changeText()).monospacedDigit()
             }
-            Text(series.trend.name).foregroundStyle(.secondary)
+            Text(series.trend.name).secondaryText()
         }
     }
 }
@@ -196,14 +197,16 @@ private struct AddSection: View {
 
     var body: some View {
         Section {
-            TextField(text: $symbol) { Text(.marketSymbol) }
-                .autocorrectionDisabled()
-                #if os(iOS)
-                    .textInputAutocapitalization(.characters)
-                    .keyboardType(.asciiCapable)
-                #endif
-                .onSubmit(add)
-                .accessibilityIdentifier("market.symbol")
+            NamedField(
+                title: .marketSymbol, text: $symbol, identifier: "market.symbol",
+                example: .marketSymbolExample
+            )
+            .autocorrectionDisabled()
+            #if os(iOS)
+                .textInputAutocapitalization(.characters)
+                .keyboardType(.asciiCapable)
+            #endif
+            .onSubmit(add)
             Button(action: add) {
                 HStack {
                     Text(.marketAdd)
@@ -214,9 +217,10 @@ private struct AddSection: View {
             .accessibilityIdentifier("market.add")
             if let problem = model.market.addProblem { IssueText(problem.message) }
         } header: {
-            Text(.marketAddTitle)
+            Text(.marketAddTitle).secondaryText()
         } footer: {
             Text(.marketAddHelp)
+                .secondaryText()
         }
     }
 
@@ -235,13 +239,12 @@ private struct KeyForm: View {
 
     var body: some View {
         Section {
-            SecureField(text: $key) { Text(.marketKey) }
+            NamedField(title: .marketKey, text: $key, identifier: "market.key", isSecure: true)
                 .autocorrectionDisabled()
                 #if os(iOS)
                     .textInputAutocapitalization(.never)
                 #endif
                 .onSubmit(save)
-                .accessibilityIdentifier("market.key")
             Button(.marketKeySave, action: save)
                 .disabled(!key.hasText)
                 .accessibilityIdentifier("market.key.save")
@@ -250,7 +253,7 @@ private struct KeyForm: View {
                 Link(destination: url) { Text(.marketKeyGet) }
             }
         } header: {
-            Text(.marketKeyTitle)
+            Text(.marketKeyTitle).secondaryText()
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(.marketKeyHelp)
@@ -260,6 +263,7 @@ private struct KeyForm: View {
                     Text(.marketKeyStorageMac)
                 #endif
             }
+            .secondaryText()
         }
     }
 
@@ -281,10 +285,12 @@ private struct KeySection: View {
         Section {
             LabeledContent {
                 Text(.marketUsed(used: usedToday, limit: MarketContent.dailyLimit))
+                    .secondaryText()
             } label: {
                 Text(.marketUsage)
             }
             Button(.marketKeyRemove, role: .destructive) { isConfirming = true }
+                .foregroundStyle(Color.danger)
                 .accessibilityIdentifier("market.key.remove")
                 .confirmationDialog(
                     Text(.marketKeyRemoveConfirm), isPresented: $isConfirming,
@@ -298,9 +304,10 @@ private struct KeySection: View {
                     Text(.marketKeyRemoveText)
                 }
         } header: {
-            Text(.marketKeyTitle)
+            Text(.marketKeyTitle).secondaryText()
         } footer: {
             Text(.marketPrivacy)
+                .secondaryText()
         }
     }
 }
@@ -334,7 +341,7 @@ struct QuoteView: View {
         Section {
             PriceChart(series: series)
         } header: {
-            Text(.quoteSessions(count: series.points.count))
+            Text(.quoteSessions(count: series.points.count)).secondaryText()
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 #if os(iOS)
@@ -344,6 +351,7 @@ struct QuoteView: View {
                 #endif
                 Text(.marketCurrency)
             }
+            .secondaryText()
         }
         Section {
             AdaptiveRow {
@@ -355,8 +363,21 @@ struct QuoteView: View {
             .accessibilityIdentifier("quote.change")
             row(.quoteMaximum, series.maximum)
             row(.quoteMinimum, series.minimum)
+            DisclosureGroup {
+                ForEach(series.points.reversed(), id: \.day) { point in
+                    AdaptiveRow {
+                        Text(verbatim: point.day.formatted())
+                    } trailing: {
+                        Text(verbatim: point.close.priceText()).monospacedDigit()
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } label: {
+                Text(.quoteTable)
+            }
+            .accessibilityIdentifier("quote.table")
         } header: {
-            Text(.quotePeriod)
+            Text(.quotePeriod).secondaryText()
         }
         Section {
             QuoteStatus(quote: quote)
@@ -369,7 +390,9 @@ struct QuoteView: View {
             if let url = quote.symbol.yahooURL {
                 Link(destination: url) { Text(.quoteYahoo) }
             }
-            RemoveButton(symbol: symbol).labelStyle(.titleOnly)
+            RemoveButton(symbol: symbol)
+                .labelStyle(.titleOnly)
+                .foregroundStyle(Color.danger)
         }
     }
 
