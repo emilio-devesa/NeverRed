@@ -376,7 +376,7 @@ class ActualizacionCompleta(unittest.TestCase):
 
         def swap(command, datos):
             with mock.patch.object(update_run.os, "name", so), \
-                    mock.patch.object(update_run.subprocess, "DETACHED_PROCESS", 8, create=True), \
+                    mock.patch.object(update_run.subprocess, "CREATE_NO_WINDOW", 0x08000000, create=True), \
                     mock.patch.object(update_run.subprocess, "Popen",
                                       lambda *a, **k: lanzado.append((a[0], k))):
                 return real(command, datos)
@@ -463,7 +463,6 @@ class UpdateCmd(unittest.TestCase):
         finally:
             shutil.rmtree(data, ignore_errors=True)
         self.assertIn("\r\n", text)               # CRLF (cmd)
-        # Con un retorno de más, cmd aborta en el primer bloque entre paréntesis.
         self.assertNotIn("\r\r\n", text)
         # el ren de cmd exige SOLO el nombre: ren "%~1" "%~7".
         self.assertIn('ren "%~1" "%~7"', text)

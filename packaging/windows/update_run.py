@@ -359,8 +359,7 @@ def build_update_cmd(target, old, stage, data, relauncher, remote):
     oldname = os.path.basename(old)
     cmd = os.path.join(data, "update.cmd")
     os.makedirs(data, exist_ok=True)
-    # newline="": el texto ya lleva CRLF. Traducirlo otra vez dejaba CR CR LF y
-    # cmd abortaba a medio cambio, sin reabrir nada (D-67).
+    # newline="": el texto ya lleva CRLF y no hay que traducirlo otra vez.
     with open(cmd, "w", encoding="utf-8", newline="") as f:
         f.write(
             "@echo off\r\n"
@@ -461,8 +460,10 @@ def swap_and_relaunch(command, data):
         return False
     # cwd fuera de la instalación: Windows no renombra una carpeta que es el
     # directorio de trabajo de un proceso, y este la heredaría del launcher.
+    # CREATE_NO_WINDOW y no DETACHED_PROCESS: sin consola, cmd aborta después de
+    # mover las carpetas y no reabre nada (D-67).
     subprocess.Popen(command, cwd=data,
-                     creationflags=subprocess.DETACHED_PROCESS,
+                     creationflags=subprocess.CREATE_NO_WINDOW,
                      close_fds=True)
     return True
 
