@@ -1,5 +1,64 @@
 # NeverRed — Historial de cambios
 
+## v2.9.2 — guardado fiable, privacidad de la telemetría y cuentas archivadas
+Publicado el 2026-12-16. Versión de mantenimiento que corrige 22 fallos de
+pérdida de datos, seguridad y privacidad. No cambia el formato de los datos
+(`schema_version: 2`) ni el de las exportaciones. Al arrancar se añade sola una
+columna a la base de datos (`telemetry_consent.notice`).
+
+**Qué notarás al actualizar:**
+
+- Si habías aceptado la telemetría, se te vuelve a preguntar: el texto anterior
+  no decía que los datos pueden salir de tu equipo. Hasta que respondas no se
+  registra ni se envía nada tuyo, y se borran de tu servidor los eventos
+  guardados.
+- Cada importe admite como máximo 9.999.999.999.999,99. Si ya tenías uno mayor,
+  se conserva y la app lo señala al entrar, pero no se pueden guardar cambios
+  hasta corregirlo.
+- Los asientos a los que la 2.9.1 ya cambió la cuenta al editarlos (`D-39`) no
+  se pueden detectar, porque siguen cuadrados. Si editaste asientos con cuentas
+  archivadas, revísalos.
+
+**Guardado y pérdida de datos**
+
+- **Sincronización:** ya no se pierde un asiento al recargar justo después de
+  guardarlo, los cortes de red se reintentan solos y la app deja de entrar en
+  conflicto consigo misma si el servidor tarda (D-34, D-35, D-36).
+- **Cerrar sesión** avisa si hay cambios sin sincronizar, en vez de borrarlos
+  (D-33).
+- **Guardados bloqueados:** las plantillas mensuales nuevas, el asiento de
+  apertura con más deudas que dinero, borrar una cuenta usada por una plantilla
+  y las fechas imposibles del CSV ya no impiden guardar todo lo demás (D-29 a
+  D-32). Si el servidor rechaza los datos, la app dice qué elemento falla.
+- **Datos dañados:** se explican y se ofrece restaurar la última versión válida
+  del historial; antes se mostraban como una contabilidad vacía (D-37).
+- **Importar** un archivo no válido ya no cambia nada, y hacerlo con la sesión
+  caducada no deja cuentas a la vista (D-38, S-18).
+
+**Exactitud contable**
+
+- Editar o duplicar un asiento con una cuenta archivada conserva la cuenta;
+  antes pasaba a la primera de la lista sin avisar (D-39).
+- Los asientos ya no guardan un campo interno del formulario (`invalid`).
+
+**Seguridad y privacidad**
+
+- **Importes:** solo se admiten cifras normales con dos decimales como máximo.
+  Una petición pequeña con un número enorme ya no bloquea el servidor (S-13,
+  D-62).
+- **Telemetría:** sin el permiso de alguien de la instalación no se crea
+  identificador ni clave, ni se contacta con el receptor (S-15). El interruptor
+  solo cambia si el servidor lo confirma (S-16). Los textos explican qué se
+  envía, a quién y con qué identificador (S-17).
+- **Envíos:** un lote que el receptor rechaza se descarta en vez de bloquear los
+  siguientes (D-56, D-57). El monitor reconoce `iOS` (D-65).
+- **Eliminar la cuenta** borra también el correo de los accesos fallidos (S-20).
+- **Compilar el proyecto** ya no incluye un destino de telemetría: se indica con
+  `NEVERRED_BUILD_SINK` (S-21).
+
+- **Tests:** backend 236, frontal 103 y selftest de Windows 28: **367 en
+  total**, todas en verde.
+
 ## v2.9.1 — panel de telemetría plegable, ordenable y con copias
 Publicado el 2026-12-14. Mejora solo el monitor local de telemetría
 (`backend/telemetry_sink.py`): no cambia el esquema de la base de datos, el
