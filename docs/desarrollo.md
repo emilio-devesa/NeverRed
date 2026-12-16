@@ -66,26 +66,12 @@ Sin dependencias de terceros: Python stdlib en el backend y JS vainilla en el fr
 ## Tests {#tests}
 
 ```bash
-python3 backend/tests/test_server.py               # 61
-python3 backend/tests/test_telemetry_forward.py    # 35
-python3 backend/tests/test_snapshots.py            # 21 (historial de versiones)
-python3 backend/tests/test_market.py               # 20
-python3 backend/tests/test_integrity.py            # 20
-python3 backend/tests/test_telemetry_pairing.py    # 19
-python3 backend/tests/test_migrate.py              # 19
-python3 backend/tests/test_money.py                # 13
-python3 backend/tests/test_diagnose.py             # 10
-python3 backend/tests/test_docker_context.py       # 6
-python3 backend/tests/test_packaging.py            # 4
-python3 backend/tests/test_docs_env.py             # 3
-python3 backend/tests/test_integration.py          # 2 (integración HTTP)
-python3 backend/tests/test_backup.py               # 2
-python3 backend/tests/test_release_notes.py        # 1
-node --test frontend/tests/*.test.mjs              # 103
-python3 packaging/windows/selftest.py              # 28
+for f in backend/tests/test_*.py; do python3 "$f" || break; done   # backend
+node --test frontend/tests/*.test.mjs                              # frontal
+python3 packaging/windows/selftest.py                              # paquete de Windows
 ```
 
-Total: **367 tests** (236 en backend, 103 en frontend y 28 del selftest de Windows). El glob `*.test.mjs` es necesario: `node --test frontend/tests/` falla en Node ≥ 22. El CI (`.github/workflows/ci.yml`) usa Python 3.12 y Node 20.
+El número de pruebas de cada versión está en el `CHANGELOG.md`. El glob `*.test.mjs` es necesario: `node --test frontend/tests/` falla en Node ≥ 22. El CI (`.github/workflows/ci.yml`) usa Python 3.12 y Node 20.
 
 ## Releases {#releases}
 

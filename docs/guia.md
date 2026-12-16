@@ -57,6 +57,8 @@ description: Instalación en macOS, Windows y Linux, primeros pasos y recorrido 
    ![Confirmación]({{ '/assets/screenshots/NeverRed-MacOS-GateKeeper-Confirmación.png' | relative_url }})
 4. La app arranca su servidor y se abre en tu navegador. Solo pasa la primera vez.
 
+Necesita **Python 3**. Si la app no llega a abrirse, instálalo desde [python.org](https://www.python.org/downloads/) o escribe `xcode-select --install` en el Terminal, y vuelve a abrirla.
+
 A partir de ahí la app abre con normalidad. Las siguientes actualizaciones llegan solas desde la propia app y no necesitan repetir este paso.
 
 > **Atajo por Terminal**: si prefieres saltarte los pasos 2 y 3, ejecuta una sola vez `xattr -cr /Applications/NeverRed.app` antes del primer doble clic (elimina la marca de descarga de internet).

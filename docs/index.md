@@ -18,7 +18,7 @@ title: Inicio
       </div>
       <dl class="hero-stats">
         <div><dt>Plataformas</dt><dd>macOS · Windows · Linux</dd></div>
-        <div><dt>Instalación</dt><dd>Sin Python, sin admin</dd></div>
+        <div><dt>Instalación</dt><dd>Sin permisos de administrador</dd></div>
         <div><dt>Actualizaciones</dt><dd>Automáticas y firmadas</dd></div>
       </dl>
     </div>
@@ -180,7 +180,7 @@ title: Inicio
           <h3>macOS</h3>
           <button class="copy-button" type="button" data-copy-target="snippet-macos">Copiar</button>
         </header>
-        <p>Descarga el <code>.dmg</code> universal, arrástralo a Aplicaciones y ábrelo. Si Gatekeeper lo bloquea la primera vez, usa este atajo o sigue la <a href="{{ '/guia/' | relative_url }}#instalar-en-macos-primera-vez">guía paso a paso</a>.</p>
+        <p>Descarga el <code>.dmg</code> universal, arrástralo a Aplicaciones y ábrelo. Necesita Python 3: si falta, instálalo desde <a href="https://www.python.org/downloads/">python.org</a>. Si Gatekeeper lo bloquea la primera vez, usa este atajo o sigue la <a href="{{ '/guia/' | relative_url }}#instalar-en-macos-primera-vez">guía paso a paso</a>.</p>
         <pre id="snippet-macos"><code>xattr -cr /Applications/NeverRed.app</code></pre>
       </article>
 
@@ -199,7 +199,7 @@ NeverRed-stop.bat</code></pre>
           <h3>Linux</h3>
           <button class="copy-button" type="button" data-copy-target="snippet-linux">Copiar</button>
         </header>
-        <p>Descarga el <code>.AppImage</code>, dale permiso de ejecución y haz doble clic. Para detenerlo del todo, usa <code>--stop</code>.</p>
+        <p>Descarga el <code>.AppImage</code>, dale permiso de ejecución y haz doble clic. Necesita <code>python3</code>, que casi todas las distribuciones ya traen. Para detenerlo del todo, usa <code>--stop</code>.</p>
         <pre id="snippet-linux"><code>chmod +x NeverRed-*.AppImage
 ./NeverRed-*.AppImage
 ./NeverRed-*.AppImage --stop</code></pre>
@@ -220,7 +220,8 @@ python3 backend/server.py</code></pre>
     <div class="requirements">
       <h3>Antes de empezar</h3>
       <ul>
-        <li>macOS (Intel o Apple Silicon), Windows (instalador o ZIP portable) o Linux (AppImage).</li>
+        <li>macOS (Intel o Apple Silicon) o Linux (AppImage), con Python 3 instalado.</li>
+        <li>Windows: el instalador lo lleva todo; el ZIP portable necesita Python 3.12.</li>
         <li>Para el código: Python 3.12 (como en CI) y Git; el backend no necesita dependencias externas.</li>
         <li>Para Docker: Docker Engine o Docker Desktop y un volumen para <code>/data</code>.</li>
         <li>Tus datos viven en SQLite; las actualizaciones y reinstalaciones no los borran.</li>
