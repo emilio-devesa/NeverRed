@@ -6,6 +6,7 @@ export function reasonLabel(reason) {
     auto: 'Automática',
     import: 'Antes de importar',
     restore: 'Antes de restaurar',
+    damaged: 'Datos dañados',
   };
   return labels[reason] || 'Copia';
 }
@@ -73,7 +74,8 @@ export function createHistory(ctx) {
       await ctx.showAlert('Sin conexión: no se puede restaurar una versión. Lo local sigue intacto.', 'Restaurar versión');
       return;
     }
-    if (ctx.store.hasOfflinePending()) {
+    if (!await ctx.sync.flush()) {
+      if (!ctx.currentUser) return; // sesión caducada
       await ctx.showAlert('Tienes cambios sin sincronizar. Vuelve a conectarte y espera a que se guarden antes de restaurar una versión, o perderías esos cambios.', 'Restaurar versión');
       return;
     }
@@ -103,9 +105,9 @@ export function createHistory(ctx) {
       // La restauración manda: se descarta cualquier copia local pendiente y
       // se recarga el estado del servidor con su ETag nuevo.
       ctx.sync.etag = body.etag || null;
-      ctx.store.clearOfflinePending();
       ctx.sync.leaveOffline();
       ctx.sync.conflict = null;
+      ctx.sync.markSynced();
       const loaded = await ctx.auth.loadUserData();
       if (loaded !== 'ok') {
         await ctx.showAlert('La versión se restauró, pero no se pudo recargar. Vuelve a cargar la página.', 'Restaurar versión');

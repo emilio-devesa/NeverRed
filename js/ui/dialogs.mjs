@@ -70,6 +70,7 @@ export function createDialogs() {
     });
   }
 
+  /** Resuelve true, false o, si se pulsa la opción adicional `opts.alt`, 'alt'. */
   function showConfirm(message, opts = {}) {
     return new Promise(resolve => {
       document.getElementById('confirmTitle').textContent = opts.title || 'Confirmar';
@@ -77,6 +78,9 @@ export function createDialogs() {
       const ok = document.getElementById('confirmOk');
       ok.textContent = opts.ok || 'Confirmar';
       ok.className = opts.okClass || 'btn danger';   // rojo por defecto: acciones destructivas
+      const alt = document.getElementById('confirmAlt');
+      alt.hidden = !opts.alt;
+      alt.textContent = opts.alt || '';
       dialogResolve = resolve;
       openModal(confirmModal);
       document.getElementById('confirmCancel').focus();
@@ -103,6 +107,7 @@ export function createDialogs() {
 
   document.getElementById('msgOk').addEventListener('click', () => closeDialog(msgModal));
   document.getElementById('confirmOk').addEventListener('click', () => closeDialog(confirmModal, true));
+  document.getElementById('confirmAlt').addEventListener('click', () => closeDialog(confirmModal, 'alt'));
   document.getElementById('confirmCancel').addEventListener('click', () => closeDialog(confirmModal, false));
   document.getElementById('promptOk').addEventListener('click', () => {
     closeDialog(promptModal, document.getElementById('promptInput').value);

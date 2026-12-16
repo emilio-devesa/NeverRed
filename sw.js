@@ -4,7 +4,7 @@ const CACHE = 'neverred-v15';
 const MAX_ENTRIES = 40;
 const ASSETS = [
   './', 'index.html', 'styles.css', 'app.js', 'js/auth.mjs',
-  'js/core/api.mjs', 'js/core/constants.mjs', 'js/core/format.mjs',
+  'js/core/api.mjs', 'js/core/constants.mjs', 'js/core/document.mjs', 'js/core/format.mjs',
   'js/core/nr.mjs', 'js/core/store.mjs', 'js/core/sync.mjs',
   'js/core/telemetry.mjs', 'js/core/util.mjs', 'js/data/backup.mjs',
   'js/data/csv.mjs', 'js/data/history.mjs', 'js/data/welcome.mjs',
@@ -15,7 +15,7 @@ const ASSETS = [
   'lib/contabilidad.js', 'lib/served.js', 'icon.svg', 'manifest.webmanifest'];
 const SHELL = new Set([
   '/', '/index.html', '/styles.css', '/app.js', '/js/auth.mjs',
-  '/js/core/api.mjs', '/js/core/constants.mjs', '/js/core/format.mjs',
+  '/js/core/api.mjs', '/js/core/constants.mjs', '/js/core/document.mjs', '/js/core/format.mjs',
   '/js/core/nr.mjs', '/js/core/store.mjs', '/js/core/sync.mjs',
   '/js/core/telemetry.mjs', '/js/core/util.mjs', '/js/data/backup.mjs',
   '/js/data/csv.mjs', '/js/data/history.mjs', '/js/data/welcome.mjs',

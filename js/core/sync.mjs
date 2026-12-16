@@ -1,8 +1,15 @@
 /* NeverRed — guardado, sincronización y trabajo sin conexión (A-04.1).
  * La copia local nunca se borra si hay cambios pendientes; un 409 obliga a
  * decidir explícitamente qué copia se conserva. */
-export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, renderAll, track }) {
+import { fingerprint, payloadOf, validateDocument } from './document.mjs';
+
+const DEFAULT_DELAYS = { debounce: 800, retry: 2000, retryMax: 60000, request: 60000 };
+
+export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, renderAll, track, delays }) {
+  const wait = { ...DEFAULT_DELAYS, ...delays };
   let saveTimer = null;
+  let retryTimer = null;
+  let retries = 0;
   let serverEtag = null;
   let conflictData = null;
   // Trabajo sin conexión: no se sube nada hasta conciliar explícitamente con el
@@ -10,98 +17,289 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   let offlineMode = false;
   let pendingConflict = null;
   let lastReconnectTry = 0;
-  let warnedRejected = false; // evita repetir el aviso de datos rechazados
+  let lastRejection = ''; // evita repetir el mismo aviso de datos rechazados
+  let quiet = 0;          // el llamante ya explica el fallo (salir, importar)
+  let persisted = true;   // ¿cupo la última copia en el navegador?
 
-  function setSync(s) {
+  // Un solo envío en curso (D-36). `revision` cuenta las ediciones locales y
+  // `syncedRevision` es la última que el servidor confirmó: solo se da por
+  // guardado cuando coinciden (D-34).
+  let revision = 0;
+  let syncedRevision = 0;
+  let inFlight = null;
+  let aborter = null;
+  let session = 0;        // las respuestas de una sesión anterior se ignoran
+  let sent = [];          // huellas de los envíos aún sin confirmar
+
+  const isDirty = () => revision !== syncedRevision;
+  const hasUnsaved = () => isDirty() || store.hasOfflinePending();
+
+  function setSync(s, detail) {
     const b = document.getElementById('syncBadge');
     if (!b) return;
     b.className = 'badge ' + (s === 'ok' ? 'ok' : 'bad');
     b.textContent = s === 'ok' ? '✓ sincronizado'
       : (s === 'dirty' ? '● guardando…'
-      : (s === 'offline' ? '⚠ sin conexión' : '⚠ revisa sincronización'));
+      : (s === 'retry' ? '⚠ sin guardar · reintentando'
+      : (s === 'offline' ? '⚠ sin conexión' : '⚠ revisa sincronización')));
     b.title = s === 'ok' ? 'Datos sincronizados con la base de datos'
       : (s === 'dirty' ? 'Subiendo cambios…'
+      : (s === 'retry' ? 'El servidor no responde: los cambios están en este navegador y se reintenta solo'
       : (s === 'offline' ? 'Sin conexión: los cambios están solo en este navegador'
-      : 'Sin conexión o conflicto: tus cambios están a salvo en este navegador'));
+      : (detail || 'Sin conexión o conflicto: tus cambios están a salvo en este navegador'))));
+  }
+
+  /** Anota lo pendiente junto a la versión del servidor de la que parte. */
+  function markPending() {
+    store.markOfflinePending({ base: offlineMode ? null : serverEtag, sent });
   }
 
   function save() {
-    store.persist();
-    if (offlineMode) store.markOfflinePending();
+    persisted = store.persist();
+    revision++;
+    markPending();
     queueSync();
   }
 
   /** Sube los datos a la base de datos (con anti-rebote para no saturar la API). */
   function queueSync() {
     if (!store.currentUser) return;
+    if (conflictData) { setSync('conflict'); return; }
     setSync(offlineMode ? 'offline' : 'dirty');
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(syncToServer, 800);
+    saveTimer = setTimeout(syncToServer, wait.debounce);
   }
 
-  async function syncToServer(force) {
+  function stopTimers() {
+    clearTimeout(saveTimer);
+    clearTimeout(retryTimer);
+  }
+
+  function scheduleRetry() {
+    setSync('retry');
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(syncToServer, Math.min(wait.retryMax, wait.retry * 2 ** retries));
+    retries++;
+  }
+
+  /** Ejecuta `task` como único envío en curso. */
+  function exclusive(task) {
+    const run = Promise.resolve().then(task).finally(() => { if (inFlight === run) inFlight = null; });
+    inFlight = run;
+    return run;
+  }
+
+  /** Un PUT. Resultado: ok | conflict | rejected | unauthorized | network | stale. */
+  async function put(body) {
+    const mySession = session;
+    const headers = authHeaders();
+    if (serverEtag) headers['If-Match'] = serverEtag;
+    aborter = new AbortController();
+    const myAborter = aborter;
+    const timer = setTimeout(() => myAborter.abort(), wait.request);
+    try {
+      const res = await fetch(api('/api/data'), {
+        method: 'PUT', headers, body, signal: myAborter.signal,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (mySession !== session) return { kind: 'stale' };
+      if (res.ok) return { kind: 'ok', etag: res.headers.get('ETag') || data.etag };
+      if (res.status === 401) return { kind: 'unauthorized' };
+      if (res.status === 409 && data.server) return { kind: 'conflict', data };
+      // Un fallo pasajero del servidor se reintenta; un rechazo, no.
+      if ((res.status >= 500 && data.code !== 'data_unreadable') || res.status === 429) return { kind: 'network' };
+      return { kind: 'rejected', status: res.status, error: data.error };
+    } catch {
+      return { kind: mySession === session ? 'network' : 'stale' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Envía el documento. Si el servidor guarda una copia que salió de aquí y
+   * cuya respuesta se perdió, no es un conflicto: se adopta su ETag.
+   */
+  async function send(payload) {
+    // Se congela aquí: el estado puede cambiar mientras se espera respuesta.
+    const mark = fingerprint(payload);
+    const body = JSON.stringify(payload);
+    for (let attempt = 0; ; attempt++) {
+      const before = sent;
+      sent = [...sent.filter(f => f !== mark), mark].slice(-20);
+      markPending();
+      const res = await put(body);
+      if (res.kind === 'conflict') {
+        const theirs = fingerprint(res.data.server);
+        if (theirs === mark) return { kind: 'ok', etag: res.data.etag };
+        if (before.includes(theirs) && attempt < 3) { serverEtag = res.data.etag; continue; }
+      }
+      // Un envío rechazado no llegó a guardarse: no hay respuesta que reconocer.
+      if (res.kind === 'conflict' || res.kind === 'rejected') sent = before;
+      return res;
+    }
+  }
+
+  function confirmed(etag, sentRevision) {
+    serverEtag = etag || serverEtag;
+    sent = [];
+    retries = 0;
+    lastRejection = '';
+    syncedRevision = sentRevision;
+    if (isDirty()) markPending();
+    else store.clearOwnPending();
+  }
+
+  function enterConflict(data, text) {
+    markPending(); // si recarga antes de decidir, no se pisa lo local
+    conflictData = data;
+    track('conflicto_409');
+    showConflict(text || '⚠️ Tus datos cambiaron en otro dispositivo o pestaña.');
+    setSync('conflict');
+  }
+
+  function explainRejection(payload, res) {
+    const reason = validateDocument(payload) || res.error || 'formato inválido';
+    setSync('conflict', 'Sin guardar en el servidor. ' + reason);
+    if (quiet || reason === lastRejection) return reason;
+    lastRejection = reason;
+    dialogs.showAlert('El servidor rechazó los datos: ' + reason +
+      '\n\nMientras no se corrija, no se guardará ningún cambio en el servidor. ' +
+      'Tus cambios siguen guardados en este navegador.', 'No se pudo sincronizar');
+    return reason;
+  }
+
+  /** Envía hasta que el servidor tenga la última revisión. Devuelve true,
+   *  false (conflicto o rechazo) o null (sin red: se reintenta solo). */
+  async function drain() {
+    for (;;) {
+      if (!store.currentUser) return null;
+      const sending = revision;
+      const payload = payloadOf(store.state);
+      const res = await send(payload);
+      if (res.kind === 'stale') return null;
+      if (res.kind === 'ok') {
+        confirmed(res.etag, sending);
+        if (isDirty()) continue;
+        stopTimers();
+        setSync('ok');
+        return true;
+      }
+      markPending();
+      if (res.kind === 'unauthorized') {
+        // Sesión caducada: la copia local es lo único que conserva los cambios
+        // aún no subidos; la marca impide borrarla al cerrar sesión.
+        onUnauthorized(true);
+        return false;
+      }
+      if (res.kind === 'network') { scheduleRetry(); return null; }
+      retries = 0;
+      if (res.kind === 'conflict') { enterConflict(res.data); return false; }
+      explainRejection(payload, res);
+      return false;
+    }
+  }
+
+  async function syncToServer() {
     if (!store.currentUser) return null;
-    if (offlineMode && !force) {
+    if (offlineMode) {
       // Sin conflicto resuelto no se escribe: podría pisar la copia del servidor.
       setSync('offline');
       maybeReconnect();
       return 'offline';
     }
-    try {
-      const headers = authHeaders();
-      if (serverEtag && !force) headers['If-Match'] = serverEtag;
-      const state = store.state;
-      const res = await fetch(api('/api/data'), {
-        method: 'PUT', headers,
-        body: JSON.stringify({
-          accounts: state.accounts, entries: state.entries, seq: state.seq,
-          currency: state.user.currency, budgets: state.budgets || {},
-          recurring: state.recurring || [],
-        }),
-      });
-      if (res.status === 401) {
-        // Sesión caducada: la copia local es lo único que conserva los cambios
-        // aún no subidos. Se marca pendiente para no borrarla al cerrar sesión.
-        store.markOfflinePending();
-        onUnauthorized(true);
-        return false;
-      }
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 409 && data.server) {
-        store.markOfflinePending(); // si recarga antes de decidir, no se pisa lo local
-        conflictData = data;
-        track('conflicto_409');
-        showConflict('⚠️ Tus datos cambiaron en otro dispositivo o pestaña.');
-        setSync('conflict');
-        return false;
-      }
-      if (res.ok) {
-        store.clearOfflinePending(); // ya no hay nada sin sincronizar
-        serverEtag = res.headers.get('ETag') || data.etag || serverEtag;
-        warnedRejected = false;
-        setSync('ok');
-        return true;
-      }
-      if (res.status === 400) {
-        // El servidor valida IDs y forma: si rechaza, hay que decirlo (el dato
-        // sigue a salvo en este navegador, pero no se está sincronizando).
-        store.markOfflinePending();
-        if (!warnedRejected) {
-          warnedRejected = true;
-          dialogs.showAlert('El servidor rechazó los datos: ' + (data.error || 'formato inválido') +
-            '\n\nTus cambios siguen guardados en este navegador.', 'No se pudo sincronizar');
-        }
-        setSync('conflict');
-        return false;
-      }
-      store.markOfflinePending();
-      setSync('conflict');
-      return false;
-    } catch {
-      // Fallo de red: la copia local queda protegida y se reintenta luego.
-      store.markOfflinePending();
-      return null;
+    if (conflictData) { setSync('conflict'); return false; }
+    stopTimers();
+    // El envío en curso recoge también las ediciones posteriores.
+    return inFlight || exclusive(drain);
+  }
+
+  /** Termina de guardar antes de una acción que podría perder cambios.
+   *  Devuelve true si no queda nada pendiente. */
+  async function flush({ timeout = 10000 } = {}) {
+    if (isDirty() && !offlineMode) {
+      quiet++;
+      let timer;
+      try {
+        await Promise.race([syncToServer(), new Promise(r => { timer = setTimeout(r, timeout); })]);
+      } finally { clearTimeout(timer); quiet--; }
     }
+    return !hasUnsaved();
+  }
+
+  /** Espera a que no haya ningún envío en marcha ni programado. */
+  async function settle() {
+    stopTimers();
+    while (inFlight) await inFlight;
+    stopTimers();
+  }
+
+  /**
+   * Sustituye la contabilidad completa (importar). El servidor decide antes de
+   * tocar el estado local: si rechaza el documento, no ha cambiado nada (D-38).
+   * Con `ok`, quien llama adopta el documento y llama a `markSynced()`.
+   */
+  async function replace(doc) {
+    if (offlineMode) return { kind: 'offline' };
+    await settle();
+    if (!store.currentUser) return { kind: 'stale' };
+    if (conflictData) return { kind: 'conflict' };
+    const mySession = session;
+    return exclusive(async () => {
+      const editing = revision;
+      const res = await send(doc);
+      if (res.kind === 'stale' || mySession !== session) return { kind: 'stale' };
+      if (res.kind === 'unauthorized') { onUnauthorized(true); return res; }
+      if (res.kind === 'ok' || res.kind === 'network') {
+        if (revision !== editing) {
+          // Se editó mientras se importaba: ninguna de las dos copias se descarta sola.
+          enterConflict({ server: doc, etag: res.etag || serverEtag },
+            'Has hecho cambios mientras se importaba el archivo. Elige qué copia conservar.');
+          return { kind: 'conflict' };
+        }
+        serverEtag = res.etag || serverEtag;
+      } else if (res.kind === 'conflict') {
+        enterConflict(res.data);
+      } else if (res.kind === 'rejected') {
+        // `send` anotó el intento; si no había nada pendiente, se retira.
+        if (isDirty()) { markPending(); queueSync(); } else store.clearOwnPending();
+      }
+      return res;
+    });
+  }
+
+  /** El estado en memoria es exactamente el del servidor. */
+  function markSynced() {
+    stopTimers();
+    sent = [];
+    retries = 0;
+    lastRejection = '';
+    syncedRevision = revision;
+    store.clearOfflinePending();
+    setSync('ok');
+  }
+
+  /** Retoma cambios pendientes de una carga anterior de la página. */
+  function resume(detail) {
+    sent = (detail && detail.sent) || [];
+    revision++;
+    markPending();
+    queueSync();
+  }
+
+  /** Último intento al cerrar o recargar: si no llega, la copia local queda
+   *  marcada y se sube en la siguiente carga. */
+  function sendOnExit() {
+    if (!store.currentUser || offlineMode || conflictData || !isDirty() || !serverEtag) return;
+    const payload = payloadOf(store.state);
+    sent = [...sent, fingerprint(payload)].slice(-20);
+    markPending();
+    try {
+      fetch(api('/api/data'), {
+        method: 'PUT', headers: authHeaders({ 'If-Match': serverEtag }),
+        body: JSON.stringify(payload), keepalive: true,
+      }).catch(() => {}); // el navegador limita el tamaño con keepalive
+    } catch {}
   }
 
   /** Muestra la barra de conflicto con un texto concreto (409 o copia offline). */
@@ -122,8 +320,8 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     if (bar) bar.hidden = true;
   }
   function leaveOffline() {
+    // La marca de pendiente se conserva hasta que el servidor confirme.
     offlineMode = false;
-    store.clearOfflinePending();
     hideOfflineBar();
   }
 
@@ -149,15 +347,17 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     if (now - lastReconnectTry < 15000) return;
     lastReconnectTry = now;
     const info = await fetchServerData();
-    if (!info) return; // sigue sin conexión
+    if (!info || !offlineMode) return; // sigue sin conexión (o ya no hace falta)
     serverEtag = info.etag;
     if (!info.hasData) {
       // Servidor sin datos: no hay nada que pisar, se sube sin preguntar.
       leaveOffline();
-      await syncToServer(true);
+      revision++;
+      await syncToServer();
       renderAll();
       return;
     }
+    markPending();
     conflictData = { server: info.data, etag: info.etag };
     showConflict('Hay conexión, pero tu copia local se hizo sin conexión. Elige qué copia conservar.');
     setSync('conflict');
@@ -180,10 +380,16 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       save(); renderAll();
     });
     document.getElementById('btnConflictKeep').addEventListener('click', async () => {
+      if (!conflictData) return;
+      // Se sobrescribe exactamente la copia que se ha mostrado: si vuelve a
+      // cambiar entretanto, se pregunta otra vez.
+      serverEtag = conflictData.etag || null;
       conflictData = null;
       document.getElementById('conflictBar').hidden = true;
       leaveOffline();
-      await syncToServer(true); // sobrescribe con lo mío
+      revision++;
+      markPending();
+      await syncToServer();
       renderAll();
     });
     document.getElementById('btnOfflineRetry').addEventListener('click', async () => {
@@ -194,12 +400,24 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
         if (txt) txt.textContent = 'Sin conexión con el servidor. Los cambios siguen guardándose solo en este navegador.';
       }
     });
-    window.addEventListener('online', () => { lastReconnectTry = 0; maybeReconnect(); });
+    window.addEventListener('online', () => {
+      lastReconnectTry = 0;
+      maybeReconnect();
+      if (isDirty() && !offlineMode) { retries = 0; syncToServer(); }
+    });
+    window.addEventListener('pagehide', sendOnExit);
+    // Solo si la copia local no cupo en el navegador: cerrar perdería datos.
+    window.addEventListener('beforeunload', ev => {
+      if (store.currentUser && isDirty() && !persisted) ev.preventDefault();
+    });
   }
 
   return {
     save, queueSync, syncToServer, showConflict, showOfflineBar, hideOfflineBar,
     leaveOffline, fetchServerData, maybeReconnect, setSync, bind,
+    flush, settle, replace, markSynced, resume, hasUnsaved,
+    /** Pinta el indicador según lo que de verdad está confirmado. */
+    refreshBadge() { setSync(offlineMode ? 'offline' : (hasUnsaved() ? 'dirty' : 'ok')); },
     get etag() { return serverEtag; },
     set etag(v) { serverEtag = v; },
     get conflict() { return conflictData; },
@@ -211,13 +429,20 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     get lastReconnectTry() { return lastReconnectTry; },
     set lastReconnectTry(v) { lastReconnectTry = v; },
     reset() {
-      clearTimeout(saveTimer);
+      session++;
+      stopTimers();
+      if (aborter) aborter.abort();
+      inFlight = null;
+      sent = [];
+      retries = 0;
+      revision = syncedRevision = 0;
+      persisted = true;
       serverEtag = null;
       conflictData = null;
       offlineMode = false;
       pendingConflict = null;
       lastReconnectTry = 0;
-      warnedRejected = false;
+      lastRejection = '';
       hideOfflineBar();
     },
   };

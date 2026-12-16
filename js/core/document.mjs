@@ -1,0 +1,158 @@
+/* NeverRed — documento contable que viaja al servidor: forma, validación,
+ * reparación y huella. Módulo puro (sin DOM ni red) para probarlo en Node.
+ *
+ * `validateDocument()` replica `validate_data()` (backend/auth.py): el
+ * servidor acepta o rechaza el documento completo, así que un solo elemento
+ * inválido bloquea todos los guardados. Aquí se nombra cuál es. Si cambias
+ * una regla en un lado, cámbiala en el otro: `document.test.mjs` las compara. */
+import { isCalendarDate } from './util.mjs';
+
+const TYPES = ['Activo', 'Pasivo', 'Patrimonio', 'Ingreso', 'Gasto'];
+const ID_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
+const CURRENCY_RE = /^[A-Z]{3}$/;
+const AMOUNT_RE = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d{1,3}))?$/;
+
+const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** Documento que se envía en el PUT a partir del estado en memoria. */
+export function payloadOf(state) {
+  return {
+    accounts: state.accounts, entries: state.entries, seq: state.seq,
+    currency: state.user.currency, budgets: state.budgets || {},
+    recurring: state.recurring || [],
+  };
+}
+
+/** Céntimos exactos (BigInt) o null si no es un importe con dos decimales. */
+function exactCents(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const m = AMOUNT_RE.exec(String(value).trim());
+  if (!m || !(m[2] || m[3])) return null;
+  const frac = m[3] || '';
+  let digits = m[2] + frac;
+  let exp = Number(m[4] || 0) - frac.length + 2;
+  while (exp < 0) {
+    if (!digits.endsWith('0')) return /^0*$/.test(digits) ? 0n : null;
+    digits = digits.slice(0, -1);
+    exp++;
+  }
+  const cents = BigInt(digits || '0') * 10n ** BigInt(exp);
+  return m[1] === '-' ? -cents : cents;
+}
+
+const badAmount = value => `importe no válido (${JSON.stringify(value)})`;
+
+function linesProblem(lines, ids) {
+  if (!Array.isArray(lines) || lines.length < 2) return 'necesita al menos 2 líneas';
+  let debit = 0n, credit = 0n;
+  for (const l of lines) {
+    if (!isObject(l)) return 'tiene una línea inválida';
+    if (!ids.has(l.accountId)) return 'usa una cuenta que no existe';
+    const d = exactCents(l.debit === undefined ? 0 : l.debit);
+    const c = exactCents(l.credit === undefined ? 0 : l.credit);
+    if (d === null) return 'tiene un ' + badAmount(l.debit);
+    if (c === null) return 'tiene un ' + badAmount(l.credit);
+    if (d < 0n || c < 0n) return 'tiene un importe negativo';
+    if (d > 0n && c > 0n) return 'tiene una línea con debe y haber a la vez';
+    if (d === 0n && c === 0n) return 'tiene una línea sin importe';
+    debit += d; credit += c;
+  }
+  return debit === credit ? null : 'está descuadrado: debe ≠ haber';
+}
+
+/** null si el servidor aceptaría el documento; si no, texto con el culpable. */
+export function validateDocument(doc) {
+  if (!isObject(doc)) return 'El contenido no es una contabilidad.';
+  const { accounts = [], entries = [], budgets = {}, recurring = [] } = doc;
+  if (!Array.isArray(accounts) || !Array.isArray(entries)) return 'Faltan las cuentas o los asientos.';
+  if (doc.seq !== undefined && doc.seq !== null && (!Number.isInteger(doc.seq) || doc.seq < 1)) {
+    return 'La numeración de los asientos no es válida.';
+  }
+  if (doc.currency !== undefined && doc.currency !== null &&
+      (typeof doc.currency !== 'string' || !CURRENCY_RE.test(doc.currency))) {
+    return 'La divisa no es válida.';
+  }
+  const ids = new Set();
+  for (const [i, a] of accounts.entries()) {
+    if (!isObject(a)) return `La cuenta n.º ${i + 1} no es válida.`;
+    const label = typeof a.name === 'string' && a.name.trim() ? `La cuenta «${a.name}»` : `La cuenta n.º ${i + 1}`;
+    if (typeof a.id !== 'string' || !ID_RE.test(a.id)) return `${label} no tiene un identificador válido.`;
+    if (ids.has(a.id)) return `${label} repite el identificador de otra cuenta.`;
+    if (!TYPES.includes(a.type)) return `${label} tiene un tipo desconocido.`;
+    if (typeof a.name !== 'string' || !a.name.trim()) return `${label} no tiene nombre.`;
+    if ('code' in a && typeof a.code !== 'string') return `${label} tiene un código no válido.`;
+    ids.add(a.id);
+  }
+  const entryIds = new Set();
+  for (const [i, e] of entries.entries()) {
+    if (!isObject(e)) return `El asiento n.º ${i + 1} no es válido.`;
+    const label = `El asiento «${e.desc || 'n.º ' + (i + 1)}»` + (typeof e.date === 'string' ? ` (${e.date})` : '');
+    if (typeof e.id !== 'string' || !ID_RE.test(e.id)) return `${label} no tiene un identificador válido.`;
+    if (entryIds.has(e.id)) return `${label} repite el identificador de otro asiento.`;
+    entryIds.add(e.id);
+    if (!isCalendarDate(e.date)) return `${label} tiene una fecha que no existe.`;
+    const problem = linesProblem(e.lines, ids);
+    if (problem) return `${label} ${problem}.`;
+  }
+  if (!isObject(budgets)) return 'Los presupuestos no son válidos.';
+  for (const [id, value] of Object.entries(budgets)) {
+    const cents = exactCents(value);
+    if (cents === null || cents < 0n) {
+      const acc = accounts.find(a => a.id === id);
+      return `El presupuesto de «${acc ? acc.name : id}» no es válido.`;
+    }
+  }
+  if (!Array.isArray(recurring)) return 'Las plantillas mensuales no son válidas.';
+  const recIds = new Set();
+  for (const [i, r] of recurring.entries()) {
+    if (!isObject(r)) return `La plantilla mensual n.º ${i + 1} no es válida.`;
+    const label = `La plantilla mensual «${r.desc || 'n.º ' + (i + 1)}»`;
+    if ('id' in r) {
+      if (typeof r.id !== 'string' || !ID_RE.test(r.id)) return `${label} no tiene un identificador válido.`;
+      if (recIds.has(r.id)) return `${label} repite el identificador de otra plantilla.`;
+      recIds.add(r.id);
+    }
+    if (typeof r.desc !== 'string' || !r.desc.trim()) return `${label} no tiene descripción.`;
+    if (!Number.isInteger(r.day) || r.day < 1 || r.day > 28) return `${label} tiene un día no válido.`;
+    if ('lastRun' in r && (typeof r.lastRun !== 'string' || !/^\d{4}-\d{2}$/.test(r.lastRun))) {
+      return `${label} tiene una marca de generación no válida.`;
+    }
+    const problem = linesProblem(r.lines, ids);
+    if (problem) return `${label} ${problem}.`;
+  }
+  return null;
+}
+
+/** Repara lo que dejó la 2.9.1 y el servidor rechaza: `lastRun: null` en las
+ *  plantillas recién creadas (D-29). Modifica el documento recibido. */
+export function repairDocument(doc) {
+  for (const r of (doc && Array.isArray(doc.recurring)) ? doc.recurring : []) {
+    if (r && r.lastRun === null) delete r.lastRun;
+  }
+  return doc;
+}
+
+function canonical(value) {
+  if (Array.isArray(value)) return '[' + value.map(v => canonical(v === undefined ? null : v)).join(',') + ']';
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).filter(k => value[k] !== undefined).sort()
+      .map(k => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
+  }
+  return JSON.stringify(value ?? null);
+}
+
+/** Huella del contenido (cyrb53). Permite reconocer en el servidor una copia
+ *  que envió este navegador aunque se perdiera la respuesta. No es criptográfica. */
+export function fingerprint(doc) {
+  const d = doc || {};
+  const text = canonical([d.accounts || [], d.entries || [], d.seq, d.currency, d.budgets || {}, d.recurring || []]);
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return text.length.toString(36) + '-' + (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}

@@ -384,6 +384,70 @@ class SnapshotsCase(unittest.TestCase):
         self.assertEqual(db_rows(
             "SELECT COUNT(*) FROM user_data WHERE user_id = ?", (uid,))[0][0], 0)
 
+    # -- datos ilegibles (D-37): nunca se presentan como una cuenta vacía --
+    def _damage(self, tag, snapshots=1):
+        token = mkuser(self.port, tag)
+        for i in range(snapshots + 1):
+            st, headers, _ = call(self.port, "/api/data", "PUT",
+                                  data_with("v%d" % i), token)
+            self.assertEqual(st, 200)
+            if i < snapshots:
+                call(self.port, "/api/data/snapshots", "POST",
+                     {"reason": "import"}, token)
+        uid = db_rows("SELECT id FROM users WHERE email = ?",
+                      ("%s@t.local" % tag,))[0]["id"]
+        raw = db_rows("SELECT data FROM user_data WHERE user_id = ?", (uid,))[0]["data"]
+        self._write(uid, raw[:40])
+        return token, uid, raw[:40]
+
+    def _write(self, uid, raw):
+        con = sqlite3.connect(os.environ["NEVERRED_DB"])
+        con.execute("UPDATE user_data SET data = ? WHERE user_id = ?", (raw, uid))
+        con.commit()
+        con.close()
+
+    def _stored(self, uid):
+        return db_rows("SELECT data FROM user_data WHERE user_id = ?", (uid,))[0]["data"]
+
+    def test_ilegible_se_explica_y_no_se_sobrescribe(self):
+        token, uid, raw = self._damage("dan1")
+        for broken in (raw, "", "[]", "null", '{"schema_version": 9}'):
+            self._write(uid, broken)
+            st, headers, body = call(self.port, "/api/data", token=token)
+            self.assertEqual((st, body["code"]), (500, "data_unreadable"), broken)
+            self.assertNotIn("data", body)
+            self.assertTrue(body["snapshot"]["id"])
+            for extra in ({}, {"If-Match": headers["ETag"]}):
+                st, _, body = call(self.port, "/api/data", "PUT",
+                                   data_with("pisar"), token, extra)
+                self.assertEqual((st, body["code"]), (500, "data_unreadable"))
+            self.assertEqual(self._stored(uid), broken)
+
+    def test_restaurar_conserva_el_original(self):
+        token, uid, raw = self._damage("dan2")
+        st, headers, body = call(self.port, "/api/data", token=token)
+        path = "/api/data/snapshots/%d/restore" % body["snapshot"]["id"]
+        st, _, _ = call(self.port, path, "POST", {}, token, {"If-Match": "otro"})
+        self.assertEqual(st, 409)
+        st, _, _ = call(self.port, path, "POST", {}, token,
+                        {"If-Match": headers["ETag"]})
+        self.assertEqual(st, 200)
+        st, _, body = call(self.port, "/api/data", token=token)
+        self.assertEqual(body["data"]["entries"][0]["desc"], "v0")
+        kept = db_rows("SELECT data FROM data_snapshots WHERE user_id = ?"
+                       " AND reason = 'damaged'", (uid,))
+        self.assertEqual([r["data"] for r in kept], [raw])
+
+    def test_sin_version_valida_no_se_ofrece_ninguna(self):
+        token, uid, raw = self._damage("dan3", snapshots=0)
+        con = sqlite3.connect(os.environ["NEVERRED_DB"])
+        con.execute("DELETE FROM data_snapshots WHERE user_id = ?", (uid,))
+        con.commit()
+        con.close()
+        st, _, body = call(self.port, "/api/data", token=token)
+        self.assertEqual(st, 500)
+        self.assertIsNone(body["snapshot"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

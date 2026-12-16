@@ -432,6 +432,46 @@ def _take_snapshot(con, user_id, reason, payload, etag, now):
     return con.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
 
 
+class DataUnreadable(ValueError):
+    """La fila de datos existe, pero su contenido no se puede interpretar."""
+
+
+DATA_UNREADABLE = ("Los datos guardados están dañados y no se pueden leer."
+                   " No se ha sobrescrito nada.")
+
+
+def _read_blob(payload):
+    """(blob, datos de la API). Nunca confunde datos ilegibles con vacíos."""
+    try:
+        blob = json.loads(payload)
+        if not isinstance(blob, dict):
+            raise ValueError("no es un objeto")
+        return blob, blob_to_api(blob)
+    except Exception as exc:
+        raise DataUnreadable(DATA_UNREADABLE) from exc
+
+
+def _raw_etag(row):
+    """ETag de una fila ilegible: el guardado o, si falta, el del texto."""
+    return row["etag"] or etag_of(row["data"])
+
+
+def _last_valid_snapshot(con, user_id):
+    """Metadatos de la copia más reciente que se puede restaurar, o None."""
+    rows = con.execute(
+        "SELECT id, created_at, reason, data FROM data_snapshots"
+        " WHERE user_id = ? ORDER BY created_at DESC, id DESC", (user_id,))
+    for row in rows:
+        try:
+            blob = parse_json_exact(row["data"])
+            if _blob_has_data(blob) and not validate_data(blob_to_api(blob)):
+                return {"id": row["id"], "created_at": row["created_at"],
+                        "reason": row["reason"]}
+        except Exception:
+            continue
+    return None
+
+
 def _snapshot_due(con, user_id, now):
     last = con.execute(
         "SELECT MAX(created_at) FROM data_snapshots WHERE user_id = ?",
@@ -1206,15 +1246,21 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         row = con.execute(
             "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
         ).fetchone()
-        con.close()
+        data, etag = {}, etag_of({})
         try:
-            blob = json.loads(row["data"]) if row else {}
-            data = blob_to_api(blob)
-            etag = row["etag"] or etag_of(blob)
-        except AmountError as exc:
-            return self._send_json(500, {"error": str(exc)})
-        except Exception:
-            data, etag = {}, etag_of({})
+            if row:
+                blob, data = _read_blob(row["data"])
+                etag = row["etag"] or etag_of(blob)
+        except DataUnreadable as exc:
+            # Responder {} haría pasar unos datos dañados por una contabilidad
+            # vacía y el siguiente guardado los sobrescribiría (D-37).
+            snapshot = _last_valid_snapshot(con, user["id"])
+            con.close()
+            self._extra = {"ETag": _raw_etag(row)}
+            return self._send_json(500, {
+                "error": str(exc), "code": "data_unreadable",
+                "snapshot": snapshot})
+        con.close()
         self._extra = {"ETag": etag}
         self._send_json(200, {"data": data})
 
@@ -1255,6 +1301,13 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         previous = con.execute(
             "SELECT data, etag FROM user_data WHERE user_id = ?",
             (user["id"],)).fetchone()
+        if previous is not None:
+            try:
+                _read_blob(previous["data"])
+            except DataUnreadable as exc:
+                con.close()
+                return self._send_json(
+                    500, {"error": str(exc), "code": "data_unreadable"})
         try:
             # Copia automática (AD-14): el estado que se va a sobrescribir,
             # como mucho una vez por hora. Si el PUT acaba en conflicto, el
@@ -1384,11 +1437,12 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         cur = con.execute(
             "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
         ).fetchone()
+        cur_damaged = False
         try:
-            cur_blob = json.loads(cur["data"]) if cur else {}
+            cur_blob = _read_blob(cur["data"])[0] if cur else {}
             cur_etag = (cur["etag"] or etag_of(cur_blob)) if cur else etag_of({})
-        except Exception:
-            cur_blob, cur_etag = {}, etag_of({})
+        except DataUnreadable:
+            cur_blob, cur_etag, cur_damaged = {}, _raw_etag(cur), True
         if want != cur_etag:
             try:
                 current = blob_to_api(cur_blob)
@@ -1417,7 +1471,14 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
         now = int(time.time())
         # Siempre se guarda el estado actual antes de restaurar (AD-14); si la
         # restauración falla a mitad, el rollback deja intacto el estado.
-        if cur is not None:
+        if cur_damaged:
+            # Se conserva el original tal cual, por si se puede recuperar algo.
+            con.execute(
+                "INSERT INTO data_snapshots (user_id, created_at, reason, etag, data)"
+                " VALUES (?,?,?,?,?)",
+                (user["id"], now, "damaged", cur_etag, cur["data"]))
+            _prune_snapshots(con, user["id"])
+        elif cur is not None:
             _take_snapshot(con, user["id"], "restore", cur["data"], cur["etag"], now)
         payload = dump_blob(blob)
         new_etag = etag_of(blob)  # ETag nuevo: el anterior deja de ser válido (RC-21)
@@ -1432,8 +1493,9 @@ class Handler(StaticMixin, BaseHTTPRequestHandler):
             # la lectura y la escritura, no se restaura y se responde 409.
             res = con.execute(
                 "UPDATE user_data SET data=?, updated_at=?, etag=?"
-                " WHERE user_id = ? AND etag = ?",
-                (payload, now, new_etag, user["id"], cur_etag))
+                " WHERE user_id = ? AND " + ("data = ?" if cur_damaged else "etag = ?"),
+                (payload, now, new_etag, user["id"],
+                 cur["data"] if cur_damaged else cur_etag))
         if res.rowcount == 0:
             con.rollback()  # deshace también la copia 'restore'
             row = con.execute(

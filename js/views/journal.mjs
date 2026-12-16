@@ -1,6 +1,6 @@
 /* NeverRed — diario, plantillas recurrentes y modal de asiento. */
 import { NR } from '../core/nr.mjs';
-import { setFieldError } from '../core/util.mjs';
+import { isCalendarDate, setFieldError } from '../core/util.mjs';
 
 export function createJournalView(ctx) {
   const DIARIO_PAGE = 50;
@@ -62,7 +62,8 @@ export function createJournalView(ctx) {
       id: ctx.uid(), desc: e.desc,
       day: Math.min(28, parseInt(e.date.slice(8), 10) || 1),
       lines: e.lines.map(l => ({ accountId: l.accountId, debit: l.debit, credit: l.credit })),
-      lastRun: null,
+      // El asiento de origen ya cubre su mes. El servidor no admite `null` (D-29).
+      lastRun: e.date.slice(0, 7),
     });
     ctx.save(); ctx.renderAll();
   }
@@ -267,6 +268,7 @@ export function createJournalView(ctx) {
         return;
       }
       const lines = rawLines.filter(l => l.accountId && (l.debit > 0 || l.credit > 0));
+      if (!isCalendarDate(date)) { setFieldError(err, 'La fecha del asiento no es válida.'); return; }
       if (!desc) { setFieldError(err, 'Pon una descripción al asiento.'); return; }
       if (lines.length < 2) { setFieldError(err, 'La partida doble exige al menos 2 líneas con importe.'); return; }
       if (lines.some(l => l.debit > 0 && l.credit > 0)) { setFieldError(err, 'Una misma línea no puede tener debe y haber a la vez.'); return; }
@@ -290,7 +292,17 @@ export function createJournalView(ctx) {
     ctx.dialogs.registerModal(entryModal);
   }
 
+  /** Al cerrar sesión no debe quedar ningún asiento en la página. */
+  function reset() {
+    editingEntryId = null;
+    document.getElementById('entryLines').innerHTML = '';
+    document.getElementById('entryDesc').value = '';
+    ctx.closeModal(entryModal);
+    jumpToMonth(NR.currentMonth());
+  }
+
   return {
+    reset,
     render, bind, entryCard, setMonth, jumpToMonth, clearFilters: clearDiarioFilters,
     firstOf, findAccByName,
     get month() { return diarioMonth; },

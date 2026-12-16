@@ -1,0 +1,146 @@
+// Documento contable: las reglas de la interfaz deben coincidir con las del
+// servidor. Se ejecuta el validador real de Python sobre los mismos casos.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+globalThis.NR = createRequire(import.meta.url)('../../lib/contabilidad.js');
+const { validateDocument, repairDocument, fingerprint } = await import('../../js/core/document.mjs');
+const { isCalendarDate } = await import('../../js/core/util.mjs');
+const { openingLines } = await import('../../js/data/welcome.mjs');
+const { parseCsv } = await import('../../js/data/csv.mjs');
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+const lines = (a = 10, b = a) => [
+  { accountId: 'a1', debit: a, credit: 0 }, { accountId: 'a2', debit: 0, credit: b }];
+function doc(change = () => {}) {
+  const d = {
+    accounts: [
+      { id: 'a1', code: '570', name: 'Caja', type: 'Activo', archived: false },
+      { id: 'a2', code: '100', name: 'Capital', type: 'Patrimonio', archived: false }],
+    entries: [{ id: 'e1', n: 1, date: '2026-01-15', desc: 'Compra', lines: lines() }],
+    seq: 2, currency: 'EUR', budgets: { a1: 50 },
+    recurring: [{ id: 'r1', desc: 'Alquiler', day: 5, lines: lines(), lastRun: '2026-01' }],
+  };
+  return change(d) ?? d;
+}
+
+const CASES = {
+  'válido': doc(),
+  'vacío': {},
+  'no es objeto': [],
+  'lastRun null (D-29)': doc(d => { d.recurring[0].lastRun = null; }),
+  'sin lastRun': doc(d => { delete d.recurring[0].lastRun; }),
+  'plantilla con cuenta borrada (D-31)': doc(d => { d.recurring[0].lines[0].accountId = 'zz'; }),
+  'plantilla sin descripción': doc(d => { d.recurring[0].desc = ' '; }),
+  'día 29': doc(d => { d.recurring[0].day = 29; }),
+  'plantillas repetidas': doc(d => { d.recurring.push({ ...d.recurring[0] }); }),
+  'descuadrado (D-30)': doc(d => { d.entries[0].lines = lines(100, 500); }),
+  '30 de febrero (D-32)': doc(d => { d.entries[0].date = '2026-02-30'; }),
+  '29 de febrero bisiesto': doc(d => { d.entries[0].date = '2028-02-29'; }),
+  '29 de febrero de 1900': doc(d => { d.entries[0].date = '1900-02-29'; }),
+  'año de cinco cifras': doc(d => { d.entries[0].date = '20266-01-01'; }),
+  'sin líneas (D-38)': doc(d => { delete d.entries[0].lines; }),
+  'una línea': doc(d => { d.entries[0].lines.pop(); }),
+  'línea nula': doc(d => { d.entries[0].lines[0] = null; }),
+  'asiento nulo': doc(d => { d.entries[0] = null; }),
+  'cuenta desconocida': doc(d => { d.entries[0].lines[0].accountId = 'zz'; }),
+  'tres decimales': doc(d => { d.entries[0].lines = lines(1.005); }),
+  'dos decimales': doc(d => { d.entries[0].lines = lines(0.29); }),
+  'importe de texto': doc(d => { d.entries[0].lines = lines('12.50'); }),
+  'texto no numérico': doc(d => { d.entries[0].lines = lines('doce'); }),
+  'importe null': doc(d => { d.entries[0].lines[0].credit = null; }),
+  'importe booleano': doc(d => { d.entries[0].lines = lines(true); }),
+  'negativo': doc(d => { d.entries[0].lines = lines(-5); }),
+  'cero': doc(d => { d.entries[0].lines = lines(0); }),
+  'debe y haber en la misma línea': doc(d => { d.entries[0].lines[0].credit = 10; }),
+  'suma exacta 0,1 + 0,2': doc(d => {
+    d.entries[0].lines = [{ accountId: 'a1', debit: 0.1 }, { accountId: 'a1', debit: 0.2 },
+      { accountId: 'a2', credit: 0.3 }];
+  }),
+  'asientos repetidos': doc(d => { d.entries.push({ ...d.entries[0] }); }),
+  'id con marcado': doc(d => { d.entries[0].id = '"><b>'; }),
+  'id con punto y dos puntos': doc(d => { d.entries[0].id = 'a.b:c'; }),
+  'cuentas repetidas': doc(d => { d.accounts[1].id = 'a1'; }),
+  'tipo desconocido': doc(d => { d.accounts[0].type = 'Otro'; }),
+  'cuenta sin nombre': doc(d => { d.accounts[0].name = ''; }),
+  'código numérico': doc(d => { d.accounts[0].code = 570; }),
+  'cuentas no es lista': doc(d => { d.accounts = {}; }),
+  'divisa inválida': doc(d => { d.currency = 'euro'; }),
+  'divisa null': doc(d => { d.currency = null; }),
+  'seq cero': doc(d => { d.seq = 0; }),
+  'presupuesto negativo': doc(d => { d.budgets.a1 = -1; }),
+  'presupuesto de texto vacío': doc(d => { d.budgets.a1 = ''; }),
+  'presupuestos en lista': doc(d => { d.budgets = []; }),
+  'recurrentes null': doc(d => { d.recurring = null; }),
+};
+
+test('la interfaz acepta y rechaza lo mismo que validate_data()', () => {
+  const out = execFileSync('python3', ['-B', '-c', [
+    'import json, sys', 'sys.path.insert(0, "backend")', 'import auth, money',
+    'cases = money.parse_json_exact(sys.stdin.read())',
+    'print(json.dumps({k: auth.validate_data(v) for k, v in cases.items()}))',
+  ].join('\n')], {
+    cwd: ROOT, input: JSON.stringify(CASES), encoding: 'utf8',
+    env: { ...process.env, NEVERRED_DB: path.join(os.tmpdir(), 'nr-sin-usar.db'), NEVERRED_FAST_HASH: '1' },
+  });
+  const server = JSON.parse(out);
+  for (const [name, value] of Object.entries(CASES)) {
+    const mine = validateDocument(value);
+    assert.equal(mine === null, server[name] === null,
+      `«${name}»: interfaz=${mine} · servidor=${server[name]}`);
+  }
+});
+
+test('el motivo nombra el elemento culpable', () => {
+  assert.match(validateDocument(CASES['plantilla con cuenta borrada (D-31)']), /plantilla mensual «Alquiler»/);
+  assert.match(validateDocument(CASES['30 de febrero (D-32)']), /«Compra» \(2026-02-30\)/);
+  assert.match(validateDocument(CASES['tres decimales']), /1\.005/);
+});
+
+test('un lastRun null de la 2.9.1 se repara solo (D-29)', () => {
+  const d = repairDocument(CASES['lastRun null (D-29)']);
+  assert.equal(validateDocument(d), null);
+  assert.equal(repairDocument(null), null);
+});
+
+test('la huella depende del contenido, no del orden de las claves', () => {
+  const a = doc();
+  const b = JSON.parse(JSON.stringify(a), (k, v) => (v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.entries(v).reverse()) : v));
+  assert.equal(fingerprint(a), fingerprint(b));
+  b.entries[0].lines[0].debit = 10.01;
+  assert.notEqual(fingerprint(a), fingerprint(b));
+});
+
+test('isCalendarDate solo acepta días reales', () => {
+  for (const ok of ['2026-01-31', '2028-02-29', '2000-02-29']) assert.ok(isCalendarDate(ok), ok);
+  for (const bad of ['2026-02-30', '2026-04-31', '2026-02-29', '2026-13-01', '2026-00-10', '0000-01-01', '', null]) {
+    assert.ok(!isCalendarDate(bad), String(bad));
+  }
+});
+
+test('el asiento de apertura siempre cuadra (D-30)', () => {
+  const ids = { cash: 'a1', bank: 'a1', debt: 'a2', capital: 'a2' };
+  for (const [cash, debt] of [[100, 500], [0, 500], [500, 500], [500, 100], [0.1, 0.3]]) {
+    const value = doc(d => { d.entries[0].lines = openingLines({ cash, bank: 0, debt }, ids); });
+    assert.equal(validateDocument(value), null, `${cash}/${debt}`);
+  }
+  assert.deepEqual(openingLines({ cash: 100, bank: 0, debt: 500 }, ids).at(-1),
+    { accountId: 'a2', debit: 400, credit: 0 });
+  assert.equal(openingLines({ cash: '', bank: '', debt: '' }, ids).length, 0);
+  assert.equal(openingLines({ cash: -50, bank: 100, debt: 0 }, ids).length, 2);
+});
+
+test('el CSV del banco descarta y cuenta las fechas imposibles (D-32)', () => {
+  const { rows, bad } = parseCsv([
+    '30/02/2026;Mal;-5,00', '31/04/2026;Mal;-5,00', '2026-02-30;Mal;-5,00',
+    '29/02/2028;Bien;-5,00', '15/01/2026;Nómina;1.500,25'].join('\n'));
+  assert.equal(bad, 3);
+  assert.deepEqual(rows.map(r => [r.date, r.amount]), [['2028-02-29', -5], ['2026-01-15', 1500.25]]);
+});

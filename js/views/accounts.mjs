@@ -8,16 +8,23 @@ export function createAccountsView(ctx) {
   const accountModal = document.getElementById('accountModal');
   const TYPES = NR.TYPES;
 
+  /** ¿La usa algún asiento o alguna plantilla mensual? Borrarla dejaría una
+   *  referencia rota y el servidor rechazaría todos los guardados (D-31). */
+  function isUsed(id) {
+    return [...ctx.state.entries, ...(ctx.state.recurring || [])]
+      .some(x => x.lines.some(l => l.accountId === id));
+  }
+
   function renderAccounts() {
     const t = ctx.totalsByAccount();
     document.getElementById('accountsList').innerHTML = TYPES.map(type => {
       const accs = ctx.state.accounts.filter(a => a.type === type && !a.archived);
       const rows = accs.map(a => {
-        const used = ctx.state.entries.some(e => e.lines.some(l => l.accountId === a.id));
+        const used = isUsed(a.id);
         return `<div class="acc-row"><span class="code">${ctx.esc(a.code)}</span><span>${ctx.esc(a.name)}</span>
           <span class="bal">${ctx.fmt(ctx.balanceOf(a, t))}</span>
           <button data-acc-edit="${ctx.esc(a.id)}" title="Editar">✏️</button>
-          <button data-acc-del="${ctx.esc(a.id)}" title="${used ? 'Tiene movimientos: se archivará' : 'Eliminar'}">${used ? '📦' : '🗑️'}</button></div>`;
+          <button data-acc-del="${ctx.esc(a.id)}" title="${used ? 'Tiene movimientos o plantillas: se archivará' : 'Eliminar'}">${used ? '📦' : '🗑️'}</button></div>`;
       }).join('') || '<p class="muted small">Sin cuentas.</p>';
       return `<div class="acc-group"><h3>${type}</h3>${rows}</div>`;
     }).join('');
@@ -63,13 +70,19 @@ export function createAccountsView(ctx) {
   }
 
   function bind() {
-    document.getElementById('accountsList').addEventListener('click', ev => {
+    document.getElementById('accountsList').addEventListener('click', async ev => {
       const ed = ev.target.dataset.accEdit, del = ev.target.dataset.accDel;
       if (ed) openAccountModal(ed);
       if (del) {
-        const used = ctx.state.entries.some(e => e.lines.some(l => l.accountId === del));
-        if (used) { ctx.accById(del).archived = true; }
-        else ctx.state.accounts = ctx.state.accounts.filter(a => a.id !== del);
+        const name = ctx.accById(del).name;
+        if (!isUsed(del) && !await ctx.showConfirm(`¿Eliminar la cuenta «${name}»? No tiene movimientos ni plantillas. También se quitará su presupuesto.`, { title: 'Eliminar cuenta', ok: 'Eliminar' })) return;
+        const acc = ctx.accById(del); // el estado pudo cambiar durante la pregunta
+        if (!acc) return;
+        if (isUsed(del)) acc.archived = true;
+        else {
+          ctx.state.accounts = ctx.state.accounts.filter(a => a.id !== del);
+          if (ctx.state.budgets) delete ctx.state.budgets[del];
+        }
         ctx.save(); ctx.renderAll();
       }
     });
