@@ -43,7 +43,8 @@ te avisa.
 
 Tus datos quedan en `~/.local/share/NeverRed`. Para detenerlo del todo:
 `./NeverRed-*.AppImage --stop`. Al abrir comprueba actualizaciones
-(diálogo con zenity si lo hay; si no, avisa por consola y sigue).
+(diálogo propio si el sistema tiene `python3-tk`; si no, con zenity o kdialog;
+sin ninguno, avisa por consola y sigue).
 
 La app comprueba actualizaciones al abrirse: si hay versión nueva muestra
 un diálogo con los cambios y opciones de **Instalar** (descarga, sustituye

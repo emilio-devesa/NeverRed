@@ -206,6 +206,148 @@ esac
         self.assertEqual(self._open(), 42, "no se volvió a ofrecer")
 
 
+class UpdateDialogTest(unittest.TestCase):
+    """El aviso de actualización se ve en macOS y en Linux, con sus tildes.
+
+    check-update.sh reales con `curl`, `osascript`, `zenity` y `defaults`
+    simulados, que apuntan con qué se les llamó: no se abre ninguna ventana.
+    """
+
+    NOTES = "## Novedades\nVersión «v» & <b>\n\n## Descargar\nenlaces"
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.app, self.data, self.bin = (
+            os.path.join(self.tmp, n) for n in ("app", "datos", "bin"))
+        for d in (self.app, self.data, self.bin):
+            os.mkdir(d)
+        self.calls = os.path.join(self.tmp, "llamadas")
+        record = 'for a in "$@"; do printf "%%s\\036" "$a"; done >> "%s"; printf "\\035" >> "%s"' % (
+            self.calls, self.calls)
+        self._script("osascript", record + """
+case "$1" in
+  -l) printf '%s' "${JXA_ANSWER:-}" ;;
+  *) echo "button returned:Más tarde, gave up:false" ;;
+esac""")
+        self._script("zenity", record + "\nexit 1")
+        self._script("defaults", "echo 2.10.1")
+        self._script("curl", "cat '%s'" % os.path.join(self.tmp, "release.json"))
+
+    def _script(self, name, body):
+        path = os.path.join(self.bin, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\n%s\n" % body)
+        os.chmod(path, 0o755)
+
+    def _run(self, system, suffix, **env):
+        for src in ("%s/check-update.sh" % system, "update-common.sh"):
+            shutil.copy(ROOT / "packaging" / src, self.app)
+        if system == "linux":
+            with open(os.path.join(self.app, "VERSION"), "w", encoding="utf-8") as f:
+                f.write("2.10.1\n")
+            # Sin python3-tk: el diálogo propio no se abre.
+            with open(os.path.join(self.app, "update-common.sh"), "a", encoding="utf-8") as f:
+                f.write("\nask_tk() { return 1; }\n")
+        url = "https://x.invalid/NeverRed-2.10.2%s" % suffix
+        with open(os.path.join(self.tmp, "release.json"), "w", encoding="utf-8") as f:
+            json.dump({"tag_name": "v2.10.2", "body": self.NOTES,
+                       "assets": [{"browser_download_url": url},
+                                  {"browser_download_url": url + ".sig"}]}, f)
+        full = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"], **env)
+        full.pop("NEVERRED_NO_UPDATE", None)
+        code = subprocess.run(
+            ["sh", os.path.join(self.app, "check-update.sh"), self.app, self.data],
+            env=full, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode
+        try:
+            with open(self.calls, encoding="utf-8") as f:
+                calls = [c.split("\036")[:-1] for c in f.read().split("\035")[:-1]]
+        except OSError:
+            calls = []
+        return code, calls
+
+    def test_macos_usa_el_dialogo_nativo(self):
+        code, calls = self._run("macos", "-macOS.dmg", JXA_ANSWER="skip")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 1, "solo el diálogo nativo")
+        args = calls[0]
+        self.assertEqual(args[:3], ["-l", "JavaScript", os.path.join(self.app, "update-dialog.js")])
+        self.assertEqual(args[3], "v2.10.2")  # el diálogo quita la «v» al mostrarla
+        self.assertEqual(args[5], "2.10.1")
+        with open(args[4], encoding="utf-8") as f:
+            self.assertIn("Versión «v»", f.read())
+        with open(os.path.join(self.data, "update.log"), encoding="utf-8") as f:
+            self.assertIn("omitida por el usuario: v2.10.2", f.read())
+
+    def test_macos_respaldo_con_tildes(self):
+        # Si el nativo falla, el diálogo simple recibe las notas como
+        # argumento: como variable de entorno AppleScript las leía en Mac
+        # Roman («Versi√≥n»).
+        code, calls = self._run("macos", "-macOS.dmg")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 2)
+        args = calls[1]
+        self.assertEqual(args[0], "-e")
+        self.assertNotIn("system attribute", args[1])
+        self.assertEqual(args[2:4], ["2.10.2", "2.10.1"])
+        self.assertIn("Versión «v» & <b>", args[4])
+
+    def test_linux_zenity_con_el_texto_escapado(self):
+        # Sin tkinter, zenity: lee el texto como marcado de Pango.
+        code, calls = self._run("linux", "-x86_64.AppImage", DISPLAY=":0")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 1)
+        text = [a for a in calls[0] if a.startswith("--text=")][0]
+        self.assertIn("NeverRed 2.10.2 disponible (tienes 2.10.1).", text)
+        self.assertIn("Versión «v» &amp; &lt;b&gt;", text)
+        self.assertNotIn("Descargar", text)
+
+
+class PlainNotesTest(unittest.TestCase):
+    """Los diálogos muestran las notas en texto llano, no en Markdown.
+
+    La limpieza está dos veces (update-common.sh para macOS y Linux,
+    update_run.py para Windows): deben dar lo mismo.
+    """
+
+    MD = ("## Novedades en v9.9.9 — título\r\n"
+          "Párrafo partido\nen dos líneas con `código` y **negrita**.\n\n"
+          "- **Windows:** viñeta que sigue\n  en la línea siguiente.\n"
+          "* Otra con [enlace](https://x.invalid/a) y *énfasis*.\n\n"
+          "```bash\ndocker run x\n```\n"
+          "## Descargar 📥\n- **macOS**: baja el `.dmg`\n")
+    PLAIN = ("Novedades en v9.9.9 — título\n\n"
+             "Párrafo partido en dos líneas con código y negrita.\n\n"
+             "• Windows: viñeta que sigue en la línea siguiente.\n"
+             "• Otra con enlace y énfasis.\n\n"
+             "docker run x")
+
+    def _shell(self, body):
+        rel = json.dumps({"tag_name": "v9.9.9", "body": body,
+                          "assets": [{"browser_download_url": "https://x.invalid/a.dmg"}]})
+        out = subprocess.run(
+            ["sh", "-c", '. "$1" && release_eval .dmg', "sh",
+             str(ROOT / "packaging" / "update-common.sh")],
+            input=rel.encode("utf-8"), stdout=subprocess.PIPE, check=True).stdout
+        return out.decode("utf-8").split("\n", 3)[3].rstrip("\n")
+
+    def _windows(self):
+        sys.path.insert(0, str(ROOT / "packaging" / "windows"))
+        self.addCleanup(sys.path.remove, str(ROOT / "packaging" / "windows"))
+        import update_run
+        return update_run.plain_notes
+
+    def test_texto_llano_igual_en_todas_las_plataformas(self):
+        self.assertEqual(self._shell(self.MD), self.PLAIN)
+        self.assertEqual(self._windows()(self.MD), self.PLAIN)
+
+    def test_recorta_en_una_palabra(self):
+        largo = "palabra " * 400
+        for text in (self._shell(largo), self._windows()(largo)):
+            self.assertLessEqual(len(text), 1501)
+            self.assertTrue(text.endswith("palabra…"), text[-20:])
+
+
 class LauncherPortTest(unittest.TestCase):
     """D-77: en el puerto puede haber otro programa, no NeverRed.
 

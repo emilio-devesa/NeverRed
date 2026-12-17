@@ -12,6 +12,7 @@ Uso: python3 packaging/windows/selftest.py    (unittest, sin dependencias)
 import os
 import shutil
 import ssl
+import struct
 import subprocess
 import sys
 import tempfile
@@ -59,8 +60,8 @@ class CAs(unittest.TestCase):
 
 class Versiones(unittest.TestCase):
     def test_version_oficial(self):
-        self.assertEqual(launcher.config_version(REPO), "2.10.1")
-        self.assertEqual(update_run.read_installed_version(REPO), "2.10.1")
+        self.assertEqual(launcher.config_version(REPO), "2.10.2")
+        self.assertEqual(update_run.read_installed_version(REPO), "2.10.2")
 
     def test_version_otro_arbol(self):
         with tempfile.TemporaryDirectory() as d:
@@ -104,8 +105,8 @@ class ActivoWindows(unittest.TestCase):
         self.assertTrue(asset.endswith("/NeverRed-windows-2.6.9.zip"))
         self.assertTrue(sig.endswith(".zip.sig"))
         self.assertNotIn("portable", asset)
-        self.assertIn("Notas", notes)
-        # el bloque de Descargar llega entero; lo recorta el diálogo (run_dialog_inline)
+        # Texto llano y sin el bloque de Descargar (plain_notes).
+        self.assertEqual(notes, "Notas")
 
     def test_para_portable(self):
         _, asset, sig, _ = update_run.release_eval(self._rel(), False)
@@ -549,6 +550,72 @@ class SkipYPendiente(unittest.TestCase):
             self.assertTrue(update_run.is_skipped(d, "2.6.9"))
 
 
+class DialogoDeRespaldo(unittest.TestCase):
+    """Si el diálogo de tkinter no se abre, se pregunta con el de Windows:
+    antes contaba como «Más tarde» y el usuario no veía nada."""
+
+    def _notas(self, d, texto):
+        path = os.path.join(d, "notas.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(texto)
+        return path
+
+    def test_el_cuadro_lleva_las_notas_y_mapea_la_respuesta(self):
+        with tempfile.TemporaryDirectory() as d:
+            notas = self._notas(d, "## Novedades\nVersión «v» & <b>\n\n## Descargar\nenlaces")
+            vistos = []
+            for respuesta, esperada in ((6, "install"), (7, "later"), (0, "later")):
+                def caja(_h, texto, titulo, tipo, r=respuesta):
+                    vistos.append((texto, titulo, tipo))
+                    return r
+                self.assertEqual(update_run.ask_box("2.10.2", "2.10.1", notas, caja), esperada)
+            texto, titulo, tipo = vistos[0]
+            self.assertIn("NeverRed 2.10.2 disponible (tienes 2.10.1)", texto)
+            self.assertIn("Versión «v» & <b>", texto)
+            self.assertNotIn("Descargar", texto)
+            self.assertEqual(titulo, "Actualización de NeverRed")
+            self.assertEqual(tipo & 0xF, 0x4)  # MB_YESNO: sin «Omitir» por accidente
+
+    def test_sin_notas_ni_cuadro_sigue_como_mas_tarde(self):
+        def rota(*a):
+            raise OSError("sin user32")
+        self.assertEqual(update_run.ask_box("2", "1", None, rota), "later")
+        self.assertIn("Mejoras internas", update_run.read_notes(None))
+
+    def test_el_proceso_del_dialogo_distingue_fallo_y_espera(self):
+        def falla(*a, **k):
+            raise OSError("no arranca")
+
+        def espera(*a, **k):
+            raise subprocess.TimeoutExpired("x", 125)
+        with mock.patch.dict(os.environ, {"NEVERRED_UPDATE_CHOICE": ""}):
+            with mock.patch.object(update_run.subprocess, "run", falla):
+                self.assertEqual(update_run.run_dialog("py", "2", "1", "n"), "")
+            with mock.patch.object(update_run.subprocess, "run", espera):
+                self.assertEqual(update_run.run_dialog("py", "2", "1", "n"), "later")
+
+    def test_si_el_dialogo_falla_se_pregunta_con_el_cuadro(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = os.path.join(d, "app")
+            os.makedirs(os.path.join(root, "backend"))
+            with open(os.path.join(root, "backend", "config.py"), "w") as f:
+                f.write('os.environ.get("NEVERRED_VERSION", "2.10.1")')
+            rel = {"tag_name": "v2.10.2", "body": "Versión «v»", "assets": [
+                {"browser_download_url": "https://x/NeverRed-windows-2.10.2-portable.zip"},
+                {"browser_download_url": "https://x/NeverRed-windows-2.10.2-portable.zip.sig"}]}
+            cajas = []
+            with mock.patch.object(sys, "argv", ["u", "--root", root, "--data", d]), \
+                    mock.patch.dict(os.environ, {"NEVERRED_NO_UPDATE": ""}), \
+                    mock.patch.object(update_run, "fetch_latest_release", lambda: rel), \
+                    mock.patch.object(update_run, "run_dialog", lambda *a: ""), \
+                    mock.patch.object(update_run, "ask_box",
+                                      lambda *a: cajas.append(a) or "later"):
+                self.assertEqual(update_run.do_check(), 0)
+            self.assertEqual([c[:2] for c in cajas], [("2.10.2", "2.10.1")])
+            with open(os.path.join(d, "update.log"), encoding="utf-8") as f:
+                self.assertIn("cuadro del sistema", f.read())
+
+
 class Telemetria(unittest.TestCase):
     def setUp(self):
         self.claves = ("NEVERRED_TELEMETRY_SINK", "NEVERRED_TELEMETRY_TOKEN")
@@ -633,6 +700,29 @@ class Instalador(unittest.TestCase):
         # setup): sin taskkill en [UninstallRun] aborta rc=1 en VERYSILENT
         self.assertIn("[UninstallRun]", self.iss)
         self.assertIn("taskkill", self.iss)
+
+    def test_lleva_el_icono(self):
+        # NeverRed.exe, el actualizador y el instalador usan assets/icon.ico.
+        self.assertIn('SetupIconFile={#Payload}\\assets\\icon.ico', self.iss)
+        with open(os.path.join(HERE, "build.ps1"), encoding="utf-8") as f:
+            self.assertIn('"assets\\icon.ico"', f.read())
+        import make_icon
+        with open(os.path.join(REPO, "assets", "icon.ico"), "rb") as f:
+            ico = f.read()
+        reserved, kind, count = struct.unpack("<HHH", ico[:6])
+        self.assertEqual((reserved, kind), (0, 1))
+        sides = []
+        for i in range(count):
+            w, h, _, _, _, bpp, size, offset = struct.unpack(
+                "<BBBBHHII", ico[6 + 16 * i:22 + 16 * i])
+            png = ico[offset:offset + size]
+            self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+            side, alto = struct.unpack(">II", png[16:24])
+            self.assertEqual((w or 256, h or 256, alto, bpp), (side, side, side, 32))
+            self.assertEqual(png[25], 6, "PNG sin canal alfa")  # RGBA
+            sides.append(side)
+        self.assertEqual(tuple(sides), make_icon.SIZES)
+        self.assertEqual(make_icon.pack_ico([(256, b"x")])[6:8], b"\x00\x00")
 
     def test_build_ps1_compila_el_instalador(self):
         with open(os.path.join(HERE, "build.ps1"), encoding="utf-8") as f:

@@ -29,13 +29,15 @@ NEWER="$(version_newer "$REMOTE" "$LOCAL")"
 [ "$NEWER" = "1" ] || { ulog "al día ($LOCAL)"; exit 0; }
 ulog "nueva $REMOTE (local=$LOCAL)"
 
-# Diálogo: pregunta separada del changelog (campo con scroll); si falla,
-# se recurre al diálogo simple del sistema.
+# Diálogo: pregunta separada del changelog (campo con scroll), nativo de
+# AppKit. Antes era de Tkinter, pero el Tk del Python de Apple se cierra de
+# golpe en macOS recientes. Si falla, se recurre al diálogo simple.
 NOTES_FILE="$DATA/release-notes.txt"
 printf '%s' "$NOTES" | tr -d '\r' > "$NOTES_FILE"
 ulog "notas: ${#NOTES} caracteres"
-CHOICE="$(ask_tk "$MACOS_DIR/update-dialog.py" "$REMOTE" "$NOTES_FILE" "$LOCAL")"
-[ -n "$CHOICE" ] && ulog "diálogo tkinter: $CHOICE"
+CHOICE="$(osascript -l JavaScript "$MACOS_DIR/update-dialog.js" "$REMOTE" "$NOTES_FILE" "$LOCAL" \
+  "$MACOS_DIR/../Resources/AppIcon.icns" 2>/dev/null)"
+[ -n "$CHOICE" ] && ulog "diálogo: $CHOICE"
 case "$CHOICE" in
   install) CHOICE='Instalar' ;;
   skip) CHOICE='Omitir versión' ;;
@@ -43,14 +45,14 @@ case "$CHOICE" in
 esac
 if [ -z "$CHOICE" ]; then
   ulog "diálogo sistema"
-  # Sin comillas ni retornos: romperían el AppleScript. Recorte a lo que cabe.
-  SHORTNOTES="$(printf '%s' "$NOTES" | tr -d '"\r' | head -c 400)"
-  CHOICE="$(SHORTNOTES="$SHORTNOTES" REMOTE="$REMOTE" LOCAL="$LOCAL" osascript -e '
-set notes to system attribute "SHORTNOTES"
-set ver to system attribute "REMOTE"
-set loc to system attribute "LOCAL"
-display dialog "NeverRed " & ver & " disponible (tienes " & loc & ")." & return & return & notes buttons {"Omitir versión", "Más tarde", "Instalar"} default button "Instalar" cancel button "Más tarde" with title "Actualización de NeverRed" giving up after 120
-' 2>/dev/null | sed -n 's/.*button returned:\(.*\)/\1/p')" || exit 0
+  # Los textos van como argumentos: AppleScript lee las variables de entorno
+  # como Mac Roman y las tildes salían rotas («Versi√≥n»). Recorte a lo que cabe.
+  CHOICE="$(osascript -e '
+on run argv
+set notes to item 3 of argv
+if length of notes > 400 then set notes to text 1 thru 400 of notes
+display dialog "NeverRed " & (item 1 of argv) & " disponible (tienes " & (item 2 of argv) & ")." & return & return & notes buttons {"Omitir versión", "Más tarde", "Instalar"} default button "Instalar" cancel button "Más tarde" with title "Actualización de NeverRed" giving up after 120
+end run' "${REMOTE#v}" "$LOCAL" "$NOTES" 2>/dev/null | sed -n 's/.*button returned:\(.*\)/\1/p')" || exit 0
 fi
 
 case "$CHOICE" in

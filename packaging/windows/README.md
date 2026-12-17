@@ -49,7 +49,9 @@ packaging/windows/
    actuales (Windows XP) se usa `cacert.pem` junto al exe (o la ruta de
    `NEVERRED_CA`). Sin almacén ni bundle: falla cerrado («sin red»).
 4. Diálogo tkinter (mismo criterio que mac: Instalar / Omitir versión /
-   Más tarde; se recuerda la versión omitida).
+   Más tarde; se recuerda la versión omitida). Si no se puede abrir, se
+   pregunta con el cuadro de mensajes de Windows (Sí instala, No lo deja
+   para más tarde).
 5. Intercambio seguro: extrae el zip a un directorio HERMANO
    (`.NeverRed.update-new`), lo valida (versión + estructura), escribe
    `update.cmd` en el directorio de datos y se desvincula. El launcher sale
@@ -71,9 +73,10 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 `
 - Produce `dist/windows/NeverRed-windows-<v>.zip` (NeverRed.exe +
   NeverRed-Update.exe + app) y `...-portable.zip` (mismo árbol, sin `.exe`,
   con los `.bat` y los scripts Python en `packaging/windows/`).
-- Icono: si existe `assets/icon.ico` se aplica (convierte `icon.svg` a `.ico`
-  una vez; p. ej. con ImageMagick: `magick -background none icon.svg -define
-  icon:auto-resize=16,32,48,256 assets/icon.ico`).
+- Icono: `assets/icon.ico` se aplica a `NeverRed.exe`, al actualizador y al
+  instalador. Es el mismo dibujo que el de macOS (16 a 256 px, fondo
+  transparente) y va en el repositorio: si cambia `icon.svg`, se regenera en
+  un Mac con `python3 packaging/windows/make_icon.py`.
 - Telemetría del build: `-SinkUrl`, `-SinkToken`, paridad con
   `NEVERRED_BUILD_SINK`/`NEVERRED_BUILD_TOKEN` en los builds de mac/Linux.
   Si no se pasan, el paquete queda **sin destino** (telemetría local pura).

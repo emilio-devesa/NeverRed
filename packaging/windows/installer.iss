@@ -31,6 +31,10 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\NeverRed.exe
+; Icono del propio instalador (el de la app va dentro de NeverRed.exe).
+#if FileExists(AddBackslash(Payload) + "assets\icon.ico")
+SetupIconFile={#Payload}\assets\icon.ico
+#endif
 OutputBaseFilename=NeverRed-setup-{#AppVersion}
 
 [Languages]

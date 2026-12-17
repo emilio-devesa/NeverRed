@@ -168,6 +168,45 @@ def fetch_latest_release():
         return json.loads(r.read().decode("utf-8"))
 
 
+def plain_notes(md, limit=1500):
+    """Notas de la release (Markdown) en texto llano para los diálogos.
+    Misma función en update-common.sh: la prueba las compara."""
+    md = re.split(r"(?m)^##\s*Descargar", md.replace("\r\n", "\n").replace("\r", "\n"))[0]
+    out, joinable, code = [], False, False
+    for line in md.split("\n"):
+        s = line.strip()
+        if s.startswith("```"):
+            code, joinable = not code, False
+            continue
+        if not s:
+            if out and out[-1]:
+                out.append("")
+            joinable = False
+            continue
+        item = re.match(r"[-*+]\s+", s)
+        if code:
+            out.append(line.rstrip())
+        elif s.startswith("#"):
+            out += [s.lstrip("#").strip(), ""]
+            joinable = False
+        elif item:
+            out.append("\u2022 " + s[item.end():])
+            joinable = True
+        elif joinable:
+            out[-1] += " " + s
+        else:
+            out.append(s)
+            joinable = True
+    text = "\n".join(out).strip()
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"`([^`]*)`", r"\1", text).replace("**", "").replace("__", "")
+    text = re.sub(r"(?<![\w*])\*(\S[^*\n]*?)\*(?!\w)", r"\1", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    if len(text) > limit:
+        text = text[:limit].rsplit(" ", 1)[0].rstrip() + "\u2026"
+    return text
+
+
 def release_eval(rel, asset_hint_on_windows):
     """Selección del activo de la release.
     Con .exe instalado se busca el ZIP del exe (sin 'portable'); si corre la
@@ -190,7 +229,7 @@ def release_eval(rel, asset_hint_on_windows):
     if not asset:
         return tag, "", "", ""
     sig = pick(lambda n, u: u == asset + ".sig")
-    body = str(rel.get("body") or "")[:1200]
+    body = plain_notes(str(rel.get("body") or ""))
     return tag, asset, sig, body
 
 
@@ -503,6 +542,11 @@ def do_check():
 
     notas_file = write_notes(data, notes)
     choice = run_dialog(sys.executable, remote, local, notas_file)
+    if choice not in ("install", "skip", "later"):
+        # El diálogo no llegó a abrirse: antes contaba como «Más tarde» y el
+        # usuario no veía nada. Se pregunta con el cuadro de Windows.
+        ulog(data, "diálogo fallido, cuadro del sistema")
+        choice = ask_box(remote, local, notas_file)
     try:
         os.remove(notas_file)
     except OSError:
@@ -579,6 +623,12 @@ def notify_failure(remote, local):
         pass
 
 
+def failure_text(remote, local):
+    return ("No se ha podido instalar la versión %s. Sigues con la %s y tus datos "
+            "no han cambiado.\n\nPuedes instalarla a mano desde\n"
+            "https://github.com/%s/releases/latest" % (remote, local, REPO))
+
+
 def run_notice_inline(remote, local):
     import tkinter as tk
     from tkinter import messagebox
@@ -586,12 +636,8 @@ def run_notice_inline(remote, local):
     root.withdraw()
     root.attributes("-topmost", True)
     root.after(120000, root.destroy)
-    messagebox.showwarning(
-        "Actualización de NeverRed",
-        "No se ha podido instalar la versión %s. Sigues con la %s y tus datos "
-        "no han cambiado.\n\nPuedes instalarla a mano desde\n"
-        "https://github.com/%s/releases/latest" % (remote, local, REPO),
-        parent=root)
+    messagebox.showwarning("Actualización de NeverRed", failure_text(remote, local),
+                           parent=root)
 
 
 def write_notes(data, notes):
@@ -605,7 +651,8 @@ def write_notes(data, notes):
 
 
 def run_dialog(exe, remote, local, notas_file):
-    """Lanza el diálogo tkinter en un proceso aparte; devuelve install|skip|later.
+    """Lanza el diálogo tkinter en un proceso aparte; devuelve install|skip|later,
+    o nada si no se pudo abrir.
     NEVERRED_UPDATE_CHOICE lo salta (única vía de automatizar en pruebas)."""
     if os.environ.get("NEVERRED_UPDATE_CHOICE"):
         return os.environ["NEVERRED_UPDATE_CHOICE"]
@@ -622,21 +669,47 @@ def run_dialog(exe, remote, local, notas_file):
         p = subprocess.run(args, capture_output=True, timeout=125,
                            creationflags=creation)
         return p.stdout.decode("utf-8", "replace").strip()
+    except subprocess.TimeoutExpired:
+        return "later"  # sin respuesta en dos minutos
+    except Exception:
+        return ""
+
+
+def read_notes(notes_path):
+    try:
+        with open(notes_path, encoding="utf-8", errors="replace") as f:
+            raw = f.read()
+    except (OSError, TypeError):
+        raw = ""
+    return raw.split("## Descargar")[0].strip()[:2000] or \
+        "Mejoras internas y correcciones de errores.\n\nTus datos y ajustes se conservan tal cual."
+
+
+def ask_box(remote, local, notes_path, box=None):
+    """Respaldo del diálogo: el cuadro de mensajes de Windows, sin tkinter.
+    Sí instala y No lo deja para más tarde; devuelve install|later."""
+    if box is None:
+        if os.name != "nt":
+            return "later"
+        import ctypes
+        box = ctypes.windll.user32.MessageBoxW
+    text = ("NeverRed %s disponible (tienes %s).\n\n%s\n\n"
+            "Tus datos se conservan. La descarga va firmada.\n\n"
+            "¿Instalar ahora? «No» lo deja para más tarde."
+            % (remote, local, read_notes(notes_path)[:600]))
+    # MB_YESNO | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST
+    try:
+        answer = box(None, text, "Actualización de NeverRed", 0x4 | 0x40 | 0x10000 | 0x40000)
     except Exception:
         return "later"
+    return "install" if answer == 6 else "later"  # IDYES
 
 
 def run_dialog_inline(remote, notes_path, local):
     """Ventana de actualización. Misma experiencia que el de macOS."""
     import tkinter as tk
     from tkinter import scrolledtext
-    try:
-        with open(notes_path, encoding="utf-8", errors="replace") as f:
-            raw = f.read()
-    except OSError:
-        raw = ""
-    notas = raw.split("## Descargar")[0].strip()[:2000] or \
-        "Mejoras internas y correcciones de errores.\n\nTus datos y ajustes se conservan tal cual."
+    notas = read_notes(notes_path)
     choice = {"v": "later"}
     root = tk.Tk()
     root.title("Actualización de NeverRed")
@@ -666,6 +739,12 @@ def run_dialog_inline(remote, notes_path, local):
     root.protocol("WM_DELETE_WINDOW", lambda: ci("later"))
     root.grab_set()
     root.after(1, lambda: None)
+    try:  # autocierre como «Más tarde», para pruebas
+        timeout = int(os.environ.get("NEVERRED_DIALOG_TIMEOUT_MS", "0"))
+    except ValueError:
+        timeout = 0
+    if timeout > 0:
+        root.after(timeout, lambda: ci("later"))
     root.mainloop()
     print("%s" % choice["v"])
 
@@ -683,13 +762,21 @@ def main():
         try:
             run_dialog_inline(remote, notas, local)
         except Exception:
-            print("later")
+            # Sin tkinter utilizable: se pregunta con el cuadro de Windows.
+            print(ask_box(remote, local, notas))
         return 0
     if "--notice" in rest:
         try:
             i = rest.index("--notice")
             run_notice_inline(rest[i + 1], rest[i + 2])
         except Exception:
+            # Sin tkinter utilizable: el aviso sale en el cuadro de Windows.
+            if os.name == "nt" and len(rest) > i + 2:
+                import ctypes
+                # MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST
+                ctypes.windll.user32.MessageBoxW(
+                    None, failure_text(rest[i + 1], rest[i + 2]),
+                    "Actualización de NeverRed", 0x30 | 0x10000 | 0x40000)
             return 1
         return 0
     if "--check" in rest:
