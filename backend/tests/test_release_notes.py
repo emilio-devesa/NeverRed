@@ -38,6 +38,16 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertNotIn("http://servidor:8000", out)
         self.assertIn("Caddy", out)
 
+    def test_imagen_y_enlace_de_la_version(self):
+        """La imagen se publica sin la «v» del tag; con ella, `docker run` falla."""
+        out = subprocess.run(
+            [sys.executable, "-", "v9.9.9", "ghcr.io/example/neverred"],
+            input=_script(), text=True, capture_output=True, check=True,
+            cwd=str(ROOT),
+        ).stdout
+        self.assertIn("ghcr.io/example/neverred:9.9.9\n", out)
+        self.assertIn("/blob/v9.9.9/CHANGELOG.md", out)  # W-08
+
 
 class ChangelogTest(unittest.TestCase):
     """Cada versión publicada tiene su apartado, uno solo y en orden (W-07)."""

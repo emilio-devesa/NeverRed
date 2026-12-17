@@ -393,7 +393,18 @@ def build_update_cmd(target, old, stage, data, relauncher, remote):
             "  goto reabre\r\n"
             ")\r\n"
             'if exist "%~2\\unins*" copy /y "%~2\\unins*" "%~1\\" >nul 2>&1\r\n'
-            'rmdir /s /q "%~2"\r\n'
+            # Windows puede retener un momento algún fichero de la versión antigua
+            # (antivirus, un proceso que se cierra): sin reintentos quedaba ahí
+            # hasta la siguiente actualización.
+            "set INTENTOS=0\r\n"
+            ":limpia\r\n"
+            'rmdir /s /q "%~2" >nul 2>&1\r\n'
+            'if not exist "%~2" goto limpiada\r\n'
+            "set /a INTENTOS+=1\r\n"
+            "if %INTENTOS% GEQ 10 goto limpiada\r\n"
+            "ping -n 2 127.0.0.1 >nul\r\n"
+            "goto limpia\r\n"
+            ":limpiada\r\n"
             'del "%~1\\.update_version" >nul 2>&1\r\n'
             '>>"%~4\\update.log" echo %date% %time% instalada %~6\r\n'
             '>"%~4\\.update_ok" echo %~6\r\n'

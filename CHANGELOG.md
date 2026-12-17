@@ -1,5 +1,26 @@
 # NeverRed — Historial de cambios
 
+## v2.10.1 — limpieza tras actualizar en Windows y notas de la versión corregidas
+Versión de mantenimiento. No cambia la contabilidad, los datos, las exportaciones
+ni la interfaz.
+
+**Desde la 2.9.x en Windows y Linux:** instala esta versión a mano una vez, igual
+que con la 2.10.0. Los datos se conservan. Desde la 2.10.0 se actualiza sola.
+
+- **Windows:** al actualizar se reintenta el borrado de la versión antigua. Si
+  Windows retenía algún fichero, la carpeta se quedaba hasta la siguiente
+  actualización.
+- **Docker:** el comando de las notas de la versión pedía una imagen que no
+  existe (`:vX.Y.Z`); la correcta no lleva la «v».
+- **Notas de la versión:** enlazan al historial de su propia etiqueta y no al de
+  `main`, que cambia con el tiempo (W-08, en parte).
+- **CI:** si Chrome no responde al arrancar se abre otra vez, y la prueba de
+  Windows espera a que el aviso tenga texto. Antes podían frenar una publicación
+  sin que hubiera un fallo en la app.
+
+- **Tests:** backend 283, frontal 184 y selftest de Windows 37: **504 en
+  total**, todas en verde, más el recorrido en Chromium.
+
 ## v2.10.0 — importaciones seguras, cifras exactas y mercado sin sorpresas
 Corrige 28 de los 29 fallos que quedaban pendientes de la auditoría; el otro
 (W-08) solo afectaba si `main` pasaba a ser la app nativa. Corrige también los

@@ -51,7 +51,7 @@ jobs:
           else:
               notes = '## Novedades en %s\nMejoras internas y correcciones.' % tag
           dl = ('Historial completo: '
-                '[CHANGELOG.md](https://github.com/emilio-devesa/NeverRed/blob/main/CHANGELOG.md)'
+                '[CHANGELOG.md](https://github.com/emilio-devesa/NeverRed/blob/%s/CHANGELOG.md)'
                 '\n\n## Descargar 📥\n'
                 '- **macOS**: baja el `.dmg` en *Assets*\n'
                 '  (vale para Intel y Apple Silicon), arrástralo a Aplicaciones\n'
@@ -67,7 +67,7 @@ jobs:
                 'Para acceder desde otro equipo, publica el puerto solo detrás de un\n'
                 'proxy con TLS (Caddy): no expongas HTTP en claro a la red.\n'
                 'Demo: `python3 backend/seed_demo.py` → demo@neverred.local / DemoNeverRed2026.'
-                % (image, tag))
+                % (tag, image, tag.lstrip('v')))  # la imagen no lleva la «v»
           print(notes + '\n\n' + dl)
           PYEOF
           head -8 /tmp/release-body.md

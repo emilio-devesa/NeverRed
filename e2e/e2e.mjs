@@ -182,12 +182,12 @@ function startServer(port, dataDir) {
   return child;
 }
 
-function startBrowser(binary, debugPort, dataDir) {
+function startBrowser(binary, debugPort, profile) {
   const shell = /headless[-_]shell|headless_shell/.test(binary);
   const args = [
     `--remote-debugging-port=${debugPort}`,
     '--remote-debugging-address=127.0.0.1',
-    `--user-data-dir=${path.join(dataDir, 'profile')}`,
+    `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-gpu',
     '--disable-background-networking', '--disable-extensions',
     '--window-size=1280,900',
@@ -199,6 +199,28 @@ function startBrowser(binary, debugPort, dataDir) {
   child.stdout.on('data', b => child.logs.push(b.toString()));
   child.stderr.on('data', b => child.logs.push(b.toString()));
   return child;
+}
+
+/**
+ * Abre el navegador y espera a que responda. En el CI, Chrome a veces se queda
+ * colgado al arrancar, antes de cargar la app: se prueba una segunda vez, con un
+ * perfil nuevo. Si tampoco, el error lleva lo que haya escrito.
+ */
+async function openBrowser(binary, dataDir) {
+  for (let attempt = 1; ; attempt++) {
+    const port = await freePort();
+    const browser = startBrowser(binary, port, path.join(dataDir, `profile-${attempt}`));
+    try {
+      await waitHttp(`http://127.0.0.1:${port}/json/version`, 30000);
+      return { browser, port };
+    } catch (error) {
+      const state = browser.exitCode === null ? 'sigue abierto' : `terminó con ${browser.exitCode}`;
+      const detail = `el navegador no responde (intento ${attempt}, ${state}): ${error.message}\n${browser.logs.join('').slice(-2000)}`;
+      await stop(browser);
+      if (attempt === 2) throw new Error(detail);
+      console.error(detail);
+    }
+  }
 }
 
 async function stop(child) {
@@ -680,7 +702,6 @@ async function run() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neverred-e2e-'));
   const browserPath = findBrowser();
   const serverPort = await freePort();
-  const debugPort = await freePort();
   let server = null;
   let browser = null;
   let cdp = null;
@@ -689,11 +710,11 @@ async function run() {
     server = startServer(serverPort, dataDir);
     await waitHttp(`http://127.0.0.1:${serverPort}/api/health`);
 
-    browser = startBrowser(browserPath, debugPort, dataDir);
-    await waitHttp(`http://127.0.0.1:${debugPort}/json/version`);
+    const opened = await openBrowser(browserPath, dataDir);
+    browser = opened.browser;
 
     const targets = await (await fetch(
-      `http://127.0.0.1:${debugPort}/json/list`)).json();
+      `http://127.0.0.1:${opened.port}/json/list`)).json();
     const page = targets.find(t => t.type === 'page');
     assert(page && page.webSocketDebuggerUrl, 'no hay pestaña CDP disponible');
 

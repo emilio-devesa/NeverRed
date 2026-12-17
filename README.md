@@ -480,7 +480,7 @@ cada versión está en `CHANGELOG.md`.
 Publicar un tag `v*` ejecuta todas las pruebas y, solo si pasan, crea una Release
 **en borrador** con las notas, le adjunta el `.dmg` (Intel y ARM), el `.AppImage`,
 el instalador y los zips de Windows, y sube la imagen Docker (→
-`ghcr.io/emilio-devesa/neverred`, con `X.Y.Z`, `X.Y` y `latest`). El borrador se
+`ghcr.io/emilio-devesa/neverred`, con `X.Y.Z`, `X.Y` y `latest`, sin la «v»). El borrador se
 publica a mano después de firmar los paquetes
 ([`docs/ops/releases.md`](docs/ops/releases.md)):
 
