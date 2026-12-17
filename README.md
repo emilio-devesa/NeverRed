@@ -436,7 +436,6 @@ docker compose up -d --build
 | `NEVERRED_AUDIT_MAX` | `5000` | Filas del registro de actividad |
 | `NEVERRED_MAX_TABS` | `64` | Pestañas que vigila el autoapagado |
 | `NEVERRED_FORWARD_EVERY` | `900` | Segundos entre envíos de telemetría |
-| `NEVERRED_SINK_DB`, `NEVERRED_RELAY_RATE_WINDOW`, `NEVERRED_RELAY_RATE_KEYS` | ver cada módulo | Solo para quien aloja el receptor de telemetría |
 | `NEVERRED_NO_BROWSER` | `0` | `1`: el AppImage no abre el navegador ni muestra avisos |
 
 `NEVERRED_FAST_HASH`, `NEVERRED_PARENT_PID`, `NEVERRED_APPDATA_ROOT`,
@@ -524,7 +523,8 @@ desactivarla se borra lo que hubiera en tu servidor y, si nadie más la tiene
 activada en la instalación, cesan los envíos; también se borra al eliminar la
 cuenta. Lo ya enviado **no** se borra del receptor.
 
-La operación del receptor y el procedimiento de release están en
+La configuración del envío y el procedimiento de release están en
 [`docs/ops/telemetry.md`](docs/ops/telemetry.md) y
 [`docs/ops/releases.md`](docs/ops/releases.md) (copias redactadas, sin
-secretos).
+secretos). El receptor (monitor y relay) se desarrolla aparte, en la rama
+[`telemetry-monitor`](https://github.com/emilio-devesa/NeverRed/tree/telemetry-monitor).

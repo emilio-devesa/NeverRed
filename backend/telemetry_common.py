@@ -8,7 +8,9 @@ configuración del destino (`telemetry.conf`).
 
 Lo importan `server.py` (lado App), `telemetry_forward.py` y
 `telemetry_sink.py` (lado Monitor). El monitor NO importa `server`:
-se despliega copiando `telemetry_sink.py` + este fichero.
+se despliega copiando `telemetry_sink.py` + este fichero. Desde 2.11.0
+el monitor vive en la rama `telemetry-monitor`; este fichero debe ser
+idéntico en las dos ramas.
 
 NOTA: importar siempre como `import telemetry_common as _tc` (nunca
 `from telemetry_common import ...` en cascada): el Python del sistema

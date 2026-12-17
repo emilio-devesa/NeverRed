@@ -28,7 +28,6 @@ RUNTIME = [
     "backend/telemetry.py",
     "backend/telemetry_common.py",
     "backend/telemetry_forward.py",
-    "backend/telemetry_sink.py",
     "index.html",
     "styles.css",
     "app.js",
@@ -169,6 +168,13 @@ class DockerContextTest(unittest.TestCase):
                 any(_matches(path, p) for p in patterns),
                 "el contexto excluiría un archivo necesario: %s" % path,
             )
+
+    def test_monitor_fuera_de_la_imagen(self):
+        # Desde 2.11.0 el monitor vive en la rama `telemetry-monitor`: el
+        # `COPY backend/*.py` no debe volver a meterlo en la imagen.
+        for name in ("telemetry_sink.py", "telemetry_relay.py"):
+            self.assertFalse((ROOT / "backend" / name).exists(),
+                             "la imagen incluiría el monitor: backend/%s" % name)
 
     def test_e2e_fuera_del_contexto(self):
         # El arnés e2e es solo de desarrollo (AD-21): no entra en la imagen.

@@ -1,7 +1,7 @@
 """Documentación de variables: todo NEVERRED_* de uso público está en README.
 
 Evita que una variable nueva quede sin documentar (W-06). Las internas o de
-operación (sink/relay, tuning, arranque) se listan explícitamente.
+operación (receptor de telemetría, tuning, arranque) se listan explícitamente.
 """
 import re
 import unittest
@@ -21,14 +21,8 @@ INTERNAL = {
     "NEVERRED_MAX_TABS",
     "NEVERRED_PING_MAX",
     "NEVERRED_RATE_MAX_KEYS",
-    "NEVERRED_RELAY_PREFIX",
-    "NEVERRED_RELAY_RATE_KEYS",
-    "NEVERRED_RELAY_RATE_MAX",
-    "NEVERRED_RELAY_RATE_WINDOW",
     "NEVERRED_RESET_TTL",
-    "NEVERRED_SINK_DB",
     "NEVERRED_SINK_LOCAL",
-    "NEVERRED_SINK_TOKEN",
     "NEVERRED_SMTP_",
     "NEVERRED_TELEMETRY_SINK",
     "NEVERRED_TELEMETRY_TOKEN",
