@@ -48,14 +48,14 @@ Sin dependencias de terceros: Python stdlib en el backend y JS vainilla en el fr
 - `index.html`, `styles.css`, `icon.svg`, PWA (`manifest.webmanifest`, `sw.js`)
 - `backend/`:
   - `server.py` — API HTTP (Handler, rutas, sesiones) y arranque
-  - `config.py` — rutas, directorios y la **versión única** (ahora `2.10.2`)
+  - `config.py` — rutas, directorios y la **versión única** (ahora `2.11.0`)
   - `schema.py` — conexión SQLite (WAL, FKs), esquema y migraciones
   - `auth.py` — contraseñas (PBKDF2), usuarios y validación
   - `static.py` — lista blanca, ETag/gzip/304, CSP
   - `money.py`, `integrity.py` — importes exactos en céntimos y diagnóstico de datos
   - `diagnose_data.py`, `migrate_data.py` — utilidades de revisión y migración
   - `market.py` — proxy Alpha Vantage y caché por símbolo
-  - `telemetry.py`, `telemetry_forward.py`, `telemetry_sink.py` — telemetría opt-in (store, envío firmado y dashboard)
+  - `telemetry.py`, `telemetry_forward.py`, `telemetry_common.py` — telemetría opt-in (store, envío firmado y contrato con el receptor). El receptor (monitor y relay) se desarrolla en la rama [`telemetry-monitor`](https://github.com/emilio-devesa/NeverRed/tree/telemetry-monitor)
   - `backup.py`, `seed_demo.py`, `tests/`
 - `frontend/tests/` — tests node de la lógica, la sincronización, la telemetría, el service worker y la accesibilidad
 - `e2e/` — recorrido en un navegador Chromium real (no forma parte de la app ni del CI)
