@@ -118,7 +118,7 @@ export function validateDocument(doc) {
     recIds.add(r.id);
     if (typeof r.desc !== 'string' || !r.desc.trim()) return `${label} no tiene descripción.`;
     if (!Number.isInteger(r.day) || r.day < 1 || r.day > 28) return `${label} tiene un día no válido.`;
-    if ('lastRun' in r && (typeof r.lastRun !== 'string' || !/^\d{4}-\d{2}$/.test(r.lastRun))) {
+    if ('lastRun' in r && (typeof r.lastRun !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(r.lastRun))) {
       return `${label} tiene una marca de generación no válida.`;
     }
     const problem = linesProblem(r.lines, ids);
@@ -168,6 +168,11 @@ export function repairDocument(doc, notes = []) {
     }
     if (r.day === true) { r.day = 1; templates++; }
     if (r.lastRun === null) delete r.lastRun;
+    // D-87: un mes imposible (2026-13) se aceptaba hasta la 2.11.0.
+    if (typeof r.lastRun === 'string' && /^\d{4}-\d{2}$/.test(r.lastRun) && !/^\d{4}-(0[1-9]|1[0-2])$/.test(r.lastRun)) {
+      delete r.lastRun;
+      templates++;
+    }
   });
   if (isObject(doc.budgets)) {
     const known = new Set(items('accounts').map(a => a.id));

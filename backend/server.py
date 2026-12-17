@@ -4,15 +4,16 @@
 - Sirve la app estatica (index.html, styles.css, app.js).
 - API JSON con registro/login de usuarios, sesiones con token y
   persistencia de los datos contables por usuario en SQLite.
-- Este archivo es el punto de entrada: arranque, conexiones, límites, sesión y
-  cuentas. Las rutas de datos, mercado y telemetría están en `routes_*.py`.
+- Este archivo es el punto de entrada: arranque, conexiones, sesión, tabla de
+  rutas y latidos. Las rutas de cuenta, datos, mercado y telemetría están en
+  `routes_*.py`; los límites, la auditoría y el correo, en `ratelimit.py`,
+  `auditlog.py` y `mail.py`.
 
 Uso:
     python3 backend/server.py [--port 8000]
 
 La base de datos se crea automaticamente en backend/neverred.db.
 """
-import hashlib
 import json
 import os
 import re
@@ -25,19 +26,15 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-from auth import (
-    EMAIL_RE,
-    PBKDF2_ITERATIONS,
-    _DUMMY_HASH,
-    hash_password,
-    password_ok,
-    public_user,
-    token_hash,
-    verify_password,
-)
+import config
+import mail
+from auditlog import AUDIT_DAYS, audit
+from auth import token_hash
 from config import BASE_DIR, DB_PATH, SHELL, VERSION  # BASE_DIR se re-exporta para tests
-from demo import DEMO_EMAIL, DEMO_NAME, DEMO_PASSWORD, demo_data
-from money import api_data_to_blob, dump_blob, parse_json, parse_json_exact
+from demo import DEMO_EMAIL, DEMO_NAME, DEMO_PASSWORD  # noqa: F401 - para tests
+from money import parse_json, parse_json_exact
+from ratelimit import client_key, ping_limited, rate_limited, rate_refund
+from routes_auth import AuthRoutes
 from routes_data import (  # SNAPSHOT_INTERVAL y _last_valid_snapshot: para tests
     SNAPSHOT_INTERVAL,
     DataRoutes,
@@ -45,12 +42,10 @@ from routes_data import (  # SNAPSHOT_INTERVAL y _last_valid_snapshot: para test
 )
 from routes_market import MarketRoutes
 from routes_telemetry import TelemetryRoutes
-from schema import db, etag_of, init_db
+from schema import db, etag_of, init_db  # etag_of se re-exporta para tests
 from static import MIME, StaticMixin  # MIME se re-exporta para tests
 from telemetry import TELEMETRY_SINK, forward_loop
 
-AUDIT_DAYS = 90
-SESSION_DAYS = int(os.environ.get("NEVERRED_SESSION_DAYS", "30"))
 # Caducidad por inactividad: el token muere si no se usa en este plazo,
 # aunque no haya llegado a SESSION_DAYS (un token robado vale menos tiempo).
 SESSION_IDLE_DAYS = int(os.environ.get("NEVERRED_SESSION_IDLE_DAYS", "7"))
@@ -59,86 +54,6 @@ SESSION_IDLE_DAYS = int(os.environ.get("NEVERRED_SESSION_IDLE_DAYS", "7"))
 # cada petición autenticada). La lectura sigue comprobando la caducidad exacta.
 SESSION_TOUCH_SECONDS = 300
 SESSION_CLEANUP_SECONDS = 300
-# Rate-limit anti fuerza bruta (en memoria): intentos por IP y ventana
-RATE_MAX = int(os.environ.get("NEVERRED_RATE_MAX", "10"))
-RATE_WINDOW = int(os.environ.get("NEVERRED_RATE_WINDOW", "600"))
-# Tope de claves del mapa: sin él, una IP falseada por petición (TRUST_PROXY)
-# hace crecer el diccionario sin límite. Al llenarse se rechazan claves nuevas.
-RATE_MAX_KEYS = int(os.environ.get("NEVERRED_RATE_MAX_KEYS", "10000"))
-_rate = {}  # ip -> [intentos, fin_ventana_ts]
-_rate_lock = threading.Lock()
-_rate_ops = 0
-
-
-def _rate_prune(now):
-    """Elimina ventanas ya caducadas. Debe llamarse con _rate_lock tomado."""
-    for key in [k for k, v in _rate.items() if v[1] < now]:
-        del _rate[key]
-
-
-def rate_limited(ip, limit=None):
-    """Anota un intento de `ip` (o de otra clave) y dice si supera su límite."""
-    global _rate_ops
-    now = int(time.time())
-    with _rate_lock:
-        _rate_ops += 1
-        if _rate_ops >= 256:
-            _rate_ops = 0
-            _rate_prune(now)
-        count, reset = _rate.get(ip, (0, now + RATE_WINDOW))
-        if now > reset:
-            count, reset = 0, now + RATE_WINDOW
-        if ip not in _rate and len(_rate) >= RATE_MAX_KEYS:
-            return True  # tabla llena: fallar cerrado, nunca crecer sin tope
-        count += 1
-        _rate[ip] = [count, reset]
-        return count > (RATE_MAX if limit is None else limit)
-
-
-def rate_reset(ip):
-    with _rate_lock:
-        _rate.pop(ip, None)
-
-
-def rate_refund(key):
-    """Devuelve un intento acertado. No borra los fallos anteriores: si lo
-    hiciera, entrar en una cuenta propia dejaría probar otras sin fin (S-22)."""
-    with _rate_lock:
-        if key in _rate and _rate[key][0] > 0:
-            _rate[key][0] -= 1
-
-
-# Fallos por cuenta, vengan de la IP que vengan. Es más alto que el de una IP
-# para que nadie deje fuera al titular desde un solo equipo.
-ACCOUNT_FACTOR = 5
-
-
-def account_key(email):
-    return "cuenta:" + token_hash(email)[:32]
-
-
-# Rate-limit propio de /api/ping (latido cada 10 s por pestaña). No comparte
-# mapa con el de login para no consumir el cupo anti fuerza bruta.
-PING_MAX = int(os.environ.get("NEVERRED_PING_MAX", "240"))
-PING_WINDOW = 60
-_ping = {}  # ip -> [intentos, fin_ventana_ts]
-_ping_lock = threading.Lock()
-
-
-def ping_limited(ip):
-    now = int(time.time())
-    with _ping_lock:
-        if len(_ping) > RATE_MAX_KEYS:
-            for key in [k for k, v in _ping.items() if v[1] < now]:
-                del _ping[key]
-            if len(_ping) > RATE_MAX_KEYS:
-                _ping.clear()  # cota dura: el cupo de ping no es un control de acceso
-        count, reset = _ping.get(ip, (0, now + PING_WINDOW))
-        if now > reset:
-            count, reset = 0, now + PING_WINDOW
-        count += 1
-        _ping[ip] = [count, reset]
-        return count > PING_MAX
 
 
 # Latidos de pestaña para el autoapagado (lo activa el lanzador de macOS con
@@ -151,10 +66,6 @@ _tabs_lock = threading.Lock()
 _had_tabs = False
 _start_ts = int(time.time())
 
-# Ambas puertas están abiertas por defecto; en un servidor expuesto se pueden
-# cerrar. Cerrar el registro no afecta a las cuentas que ya existen.
-DEMO_ENABLED = os.environ.get("NEVERRED_DEMO", "1") != "0"
-REGISTRATION_ENABLED = os.environ.get("NEVERRED_REGISTRATION", "1") != "0"
 
 
 _log = None
@@ -261,73 +172,14 @@ def idle_sweep(server):
             return
 
 
-def audit(action, user_id=None, detail=""):
-    try:
-        con = db()
-        con.execute("INSERT INTO audit_log (ts, user_id, action, detail) VALUES (?,?,?,?)",
-                    (int(time.time()), user_id, action, str(detail)[:200]))
-        # Rotación por tamaño: se conservan las AUDIT_MAX más recientes
-        # (empate de ts resuelto por orden de inserción con rowid).
-        con.execute(
-            "DELETE FROM audit_log WHERE rowid NOT IN"
-            " (SELECT rowid FROM audit_log ORDER BY ts DESC, rowid DESC LIMIT ?)",
-            (AUDIT_MAX,))
-        con.commit()
-        con.close()
-    except Exception:
-        pass
 
 
-APP_URL = os.environ.get("NEVERRED_APP_URL", "http://127.0.0.1:8000").rstrip("/")
-RESET_TTL = int(os.environ.get("NEVERRED_RESET_TTL", "3600"))
 SESSION_COOKIE = "nr_session"
 COOKIE_SECURE = False  # se activa al servir por TLS (ver main)
-# Tope de audit_log por tamaño (además de la purga por antigüedad AUDIT_DAYS):
-# los login_fail entre purgas no deben poder engordar la BD sin límite (B-8).
-AUDIT_MAX = max(100, int(os.environ.get("NEVERRED_AUDIT_MAX", "5000")))
-
-
-def _send_reset_email(to, link):
-    """Envía el correo de recuperación (stdlib). Sin SMTP, lo muestra por consola (desarrollo)."""
-    host = os.environ.get("NEVERRED_SMTP_HOST")
-    if not host:
-        # Sin SMTP no se envía nada: el token NUNCA se imprime (acabaría en el
-        # log en claro). Solo en modo depuración explícito se muestra.
-        if os.environ.get("NEVERRED_DEBUG") == "1":
-            print("[neverred] (debug) Enlace de recuperación para %s: %s" % (to, link))
-        else:
-            print("[neverred] SMTP sin configurar: no se pudo enviar el correo a %s "
-                  "(define NEVERRED_SMTP_*; en desarrollo usa NEVERRED_DEBUG=1)." % to)
-        return
-    import smtplib
-    from email.message import EmailMessage
-    msg = EmailMessage()
-    msg["Subject"] = "NeverRed: recupera tu contraseña"
-    msg["From"] = os.environ.get("NEVERRED_SMTP_FROM", "neverred@localhost")
-    msg["To"] = to
-    msg.set_content(
-        "Hola,\n\nPide cambiar tu contraseña en NeverRed (caduca en 1 hora):\n%s\n\n"
-        "Si no fuiste tú, ignora este correo.\n" % link)
-    port = int(os.environ.get("NEVERRED_SMTP_PORT", "587"))
-    with smtplib.SMTP(host, port, timeout=15) as s:
-        # Sin contexto, smtplib acepta cualquier certificado y entregaría las
-        # credenciales y el enlace a quien se interponga (S-25).
-        s.starttls(context=ssl.create_default_context(
-            cafile=os.environ.get("NEVERRED_SMTP_CA") or None))
-        if os.environ.get("NEVERRED_SMTP_USER"):
-            s.login(os.environ["NEVERRED_SMTP_USER"], os.environ.get("NEVERRED_SMTP_PASS", ""))
-        s.send_message(msg)
-
-
-def _deliver_reset_email(to, link):
-    try:
-        _send_reset_email(to, link)
-    except Exception as e:
-        print("[neverred] No se pudo enviar el correo: %s" % e)
 
 
 # ---------------- Servidor HTTP ----------------
-class Handler(DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin,
+class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin,
               BaseHTTPRequestHandler):
     server_version = "NeverRed/" + VERSION
     # Sin «Python/x.y» en Server: no aporta y sí revela el entorno
@@ -452,11 +304,19 @@ class Handler(DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin,
         self._body_read = True
 
     def client_ip(self):
+        """Clave del cliente para los límites de intentos.
+
+        Tras un proxy de confianza vale la última dirección de X-Forwarded-For,
+        la que escribe ese proxy: la primera la elige el cliente si el proxy
+        añade en vez de reemplazar (S-40). Una red IPv6 /64 cuenta como un solo
+        cliente: suele ser de un mismo equipo o casa, y con direcciones sueltas
+        se podía llenar la tabla de límites (S-39)."""
+        ip = self.client_address[0]
         if os.environ.get("NEVERRED_TRUST_PROXY") == "1":
-            fwd = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+            fwd = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
             if fwd:
-                return fwd
-        return self.client_address[0]
+                ip = fwd
+        return client_key(ip)
 
     # -- utilidades --
     def _audit(self, action, user_id=None, detail=""):
@@ -464,6 +324,9 @@ class Handler(DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin,
 
     def _rate_limited(self, key):
         return rate_limited(key)
+
+    def _rate_refund(self, key):
+        rate_refund(key)
 
     def _is_https(self):
         """¿Llega el navegador por HTTPS? Por TLS propio o, si se confía en el
@@ -498,7 +361,7 @@ class Handler(DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin,
             foreign = site not in ("same-origin", "none")
         elif origin:
             own = {(self.headers.get("Host") or "").strip().lower(),
-                   urlparse(APP_URL).netloc.lower()}
+                   urlparse(mail.APP_URL).netloc.lower()}
             foreign = urlparse(origin).netloc.lower() not in own - {""}
         else:
             foreign = False
@@ -555,7 +418,8 @@ class Handler(DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin,
         self._cookie = "%s=; Path=/; Max-Age=0" % SESSION_COOKIE
 
     def _current_token(self):
-        # Cookie HttpOnly primero; Bearer solo para el modo archivo local.
+        # Cookie HttpOnly primero; Bearer para scripts (docs/api.md). El token
+        # sigue en el cuerpo de login/registro/demo por eso (DP-10, S-43).
         for part in (self.headers.get("Cookie") or "").split(";"):
             if "=" in part:
                 k, v = part.strip().split("=", 1)
@@ -617,7 +481,7 @@ class Handler(DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin,
     def _new_session(self, user_id, days=None):
         token = secrets.token_urlsafe(32)
         now = int(time.time())
-        days = days or SESSION_DAYS
+        days = days or config.SESSION_DAYS
         con = db()
         con.execute(
             "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_seen)"
@@ -636,144 +500,6 @@ class Handler(DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin,
         return token
 
     # -- API --
-    def _api_register(self):
-        if not REGISTRATION_ENABLED:
-            return self._send_json(403, {"error": "El registro está cerrado en este servidor."})
-        if rate_limited(self.client_ip()):
-            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
-        body = self._read_json()
-        if not body:
-            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        name = str(body.get("name") or "").strip()[:40] or "contable"
-        email = str(body.get("email") or "").strip().lower()
-        password = str(body.get("password") or "")
-        if not EMAIL_RE.match(email):
-            return self._send_json(400, {"error": "Correo electrónico no válido."})
-        if not password_ok(password):
-            return self._send_json(
-                400, {"error": "La contraseña debe tener entre 8 y 256 caracteres."}
-            )
-        con = db()
-        if con.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
-            con.close()
-            return self._send_json(409, {"error": "Ese correo ya está registrado. Inicia sesión."})
-        try:
-            cur = con.execute(
-                "INSERT INTO users (name, email, password_hash, created_at) VALUES (?,?,?,?)",
-                (name, email, hash_password(password), int(time.time())),
-            )
-            user_id = cur.lastrowid
-            con.execute(
-                "INSERT INTO user_data (user_id, data, updated_at, etag)"
-                " VALUES (?, '{}', ?, ?)",
-                (user_id, int(time.time()), etag_of({})),
-            )
-        except sqlite3.IntegrityError:
-            # Carrera: otro hilo registró el mismo email entre el check y el
-            # INSERT (el índice UNIQUE manda). Mismo mensaje que el check.
-            con.rollback()
-            con.close()
-            return self._send_json(409, {"error": "Ese correo ya está registrado. Inicia sesión."})
-        con.commit()
-        user = con.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-        con.close()
-        audit("register", user_id, email)
-        remember = body.get("remember", True) is not False
-        token = self._new_session(user_id, SESSION_DAYS if remember else 1)
-        self._set_session_cookie(token, SESSION_DAYS if remember else 0)
-        self._send_json(201, {"token": token, "user": public_user(user)})
-
-    def _api_login(self):
-        if rate_limited(self.client_ip()):
-            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
-        body = self._read_json()
-        if not body:
-            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        email = str(body.get("email") or "").strip().lower()
-        password = str(body.get("password") or "")
-        if email == DEMO_EMAIL and not DEMO_ENABLED:
-            return self._send_json(403, {"error": "La demo está desactivada en este servidor."})
-        if rate_limited(account_key(email), RATE_MAX * ACCOUNT_FACTOR):
-            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
-        con = db()
-        user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-        con.close()
-        ok = verify_password(password, user["password_hash"]) if user is not None \
-            else verify_password(password, _DUMMY_HASH) and False
-        if not ok:
-            audit("login_fail", None, email)
-            return self._send_json(401, {"error": "Correo o contraseña incorrectos."})
-        try:
-            stored_iters = int(user["password_hash"].split("$")[1])
-        except Exception:
-            stored_iters = 0
-        if stored_iters != PBKDF2_ITERATIONS:
-            # Re-hash oportunista: endurece hashes creados con parámetros viejos.
-            con = db()
-            con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
-                        (hash_password(password), user["id"]))
-            con.commit()
-            con.close()
-        audit("login", user["id"])
-        rate_refund(self.client_ip())
-        rate_refund(account_key(email))
-        remember = body.get("remember", True) is not False
-        token = self._new_session(user["id"], SESSION_DAYS if remember else 1)
-        self._set_session_cookie(token, SESSION_DAYS if remember else 0)
-        self._send_json(200, {"token": token, "user": public_user(user)})
-
-    def _api_password(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        body = self._read_json()
-        if not body:
-            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        current = str(body.get("current") or "")
-        new = str(body.get("new") or "")
-        # Con la sesión robada se podría adivinar la contraseña (S-31).
-        if rate_limited("clave:%d" % user["id"]):
-            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
-        if not verify_password(current, user["password_hash"]):
-            return self._send_json(403, {"error": "La contraseña actual no es correcta."})
-        rate_refund("clave:%d" % user["id"])
-        if not password_ok(new):
-            return self._send_json(
-                400, {"error": "La nueva contraseña debe tener entre 8 y 256 caracteres."}
-            )
-        mine = token_hash(self._current_token() or "")
-        con = db()
-        con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
-                    (hash_password(new), user["id"]))
-        # Cierra las demás sesiones (la actual sigue válida)
-        con.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
-                    (user["id"], mine))
-        con.commit()
-        con.close()
-        audit("password_change", user["id"])
-        self._send_json(200, {"ok": True})
-
-    def _api_logout(self):
-        token = self._current_token()
-        if token:
-            con = db()
-            con.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash(token),))
-            con.commit()
-            con.close()
-        self._clear_session_cookie()
-        self._send_json(200, {"ok": True})
-
-    def _api_me(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        con = db()
-        row = con.execute("SELECT last_export FROM user_flags WHERE user_id = ?",
-                          (user["id"],)).fetchone()
-        con.close()
-        self._send_json(200, {"user": public_user(user),
-                              "last_export": row["last_export"] if row else 0})
-
     def _api_export_log(self):
         user = self._auth_user()
         if user is None:
@@ -785,128 +511,6 @@ class Handler(DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin,
         con.commit()
         con.close()
         self._send_json(200, {"ok": True})
-
-    def _api_reset_request(self):
-        if rate_limited(self.client_ip()):
-            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
-        body = self._read_json() or {}
-        email = str(body.get("email") or "").strip().lower()
-        # Respuesta idéntica exista o no el correo (no filtrar usuarios)
-        con = db()
-        user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-        if user is not None:
-            token = secrets.token_urlsafe(32)
-            th = hashlib.sha256(token.encode()).hexdigest()
-            now = int(time.time())
-            con.execute("DELETE FROM password_resets WHERE user_id = ?", (user["id"],))
-            con.execute(
-                "INSERT INTO password_resets (token_hash, user_id, created_at, expires_at)"
-                " VALUES (?,?,?,?)", (th, user["id"], now, now + RESET_TTL))
-            con.commit()
-            # El token va tras `#`: el navegador no lo manda al servidor ni al
-            # proxy, así que no queda en sus registros (S-26). El correo sale
-            # en otro hilo: esperarlo delataría que la cuenta existe (S-32).
-            threading.Thread(target=_deliver_reset_email, daemon=True, args=(
-                email, "%s/#reset=%s" % (APP_URL, token))).start()
-        con.close()
-        if user is not None:
-            audit("reset_request", user["id"])
-        self._send_json(200, {"ok": True})
-
-    def _api_reset_confirm(self):
-        if rate_limited(self.client_ip()):
-            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
-        body = self._read_json()
-        if not body:
-            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        token = str(body.get("token") or "")
-        new = str(body.get("new") or "")
-        if not password_ok(new):
-            return self._send_json(
-                400, {"error": "La nueva contraseña debe tener entre 8 y 256 caracteres."})
-        th = hashlib.sha256(token.encode()).hexdigest()
-        con = db()
-        row = con.execute(
-            "SELECT * FROM password_resets WHERE token_hash = ? AND expires_at > ?",
-            (th, int(time.time()))).fetchone()
-        if row is None:
-            con.close()
-            return self._send_json(400, {"error": "Enlace inválido o caducado."})
-        con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
-                    (hash_password(new), row["user_id"]))
-        con.execute("DELETE FROM password_resets WHERE user_id = ?", (row["user_id"],))
-        con.execute("DELETE FROM sessions WHERE user_id = ?", (row["user_id"],))
-        con.commit()
-        con.close()
-        audit("reset_confirm", row["user_id"])
-        self._send_json(200, {"ok": True})
-
-    def _api_delete_account(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        # Borrarlo todo es irreversible: exige la contraseña actual aunque la
-        # sesión sea válida (frena el daño si roban el token).
-        body = self._read_json()
-        if not body:
-            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        if rate_limited("clave:%d" % user["id"]):
-            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
-        if not verify_password(str(body.get("current") or ""), user["password_hash"]):
-            audit("account_delete_denied", user["id"])
-            return self._send_json(403, {"error": "La contraseña no es correcta."})
-        rate_refund("clave:%d" % user["id"])
-        con = db()
-        con.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
-        con.execute("DELETE FROM data_snapshots WHERE user_id = ?", (user["id"],))
-        con.execute("DELETE FROM user_data WHERE user_id = ?", (user["id"],))
-        con.execute("DELETE FROM market_tickers WHERE user_id = ?", (user["id"],))
-        con.execute("DELETE FROM market_keys WHERE user_id = ?", (user["id"],))
-        con.execute("DELETE FROM user_flags WHERE user_id = ?", (user["id"],))
-        con.execute("DELETE FROM telemetry_events WHERE user_id = ?", (user["id"],))
-        con.execute("DELETE FROM telemetry_consent WHERE user_id = ?", (user["id"],))
-        con.execute("DELETE FROM users WHERE id = ?", (user["id"],))
-        # "Eliminar mi cuenta" debe borrar su estela también del registro de
-        # auditoría (dura 90 días): se anonimiza (user_id a NULL, detalle
-        # vacío — p. ej. el email del "register") conservando el contador de
-        # hechos para la métrica global.
-        con.execute("UPDATE audit_log SET user_id = NULL, detail = ''"
-                    " WHERE user_id = ?", (user["id"],))
-        # Los accesos fallidos guardan el correo sin user_id (S-20).
-        con.execute("UPDATE audit_log SET detail = '' WHERE action = 'login_fail'"
-                    " AND detail = ?", (user["email"][:200],))
-        con.commit()
-        con.close()
-        audit("account_delete")
-        self._send_json(200, {"ok": True})
-
-    def _api_sessions(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        mine = token_hash(self._current_token() or "")
-        con = db()
-        rows = con.execute(
-            "SELECT token_hash, created_at, expires_at FROM sessions WHERE user_id = ?"
-            " AND expires_at > ? ORDER BY created_at",
-            (user["id"], int(time.time()))).fetchall()
-        con.close()
-        self._send_json(200, {"sessions": [
-            {"id": t[:12], "current": t == mine, "created_at": c, "expires_at": e}
-            for t, c, e in rows]})
-
-    def _api_sessions_rotate(self):
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
-        mine = token_hash(self._current_token() or "")
-        con = db()
-        cur = con.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
-                          (user["id"], mine))
-        con.commit()
-        con.close()
-        audit("sessions_rotate", user["id"], "cerradas=%d" % cur.rowcount)
-        self._send_json(200, {"ok": True, "closed": cur.rowcount})
 
     def _api_ping(self):
         # Latido de pestaña (cada 10 s). Con rate-limit propio y generoso: es
@@ -920,94 +524,76 @@ class Handler(DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin,
         tab_seen(tab)
         self._send_json(200, {"ok": True})
 
-    def _api_demo(self):
-        # Entrar a probar sin registrarse: crea o restablece el usuario demo
-        # (credenciales públicas) con datos de muestra e inicia sesión.
-        if not DEMO_ENABLED:
-            return self._send_json(403, {"error": "La demo está desactivada en este servidor."})
-        if rate_limited(self.client_ip()):
-            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
-        data = demo_data()
-        con = db()
-        user = con.execute("SELECT * FROM users WHERE email = ?", (DEMO_EMAIL,)).fetchone()
-        if user is None:
-            try:
-                cur = con.execute(
-                    "INSERT INTO users (name, email, password_hash, created_at) VALUES (?,?,?,?)",
-                    (DEMO_NAME, DEMO_EMAIL, hash_password(DEMO_PASSWORD), int(time.time())))
-                user_id = cur.lastrowid
-            except sqlite3.IntegrityError:
-                # Carrera: otro hilo creó el demo a la vez; se reutiliza el suyo.
-                con.rollback()
-                user = con.execute("SELECT * FROM users WHERE email = ?",
-                                   (DEMO_EMAIL,)).fetchone()
-                if user is None:
-                    con.close()
-                    raise
-                user_id = user["id"]
-                con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
-                            (hash_password(DEMO_PASSWORD), user_id))
-        else:
-            user_id = user["id"]
-            con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
-                        (hash_password(DEMO_PASSWORD), user_id))
-        blob = api_data_to_blob(data)
-        con.execute(
-            "INSERT INTO user_data (user_id, data, updated_at, etag) VALUES (?,?,?,?) "
-            "ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,"
-            " updated_at=excluded.updated_at, etag=excluded.etag",
-            (user_id, dump_blob(blob), int(time.time()), etag_of(blob)))
-        # La demo es efímera y compartida: nada de quien la usó antes puede
-        # llegar al siguiente, ni su historial ni su sesión abierta (S-24).
-        con.execute("DELETE FROM data_snapshots WHERE user_id = ?", (user_id,))
-        con.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
-        con.execute("DELETE FROM user_flags WHERE user_id = ?", (user_id,))
-        con.execute("DELETE FROM market_tickers WHERE user_id = ?", (user_id,))
-        con.execute("DELETE FROM market_keys WHERE user_id = ?", (user_id,))
-        con.commit()
-        user = con.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-        con.close()
-        audit("demo", user_id)
-        token = self._new_session(user_id)
-        self._set_session_cookie(token, SESSION_DAYS)
-        self._send_json(200, {"token": token, "user": public_user(user)})
-
 
     # -- enrutado --
-    def do_GET(self):  # noqa: N802 - firma de la stdlib
+    # Tabla de rutas de la API: método y ruta exacta -> manejador. Los
+    # manejadores viven aquí y en los mixins routes_*.py.
+    ROUTES = {
+        ("GET", "/api/health"): "_api_health",
+        ("GET", "/api/sessions"): "_api_sessions",
+        ("GET", "/api/me"): "_api_me",
+        ("GET", "/api/data"): "_api_get_data",
+        ("GET", "/api/data/snapshots"): "_api_snapshots",
+        ("GET", "/api/diagnose"): "_api_diagnose",
+        ("GET", "/api/market/status"): "_api_market_status",
+        ("GET", "/api/market/tickers"): "_api_market_tickers",
+        ("GET", "/api/market/history"): "_api_market_history",
+        ("GET", "/api/telemetry-consent"): "_api_telemetry_consent",
+        ("GET", "/api/telemetry-summary"): "_api_telemetry_summary",
+        ("GET", "/api/telemetry-forward-status"): "_api_forward_status",
+        ("POST", "/api/register"): "_api_register",
+        ("POST", "/api/login"): "_api_login",
+        ("POST", "/api/logout"): "_api_logout",
+        ("POST", "/api/password"): "_api_password",
+        ("POST", "/api/reset-request"): "_api_reset_request",
+        ("POST", "/api/reset-confirm"): "_api_reset_confirm",
+        ("POST", "/api/sessions/rotate"): "_api_sessions_rotate",
+        ("POST", "/api/ping"): "_api_ping",
+        ("POST", "/api/telemetry"): "_api_telemetry",
+        ("POST", "/api/telemetry-ingest"): "_api_ingest_relay",
+        ("POST", "/api/telemetry-enroll"): "_api_enroll_relay",
+        ("POST", "/api/telemetry-forward"): "_api_forward_now",
+        ("POST", "/api/demo"): "_api_demo",
+        ("POST", "/api/data/snapshots"): "_api_snapshot_create",
+        ("POST", "/api/export-log"): "_api_export_log",
+        ("POST", "/api/market/key"): "_api_market_key",
+        ("POST", "/api/market/tickers"): "_api_market_add",
+        ("PUT", "/api/data"): "_api_put_data",
+        ("PUT", "/api/me"): "_api_rename",
+        ("PUT", "/api/market/order"): "_api_market_order",
+        ("PUT", "/api/telemetry-consent"): "_api_telemetry_consent_put",
+        ("DELETE", "/api/account"): "_api_delete_account",
+        ("DELETE", "/api/data"): "_api_delete_data",
+        ("DELETE", "/api/market/key"): "_api_market_key_del",
+        ("DELETE", "/api/market/tickers"): "_api_market_del",
+    }
+    # Rutas con un número de versión: el manejador lo recibe como entero.
+    PATTERN_ROUTES = (
+        ("GET", re.compile(r"^/api/data/snapshots/(\d+)/download$"), "_api_snapshot_download"),
+        ("POST", re.compile(r"^/api/data/snapshots/(\d+)/restore$"), "_api_snapshot_restore"),
+    )
+
+    def _dispatch(self, method):
         path = urlparse(self.path).path
-        if path == "/api/health":
-            return self._send_json(
-                200, {"ok": True, "version": VERSION, "build": SHELL,
-                      "demo": DEMO_ENABLED, "registration": REGISTRATION_ENABLED})
-        if path == "/api/sessions":
-            return self._api_sessions()
-        if path == "/api/me":
-            return self._api_me()
-        if path == "/api/data":
-            return self._api_get_data()
-        if path == "/api/data/snapshots":
-            return self._api_snapshots()
-        m = re.match(r"^/api/data/snapshots/(\d+)/download$", path)
-        if m:
-            return self._api_snapshot_download(int(m.group(1)))
-        if path == "/api/diagnose":
-            return self._api_diagnose()
-        if path == "/api/market/status":
-            return self._api_market_status()
-        if path == "/api/market/tickers":
-            return self._api_market_tickers()
-        if path == "/api/market/history":
-            return self._api_market_history()
-        if path == "/api/telemetry-consent":
-            return self._api_telemetry_consent()
-        if path == "/api/telemetry-summary":
-            return self._api_telemetry_summary()
-        if path == "/api/telemetry-forward-status":
-            return self._api_forward_status()
-        if path.startswith("/api/"):
-            return self._send_json(404, {"error": "Ruta no encontrada."})
-        return self._serve_static(path)
+        name = self.ROUTES.get((method, path))
+        if name:
+            return getattr(self, name)()
+        for verb, pattern, name in self.PATTERN_ROUTES:
+            m = pattern.match(path) if verb == method else None
+            if m:
+                return getattr(self, name)(int(m.group(1)))
+        if method == "GET" and not path.startswith("/api/"):
+            return self._serve_static(path)
+        return self._send_json(404, {"error": "Ruta no encontrada."})
+
+    def _api_health(self):
+        return self._send_json(
+            200, {"ok": True, "version": VERSION, "build": SHELL,
+                  "demo": config.DEMO_ENABLED,
+                  "registration": config.REGISTRATION_ENABLED})
+
+    def do_GET(self):  # noqa: N802 - firma de la stdlib
+        return self._dispatch("GET")
 
     def do_HEAD(self):  # noqa: N802 - firma de la stdlib
         # HEAD = GET sin cuerpo, pero con las mismas cabeceras (incluido
@@ -1021,70 +607,17 @@ class Handler(DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin,
     def do_POST(self):  # noqa: N802 - firma de la stdlib
         if self._foreign_write():
             return None
-        path = urlparse(self.path).path
-        if path == "/api/register":
-            return self._api_register()
-        if path == "/api/login":
-            return self._api_login()
-        if path == "/api/logout":
-            return self._api_logout()
-        if path == "/api/password":
-            return self._api_password()
-        if path == "/api/reset-request":
-            return self._api_reset_request()
-        if path == "/api/reset-confirm":
-            return self._api_reset_confirm()
-        if path == "/api/sessions/rotate":
-            return self._api_sessions_rotate()
-        if path == "/api/ping":
-            return self._api_ping()
-        if path == "/api/telemetry":
-            return self._api_telemetry()
-        if path == "/api/telemetry-ingest":
-            return self._api_ingest_relay()
-        if path == "/api/telemetry-enroll":
-            return self._api_enroll_relay()
-        if path == "/api/telemetry-forward":
-            return self._api_forward_now()
-        if path == "/api/demo":
-            return self._api_demo()
-        if path == "/api/data/snapshots":
-            return self._api_snapshot_create()
-        m = re.match(r"^/api/data/snapshots/(\d+)/restore$", path)
-        if m:
-            return self._api_snapshot_restore(int(m.group(1)))
-        if path == "/api/export-log":
-            return self._api_export_log()
-        if path == "/api/market/key":
-            return self._api_market_key()
-        if path == "/api/market/tickers":
-            return self._api_market_add()
-        return self._send_json(404, {"error": "Ruta no encontrada."})
+        return self._dispatch("POST")
 
     def do_PUT(self):  # noqa: N802 - firma de la stdlib
         if self._foreign_write():
             return None
-        path = urlparse(self.path).path
-        if path == "/api/data":
-            return self._api_put_data()
-        if path == "/api/market/order":
-            return self._api_market_order()
-        if path == "/api/telemetry-consent":
-            return self._api_telemetry_consent_put()
-        return self._send_json(404, {"error": "Ruta no encontrada."})
+        return self._dispatch("PUT")
 
     def do_DELETE(self):  # noqa: N802 - firma de la stdlib
         if self._foreign_write():
             return None
-        if urlparse(self.path).path == "/api/account":
-            return self._api_delete_account()
-        if urlparse(self.path).path == "/api/data":
-            return self._api_delete_data()
-        if urlparse(self.path).path == "/api/market/key":
-            return self._api_market_key_del()
-        if urlparse(self.path).path == "/api/market/tickers":
-            return self._api_market_del()
-        return self._send_json(404, {"error": "Ruta no encontrada."})
+        return self._dispatch("DELETE")
 
     def end_headers(self):  # noqa: N802 - firma de la stdlib
         # Privacidad, en un solo punto para TODA respuesta (API, estáticos,
@@ -1218,6 +751,12 @@ def main():
     if QUIT_WHEN_IDLE:
         threading.Thread(target=idle_sweep, args=(srv,), daemon=True).start()
         print("[neverred] Autoapagado activo: sin pestañas durante %ds." % IDLE_TIMEOUT)
+    backup_dir = os.environ.get("NEVERRED_BACKUP_DIR", "").strip()
+    if backup_dir:
+        from backup import backup_loop
+        threading.Thread(target=backup_loop, args=(DB_PATH, backup_dir),
+                         daemon=True).start()
+        print("[neverred] Copias automáticas diarias activas (se conservan 14).")
     if TELEMETRY_SINK:
         threading.Thread(target=forward_loop, daemon=True).start()
         print("[neverred] Forward de telemetría activo hacia %s." % TELEMETRY_SINK)

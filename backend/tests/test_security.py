@@ -25,7 +25,11 @@ os.environ["NEVERRED_DB"] = _tmp.name
 os.environ["NEVERRED_FAST_HASH"] = "1"
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import schema  # noqa: E402
 import server  # noqa: E402
+import config  # noqa: E402
+import mail  # noqa: E402
+import ratelimit  # noqa: E402
 
 
 def serve(srv):
@@ -55,7 +59,7 @@ class Base(unittest.TestCase):
         cls.srv.server_close()
 
     def setUp(self):
-        server._rate.clear()
+        ratelimit._rate.clear()
 
     def call(self, method, path, body=None, token=None, port=None, **headers):
         con = http.client.HTTPConnection("127.0.0.1", port or self.port, timeout=10)
@@ -89,42 +93,63 @@ class IntentosTest(Base):
         """S-22: alternar con una cuenta propia permitía probar sin límite."""
         self.register("victima")
         self.register("atacante")
-        server._rate.clear()
+        ratelimit._rate.clear()
         codes = []
-        for i in range(server.RATE_MAX + 5):
+        for i in range(ratelimit.RATE_MAX + 5):
             codes.append(self.login("victima", "fallo-%05d" % i))
             self.login("atacante")
         self.assertIn(429, codes)
-        self.assertLessEqual(codes.count(401), server.RATE_MAX)
+        self.assertLessEqual(codes.count(401), ratelimit.RATE_MAX)
 
     def test_equivocarse_dos_veces_deja_entrar(self):
         self.register("despistado")
-        server._rate.clear()
+        ratelimit._rate.clear()
         for _ in range(2):
             self.assertEqual(self.login("despistado", "otra-clave"), 401)
-        for _ in range(server.RATE_MAX + 5):   # acertar no consume cupo
+        for _ in range(ratelimit.RATE_MAX + 5):   # acertar no consume cupo
             self.assertEqual(self.login("despistado"), 200)
 
     def test_limite_por_cuenta_desde_muchas_ip(self):
         self.register("repartida")
-        server._rate.clear()
+        ratelimit._rate.clear()
         with mock.patch.dict(os.environ, {"NEVERRED_TRUST_PROXY": "1"}):
             codes = [self.login("repartida", "fallo-0000", X_Forwarded_For="10.0.0.%d" % i)
-                     for i in range(server.RATE_MAX * server.ACCOUNT_FACTOR + 2)]
+                     for i in range(ratelimit.RATE_MAX * ratelimit.ACCOUNT_FACTOR + 2)]
         self.assertEqual(codes[-2:], [429, 429])
         self.assertEqual(codes[0], 401)
+
+    def test_proxy_vale_la_ultima_ip(self):
+        """S-40: el cliente elegía su IP si el proxy añadía a la cabecera."""
+        self.register("cadena")
+        ratelimit._rate.clear()
+        with mock.patch.dict(os.environ, {"NEVERRED_TRUST_PROXY": "1"}):
+            codes = [self.login("cadena", "fallo-0000",
+                                X_Forwarded_For="10.9.9.%d, 192.0.2.7" % i)
+                     for i in range(ratelimit.RATE_MAX + 1)]
+        self.assertEqual(codes[-1], 429)
+        self.assertIn("192.0.2.7", ratelimit._rate)
+
+    def test_ipv6_se_agrupa_por_red(self):
+        """S-39: con direcciones IPv6 sueltas se llenaba la tabla de límites."""
+        key = ratelimit.client_key
+        self.assertEqual(key("2001:db8:1:2::1"), key("2001:db8:1:2:ffff::9"))
+        self.assertEqual(key("2001:db8:1:2::1"), "2001:db8:1:2::/64")
+        self.assertNotEqual(key("2001:db8:1:2::1"), key("2001:db8:1:3::1"))
+        self.assertEqual(key("::ffff:192.0.2.7"), "192.0.2.7")
+        self.assertEqual(key("192.0.2.7"), "192.0.2.7")
+        self.assertEqual(key("no-es-ip"), "no-es-ip")
 
     def test_la_contrasena_no_se_adivina_con_la_sesion(self):
         """S-31: cambiar la contraseña o borrar la cuenta no tenían límite."""
         token = self.register("robada")
         for method, path, extra in (("POST", "/api/password", {"new": "nueva-clave-1"}),
                                     ("DELETE", "/api/account", {})):
-            server._rate.clear()
+            ratelimit._rate.clear()
             codes = [self.call(method, path, dict(extra, current="mal-%04d" % i), token)[0]
-                     for i in range(server.RATE_MAX + 1)]
+                     for i in range(ratelimit.RATE_MAX + 1)]
             self.assertEqual(codes[0], 403)
             self.assertEqual(codes[-1], 429)
-        server._rate.clear()
+        ratelimit._rate.clear()
         self.assertEqual(self.call("POST", "/api/password", {
             "current": "secreta123", "new": "nueva-clave-1"}, token)[0], 200)
 
@@ -146,10 +171,46 @@ class DemoYRegistroTest(Base):
         self.assertNotIn("Dato privado", json.dumps(
             self.call("GET", "/api/data", token=second)[2]))
 
+    def test_la_demo_no_hereda_la_telemetria(self):
+        """S-36: el siguiente visitante heredaba el consentimiento y los eventos."""
+        first = self.call("POST", "/api/demo")[2]["token"]
+        self.assertEqual(self.call("PUT", "/api/telemetry-consent",
+                                   {"enabled": True}, first)[0], 200)
+        self.assertEqual(self.call("POST", "/api/telemetry", {
+            "events": [{"event": "vista_diario", "props": {}}]}, first)[0], 200)
+        second = self.call("POST", "/api/demo")[2]["token"]
+        self.assertEqual(self.call("GET", "/api/telemetry-consent", token=second)[2],
+                         {"enabled": False, "asked": False})
+        self.assertEqual(self.call("GET", "/api/telemetry-summary",
+                                   token=second)[2]["summary"], [])
+        self.call("POST", "/api/telemetry", {
+            "events": [{"event": "vista_diario", "props": {}}]}, second)
+        con = server.db()
+        try:
+            demo = con.execute("SELECT id FROM users WHERE email = ?",
+                               (server.DEMO_EMAIL,)).fetchone()["id"]
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM telemetry_events"
+                                         " WHERE user_id = ?", (demo,)).fetchone()[0], 0)
+        finally:
+            con.close()
+
+    def test_tablas_de_usuario_clasificadas(self):
+        """Toda tabla con user_id está en el inventario de schema.py (S-36)."""
+        con = server.db()
+        try:
+            tables = [r[0] for r in con.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'")]
+            with_user = {t for t in tables if "user_id" in [
+                c[1] for c in con.execute("PRAGMA table_info(%s)" % t)]}
+        finally:
+            con.close()
+        known = set(schema.USER_TABLES) | set(schema.USER_TABLES_KEPT)
+        self.assertEqual(with_user, known)
+
     def test_demo_y_registro_se_pueden_cerrar(self):
         self.assertEqual(self.call("POST", "/api/demo")[0], 200)
-        with mock.patch.object(server, "DEMO_ENABLED", False), \
-                mock.patch.object(server, "REGISTRATION_ENABLED", False):
+        with mock.patch.object(config, "DEMO_ENABLED", False), \
+                mock.patch.object(config, "REGISTRATION_ENABLED", False):
             self.assertEqual(self.call("POST", "/api/demo")[0], 403)
             self.assertEqual(self.call("POST", "/api/login", {
                 "email": server.DEMO_EMAIL, "password": server.DEMO_PASSWORD})[0], 403)
@@ -172,7 +233,7 @@ class CuerpoTest(Base):
                                  ("DELETE", "/api/account"), ("PUT", "/api/data"),
                                  ("POST", "/api/reset-confirm")):
                 with self.subTest(path=path, body=body):
-                    server._rate.clear()
+                    ratelimit._rate.clear()
                     self.assertEqual(
                         self.call(method, path, body, token, If_Match='"x"')[0], 400)
 
@@ -223,12 +284,27 @@ class CorreoTest(Base):
         def slow(to, link):
             time.sleep(1)
             sent.set()
-        with mock.patch.object(server, "_send_reset_email", slow):
+        with mock.patch.object(mail, "_send_reset_email", slow):
             started = time.time()
             st, _, _ = self.call("POST", "/api/reset-request", {"email": "conocida@t.local"})
             self.assertEqual(st, 200)
             self.assertLess(time.time() - started, 0.6)
             self.assertTrue(sent.wait(5))
+
+    def test_tope_de_correos_por_cuenta(self):
+        """S-38: desde muchas IP se podía llenar el buzón de una cuenta."""
+        self.register("buzon")
+        sent = []
+        with mock.patch.object(mail, "_send_reset_email",
+                               lambda to, link: sent.append(to)):
+            codes = []
+            for _ in range(ratelimit.RESET_ACCOUNT_MAX + 2):
+                ratelimit._rate.pop("127.0.0.1", None)  # cada intento, otra IP
+                codes.append(self.call("POST", "/api/reset-request",
+                                       {"email": "buzon@t.local"})[0])
+            time.sleep(0.3)
+        self.assertEqual(set(codes), {200})
+        self.assertEqual(len(sent), ratelimit.RESET_ACCOUNT_MAX)
 
     def test_el_enlace_no_queda_en_el_log(self):
         lines = []
@@ -275,7 +351,7 @@ class CorreoTest(Base):
                        NEVERRED_SMTP_USER="u", NEVERRED_SMTP_PASS="p", **extra)
             try:
                 with mock.patch.dict(os.environ, env):
-                    server._send_reset_email("a@t.local", "enlace")
+                    mail._send_reset_email("a@t.local", "enlace")
             finally:
                 th.join(6)
                 listener.close()
@@ -287,6 +363,67 @@ class CorreoTest(Base):
         with self.assertRaises((smtplib.SMTPException, OSError)):
             attempt(NEVERRED_SMTP_CA=cert)
         self.assertTrue(received and received[0].startswith(b"AUTH"), received)
+
+
+class NombreTest(Base):
+    def test_cambiar_el_nombre(self):
+        """N-9 y D-91: el nombre de la bienvenida no se guardaba en la cuenta."""
+        token = self.register("renombra")
+        st, _, data = self.call("PUT", "/api/me", {"name": "  Ana López  "}, token)
+        self.assertEqual((st, data["user"]["name"]), (200, "Ana López"))
+        self.assertEqual(self.call("GET", "/api/me", token=token)[2]["user"]["name"], "Ana López")
+        for bad in ({"name": ""}, {"name": "   "}, {"name": "x" * 41}, {"name": 5}, {}):
+            self.assertEqual(self.call("PUT", "/api/me", bad, token)[0], 400, bad)
+        self.assertEqual(self.call("PUT", "/api/me", {"name": "Otro"})[0], 401)
+        self.assertEqual(self.call("GET", "/api/me", token=token)[2]["user"]["name"], "Ana López")
+
+    def test_la_demo_recupera_su_nombre(self):
+        first = self.call("POST", "/api/demo")[2]["token"]
+        self.assertEqual(self.call("PUT", "/api/me", {"name": "Pintada"}, first)[0], 200)
+        data = self.call("POST", "/api/demo")[2]
+        self.assertEqual(data["user"]["name"], server.DEMO_NAME)
+
+
+class CorreoTest(unittest.TestCase):
+    def test_sin_smtp_el_correo_no_va_al_registro(self):
+        """S-42: sin SMTP se escribía la dirección en el registro."""
+        printed = []
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("NEVERRED_SMTP_HOST", "NEVERRED_DEBUG")}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch("builtins.print", lambda *a, **k: printed.append(" ".join(map(str, a)))):
+            mail._send_reset_email("persona@t.local", "enlace")
+        self.assertTrue(printed)
+        self.assertNotIn("persona@t.local", " ".join(printed))
+
+    def test_el_correo_dice_el_plazo_real(self):
+        """D-86: el texto decía «1 hora» con cualquier NEVERRED_RESET_TTL."""
+        sent = []
+
+        class FakeSMTP:
+            def __init__(self, *a, **k):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def __getattr__(self, name):
+                return lambda *a, **k: None
+
+            def send_message(self, msg):
+                sent.append(msg.get_content())
+        with mock.patch.dict(os.environ, {"NEVERRED_SMTP_HOST": "localhost"}), \
+                mock.patch.object(smtplib, "SMTP", FakeSMTP), \
+                mock.patch.object(mail, "RESET_TTL", 7200):
+            mail._send_reset_email("a@t.local", "enlace")
+        self.assertIn("caduca en 2 horas", sent[0])
+        self.assertEqual(mail.ttl_text(3600), "1 hora")
+        self.assertEqual(mail.ttl_text(1800), "30 minutos")
+        self.assertEqual(mail.ttl_text(86400), "1 día")
+        self.assertEqual(mail.ttl_text(90), "2 minutos")
 
 
 class ConexionesTest(Base):

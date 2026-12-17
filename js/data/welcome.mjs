@@ -28,6 +28,8 @@ export function createWelcome(ctx) {
     document.getElementById('btnStartWelcome').addEventListener('click', () => {
       const { firstOf, findAccByName } = ctx.views.journal;
       ctx.state.user.name = document.getElementById('wName').value.trim() || 'contable';
+      // D-91: el nombre se perdía al volver a entrar; ahora va a la cuenta.
+      if (ctx.state.user.name !== ctx.currentUser.name) ctx.settings.rename(ctx.state.user.name.slice(0, 40));
       ctx.state.user.currency = document.getElementById('wCurrency').value;
       const lines = openingLines({
         cash: document.getElementById('wCash').value,

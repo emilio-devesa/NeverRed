@@ -223,7 +223,11 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
       URL.revokeObjectURL(a.href);
     });
     document.getElementById('btnWipe').addEventListener('click', async () => {
-      if (!await ctx.showConfirm('¿Borrar TODOS los datos de NeverRed? También se vaciará el historial de versiones. Exporta antes si los quieres conservar.', { title: 'Borrar todo', ok: 'Borrar todo' })) return;
+      if (!await ctx.showConfirm('¿Borrar TODOS los datos de NeverRed? El historial de versiones se vaciará y solo quedará una copia de lo que borras, que podrás restaurar desde «Historial de versiones».', { title: 'Borrar todo', ok: 'Borrar todo' })) return;
+      // D-85: como al eliminar la cuenta, se pide la contraseña.
+      const current = await ctx.showPrompt('Escribe tu contraseña actual para confirmar el borrado:',
+        { title: 'Borrar todo', ok: 'Borrar todo', okClass: 'btn danger' });
+      if (current === null) return;
       // RC-18: datos y snapshots se borran juntos en el servidor; sin
       // conexión no se borra nada (no queda una purga pendiente ni copias
       // del estado supuestamente eliminado).
@@ -231,12 +235,15 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
       try {
         // Un guardado en curso volvería a crear los datos después de borrarlos.
         await ctx.sync.settle();
-        const res = await fetch(ctx.api('/api/data'), { method: 'DELETE', headers: ctx.authHeaders() });
+        const res = await fetch(ctx.api('/api/data'), {
+          method: 'DELETE', headers: ctx.authHeaders(), body: JSON.stringify({ current }),
+        });
         if (res.status === 401) { ctx.endSession(true); return; }
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
           resumeSaving();
-          await ctx.showAlert(body.error || 'No se pudo borrar: inténtalo de nuevo.', 'Borrar todo');
+          await ctx.showAlert(res.status === 403 ? 'No se ha borrado nada: la contraseña no es correcta.'
+            : (body.error || 'No se pudo borrar: inténtalo de nuevo.'), 'Borrar todo');
           return;
         }
         ctx.sync.etag = body.etag || null;
@@ -246,7 +253,7 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
         try { localStorage.removeItem(STORAGE_KEY); } catch {}
         ctx.state = ctx.store.freshState('');
         ctx.save(); ctx.renderAll();
-        await ctx.showAlert('Datos borrados. Se empieza de cero con el plan de cuentas base.', 'Borrar todo');
+        await ctx.showAlert('Datos borrados. Se empieza de cero con el plan de cuentas base. Si te arrepientes, restaura la copia «Antes de borrar todo» desde «Historial de versiones».', 'Borrar todo');
       } catch {
         resumeSaving();
         await ctx.showAlert('Sin conexión con el servidor: no se ha borrado nada. Inténtalo de nuevo cuando vuelva la conexión.', 'Borrar todo');

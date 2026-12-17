@@ -124,6 +124,13 @@ except Exception:
 '
 }
 
+# Texto del aviso cuando falla una instalación aceptada: el mismo que en
+# Windows (update_run.py, failure_text). Antes solo quedaba en update.log (U-19).
+failure_text() { # $1=versión remota $2=local
+  printf 'No se ha podido instalar la versión %s. Sigues con la %s y tus datos no han cambiado.\n\nPuedes instalarla a mano desde\nhttps://github.com/%s/releases/latest' \
+    "${1#v}" "$2" "$REPO"
+}
+
 is_skipped() { # $1=versión remota
   [ -f "$DATA/skipped_version" ] && [ "$(cat "$DATA/skipped_version" 2>/dev/null)" = "$1" ]
 }

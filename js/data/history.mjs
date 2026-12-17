@@ -7,6 +7,7 @@ export function reasonLabel(reason) {
     import: 'Antes de importar',
     restore: 'Antes de restaurar',
     damaged: 'Datos dañados',
+    wipe: 'Antes de borrar todo',
   };
   return labels[reason] || 'Copia';
 }

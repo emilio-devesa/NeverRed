@@ -1,0 +1,75 @@
+// Cambio de nombre de la cuenta (N-9) y nombre de la bienvenida (D-91).
+import { test, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { installDom, makeCtx } from './fake-dom.mjs';
+
+const { createSettings } = await import('../../js/ui/settings.mjs');
+
+const realFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = realFetch; });
+const answer = (status, body = {}) => ({ ok: status < 300, status, json: async () => body });
+
+function open(reply) {
+  const dom = installDom();
+  const ctx = makeCtx({});
+  ctx.currentUser = { id: 1, name: 'contable', email: 'a@t.local' };
+  const remembered = [];
+  ctx.auth = { rememberKnown: u => remembered.push(u) };
+  const sent = [];
+  globalThis.fetch = async (url, opts) => { sent.push({ url, ...opts }); return reply(); };
+  return { ...dom, ctx, sent, remembered, settings: createSettings(ctx) };
+}
+
+test('N-9: el nombre se guarda en la cuenta y se ve en toda la app', async () => {
+  const { ctx, sent, remembered, settings } = open(() => answer(200, { user: { id: 1, name: 'Ana', email: 'a@t.local' } }));
+  assert.equal(await settings.rename('Ana'), true);
+  assert.equal(sent[0].url, '/api/me');
+  assert.equal(sent[0].method, 'PUT');
+  assert.deepEqual(JSON.parse(sent[0].body), { name: 'Ana' });
+  assert.equal(ctx.currentUser.name, 'Ana');
+  assert.equal(ctx.state.user.name, 'Ana');
+  assert.equal(remembered[0].name, 'Ana');
+});
+
+test('N-9: si el servidor lo rechaza, no cambia nada y se dice', async () => {
+  const { ctx, settings } = open(() => answer(400, { error: 'El nombre debe tener entre 1 y 40 caracteres.' }));
+  assert.equal(await settings.rename(''), false);
+  assert.equal(ctx.currentUser.name, 'contable');
+  assert.match(ctx.alerts.at(-1).message, /entre 1 y 40/);
+});
+
+test('N-9: sin conexión no cambia nada y se dice', async () => {
+  const { ctx, settings } = open(() => { throw new TypeError('red'); });
+  assert.equal(await settings.rename('Ana'), false);
+  assert.equal(ctx.currentUser.name, 'contable');
+  assert.match(ctx.alerts.at(-1).message, /Sin conexión/);
+});
+
+test('N-9: el botón pregunta con el nombre actual y lo guarda', async () => {
+  const { $, ctx, sent, settings } = open(() => answer(200, { user: { id: 1, name: 'Ana', email: 'a@t.local' } }));
+  let asked;
+  ctx.showPrompt = async (m, o) => { asked = o; return '  Ana  '; };
+  settings.bind();
+  await $('btnRename').click();
+  assert.equal(asked.value, 'contable');
+  assert.equal(asked.type, 'text');
+  assert.deepEqual(JSON.parse(sent[0].body), { name: 'Ana' });
+});
+
+test('D-91: el nombre de la bienvenida se guarda en la cuenta', async () => {
+  const { createWelcome } = await import('../../js/data/welcome.mjs');
+  const { createJournalView } = await import('../../js/views/journal.mjs');
+  const { $, ctx } = open(() => answer(200, {}));
+  ctx.views.journal = createJournalView(ctx);
+  const names = [];
+  ctx.settings = { rename: async n => { names.push(n); return true; } };
+  createWelcome(ctx).bind();
+  $('wName').value = '  Ana  ';
+  $('wCurrency').value = 'EUR';
+  await $('btnStartWelcome').click();
+  assert.deepEqual(names, ['Ana']);
+  // Si no cambia, no se llama al servidor.
+  ctx.currentUser.name = 'Ana';
+  await $('btnStartWelcome').click();
+  assert.deepEqual(names, ['Ana']);
+});

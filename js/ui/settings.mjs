@@ -1,4 +1,4 @@
-/* NeverRed — sesiones activas y cambio de contraseña. */
+/* NeverRed — sesiones activas, cambio de contraseña y de nombre. */
 import { setFieldError } from '../core/util.mjs';
 
 export function createSettings(ctx) {
@@ -73,8 +73,40 @@ export function createSettings(ctx) {
       } catch { setFieldError(err, 'Sin conexión con el servidor.'); }
     });
 
+    document.getElementById('btnRename').addEventListener('click', async () => {
+      const name = await ctx.showPrompt('¿Cómo quieres que te llame NeverRed?', {
+        title: 'Cambiar nombre', label: 'Nombre', value: ctx.currentUser.name,
+        type: 'text', autocomplete: 'name', ok: 'Guardar',
+      });
+      if (name === null) return;
+      if (await rename(name.trim())) await ctx.showAlert('Nombre cambiado.', 'Nombre');
+    });
+
     ctx.dialogs.registerModal(sessionsModal, passwordModal);
   }
 
-  return { bind, loadSessions };
+  /** Guarda el nombre en la cuenta (N-9). true si el servidor lo confirma. */
+  async function rename(name) {
+    try {
+      const res = await fetch(ctx.api('/api/me'), {
+        method: 'PUT', headers: ctx.authHeaders(), body: JSON.stringify({ name }),
+      });
+      if (res.status === 401) { ctx.endSession(true); return false; }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.user) {
+        await ctx.showAlert(data.error || 'No se pudo cambiar el nombre.', 'Nombre');
+        return false;
+      }
+      ctx.currentUser.name = data.user.name;
+      ctx.state.user.name = data.user.name;
+      ctx.auth.rememberKnown(data.user);
+      ctx.renderAll();
+      return true;
+    } catch {
+      await ctx.showAlert('Sin conexión con el servidor: el nombre no ha cambiado.', 'Nombre');
+      return false;
+    }
+  }
+
+  return { bind, loadSessions, rename };
 }

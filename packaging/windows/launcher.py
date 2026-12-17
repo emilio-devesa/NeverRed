@@ -160,6 +160,9 @@ def telemetry_from_conf(data, build_sink, build_token):
         os.chmod(conf, 0o600)
     except OSError:
         pass
+    # Una línea vacía (NEVERRED_TELEMETRY_SINK=) quita el destino del build;
+    # sin la línea se usa ese destino (S-37).
+    sink_line = False
     try:
         with open(conf, encoding="utf-8") as f:
             for line in f:
@@ -167,8 +170,12 @@ def telemetry_from_conf(data, build_sink, build_token):
                 if not line or line.startswith("#"):
                     continue
                 key, sep, val = line.partition("=")
-                val = val.strip()
-                if not sep or not val:
+                key, val = key.strip(), val.strip()
+                if not sep:
+                    continue
+                if key == "NEVERRED_TELEMETRY_SINK":
+                    sink_line = True
+                if not val:
                     continue
                 if key == "NEVERRED_TELEMETRY_SINK" and not sink:
                     sink = val
@@ -176,7 +183,7 @@ def telemetry_from_conf(data, build_sink, build_token):
                     token = val
     except OSError:
         pass
-    if not sink and build_sink:
+    if not sink and build_sink and not sink_line:
         sink = build_sink
     if not token and build_token:
         token = build_token

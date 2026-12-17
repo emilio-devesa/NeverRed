@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from auth import validate_data  # noqa: E402
+from validation import validate_data  # noqa: E402
 from integrity import (  # noqa: E402
     analyze_data,
     fix_entry_balance,

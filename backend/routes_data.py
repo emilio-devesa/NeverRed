@@ -6,7 +6,8 @@ respuesta JSON, la auditoría y los límites de intentos.
 import json
 import time
 
-from auth import repair_data, validate_data
+from auth import verify_password
+from validation import repair_data, validate_data
 from integrity import analyze_data
 from money import (
     AmountError,
@@ -62,15 +63,31 @@ def _prune_snapshots(con, user_id):
         "SELECT COALESCE(SUM(length(CAST(data AS BLOB))), 0) FROM data_snapshots").fetchone()[0]
     if total <= SNAPSHOT_GLOBAL_BYTES:
         return
+    # Tope global (S-41): la versión más reciente de cada usuario no se toca y
+    # se recorta primero a quien más ocupa, empezando por sus copias más
+    # antiguas. Antes se conservaban las más recientes de toda la tabla, y unas
+    # pocas cuentas podían borrar el historial entero de las demás.
     rows = con.execute(
-        "SELECT id, length(CAST(data AS BLOB)) AS size FROM data_snapshots"
+        "SELECT id, user_id, length(CAST(data AS BLOB)) AS size FROM data_snapshots"
         " ORDER BY created_at DESC, id DESC").fetchall()
-    drop, kept = [], 0
-    for i, row in enumerate(rows):
-        if i and kept + row["size"] > SNAPSHOT_GLOBAL_BYTES:
-            drop.append(row["id"])
-            continue
-        kept += row["size"]
+    used, spare = {}, {}
+    for row in rows:
+        uid = row["user_id"]
+        if uid in used:
+            spare[uid].append(row)  # de la más reciente a la más antigua
+        else:
+            used[uid], spare[uid] = 0, []
+        used[uid] += row["size"]
+    drop = []
+    while total > SNAPSHOT_GLOBAL_BYTES:
+        users = [u for u in spare if spare[u]]
+        if not users:
+            break  # solo quedan las más recientes de cada usuario
+        uid = max(users, key=lambda u: used[u])
+        row = spare[uid].pop()
+        drop.append(row["id"])
+        used[uid] -= row["size"]
+        total -= row["size"]
     if drop:
         con.executemany("DELETE FROM data_snapshots WHERE id = ?", [(i,) for i in drop])
 
@@ -448,13 +465,31 @@ class DataRoutes:
         self._send_json(200, body)
 
     def _api_delete_data(self):
-        """«Borrar todo» (RC-18): datos y snapshots se borran juntos o nada."""
+        """«Borrar todo» (RC-18): datos y snapshots se borran juntos o nada.
+
+        Exige la contraseña, como borrar la cuenta, y deja una sola versión con
+        lo borrado para poder deshacerlo desde el historial (D-85)."""
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
+        body = self._read_json()
+        if not body:
+            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
+        key = "clave:%d" % user["id"]
+        if self._rate_limited(key):
+            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
+        if not verify_password(str(body.get("current") or ""), user["password_hash"]):
+            self._audit("wipe_denied", user["id"])
+            return self._send_json(403, {"error": "La contraseña no es correcta."})
+        self._rate_refund(key)
         con = db()
+        previous = con.execute("SELECT data, etag FROM user_data WHERE user_id = ?",
+                               (user["id"],)).fetchone()
         con.execute("DELETE FROM data_snapshots WHERE user_id = ?", (user["id"],))
         con.execute("DELETE FROM user_data WHERE user_id = ?", (user["id"],))
+        if previous is not None:
+            _take_snapshot(con, user["id"], "wipe", previous["data"], previous["etag"],
+                           int(time.time()))
         con.commit()
         con.close()
         self._audit("wipe", user["id"])

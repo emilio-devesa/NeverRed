@@ -652,6 +652,21 @@ class Telemetria(unittest.TestCase):
             sink = launcher.telemetry_from_conf(d, "https://build/x", "TOK-B")
             self.assertEqual(sink, "https://usuario/y")
 
+    def test_linea_vacia_quita_el_destino(self):
+        """S-37: vaciar la línea volvía al destino del build."""
+        with tempfile.TemporaryDirectory() as d:
+            launcher.telemetry_from_conf(d, "https://build/x", "TOK-B")
+            for k in self.claves:
+                os.environ.pop(k, None)
+            with open(os.path.join(d, "telemetry.conf"), "w", encoding="utf-8") as f:
+                f.write("NEVERRED_TELEMETRY_SINK=\n")
+            self.assertFalse(launcher.telemetry_from_conf(d, "https://build/x", "TOK-B"))
+            self.assertNotIn("NEVERRED_TELEMETRY_SINK", os.environ)
+            with open(os.path.join(d, "telemetry.conf"), "w", encoding="utf-8") as f:
+                f.write("#NEVERRED_TELEMETRY_SINK=https://usuario/y\n")
+            self.assertEqual(launcher.telemetry_from_conf(d, "https://build/x", "TOK-B"),
+                             "https://build/x")
+
     def test_sin_nada_local_pura(self):
         with tempfile.TemporaryDirectory() as d:
             sink = launcher.telemetry_from_conf(d, "", "")

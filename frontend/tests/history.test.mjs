@@ -36,6 +36,6 @@ test('la carcasa ofrece el panel de historial y lo cablea', () => {
 
 test('borrar todo y la importación usan la red de seguridad del servidor', () => {
   const BACKUP = read('js/data/backup.mjs');
-  assert.match(BACKUP, /fetch\(ctx\.api\('\/api\/data'\), \{ method: 'DELETE'/);
+  assert.match(BACKUP, /fetch\(ctx\.api\('\/api\/data'\), \{\s*method: 'DELETE'/);
   assert.match(BACKUP, /reason: 'import'/);
 });

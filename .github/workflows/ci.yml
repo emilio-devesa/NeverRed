@@ -39,6 +39,12 @@ jobs:
           done
       - name: Selftest de Windows
         run: python3 packaging/windows/selftest.py
+      # El contrato de telemetría vive también en la rama del monitor y debe ser
+      # idéntico en las dos: cámbialo antes allí y después aquí.
+      - name: Contrato de telemetría igual que en telemetry-monitor
+        run: |
+          git fetch --depth=1 origin telemetry-monitor
+          git diff --exit-code FETCH_HEAD -- backend/telemetry_common.py backend/telemetry_forward.py
 
   backend:
     # GitHub no ofrece Python 3.9 en las imágenes posteriores a Ubuntu 24.04.

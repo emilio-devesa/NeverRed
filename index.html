@@ -385,6 +385,7 @@
   <footer class="footer">
     <span>NeverRed · tus datos viven en tu servidor; el navegador guarda una copia para trabajar sin conexión. Exporta copia de seguridad cuando quieras.</span>
     <span><span class="muted small" id="appVersion" title="Versión de la aplicación"></span>
+    <button class="btn ghost small" id="btnRename">Cambiar nombre</button>
     <button class="btn ghost small" id="btnPassword">Cambiar contraseña</button>
     <button class="btn ghost small" id="btnSessions">Sesiones</button>
     <button class="btn ghost small" id="btnTelemetry">Telemetría</button>
@@ -622,7 +623,7 @@
       <h3 id="promptTitle">Confirmar</h3>
       <p id="promptText" class="pre-line"></p>
       <div class="form-grid">
-        <label class="span2">Contraseña actual<input type="password" id="promptInput" autocomplete="current-password" aria-describedby="promptError" /></label>
+        <label class="span2"><span id="promptLabel">Contraseña actual</span><input type="password" id="promptInput" autocomplete="current-password" aria-describedby="promptError" /></label>
       </div>
       <p id="promptError" class="error" role="alert"></p>
       <div class="modal-actions">
