@@ -30,7 +30,7 @@ description: Docker, VPS con Python, variables de entorno y copias de seguridad.
 
 ## Docker {#docker}
 
-La imagen la construye y publica el workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.11.0`, con también `:2.11` y `:latest`). También puedes usar el `compose.yaml` incluido: `docker compose up -d --build`. La base de datos persiste en el volumen.
+La imagen la construye y publica el workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.12.0`, con también `:2.12` y `:latest`). También puedes usar el `compose.yaml` incluido: `docker compose up -d --build`. La base de datos persiste en el volumen.
 
 El ejemplo solo escucha en tu equipo. Para acceder desde otro, pon delante un proxy con TLS: no expongas el puerto en claro.
 
@@ -47,12 +47,13 @@ Sirve siempre por **HTTPS**: tras Caddy con TLS automático (ejemplo en `Caddyfi
 | `NEVERRED_TLS_CERT`, `NEVERRED_TLS_KEY` | — | HTTPS directo |
 | `NEVERRED_SESSION_DAYS` | `30` | Caducidad de sesiones |
 | `NEVERRED_SESSION_IDLE_DAYS` | `7` | Caducidad por inactividad |
-| `NEVERRED_TRUST_PROXY` | — | `1` solo si tu proxy (Caddy, nginx) es de confianza: hace el rate-limit por IP real vía `X-Forwarded-For` |
+| `NEVERRED_TRUST_PROXY` | — | `1` solo si tu proxy (Caddy, nginx) es de confianza: hace el rate-limit por la IP real, el último valor de `X-Forwarded-For` |
 | `NEVERRED_METRICS` | — | `1` = métricas de latencia por petición (JSON por consola); `NEVERRED_LOG_FILE` las escribe a fichero. Sin cuerpos y sin `/api/ping` |
 | `NEVERRED_ALPHA_VANTAGE_KEY` | — | Clave del servidor para Herramientas → Mercado (cada usuario también puede guardar la suya) |
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = apaga el servidor al cerrar la última pestaña (modo `.app` macOS) |
 | `NEVERRED_IDLE_TIMEOUT` | `20` | Segundos sin latidos antes de apagar |
-| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Anti fuerza bruta |
+| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Anti fuerza bruta. Una red IPv6 /64 cuenta como un cliente |
+| `NEVERRED_BACKUP_DIR` | — | Carpeta donde el servidor hace una copia de la BD al día (conserva 14). Mejor fuera del volumen o el disco de la BD |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Correos de recuperación. Sin SMTP no se envía ningún enlace |
 | `NEVERRED_DEBUG` | — | `1` = sin SMTP, muestra el enlace de recuperación en la consola. Solo para uso local |
 | `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | Enlaces del correo |
@@ -68,6 +69,6 @@ Un servidor arrancado desde el código o con Docker no tiene receptor de telemet
 python3 backend/backup.py   # backend/backups/, conserva las 14 últimas
 ```
 
-Automatízala por cron cada noche (ver cabecera del script). La app también exporta JSON manualmente.
+Automatízala por cron cada noche (ver cabecera del script) o deja que la haga el servidor con `NEVERRED_BACKUP_DIR`. En Docker, apunta esa carpeta a un segundo volumen o a una carpeta del host: dentro del volumen de la BD se perdería con ella. La app también exporta JSON manualmente.
 
 El historial de versiones de la app no sustituye a estas copias: vive en la misma base de datos.

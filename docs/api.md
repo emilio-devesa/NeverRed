@@ -49,6 +49,7 @@ Sesión en cookie `HttpOnly`; para scripts también se acepta `Authorization: Be
 | POST | `/api/demo` | Crea o restablece la demo y abre sesión (sin registro) |
 | DELETE | `/api/account` | Elimina el usuario y todos sus datos (también sin rastro en el registro interno de eventos) |
 | GET | `/api/me` | Usuario actual + `last_export` (última copia manual) |
+| PUT | `/api/me` | `{name}` cambia el nombre de la cuenta (de 1 a 40 caracteres) |
 
 ## Sesiones {#sesiones}
 
@@ -63,7 +64,7 @@ Sesión en cookie `HttpOnly`; para scripts también se acepta `Authorization: Be
 |---|---|---|
 | GET | `/api/data` | Contabilidad del usuario, con importes en decimal y `ETag`. Si lo guardado está dañado, `500` con `code: "data_unreadable"` |
 | PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` completo o nada (400 si algo no es válido). Con `If-Match`, 409 si otro dispositivo guardó antes |
-| DELETE | `/api/data` | Borra tus datos contables y tu historial de versiones |
+| DELETE | `/api/data` | `{current}`: con tu contraseña, borra tus datos contables y tu historial; queda una versión «Antes de borrar todo» que puedes restaurar (403 si la contraseña no es correcta) |
 | GET | `/api/data/snapshots` | Historial de versiones: fecha, motivo y tamaño |
 | POST | `/api/data/snapshots` | `{reason: "import"}` guarda una copia antes de importar |
 | POST | `/api/data/snapshots/<id>/restore` | Restaura esa versión; exige `If-Match` y guarda antes la actual |

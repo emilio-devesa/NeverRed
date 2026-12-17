@@ -47,10 +47,13 @@ Sin dependencias de terceros: Python stdlib en el backend y JS vainilla en el fr
 - `app.js` (composición y arranque) + `js/` (módulos ES: `core`, `views`, `data` y `ui`) + `lib/contabilidad.js` (lógica pura compartida con los tests)
 - `index.html`, `styles.css`, `icon.svg`, PWA (`manifest.webmanifest`, `sw.js`)
 - `backend/`:
-  - `server.py` — API HTTP (Handler, rutas, sesiones) y arranque
-  - `config.py` — rutas, directorios y la **versión única** (ahora `2.11.0`)
+  - `server.py` — servidor HTTP (Handler, tabla de rutas, sesiones) y arranque
+  - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — rutas de cuenta, datos, mercado y telemetría
+  - `ratelimit.py`, `auditlog.py`, `mail.py` — límites de intentos, registro de auditoría y correo de recuperación
+  - `config.py` — rutas, directorios y la **versión única** (ahora `2.12.0`)
   - `schema.py` — conexión SQLite (WAL, FKs), esquema y migraciones
-  - `auth.py` — contraseñas (PBKDF2), usuarios y validación
+  - `auth.py` — contraseñas (PBKDF2) y usuarios
+  - `validation.py` — validación y reparación de los datos contables (mismas reglas que el frontal)
   - `static.py` — lista blanca, ETag/gzip/304, CSP
   - `money.py`, `integrity.py` — importes exactos en céntimos y diagnóstico de datos
   - `diagnose_data.py`, `migrate_data.py` — utilidades de revisión y migración
@@ -58,7 +61,7 @@ Sin dependencias de terceros: Python stdlib en el backend y JS vainilla en el fr
   - `telemetry.py`, `telemetry_forward.py`, `telemetry_common.py` — telemetría opt-in (store, envío firmado y contrato con el receptor). El receptor (monitor y relay) se desarrolla en la rama [`telemetry-monitor`](https://github.com/emilio-devesa/NeverRed/tree/telemetry-monitor)
   - `backup.py`, `seed_demo.py`, `tests/`
 - `frontend/tests/` — tests node de la lógica, la sincronización, la telemetría, el service worker y la accesibilidad
-- `e2e/` — recorrido en un navegador Chromium real (no forma parte de la app ni del CI)
+- `e2e/` — recorrido en un navegador Chromium real (no forma parte de la app; el CI lo ejecuta)
 - `packaging/macos/` (`.app` + `.dmg` universal), `packaging/linux/` (AppImage), `packaging/windows/` (instalador y ZIP) y `packaging/update-common.sh` (firma Ed25519, verificación y actualización comunes)
 - `Dockerfile`, `compose.yaml`, `Caddyfile`; CI y workflows de release en `.github/workflows/`
 - `docs/ops/` — operación redactada de telemetría y releases (sin secretos)

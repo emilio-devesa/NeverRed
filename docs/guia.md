@@ -122,7 +122,7 @@ Todo se calcula en tu navegador: nada se guarda ni se envía.
 
 ## Tu cuenta {#tu-cuenta}
 
-En el pie: cambiar contraseña, ver sesiones activas (y cerrar las demás) o eliminar tu cuenta con todos sus datos. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no lo trae configurado: guarda bien tu contraseña y exporta copias.
+En el pie: cambiar tu nombre o tu contraseña, ver sesiones activas (y cerrar las demás) o eliminar tu cuenta con todos sus datos. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no lo trae configurado: guarda bien tu contraseña y exporta copias.
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 
@@ -132,7 +132,7 @@ Si al entrar el servidor no responde (o se cae la conexión), verás una barra d
 
 ## Historial y copias {#historial}
 
-El botón **Historial** de la cabecera muestra las versiones guardadas en el servidor: una automática por hora como máximo, otra al importar y otra antes de restaurar. Puedes descargarlas o restaurarlas. Se conservan las 20 últimas (5 MB por usuario) y **Borrar todo** también las elimina, así que no sustituyen a una copia: exporta tu JSON de vez en cuando.
+El botón **Historial** de la cabecera muestra las versiones guardadas en el servidor: una automática por hora como máximo, otra al importar y otra antes de restaurar. Puedes descargarlas o restaurarlas. Se conservan las 20 últimas (5 MB por usuario). **Borrar todo** pide tu contraseña y las elimina todas salvo una copia de lo que borras, por si te arrepientes. Aun así no sustituyen a una copia: exporta tu JSON de vez en cuando.
 
 Si tus datos guardados se dañan, la app lo explica y te ofrece restaurar la última versión válida. Si importas un archivo que no es válido, tus datos no cambian.
 

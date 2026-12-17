@@ -6,7 +6,7 @@ title: Inicio
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.11.0 · publicada y firmada</p>
+      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.12.0 · publicada y firmada</p>
       <h1>Contabilidad personal por partida doble.<br><span class="accent">Nunca en rojo.</span></h1>
       <p class="lead">Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.</p>
       <div class="hero-actions">
@@ -324,6 +324,11 @@ python3 backend/server.py</code></pre>
     </header>
 
     <div class="doc-grid">
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.12.0">
+        <h3>v2.12.0</h3>
+        <p>«Borrar todo» pide tu contraseña y deja una copia que puedes restaurar. Ya puedes cambiar tu nombre, el servidor puede hacer una copia al día y macOS y Linux avisan si falla una actualización. Sin cambios en tus datos.</p>
+        <span aria-hidden="true">Ver la release →</span>
+      </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.11.0">
         <h3>v2.11.0</h3>
         <p>El monitor de telemetría se desarrolla en su propia rama y sale de la imagen Docker. La app envía exactamente lo mismo, solo con tu consentimiento. Sin cambios en tus datos ni en la interfaz.</p>
