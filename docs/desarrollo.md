@@ -48,7 +48,7 @@ Sin dependencias de terceros: Python stdlib en el backend y JS vainilla en el fr
 - `index.html`, `styles.css`, `icon.svg`, PWA (`manifest.webmanifest`, `sw.js`)
 - `backend/`:
   - `server.py` — API HTTP (Handler, rutas, sesiones) y arranque
-  - `config.py` — rutas, directorios y la **versión única** (ahora `2.10.1`)
+  - `config.py` — rutas, directorios y la **versión única** (ahora `2.10.2`)
   - `schema.py` — conexión SQLite (WAL, FKs), esquema y migraciones
   - `auth.py` — contraseñas (PBKDF2), usuarios y validación
   - `static.py` — lista blanca, ETag/gzip/304, CSP
