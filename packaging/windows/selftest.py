@@ -12,6 +12,7 @@ Uso: python3 packaging/windows/selftest.py    (unittest, sin dependencias)
 import os
 import shutil
 import ssl
+import struct
 import subprocess
 import sys
 import tempfile
@@ -699,6 +700,29 @@ class Instalador(unittest.TestCase):
         # setup): sin taskkill en [UninstallRun] aborta rc=1 en VERYSILENT
         self.assertIn("[UninstallRun]", self.iss)
         self.assertIn("taskkill", self.iss)
+
+    def test_lleva_el_icono(self):
+        # NeverRed.exe, el actualizador y el instalador usan assets/icon.ico.
+        self.assertIn('SetupIconFile={#Payload}\\assets\\icon.ico', self.iss)
+        with open(os.path.join(HERE, "build.ps1"), encoding="utf-8") as f:
+            self.assertIn('"assets\\icon.ico"', f.read())
+        import make_icon
+        with open(os.path.join(REPO, "assets", "icon.ico"), "rb") as f:
+            ico = f.read()
+        reserved, kind, count = struct.unpack("<HHH", ico[:6])
+        self.assertEqual((reserved, kind), (0, 1))
+        sides = []
+        for i in range(count):
+            w, h, _, _, _, bpp, size, offset = struct.unpack(
+                "<BBBBHHII", ico[6 + 16 * i:22 + 16 * i])
+            png = ico[offset:offset + size]
+            self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+            side, alto = struct.unpack(">II", png[16:24])
+            self.assertEqual((w or 256, h or 256, alto, bpp), (side, side, side, 32))
+            self.assertEqual(png[25], 6, "PNG sin canal alfa")  # RGBA
+            sides.append(side)
+        self.assertEqual(tuple(sides), make_icon.SIZES)
+        self.assertEqual(make_icon.pack_ico([(256, b"x")])[6:8], b"\x00\x00")
 
     def test_build_ps1_compila_el_instalador(self):
         with open(os.path.join(HERE, "build.ps1"), encoding="utf-8") as f:

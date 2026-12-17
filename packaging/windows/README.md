@@ -73,9 +73,10 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 `
 - Produce `dist/windows/NeverRed-windows-<v>.zip` (NeverRed.exe +
   NeverRed-Update.exe + app) y `...-portable.zip` (mismo árbol, sin `.exe`,
   con los `.bat` y los scripts Python en `packaging/windows/`).
-- Icono: si existe `assets/icon.ico` se aplica (convierte `icon.svg` a `.ico`
-  una vez; p. ej. con ImageMagick: `magick -background none icon.svg -define
-  icon:auto-resize=16,32,48,256 assets/icon.ico`).
+- Icono: `assets/icon.ico` se aplica a `NeverRed.exe`, al actualizador y al
+  instalador. Es el mismo dibujo que el de macOS (16 a 256 px, fondo
+  transparente) y va en el repositorio: si cambia `icon.svg`, se regenera en
+  un Mac con `python3 packaging/windows/make_icon.py`.
 - Telemetría del build: `-SinkUrl`, `-SinkToken`, paridad con
   `NEVERRED_BUILD_SINK`/`NEVERRED_BUILD_TOKEN` en los builds de mac/Linux.
   Si no se pasan, el paquete queda **sin destino** (telemetría local pura).

@@ -7,7 +7,11 @@
 // iconos de macOS (el cuerpo ocupa 824 de 1024 px, centrado) y con una
 // sombra suave debajo.
 //
-// Uso: osascript -l JavaScript icon.js <icon.svg> <dir.iconset>
+// Uso: osascript -l JavaScript icon.js <icon.svg> <dir.iconset> [16,32,... [windows]]
+// Con la lista de tamaños escribe <dir>/<lado>.png de cada uno; con
+// «windows», al estilo de esa plataforma: casi sin margen (1 px a 16-32 px,
+// un 3 % por lado en los grandes, en píxeles enteros) y sin sombra. Así sale
+// el icono de Windows (packaging/windows/make_icon.py).
 ObjC.import('Cocoa');
 
 // Tamaños de un .iconset: nombre del fichero y lado en píxeles.
@@ -21,7 +25,7 @@ var SIZES = [
 var BODY = 824 / 1024;   // retícula de Apple
 var DRAWN = 60 / 64;     // en icon.svg el cuadrado va de 2 a 62 de 64
 
-function render(svg, side, path) {
+function render(svg, side, path, windows) {
   var rep = $.NSBitmapImageRep.alloc
     .initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(
       null, side, side, 8, 4, true, false, $.NSDeviceRGBColorSpace, 0, 0);
@@ -30,14 +34,15 @@ function render(svg, side, path) {
   $.NSGraphicsContext.saveGraphicsState;
   $.NSGraphicsContext.setCurrentContext(ctx);
   ctx.imageInterpolation = $.NSImageInterpolationHigh;
-  if (side >= 64) {  // en los pequeños la sombra solo emborrona
+  if (!windows && side >= 64) {  // en los pequeños la sombra solo emborrona
     var shadow = $.NSShadow.alloc.init;
     shadow.shadowOffset = $.NSMakeSize(0, -side * 10 / 1024);
     shadow.shadowBlurRadius = side * 20 / 1024;
     shadow.shadowColor = $.NSColor.colorWithCalibratedWhiteAlpha(0, 0.3);
     shadow.set;
   }
-  var full = side * BODY / DRAWN;
+  var body = windows ? side - 2 * Math.max(1, Math.round(side / 32)) : side * BODY;
+  var full = body / DRAWN;
   var origin = (side - full) / 2;
   svg.drawInRectFromRectOperationFraction($.NSMakeRect(origin, origin, full, full),
     $.NSZeroRect, $.NSCompositingOperationSourceOver, 1);
@@ -52,6 +57,10 @@ function run(argv) {
   if (svg.isNil()) throw new Error('no se pudo leer ' + argv[0]);
   $.NSFileManager.defaultManager
     .createDirectoryAtPathWithIntermediateDirectoriesAttributesError(argv[1], true, $(), null);
-  SIZES.forEach(function (s) { render(svg, s[1], argv[1] + '/' + s[0]); });
-  return SIZES.length + ' tamaños';
+  var sizes = argv[2] ? argv[2].split(',').map(function (n) {
+    return [parseInt(n, 10) + '.png', parseInt(n, 10)];
+  }) : SIZES;
+  var windows = argv[3] === 'windows';
+  sizes.forEach(function (s) { render(svg, s[1], argv[1] + '/' + s[0], windows); });
+  return sizes.length + ' tamaños';
 }
