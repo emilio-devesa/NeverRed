@@ -29,7 +29,7 @@ jobs:
         run: python3 -m py_compile backend/*.py backend/tests/*.py packaging/*.py packaging/windows/*.py
       - name: Sintaxis JavaScript
         run: |
-          for f in app.js sw.js lib/*.js js/*.mjs js/*/*.mjs frontend/tests/*.mjs e2e/*.mjs; do
+          for f in app.js sw.js lib/*.js js/*.mjs js/*/*.mjs frontend/tests/*.mjs e2e/*.mjs packaging/macos/*.js; do
             node --check "$f"
           done
       - name: Sintaxis shell
@@ -118,13 +118,31 @@ jobs:
             docker exec "$c" python3 backend/healthcheck.py || { docker logs "$c"; exit 1; }
           done
 
+  # El diálogo nativo de actualización de macOS se abre y responde (se
+  # cierra solo). Las demás plataformas lo prueban en sus jobs de update.
+  dialog-macos:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+      - name: El diálogo de actualización se abre
+        run: |
+          printf '## Novedades\nVersión «v» & <b>\n' > notas.txt
+          test "$(NEVERRED_DIALOG_TIMEOUT_MS=3000 osascript -l JavaScript \
+            packaging/macos/update-dialog.js v2.10.2 notas.txt 2.10.1)" = later
+
   # Paquetes de verdad: instalar, actualizar, fallar y volver atrás.
   update-linux:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
-      - run: sudo apt-get update && sudo apt-get install -y librsvg2-bin fuse3 xvfb xdotool zenity
+      - run: sudo apt-get update && sudo apt-get install -y librsvg2-bin fuse3 xvfb xdotool zenity python3-tk
+      - name: El diálogo de actualización se abre
+        run: |
+          printf '## Novedades\nVersión «v» & <b>\n' > notas.txt
+          test "$(NEVERRED_DIALOG_TIMEOUT_MS=3000 timeout 60 xvfb-run -a /usr/bin/python3 \
+            packaging/update-dialog.py v2.10.2 notas.txt 2.10.1)" = later
       - name: Actualización completa del AppImage
         run: xvfb-run -a python3 packaging/e2e_update.py linux
       - name: Sin python3, la app lo explica

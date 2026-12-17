@@ -2,7 +2,7 @@
 # NeverRed — comprobación de actualizaciones en Linux.
 # Uso: check-update.sh <dir-app> <dir-datos>
 # Salida: 0 = seguir normal; 42 = actualización instalada (salir).
-# Diálogo con changelog desplazable (Tkinter); respaldo con zenity;
+# Diálogo con changelog desplazable (Tkinter); respaldo con zenity o kdialog;
 # si no hay entorno gráfico, avisa por consola y sigue.
 set -u
 APP_DIR="$1"
@@ -68,11 +68,22 @@ case "$TK" in
   skip) mark_skipped "$REMOTE"; exit 0 ;;
   later) exit 0 ;;
 esac
-# 2) Respaldo con zenity si existe entorno gráfico
+# 2) Respaldo con zenity (GNOME) o kdialog (KDE) si hay entorno gráfico:
+#    sin python3-tk, el diálogo propio no se puede abrir.
 if [ -z "$CHOICE" ]; then
-  if command -v zenity >/dev/null 2>&1 && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
-    CHOICE="$(zenity --question --title="Actualización de NeverRed" \
-      --text="NeverRed ($REMOTE) disponible (tienes $LOCAL).\n\n$NOTES" \
+  # Novedades sin el bloque de descarga y recortadas a lo que cabe.
+  SHORT="$(printf '%s' "$NOTES" | python3 -c '
+import sys
+t = sys.stdin.buffer.read().decode("utf-8", "replace")
+sys.stdout.write(t.split("## Descargar")[0].strip()[:600])')"
+  HEAD="NeverRed ${REMOTE#v} disponible (tienes $LOCAL)."
+  GUI="${DISPLAY:-}${WAYLAND_DISPLAY:-}"
+  if [ -n "$GUI" ] && command -v zenity >/dev/null 2>&1; then
+    # zenity lee el texto como marcado de Pango: un & o un < en las notas
+    # lo estropeaban. Se escapan, igual que las barras.
+    MARKUP="$(printf '%s\n\n%s' "$HEAD" "$SHORT" | sed 's/\\/\\\\/g; s/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')"
+    CHOICE="$(zenity --question --title="Actualización de NeverRed" --width=520 \
+      --text="$MARKUP" \
       --ok-label="Instalar" --cancel-label="Más tarde" \
       --extra-button="Omitir versión" 2>/dev/null; echo "rc=$?")"
     case "$CHOICE" in
@@ -80,6 +91,13 @@ if [ -z "$CHOICE" ]; then
       *"rc=0"*) ;; # Instalar
       *) exit 0 ;; # Más tarde o cerrado
     esac
+  elif [ -n "$GUI" ] && command -v kdialog >/dev/null 2>&1; then
+    if kdialog --title "Actualización de NeverRed" --yes-label "Instalar" --no-label "Más tarde" \
+      --yesno "$(printf '%s\n\n%s' "$HEAD" "$SHORT")" 2>/dev/null; then
+      CHOICE='Instalar'
+    else
+      exit 0 # Más tarde o cerrado
+    fi
   else
     echo "[neverred] Hay actualización ($REMOTE). Descárgala de https://github.com/$REPO/releases"
     exit 0

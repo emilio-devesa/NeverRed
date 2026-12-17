@@ -49,7 +49,9 @@ packaging/windows/
    actuales (Windows XP) se usa `cacert.pem` junto al exe (o la ruta de
    `NEVERRED_CA`). Sin almacén ni bundle: falla cerrado («sin red»).
 4. Diálogo tkinter (mismo criterio que mac: Instalar / Omitir versión /
-   Más tarde; se recuerda la versión omitida).
+   Más tarde; se recuerda la versión omitida). Si no se puede abrir, se
+   pregunta con el cuadro de mensajes de Windows (Sí instala, No lo deja
+   para más tarde).
 5. Intercambio seguro: extrae el zip a un directorio HERMANO
    (`.NeverRed.update-new`), lo valida (versión + estructura), escribe
    `update.cmd` en el directorio de datos y se desvincula. El launcher sale

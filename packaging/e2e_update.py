@@ -273,6 +273,16 @@ def windows(release, src, key, wrong_key):
         else:
             run([keep / ("NeverRed-setup-%s.exe" % OLD), "/VERYSILENT", "/SUPPRESSMSGBOXES",
                  "/NORESTART", "/DIR=%s" % root])
+        if not suffix:
+            # El resto de la prueba responde por el usuario: aquí se abre de
+            # verdad el diálogo del actualizador, que se cierra solo.
+            say("Windows: el diálogo de actualización se abre")
+            notes = WORK / "notas.txt"
+            notes.write_text("## Novedades\nVersión «v» & <b>", encoding="utf-8")
+            shown = subprocess.run([str(root / "NeverRed-Update.exe"), "--dialog", NEW, str(notes), OLD],
+                                   env=dict(os.environ, NEVERRED_DIALOG_TIMEOUT_MS="3000"),
+                                   stdout=subprocess.PIPE, timeout=90).stdout
+            check(shown.strip() == b"later", "el diálogo se abre y se cierra solo")
         app = App(free_port())
         env = dict(os.environ, PORT=str(app.port), NEVERRED_BROWSER="none",
                    NEVERRED_UPDATE_CHOICE="install")

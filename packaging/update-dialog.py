@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Diálogo de actualización de NeverRed (Tkinter, de serie en macOS).
+"""Diálogo de actualización de NeverRed en Linux (Tkinter).
 
 Cuenta qué trae la versión, con las novedades en un campo con scroll, y
 tranquiliza: los datos se conservan y la descarga se verifica con firma.
@@ -18,7 +18,7 @@ FALLBACK = ("Mejoras internas y correcciones de errores.\n\n"
 
 
 def main():
-    remote = sys.argv[1]
+    remote = sys.argv[1].lstrip("v")
     with open(sys.argv[2], encoding="utf-8", errors="replace") as f:
         raw = f.read().replace("\r\n", "\n").replace("\r", "\n")
     # Las notas pueden traer el bloque de descarga al final: en la app sobra
