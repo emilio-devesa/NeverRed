@@ -107,7 +107,7 @@ loopback y `Origin`/`Referer` propio si el navegador los envía.
 {
   "format": "neverred-sink",
   "format_version": 1,
-  "panel_version": "2.10.2",
+  "panel_version": "2.11.0",
   "exported_at": "2026-12-14T18:30:00Z",
   "counts": {"batches": 1, "identities": 1, "stats": 1},
   "batches": [{"install_id": "...", "day": "2026-12-13", "hour": "10",
