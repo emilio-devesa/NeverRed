@@ -12,7 +12,7 @@ No modifica nada. Lo usan el CLI `diagnose_data.py` y `GET /api/diagnose`.
 import copy
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 
-from auth import repair_data, validate_data
+from validation import repair_data, validate_data
 from money import (
     MAX_CENTS,
     TOO_BIG,

@@ -109,8 +109,18 @@ fi
 # su icono de siempre abre la versión nueva. Se puede sustituir en marcha
 # porque el sistema mantiene abierto el archivo antiguo. La anterior se
 # guarda hasta comprobar que la nueva arranca.
+# A partir de aquí el usuario pidió instalar: si algo falla se le dice y la
+# app sigue con la versión actual (U-19). Mismo texto que en Windows.
+fallo() { # $1=motivo para update.log
+  ulog "$1"
+  TEXT="$(failure_text "$REMOTE" "$LOCAL")"
+  echo "[neverred] $TEXT" >&2
+  ask_notice "$TEXT"
+  exit 0
+}
+
 NEW="$DATA/$(basename "$ASSET")"
-download_signed "$ASSET" "$NEW" "$ASSET_SIG" 300 || { ulog "no se pudo descargar o verificar la $REMOTE"; exit 0; }
+download_signed "$ASSET" "$NEW" "$ASSET_SIG" 300 || fallo "no se pudo descargar o verificar la $REMOTE"
 chmod +x "$NEW"
 rm -f "$OKF"
 printf '%s\n' "$REMOTE" > "$PEND"
@@ -158,6 +168,4 @@ fi
 # La nueva murió al arrancar: se repone la anterior y se volverá a ofrecer.
 [ -n "$OLD" ] && mv -f "$OLD" "$TARGET"
 rm -f "$PEND" "$NEW"
-ulog "la $REMOTE no arrancó; se conserva la $LOCAL"
-echo "[neverred] la nueva AppImage no arrancó; se conserva la $LOCAL" >&2
-exit 0
+fallo "la $REMOTE no arrancó; se conserva la $LOCAL"

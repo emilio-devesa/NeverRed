@@ -25,6 +25,7 @@ os.environ["NEVERRED_RATE_MAX"] = "1000"
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server  # noqa: E402
+import ratelimit  # noqa: E402
 
 
 DATA = {
@@ -75,7 +76,7 @@ class IntegrationCase(unittest.TestCase):
         os.unlink(os.environ["NEVERRED_DB"])
 
     def setUp(self):
-        server._rate.clear()
+        ratelimit._rate.clear()
 
     def _register(self, tag):
         st, _, body = call(self.port, "/api/register", "POST",

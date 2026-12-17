@@ -1,5 +1,5 @@
 """Usuario de demostración: credenciales públicas y datos de muestra."""
-from auth import validate_data
+from validation import validate_data
 
 DEMO_EMAIL = "demo@neverred.local"
 DEMO_PASSWORD = "DemoNeverRed2026"

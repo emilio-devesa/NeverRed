@@ -26,6 +26,10 @@ os.environ["NEVERRED_DB"] = _tmp.name
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server  # noqa: E402
+import auditlog  # noqa: E402
+import mail  # noqa: E402
+import ratelimit  # noqa: E402
+import routes_auth  # noqa: E402
 
 
 def call(port, path, method="GET", payload=None, token=None, origin=None,
@@ -96,7 +100,7 @@ class ServerCase(unittest.TestCase):
         os.unlink(os.environ["NEVERRED_DB"])
 
     def setUp(self):
-        server._rate.clear()
+        ratelimit._rate.clear()
 
     def test_health(self):
         st, _, body = call(self.port, "/api/health")
@@ -124,7 +128,7 @@ class ServerCase(unittest.TestCase):
         (o el 429 del rate-limit global de arranque)."""
         # Hash barato: el test valida la lógica de carrera, no PBKDF2.
         hbarato = "pbkdf2$1$ab$cd"
-        with unittest.mock.patch.object(server, "hash_password",
+        with unittest.mock.patch.object(routes_auth, "hash_password",
                                         lambda pw, salt=None: hbarato):
             email = "race@test.local"
             resultados = []
@@ -219,7 +223,7 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(st, 401)
 
     def test_rate_limit(self):
-        server._rate["127.0.0.1"] = [server.RATE_MAX, int(time.time()) + 600]
+        ratelimit._rate["127.0.0.1"] = [ratelimit.RATE_MAX, int(time.time()) + 600]
         st, _, b = call(self.port, "/api/login", "POST",
                         {"email": "nadie@t.local", "password": "secreta123"})
         self.assertEqual(st, 429)
@@ -388,11 +392,11 @@ class ServerCase(unittest.TestCase):
         # B-8/A-3-9: audit_log no puede engordar sin límite entre purgas por
         # fecha — tras cada inserción solo se conservan las AUDIT_MAX filas
         # más recientes (tope configurable con NEVERRED_AUDIT_MAX).
-        limite, anterior = 5, server.AUDIT_MAX
-        server.AUDIT_MAX = limite
+        limite, anterior = 5, auditlog.AUDIT_MAX
+        auditlog.AUDIT_MAX = limite
         try:
             for i in range(12):
-                server.audit("login_fail", detail="tope%d" % i)
+                auditlog.audit("login_fail", detail="tope%d" % i)
             con = server.db()
             total = con.execute(
                 "SELECT COUNT(*) FROM audit_log WHERE action = 'login_fail'"
@@ -405,7 +409,7 @@ class ServerCase(unittest.TestCase):
                 " AND detail = 'tope11'").fetchone()[0]
             con.close()
         finally:
-            server.AUDIT_MAX = anterior
+            auditlog.AUDIT_MAX = anterior
         self.assertLessEqual(total, limite)   # cabe el tope, no más
         self.assertEqual(primera, 0)          # las viejas quedan fuera
         self.assertEqual(ultima, 1)           # las recientes se conservan
@@ -672,18 +676,18 @@ class ServerCase(unittest.TestCase):
     def test_rate_limit_concurrente(self):
         """A-03: el contador del rate-limit no pierde incrementos."""
         ip = "198.51.100.77"
-        server.rate_reset(ip)
+        ratelimit.rate_reset(ip)
         limit = 5
         n = 40
-        old = server.RATE_MAX
-        server.RATE_MAX = limit
+        old = ratelimit.RATE_MAX
+        ratelimit.RATE_MAX = limit
         barrier = threading.Barrier(n)
         allowed = []
         lock = threading.Lock()
 
         def attempt():
             barrier.wait()
-            ok = not server.rate_limited(ip)
+            ok = not ratelimit.rate_limited(ip)
             with lock:
                 allowed.append(ok)
 
@@ -694,8 +698,8 @@ class ServerCase(unittest.TestCase):
             for t in threads:
                 t.join()
         finally:
-            server.RATE_MAX = old
-            server.rate_reset(ip)
+            ratelimit.RATE_MAX = old
+            ratelimit.rate_reset(ip)
         self.assertEqual(sum(allowed), limit, allowed)
 
     def test_migracion_sessions_hash_invalida(self):
@@ -916,7 +920,7 @@ class ServerCase(unittest.TestCase):
         mkuser(self.port, "tope")
         toks = []
         for _ in range(12):
-            server._rate.clear()  # el rate-limit no es lo que se prueba aquí
+            ratelimit._rate.clear()  # el rate-limit no es lo que se prueba aquí
             st, _, d = call(self.port, "/api/login", "POST",
                             {"email": "tope@t.local", "password": "secreta123"})
             toks.append(d["token"])
@@ -970,19 +974,35 @@ class ServerCase(unittest.TestCase):
             self.assertEqual(server.prune_tabs(), 0)
 
     def test_mapa_rate_acotado(self):
-        server._rate.clear()
+        ratelimit._rate.clear()
         try:
-            with unittest.mock.patch.object(server, "RATE_MAX_KEYS", 2):
-                self.assertFalse(server.rate_limited("ip-a"))
-                self.assertFalse(server.rate_limited("ip-b"))
-                # Tabla llena y la clave es nueva: falla cerrado.
-                self.assertTrue(server.rate_limited("ip-c"))
-                self.assertNotIn("ip-c", server._rate)
-                # Una clave ya registrada sigue su curso normal.
-                self.assertFalse(server.rate_limited("ip-a"))
+            with unittest.mock.patch.object(ratelimit, "RATE_MAX_KEYS", 2):
+                self.assertFalse(ratelimit.rate_limited("ip-a"))
+                self.assertFalse(ratelimit.rate_limited("ip-b"))
+                # Tabla llena y la clave es nueva: se olvida la más antigua
+                # (S-39); antes se rechazaba a todo cliente nuevo.
+                self.assertFalse(ratelimit.rate_limited("ip-c"))
+                self.assertEqual(len(ratelimit._rate), 2)
+                self.assertNotIn("ip-a", ratelimit._rate)
+                # Los fallos por cuenta no se expulsan.
+                ratelimit._rate.clear()
+                ratelimit.rate_limited(ratelimit.account_key("x@t.local"))
+                ratelimit.rate_limited("ip-a")
+                ratelimit.rate_limited("ip-b")
+                self.assertIn(ratelimit.account_key("x@t.local"), ratelimit._rate)
+                self.assertEqual(len(ratelimit._rate), 2)
         finally:
-            server._rate.clear()
-            server.rate_reset("ip-a")
+            ratelimit._rate.clear()
+            ratelimit.rate_reset("ip-a")
+
+    def test_tabla_de_rutas_completa(self):
+        """Cada ruta de la tabla apunta a un manejador que existe."""
+        names = list(server.Handler.ROUTES.values()) + [
+            name for _, _, name in server.Handler.PATTERN_ROUTES]
+        for name in names:
+            self.assertTrue(callable(getattr(server.Handler, name, None)), name)
+        for method, _ in server.Handler.ROUTES:
+            self.assertIn(method, ("GET", "POST", "PUT", "DELETE"))
 
     def test_logout(self):
         tok = mkuser(self.port, "salir")
@@ -1025,8 +1045,8 @@ class ServerCase(unittest.TestCase):
 
     def test_reset_password(self):
         links = []
-        orig = server._send_reset_email
-        server._send_reset_email = lambda to, link: links.append((to, link))
+        orig = mail._send_reset_email
+        mail._send_reset_email = lambda to, link: links.append((to, link))
         try:
             # No filtra si el correo existe
             st, _, _ = call(self.port, "/api/reset-request", "POST",
@@ -1067,7 +1087,7 @@ class ServerCase(unittest.TestCase):
                             {"email": "rst@t.local", "password": "nueva00000"})
             self.assertEqual(st, 200)
         finally:
-            server._send_reset_email = orig
+            mail._send_reset_email = orig
 
     def test_telemetria_optin_y_allowlist(self):
         tok = mkuser(self.port, "tm")
@@ -1308,7 +1328,7 @@ class ServerCase(unittest.TestCase):
             self.assertFalse(r.will_close)
 
             # 429 con cuerpo: se drena para no romper la conexión.
-            server._rate["127.0.0.1"] = [server.RATE_MAX, int(time.time()) + 600]
+            ratelimit._rate["127.0.0.1"] = [ratelimit.RATE_MAX, int(time.time()) + 600]
             c.request("POST", "/api/login",
                       json.dumps({"email": "nadie@t.local", "password": "secreta123"}),
                       {"Content-Type": "application/json"})

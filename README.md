@@ -154,9 +154,12 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
   Tras un proxy (Caddy, Docker) todos los clientes se ven como una sola IP:
   activa `NEVERRED_TRUST_PROXY=1` **solo** si el proxy es de tu confianza
   (Caddy ya envía `X-Forwarded-For`) para que el límite distinga clientes.
-  El servidor toma el **primer** valor de `X-Forwarded-For`; no lo actives si
-  tu proxy añade la cadena en lugar de reemplazarla, porque un cliente podría
-  inyectar una IP y saltarse el límite. Es una decisión de despliegue (S-04).
+  El servidor toma el **último** valor de `X-Forwarded-For`, el que escribe el
+  proxy que tiene delante: confía en un solo salto. Con varios proxies en
+  cadena (p. ej. una CDN y luego Caddy), haz que el último reemplace la
+  cabecera por la IP real del cliente. Es una decisión de despliegue (S-04).
+  Una red IPv6 /64 cuenta como un solo cliente, y si la tabla de límites se
+  llena se olvida la IP más antigua en vez de bloquear a todos.
 - **CORS restringido** al mismo origen, y las escrituras que lanza otra web se
   rechazan con `403`. Los programas que no son un navegador no se ven afectados.
 - **Conexiones**: 256 simultáneas como máximo; las siguientes reciben `503`.
@@ -322,13 +325,17 @@ lib/contabilidad.js       — lógica contable pura (navegador y tests node)
 lib/served.js             — marca la carcasa servida por HTTP (aviso de file://)
 icon.svg                  — icono pixelado estilo panel de bolsa
 manifest.webmanifest, sw.js — PWA instalable con carcasa offline
-backend/server.py         — arranque, conexiones, límites, sesión y cuentas (solo stdlib)
-backend/routes_*.py       — rutas de datos e historial, mercado y telemetría
+backend/server.py         — arranque, conexiones, sesión y tabla de rutas (solo stdlib)
+backend/routes_*.py       — rutas de cuenta, datos e historial, mercado y telemetría
+backend/ratelimit.py      — límites de intentos por IP, por cuenta y del latido
+backend/auditlog.py       — registro de auditoría
+backend/mail.py           — correo de recuperación de contraseña
 backend/demo.py           — usuario y datos de la demo de la pantalla de acceso
 backend/healthcheck.py    — comprobación de salud de la imagen Docker
 backend/config.py         — rutas, versión y configuración compartida
 backend/schema.py         — conexión SQLite, esquema y migraciones
-backend/auth.py           — contraseñas, usuarios públicos y validación
+backend/auth.py           — contraseñas y usuarios públicos
+backend/validation.py     — validación y reparación de los datos contables
 backend/market.py         — proxy Alpha Vantage y caché por símbolo
 backend/static.py         — lista blanca, ETag/gzip y estáticos
 backend/telemetry.py      — store, forward y relay de telemetría
@@ -419,10 +426,19 @@ docker compose up -d --build
 - Variables: `HOST` (por defecto `0.0.0.0` en Docker), `PORT`, `NEVERRED_DB`.
 - La imagen usa `python:3.12-slim`, usuario no-root y un healthcheck contra
   `/api/health` que respeta el `PORT` y el TLS configurados.
-- Backup externo del contenedor (cron del host):
+- Copia de seguridad desde el host (cron): `backup.py` la crea dentro del
+  volumen, junto a la BD, así que hay que sacarla de ahí para que sobreviva a
+  la pérdida del volumen. Con `docker run`:
   ```bash
-  0 3 * * * docker exec neverred python3 backend/backup.py --db /data/neverred.db --dest /data/backups
+  0 3 * * * docker exec neverred python3 backend/backup.py --db /data/neverred.db --dest /data/backups && docker cp neverred:/data/backups/. /ruta/de/copias/
   ```
+  También puedes dejar que el propio servidor la haga cada día con
+  `NEVERRED_BACKUP_DIR`, apuntando a un segundo volumen o a una carpeta del
+  host (`-v /ruta/de/copias:/backups -e NEVERRED_BACKUP_DIR=/backups`).
+  Con Compose el contenedor no se llama `neverred`: usa
+  `docker compose exec neverred python3 backend/backup.py …` y
+  `docker compose cp neverred:/data/backups/. /ruta/de/copias/` desde la
+  carpeta del proyecto.
 
 <details><summary>Más variables de configuración (todas opcionales)</summary>
 
@@ -430,6 +446,7 @@ docker compose up -d --build
 |---|---|---|
 | `NEVERRED_SMTP_PORT`, `NEVERRED_SMTP_USER`, `NEVERRED_SMTP_PASS`, `NEVERRED_SMTP_FROM` | `587`, —, —, `neverred@localhost` | Correo de recuperación, junto con `NEVERRED_SMTP_HOST` |
 | `NEVERRED_RESET_TTL` | `3600` | Segundos que vale el enlace de recuperación |
+| `NEVERRED_BACKUP_DIR` | — | Carpeta donde el servidor hace una copia de la BD al día y conserva las 14 últimas. Mejor fuera del volumen o el disco de la BD |
 | `NEVERRED_RATE_WINDOW` | `600` | Segundos de la ventana de `NEVERRED_RATE_MAX` |
 | `NEVERRED_RATE_MAX_KEYS` | `10000` | Direcciones que se recuerdan a la vez |
 | `NEVERRED_PING_MAX` | `240` | Latidos por minuto y dirección |
@@ -509,8 +526,10 @@ nombres, correos ni ningún dato contable.
 **A quién se envía:** los datos se guardan primero en tu propio servidor, con
 purga automática a los 90 días. Si la instalación tiene un receptor
 configurado, los conteos **salen de tu equipo** hacia él. Los paquetes
-oficiales traen el de quien mantiene NeverRed; puedes verlo, cambiarlo o
-quitarlo en `telemetry.conf`. Sin receptor no sale nada.
+oficiales traen el de quien mantiene NeverRed; puedes verlo y cambiarlo en
+`telemetry.conf`, o quitarlo dejando la línea vacía
+(`NEVERRED_TELEMETRY_SINK=`): si borras o comentas la línea, vuelve el del
+paquete. Sin receptor no sale nada.
 
 **Con qué identificador:** los envíos llevan un identificador aleatorio y fijo
 de la instalación (`install.id`) y, salvo con token compartido, van firmados con

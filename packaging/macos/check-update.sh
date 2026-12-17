@@ -61,14 +61,23 @@ case "$CHOICE" in
   *) ulog "pospuesta por el usuario: $REMOTE"; exit 0 ;; # Más tarde, abandono o error: seguir normal
 esac
 
+# A partir de aquí el usuario pidió instalar: si algo falla se le dice, con
+# el aviso del sistema, y la app sigue con la versión actual (U-19).
+fallo() { # $1=motivo para update.log
+  ulog "$1"
+  osascript -e 'on run argv' \
+    -e 'display alert "Actualización de NeverRed" message (item 1 of argv) as warning giving up after 120' \
+    -e 'end run' "$(failure_text "$REMOTE" "$LOCAL")" >/dev/null 2>&1 || true
+  exit 0
+}
+
 # Descarga e instalación silenciosa, luego reabre la app nueva
 DMG="$DATA/NeverRed-update.dmg"
 if ! download_signed "$ASSET" "$DMG" "$ASSET_SIG" 120; then
-  if [ "$DOWNLOAD_ERR" = "signature" ]; then ulog "firma inválida $REMOTE"; else ulog "falló descarga $REMOTE"; fi
-  exit 0
+  if [ "$DOWNLOAD_ERR" = "signature" ]; then fallo "firma inválida $REMOTE"; else fallo "falló descarga $REMOTE"; fi
 fi
 MNT="$(hdiutil attach -nobrowse -readonly "$DMG" 2>/dev/null | awk -F'\t' '/Volumes/ {print $3; exit}')"
-[ -z "$MNT" ] || [ ! -d "$MNT/NeverRed.app" ] && { rm -f "$DMG"; ulog "montaje fallido $REMOTE"; exit 0; }
+[ -z "$MNT" ] || [ ! -d "$MNT/NeverRed.app" ] && { rm -f "$DMG"; fallo "montaje fallido $REMOTE"; }
 # Destino: el bundle que ejecuta este actualizador (respeta dónde lo puso
 # el usuario en su día; antes iba fijo a /Applications).
 TARGET="$(cd "$MACOS_DIR/../.." && pwd)"
@@ -87,16 +96,14 @@ if ! cp -R "$MNT/NeverRed.app" "$STAGE" 2>/dev/null; then
   rm -rf "$STAGE"
   hdiutil detach "$MNT" >/dev/null 2>&1
   rm -f "$DMG"
-  ulog "copia fallida (destino=$PARENT); se conserva la versión actual"
-  exit 0
+  fallo "copia fallida (destino=$PARENT); se conserva la versión actual"
 fi
 STAGED="$(defaults read "$STAGE/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || echo ?)"
 hdiutil detach "$MNT" >/dev/null 2>&1
 rm -f "$DMG"
 if [ "${REMOTE#v}" != "$STAGED" ]; then
   rm -rf "$STAGE"
-  ulog "copia no verificada (copiado=$STAGED remoto=$REMOTE); se conserva la actual"
-  exit 0
+  fallo "copia no verificada (copiado=$STAGED remoto=$REMOTE); se conserva la actual"
 fi
 
 # 2) Intercambio con vuelta atrás: apartar la vieja, poner la nueva y solo
@@ -104,14 +111,12 @@ fi
 rm -rf "$OLD"
 if ! mv "$TARGET" "$OLD" 2>/dev/null; then
   rm -rf "$STAGE"
-  ulog "no se pudo apartar la app actual (¿permisos en $PARENT?)"
-  exit 0
+  fallo "no se pudo apartar la app actual (¿permisos en $PARENT?)"
 fi
 if ! mv "$STAGE" "$TARGET" 2>/dev/null; then
   mv "$OLD" "$TARGET" 2>/dev/null
   rm -rf "$STAGE"
-  ulog "intercambio fallido; restaurada la versión anterior"
-  exit 0
+  fallo "intercambio fallido; restaurada la versión anterior"
 fi
 rm -rf "$OLD"
 # Refresca Launch Services: sin esto el Finder sigue mostrando la versión
@@ -126,8 +131,7 @@ fi
 # (si se ejecutaba desde el DMG u otro sitio no escribible, no se finge éxito).
 INSTALLED="$(defaults read "$TARGET/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || echo ?)"
 if [ "${REMOTE#v}" != "$INSTALLED" ]; then
-  ulog "instalación no verificada (instalado=$INSTALLED remoto=$REMOTE)"
-  exit 0
+  fallo "instalación no verificada (instalado=$INSTALLED remoto=$REMOTE)"
 fi
 ulog "instalada $REMOTE"
 mark_skipped "$REMOTE"

@@ -651,6 +651,6 @@ export function createAuth(ctx) {
 
   return {
     bind, boot, startSession, endSession, endSessionKeepOverlay, focusAuth,
-    renderKnown, setAuthTab, ensureFreshShell, loadUserData, enterApp,
+    renderKnown, setAuthTab, ensureFreshShell, loadUserData, enterApp, rememberKnown,
   };
 }

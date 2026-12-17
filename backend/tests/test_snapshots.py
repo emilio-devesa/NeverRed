@@ -24,6 +24,7 @@ os.environ["NEVERRED_DB"] = _tmp.name
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import routes_data  # noqa: E402
 import server  # noqa: E402
+import ratelimit  # noqa: E402
 
 
 def call(port, path, method="GET", payload=None, token=None, headers=None):
@@ -89,7 +90,7 @@ class SnapshotsCase(unittest.TestCase):
         os.unlink(os.environ["NEVERRED_DB"])
 
     def setUp(self):
-        server._rate.clear()
+        ratelimit._rate.clear()
 
     # -- utilidades --
     def put(self, token, data, etag=None):
@@ -378,11 +379,27 @@ class SnapshotsCase(unittest.TestCase):
                      {"reason": "import"}, token=b)
             total = db_rows(
                 "SELECT COALESCE(SUM(length(data)), 0) FROM data_snapshots")[0][0]
-            newest = db_rows(
-                "SELECT length(data) FROM data_snapshots"
-                " ORDER BY created_at DESC, id DESC LIMIT 1")[0][0]
-            # O se respeta el tope global o queda solo la copia más reciente.
-            self.assertTrue(total <= 600 or total == newest)
+            per_user = db_rows(
+                "SELECT COUNT(*) FROM data_snapshots GROUP BY user_id")
+            # O se respeta el tope global o queda solo la copia más reciente
+            # de cada usuario (S-41).
+            self.assertTrue(total <= 600 or all(n == 1 for (n,) in per_user))
+            self.assertTrue(self.snapshots(a) and self.snapshots(b))
+
+    def test_tope_global_no_borra_a_los_demas(self):
+        """S-41: una cuenta que llenaba el tope borraba el historial ajeno."""
+        a = mkuser(self.port, "global_grande")
+        b = mkuser(self.port, "global_pequeno")
+        self.put(b, data_with("uno"))
+        call(self.port, "/api/data/snapshots", "POST", {"reason": "import"}, token=b)
+        self.put(a, data_with("x" * 400))
+        with unittest.mock.patch.object(routes_data, "SNAPSHOT_GLOBAL_BYTES", 1500):
+            for _ in range(6):
+                call(self.port, "/api/data/snapshots", "POST",
+                     {"reason": "import"}, token=a)
+        # Recorta primero a quien más ocupa: la copia de B sigue ahí.
+        self.assertEqual(len(self.snapshots(b)), 1)
+        self.assertGreaterEqual(len(self.snapshots(a)), 1)
 
     # -- borrado --
     def test_borrado_total_purga_snapshots(self):
@@ -391,18 +408,30 @@ class SnapshotsCase(unittest.TestCase):
         self.put(token, data_with("dos"))
         self.assertTrue(self.snapshots(token))
         uid = db_rows("SELECT id FROM users WHERE email = ?", ("wipe@t.local",))[0][0]
-        st, _, body = call(self.port, "/api/data", "DELETE", token=token)
+        # D-85: sin la contraseña no se borra nada.
+        for bad in (None, {"current": "otra-clave"}):
+            st, _, _ = call(self.port, "/api/data", "DELETE", bad, token=token)
+            self.assertIn(st, (400, 403))
+        self.assertEqual(call(self.port, "/api/data", token=token)[2]["data"]["entries"][0]["desc"], "dos")
+        st, _, body = call(self.port, "/api/data", "DELETE",
+                           {"current": "secreta123"}, token=token)
         self.assertEqual(st, 200)
         self.assertEqual(body["etag"], server.etag_of({}))
-        self.assertEqual(self.snapshots(token), [])
         st, _, data = call(self.port, "/api/data", token=token)
         self.assertEqual(data["data"], {})
         self.assertEqual(db_rows(
-            "SELECT COUNT(*) FROM data_snapshots WHERE user_id = ?", (uid,))[0][0], 0)
+            "SELECT COUNT(*) FROM user_data WHERE user_id = ?", (uid,))[0][0], 0)
+        # Queda una sola versión, con lo borrado, y se puede restaurar.
+        snaps = self.snapshots(token)
+        self.assertEqual([s["reason"] for s in snaps], ["wipe"])
+        self.assertEqual(db_rows(
+            "SELECT COUNT(*) FROM data_snapshots WHERE user_id = ?", (uid,))[0][0], 1)
+        st, _, _ = call(self.port, "/api/data/snapshots/%d/restore" % snaps[0]["id"],
+                        "POST", token=token, headers={"If-Match": self.etag(token)})
+        self.assertEqual(st, 200)
+        self.assertEqual(call(self.port, "/api/data", token=token)[2]["data"]["entries"][0]["desc"], "dos")
         self.assertTrue(db_rows(
             "SELECT 1 FROM audit_log WHERE action = 'wipe'"))
-        self.assertEqual(db_rows(
-            "SELECT COUNT(*) FROM user_data WHERE user_id = ?", (uid,))[0][0], 0)
 
     def test_borrado_de_cuenta_purga_snapshots(self):
         token = mkuser(self.port, "cuenta")

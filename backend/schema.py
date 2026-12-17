@@ -9,6 +9,16 @@ from config import DB_PATH
 # a quien aceptó uno anterior: solo si cambia qué se envía, a quién o cómo.
 CONSENT_NOTICE = 1
 
+# Tablas con datos de un usuario (columna user_id). Borrar una cuenta y
+# restablecer la demo las recorren desde aquí, para que una tabla nueva no se
+# quede fuera (S-36: la demo heredaba el consentimiento de telemetría).
+# test_security falla si aparece una tabla con user_id sin clasificar.
+USER_TABLES = ("user_data", "data_snapshots", "sessions", "password_resets",
+               "user_flags", "market_tickers", "market_keys",
+               "telemetry_consent", "telemetry_events")
+# audit_log no se borra: se anonimiza y conserva el recuento de hechos.
+USER_TABLES_KEPT = ("audit_log",)
+
 
 def etag_of(data):
     """ETag canónico de los datos contables (misma forma que el frontal)."""
@@ -17,6 +27,14 @@ def etag_of(data):
 
 
 # ---------------- Base de datos ----------------
+
+
+def delete_user_rows(con, user_id, keep=()):
+    """Borra las filas del usuario en USER_TABLES, salvo las de `keep`.
+    No confirma: va dentro de la transacción del llamante."""
+    for table in USER_TABLES:
+        if table not in keep:
+            con.execute("DELETE FROM %s WHERE user_id = ?" % table, (user_id,))
 def db():
     con = sqlite3.connect(DB_PATH, timeout=10)
     con.row_factory = sqlite3.Row

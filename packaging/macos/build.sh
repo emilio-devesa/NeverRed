@@ -35,7 +35,8 @@ cp backend/server.py backend/auth.py backend/config.py backend/market.py \
   backend/demo.py backend/routes_data.py backend/routes_market.py backend/routes_telemetry.py \
   backend/schema.py backend/static.py backend/telemetry.py \
   backend/telemetry_common.py backend/telemetry_forward.py \
-  backend/integrity.py backend/money.py "$RES/backend/"
+  backend/integrity.py backend/money.py backend/validation.py backend/backup.py \
+  backend/routes_auth.py backend/ratelimit.py backend/auditlog.py backend/mail.py "$RES/backend/"
 cp packaging/macos/Launcher.sh "$APP/Contents/MacOS/NeverRed"
 # Destino de telemetría del build (vacío = local pura). El coordinador lo
 # rellena con NEVERRED_BUILD_SINK / NEVERRED_BUILD_TOKEN para builds beta.

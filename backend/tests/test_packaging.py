@@ -230,7 +230,7 @@ case "$1" in
   -l) printf '%s' "${JXA_ANSWER:-}" ;;
   *) echo "button returned:Más tarde, gave up:false" ;;
 esac""")
-        self._script("zenity", record + "\nexit 1")
+        self._script("zenity", record + "\nexit ${ZENITY_RC:-1}")
         self._script("defaults", "echo 2.10.1")
         self._script("curl", "cat '%s'" % os.path.join(self.tmp, "release.json"))
 
@@ -292,6 +292,23 @@ esac""")
         self.assertEqual(args[2:4], ["2.10.2", "2.10.1"])
         self.assertIn("Versión «v» & <b>", args[4])
 
+    def test_macos_avisa_si_falla_la_instalacion(self):
+        """U-19: tras pulsar «Instalar», un fallo solo quedaba en update.log."""
+        code, calls = self._run("macos", "-macOS.dmg", JXA_ANSWER="install")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 2, "diálogo y aviso")
+        self.assertIn("display alert", " ".join(calls[1]))
+        self.assertIn("No se ha podido instalar la versión 2.10.2. Sigues con la 2.10.1",
+                      calls[1][-1])
+
+    def test_linux_avisa_si_falla_la_instalacion(self):
+        code, calls = self._run("linux", "-x86_64.AppImage", DISPLAY=":0", ZENITY_RC="0")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 2, "pregunta y aviso")
+        self.assertIn("--warning", calls[1])
+        text = [a for a in calls[1] if a.startswith("--text=")][0]
+        self.assertIn("No se ha podido instalar la versión 2.10.2. Sigues con la 2.10.1", text)
+
     def test_linux_zenity_con_el_texto_escapado(self):
         # Sin tkinter, zenity: lee el texto como marcado de Pango.
         code, calls = self._run("linux", "-x86_64.AppImage", DISPLAY=":0")
@@ -341,6 +358,16 @@ class PlainNotesTest(unittest.TestCase):
         self.assertEqual(self._shell(self.MD), self.PLAIN)
         self.assertEqual(self._windows()(self.MD), self.PLAIN)
 
+    def test_aviso_de_fallo_igual_en_todas_las_plataformas(self):
+        """U-19: macOS y Linux avisan con el mismo texto que Windows."""
+        out = subprocess.run(
+            ["sh", "-c", '. "$1" && failure_text v9.9.9 9.9.8', "sh",
+             str(ROOT / "packaging" / "update-common.sh")],
+            stdout=subprocess.PIPE, check=True).stdout.decode("utf-8")
+        self._windows()
+        import update_run
+        self.assertEqual(out, update_run.failure_text("9.9.9", "9.9.8"))
+
     def test_recorta_en_una_palabra(self):
         largo = "palabra " * 400
         for text in (self._shell(largo), self._windows()(largo)):
@@ -386,7 +413,7 @@ class LauncherPortTest(unittest.TestCase):
         self.addCleanup(srv.shutdown)
         return srv.server_address[1]
 
-    def _launch(self, name, port):
+    def _launch(self, name, port, conf=None):
         if os.path.exists(self.notes):
             os.remove(self.notes)
         here = os.path.join(self.tmp, name, "Contents", "MacOS")
@@ -395,15 +422,29 @@ class LauncherPortTest(unittest.TestCase):
         os.makedirs(here, exist_ok=True)
         os.makedirs(os.path.join(app, "backend"), exist_ok=True)
         with open(os.path.join(app, "backend", "server.py"), "w") as f:
-            f.write("raise SystemExit('puerto ocupado')")
+            # Anota el destino de telemetría que recibe y sale.
+            f.write("import os\nopen(%r, 'a').write('destino=[%%s]\\n' %% "
+                    "os.environ.get('NEVERRED_TELEMETRY_SINK', ''))\n"
+                    "raise SystemExit('puerto ocupado')" % self.notes)
         source = "macos/Launcher.sh" if name == "macos" else "linux/AppRun"
         text = (ROOT / "packaging" / source).read_text(encoding="utf-8")
         script = os.path.join(here, "lanzador")
         with open(script, "w", encoding="utf-8") as f:
-            f.write(text.replace("/usr/bin/open", "abre"))
+            f.write(text.replace("/usr/bin/open", "abre")
+                    .replace("__NEVERRED_BUILD_SINK__", "https://build.example/t"))
         env = {"PATH": self.bin + os.pathsep + os.environ["PATH"],
                "HOME": os.path.join(self.tmp, "casa"), "PORT": str(port)}
         os.makedirs(env["HOME"], exist_ok=True)
+        data = os.path.join(env["HOME"], "Library", "Application Support", "NeverRed") \
+            if name == "macos" else os.path.join(env["HOME"], ".local", "share", "NeverRed")
+        os.makedirs(data, exist_ok=True)
+        conf_path = os.path.join(data, "telemetry.conf")
+        if conf is None:
+            if os.path.exists(conf_path):
+                os.remove(conf_path)  # el lanzador lo crea con el destino del build
+        else:
+            with open(conf_path, "w", encoding="utf-8") as f:
+                f.write(conf)
         code = subprocess.run(["sh", script], env=env, timeout=40,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
         try:
@@ -421,6 +462,18 @@ class LauncherPortTest(unittest.TestCase):
                 self.assertIn(notice, notes)
                 self.assertIn(str(port), notes)
                 self.assertNotRegex(notes, "(?m)^(abre|xdg-open) ", "se abre otro programa")
+
+    def test_linea_vacia_quita_el_destino(self):
+        """S-37: vaciar la línea de telemetry.conf volvía al destino del build."""
+        port = self._serve(b"<h1>Otro programa</h1>")
+        for name in ("macos", "linux"):
+            for conf, sink in (("NEVERRED_TELEMETRY_SINK=\n", ""),
+                               ("#NEVERRED_TELEMETRY_SINK=https://x\n", "https://build.example/t"),
+                               ("NEVERRED_TELEMETRY_SINK=https://propio/t\n", "https://propio/t"),
+                               (None, "https://build.example/t")):
+                with self.subTest(name, conf=conf):
+                    _, notes = self._launch(name, port, conf)
+                    self.assertIn("destino=[%s]" % sink, notes)
 
     def test_si_ya_es_neverred_se_abre(self):
         port = self._serve(b'{"ok": true, "version": "x", "build": "y"}')

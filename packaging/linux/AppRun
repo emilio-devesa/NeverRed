@@ -98,8 +98,13 @@ fi
 # Repara también ficheros creados por versiones anteriores (0644).
 chmod 600 "$DATA/telemetry.conf" 2>/dev/null || true
 if [ -z "${NEVERRED_TELEMETRY_SINK:-}" ] && [ -f "$DATA/telemetry.conf" ]; then
-  NEVERRED_TELEMETRY_SINK="$(sed -n 's/^NEVERRED_TELEMETRY_SINK=//p' "$DATA/telemetry.conf" | head -1)"
-  : "${NEVERRED_TELEMETRY_SINK:=$_SINK_DEF}"
+  # Una línea vacía (NEVERRED_TELEMETRY_SINK=) quita el destino del build;
+  # sin la línea se usa ese destino (S-37).
+  if grep -q '^NEVERRED_TELEMETRY_SINK=' "$DATA/telemetry.conf"; then
+    NEVERRED_TELEMETRY_SINK="$(sed -n 's/^NEVERRED_TELEMETRY_SINK=//p' "$DATA/telemetry.conf" | head -1)"
+  else
+    NEVERRED_TELEMETRY_SINK="$_SINK_DEF"
+  fi
   export NEVERRED_TELEMETRY_SINK
 fi
 if [ -z "${NEVERRED_TELEMETRY_TOKEN:-}" ] && [ -f "$DATA/telemetry.conf" ]; then

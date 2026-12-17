@@ -84,5 +84,54 @@ class BackupPermissionsTest(unittest.TestCase):
         self.assertFalse([f for f in os.listdir(self.dest) if f.endswith(".tmp")])
 
 
+class ScheduledBackupTest(unittest.TestCase):
+    """N-8: con NEVERRED_BACKUP_DIR el servidor hace una copia al día."""
+
+    setUp = BackupPermissionsTest.setUp
+
+    def test_una_al_dia(self):
+        first = backup.scheduled_backup(self.db, self.dest)
+        self.assertTrue(first and os.path.isfile(first))
+        # Recién hecha no toca otra.
+        self.assertIsNone(backup.scheduled_backup(self.db, self.dest))
+        # Un día después, sí.
+        later = os.path.getmtime(first) + backup.BACKUP_EVERY
+        self.assertTrue(backup.backup_due(self.dest, now=later))
+        self.assertFalse(backup.backup_due(self.dest, now=later - 60))
+
+    def test_bd_en_wal_no_deja_restos(self):
+        """D-90: cada copia de una BD en WAL dejaba un `.tmp-shm`."""
+        con = sqlite3.connect(self.db)
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("INSERT INTO t VALUES (2)")
+        con.commit()
+        try:
+            out = backup.create_backup(self.db, self.dest)
+        finally:
+            con.close()
+        self.assertEqual(os.listdir(self.dest), [os.path.basename(out)])
+        copy = sqlite3.connect(out)
+        try:
+            self.assertEqual(copy.execute("SELECT COUNT(*) FROM t").fetchone()[0], 2)
+        finally:
+            copy.close()
+
+    def test_un_fallo_no_para_el_bucle(self):
+        lines = []
+        rounds = []
+
+        def stop(_):
+            rounds.append(1)
+            if len(rounds) == 2:
+                raise KeyboardInterrupt
+        with mock.patch.object(backup.time, "sleep", stop), \
+                mock.patch.object(backup, "create_backup", side_effect=OSError("x")):
+            with self.assertRaises(KeyboardInterrupt):
+                backup.backup_loop(self.db, self.dest, log=lines.append)
+        self.assertEqual(len(rounds), 2, "sigue intentándolo tras el fallo")
+        self.assertTrue(all("ha fallado (OSError)" in x for x in lines), lines)
+        self.assertFalse([x for x in lines if self.dest in x], "sin rutas en el registro")
+
+
 if __name__ == "__main__":
     unittest.main()

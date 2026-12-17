@@ -18,7 +18,8 @@ El receptor (monitor `telemetry_sink.py` y relay permanente
 `telemetry-monitor`, con su propia copia de esta guía para la operación del
 panel, las copias de seguridad y el despliegue. `telemetry_common.py` y
 `telemetry_forward.py` son el contrato entre las dos ramas y deben ser
-idénticos en ambas.
+idénticos en ambas. El CI de `main` falla si difieren: cambia primero la rama del
+monitor y después `main`.
 
 ## Configuración
 
@@ -31,6 +32,10 @@ inyectado en el build.
 NEVERRED_TELEMETRY_SINK=https://<tu-destino>
 NEVERRED_TELEMETRY_TOKEN=<secreto-opcional>
 ```
+
+En los paquetes de escritorio, `NEVERRED_TELEMETRY_SINK=` con el valor vacío
+quita el destino inyectado en el build. Sin esa línea, o comentada, se usa el
+del build.
 
 Ubicaciones habituales:
 

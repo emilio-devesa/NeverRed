@@ -1,5 +1,44 @@
 # NeverRed — Historial de cambios
 
+## v2.12.0 — «Borrar todo» con red, copias automáticas y cambio de nombre
+No cambia la contabilidad ni el formato de los datos y las exportaciones.
+Resuelve los hallazgos de la auditoría de la 2.11.0.
+
+- **Borrar todo:** pide tu contraseña y deja una versión «Antes de borrar
+  todo» en el historial, que puedes restaurar si te arrepientes. **Cambia la
+  API:** `DELETE /api/data` exige ahora `{"current": "<contraseña>"}`
+  (403 si no es correcta).
+- **Cambiar nombre:** botón en el pie y `PUT /api/me {name}`. El nombre que
+  escribes en la bienvenida ya se guarda; antes se perdía al volver a entrar.
+- **Copias automáticas:** con `NEVERRED_BACKUP_DIR`, el servidor hace una copia
+  de la base de datos al día y conserva las 14 últimas. El README explica cómo
+  sacar la copia del volumen en Docker. Las copias de una base en WAL ya no
+  dejan un fichero `-shm` sobrante.
+- **Actualizaciones:** en macOS y Linux, si falla la instalación de una
+  actualización se avisa con una ventana, como en Windows.
+- **Demo:** ya no hereda el consentimiento de telemetría ni los eventos del
+  visitante anterior, y recupera su nombre en cada visita.
+- **Telemetría:** una línea `NEVERRED_TELEMETRY_SINK=` vacía en
+  `telemetry.conf` quita el destino del paquete.
+- **Servidores públicos:**
+  - como mucho 3 correos de recuperación por cuenta cada 10 minutos;
+  - las direcciones IPv6 cuentan por red /64, y una tabla de límites llena
+    olvida la IP más antigua en vez de bloquear a todos;
+  - con `NEVERRED_TRUST_PROXY` vale el último valor de `X-Forwarded-For`;
+  - el tope global del historial ya no borra la última versión de otros
+    usuarios;
+  - sin SMTP, el registro ya no guarda la dirección de correo, y el correo
+    de recuperación dice el plazo real.
+- **Datos:** una marca de mes imposible en una plantilla recurrente (mes 13 o
+  00) se rechaza al guardar y se repara al cargar, sin bloquear a nadie.
+- **Código:** la validación está en `validation.py`; las rutas de cuenta, en
+  `routes_auth.py`, con `ratelimit.py`, `auditlog.py` y `mail.py`; y
+  `server.py` despacha con una tabla de rutas. El CI comprueba que el contrato
+  de telemetría es idéntico al de la rama `telemetry-monitor`.
+
+- **Tests:** backend 261, frontal 190 y selftest de Windows 43: **494 en
+  total**, todas en verde, más el recorrido en Chromium.
+
 ## v2.11.0 — el monitor de telemetría se desarrolla aparte
 No cambia la contabilidad, los datos, las exportaciones, la interfaz ni lo que
 se envía con la telemetría.

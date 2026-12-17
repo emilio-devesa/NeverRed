@@ -109,8 +109,9 @@ export function createDialogs() {
     return ask(promptModal, () => {
       document.getElementById('promptTitle').textContent = opts.title || 'Confirmar';
       document.getElementById('promptText').textContent = message;
+      document.getElementById('promptLabel').textContent = opts.label || 'Contraseña actual';
       const input = document.getElementById('promptInput');
-      input.value = '';
+      input.value = opts.value || '';
       input.type = opts.type || 'password';
       input.autocomplete = opts.autocomplete || 'current-password';
       setFieldError(document.getElementById('promptError'), '');

@@ -81,11 +81,51 @@ def create_backup(db_path, dest, keep=14):
         return out
     finally:
         os.umask(old_umask)
-        if not renamed:
+        # Con una BD en WAL, SQLite deja el índice `-shm` del temporal aunque
+        # la copia ya esté en modo DELETE: sobraba uno por copia (D-90).
+        for leftover in ((tmp,) if not renamed else ()) + (tmp + "-shm", tmp + "-wal"):
             try:
-                os.remove(tmp)
+                os.remove(leftover)
             except OSError:
                 pass
+
+
+# Copias automáticas del servidor (N-8): con NEVERRED_BACKUP_DIR, una al día.
+BACKUP_EVERY = 86400
+BACKUP_CHECK = 3600
+
+
+def backup_due(dest, now=None, every=BACKUP_EVERY):
+    """¿Toca copia? Sí si no hay ninguna o la última tiene `every` segundos."""
+    try:
+        names = backup_names(dest)
+    except OSError:
+        return True
+    if not names:
+        return True
+    newest = os.path.getmtime(os.path.join(dest, names[-1]))
+    return (time.time() if now is None else now) - newest >= every
+
+
+def scheduled_backup(db_path, dest, keep=14, now=None):
+    """Una pasada del programador: crea la copia si toca. Ruta o None."""
+    if not backup_due(dest, now):
+        return None
+    return create_backup(db_path, dest, keep)
+
+
+def backup_loop(db_path, dest, keep=14, log=print, check_every=BACKUP_CHECK):
+    """Bucle del hilo de copias. Un fallo se anota y se reintenta en la
+    siguiente pasada; nunca detiene el servidor."""
+    while True:
+        try:
+            out = scheduled_backup(db_path, dest, keep)
+            if out:
+                log("[neverred] Copia de seguridad creada: %s" % os.path.basename(out))
+        except Exception as exc:
+            log("[neverred] La copia de seguridad automática ha fallado (%s)."
+                % type(exc).__name__)
+        time.sleep(check_every)
 
 
 def main():

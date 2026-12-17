@@ -197,3 +197,28 @@ test('D-55: el aviso de copia depende de lo que dice el servidor', async () => {
   await backup.refreshBackupBanner();
   assert.equal($('backupCard').hidden, true);
 });
+
+test('D-85: «Borrar todo» pide la contraseña y la manda; sin ella no se borra', async () => {
+  const { $, ctx, backup } = open();
+  Object.assign(ctx.sync, {
+    settle: async () => {}, hasUnsaved: () => false, queueSync() {},
+    leaveOffline() {}, etag: null,
+  });
+  ctx.store.freshState = () => ({ accounts: [], entries: [] });
+  ctx.save = () => {};
+  ctx.renderAll = () => {};
+  backup.bind();
+  const sent = [];
+  globalThis.fetch = async (url, opts) => { sent.push(opts); return answer(403, { error: 'x' }); };
+  const prompt = ctx.showPrompt;
+  ctx.showPrompt = async () => null;
+  await $('btnWipe').click();
+  assert.equal(sent.length, 0, 'cancelar la contraseña no borra nada');
+  ctx.showPrompt = prompt;
+  ctx.answers.prompt = 'mi-clave';
+  await $('btnWipe').click();
+  assert.equal(sent[0].method, 'DELETE');
+  assert.deepEqual(JSON.parse(sent[0].body), { current: 'mi-clave' });
+  assert.match(ctx.alerts.at(-1).message, /contraseña no es correcta/);
+  assert.equal(ctx.state.entries.length, 1, 'con un 403 los datos siguen');
+});

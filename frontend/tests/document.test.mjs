@@ -106,15 +106,17 @@ const CASES = {
   'fecha con cifras de otro alfabeto (D-63)': doc(d => { d.entries[0].date = '٢٠٢٦-01-15'; }),
   'divisa con salto final (D-63)': doc(d => { d.currency = 'EUR\n'; }),
   'marca con salto final (D-63)': doc(d => { d.recurring[0].lastRun = '2026-01\n'; }),
+  'marca con el mes 13 (D-87)': doc(d => { d.recurring[0].lastRun = '2026-13'; }),
+  'marca con el mes 00 (D-87)': doc(d => { d.recurring[0].lastRun = '2026-00'; }),
 };
 // Lo que aceptaba la 2.9.2 y ya no: tiene que repararse al cargar.
-const REPAIRABLE = Object.keys(CASES).filter(k => /\(D-63\)|D-29/.test(k) && !/alfabeto/.test(k));
+const REPAIRABLE = Object.keys(CASES).filter(k => /\(D-63\)|\(D-87\)|D-29/.test(k) && !/alfabeto/.test(k));
 
 test('la interfaz acepta y rechaza lo mismo que validate_data()', () => {
   const out = execFileSync('python3', ['-B', '-c', [
-    'import json, sys', 'sys.path.insert(0, "backend")', 'import auth, money',
+    'import json, sys', 'sys.path.insert(0, "backend")', 'import validation, money',
     'cases = money.parse_json_exact(sys.stdin.read())',
-    'print(json.dumps({k: auth.validate_data(v) for k, v in cases.items()}))',
+    'print(json.dumps({k: validation.validate_data(v) for k, v in cases.items()}))',
   ].join('\n')], {
     cwd: ROOT, input: JSON.stringify(CASES), encoding: 'utf8',
     env: { ...process.env, NEVERRED_DB: path.join(os.tmpdir(), 'nr-sin-usar.db'), NEVERRED_FAST_HASH: '1' },
@@ -137,9 +139,9 @@ test('D-63: lo guardado por versiones anteriores se repara igual en los dos lado
     d.budgets.zz = 5;
   });
   const out = execFileSync('python3', ['-B', '-c', [
-    'import json, sys', 'sys.path.insert(0, "backend")', 'import auth',
+    'import json, sys', 'sys.path.insert(0, "backend")', 'import validation',
     'cases = json.loads(sys.stdin.read())',
-    'print(json.dumps({k: [auth.repair_data(v), auth.validate_data(v)] for k, v in cases.items()}))',
+    'print(json.dumps({k: [validation.repair_data(v), validation.validate_data(v)] for k, v in cases.items()}))',
   ].join('\n')], {
     cwd: ROOT, input: JSON.stringify(broken), encoding: 'utf8',
     env: { ...process.env, NEVERRED_DB: path.join(os.tmpdir(), 'nr-sin-usar.db'), NEVERRED_FAST_HASH: '1' },

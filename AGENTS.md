@@ -19,18 +19,18 @@ NeverRed is a lightweight personal accounting application with a web frontend, a
 
 ### Development status
 
-This version is in active development. Version 2.11.0, published on 2026-12-17, is the last published one. The native Apple app of the `swift` branch is paused since 2026-12-16 and is no longer the planned successor of this code:
+This version is in active development. Version 2.12.0, published on 2026-12-18, is the last published one. The native Apple app of the `swift` branch is paused since 2026-12-16 and is no longer the planned successor of this code:
 
 - No version is in progress. The next one needs an approved scope and its own `vX.Y.Z-development` branch, created from `main`.
-- The audit report of 2.10.0 is `~/Desktop/NeverRed/NeverRed-v2.10.0-audit.md`. Only two manual checks remain open: a VoiceOver review (`U-13`) and opening the exported CSV in Excel (`D-54`; Numbers is already verified). The release notes part of `W-08` is done since 2.10.1; the rest is deferred while `main` contains this version.
+- The latest audit report is `~/Desktop/NeverRed/NeverRed-v2.11.0-audit.md`, resolved in 2.12.0. Three manual checks remain open: a VoiceOver review (`U-13`), opening the exported CSV in Excel (`D-54`; Numbers is already verified) and the update-failure warning in real macOS and Linux windows (`U-19`). The release notes part of `W-08` is done since 2.10.1; the rest is deferred while `main` contains this version.
 - Do not postpone a fix because the native app already has it.
 - Any work outside the approved scope needs a new approval.
 
 ### Repository branches
 
-- `main`: this version (Python, web, Docker and packaging) with the full original history. It contains 2.11.0 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
-- `v2.11.0-development`, `v2.10.2-development`, `v2.10.1-development`, `v2.10.0-development` and `v2.9.2-development`: work on those versions, already integrated into `main`.
-- `telemetry-monitor`: the telemetry monitor alone (`telemetry_sink.py`, `telemetry_relay.py`, the shared contract `telemetry_common.py` and `telemetry_forward.py`, and `docs/ops/telemetry.md`), with its own tests and README. Its history is the history of those files in `main`, filtered; it shares no commits with `main` and is never merged into it or the other way round. Since 2.11.0 `main` no longer contains the monitor or the standalone relay. The contract files must stay identical in both branches: apply every change to them in both. The app side of telemetry is tested in `main` against `backend/tests/fake_receiver.py`, which follows the contract of the monitor; keep it in step with the monitor.
+- `main`: this version (Python, web, Docker and packaging) with the full original history. It contains 2.12.0 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
+- `v2.12.0-development`, `v2.11.0-development`, `v2.10.2-development`, `v2.10.1-development`, `v2.10.0-development` and `v2.9.2-development`: work on those versions, already integrated into `main`.
+- `telemetry-monitor`: the telemetry monitor alone (`telemetry_sink.py`, `telemetry_relay.py`, the shared contract `telemetry_common.py` and `telemetry_forward.py`, and `docs/ops/telemetry.md`), with its own tests and README. Its history is the history of those files in `main`, filtered; it shares no commits with `main` and is never merged into it or the other way round. Since 2.11.0 `main` no longer contains the monitor or the standalone relay. The contract files must stay identical in both branches: apply every change to them in both, first in `telemetry-monitor` and then in `main`, because the CI of `main` fails if they differ. The app side of telemetry is tested in `main` against `backend/tests/fake_receiver.py`, which follows the contract of the monitor; keep it in step with the monitor.
 - `swift`: the native app, paused. Do not work on it or delete it without approval. Never merge it into these branches, nor these branches into it.
 - `legacy`, `monitor`, `backend`, `frontend` and `deprecated` no longer exist. Do not recreate them.
 - `docs` (remote; older local copies may call it `gh-pages`): documentation website.
@@ -53,10 +53,12 @@ Both versions can be installed on the same Mac and share the GitHub repository.
 - `styles.css`: visual design, themes and responsive layout.
 - `app.js`: frontend state, rendering, interactions and synchronization.
 - `lib/contabilidad.js`: pure accounting logic shared by the frontend and Node.js tests.
-- `backend/server.py`: HTTP server, sessions, account routes, rate limits and application startup.
-- `backend/routes_data.py`, `backend/routes_market.py`, `backend/routes_telemetry.py`: the remaining API routes, mixed into the `Handler` of `server.py`.
+- `backend/server.py`: HTTP server, sessions, route table and application startup.
+- `backend/routes_auth.py`, `backend/routes_data.py`, `backend/routes_market.py`, `backend/routes_telemetry.py`: the account, data, market and telemetry routes, mixed into the `Handler` of `server.py`.
+- `backend/ratelimit.py`, `backend/auditlog.py`, `backend/mail.py`: rate limits, audit log and password-recovery email.
 - `backend/schema.py`: SQLite schema, connections and migrations.
-- `backend/auth.py`: authentication, users and session validation.
+- `backend/auth.py`: password and token hashing, password rules and public user data.
+- `backend/validation.py`: validation and repair of the accounting data, with the same rules as `js/core/document.mjs`.
 - `backend/config.py`: shared backend configuration and application version.
 - `backend/market.py`: market data integration and caching.
 - `backend/static.py`: static file serving, compression and caching headers.
