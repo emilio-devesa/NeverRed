@@ -30,6 +30,7 @@ This version is in active development. Version 2.10.2, published on 2026-12-17, 
 
 - `main`: this version (Python, web, Docker and packaging) with the full original history. It contains 2.10.2 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
 - `v2.10.2-development`, `v2.10.1-development`, `v2.10.0-development` and `v2.9.2-development`: work on those versions, already integrated into `main`.
+- `telemetry-monitor`: the telemetry monitor alone (`telemetry_sink.py`, `telemetry_relay.py`, the shared contract `telemetry_common.py` and `telemetry_forward.py`, and `docs/ops/telemetry.md`), with its own tests and README. Its history is the history of those files in `main`, filtered; it shares no commits with `main` and is never merged into it or the other way round. `main` still contains the monitor until an approved change removes it: until then, apply every change to those files in both branches and keep them identical. The tests that need the app and the monitor together stay in `main`.
 - `swift`: the native app, paused. Do not work on it or delete it without approval. Never merge it into these branches, nor these branches into it.
 - `legacy`, `monitor`, `backend`, `frontend` and `deprecated` no longer exist. Do not recreate them.
 - `docs` (remote; older local copies may call it `gh-pages`): documentation website.
