@@ -161,3 +161,16 @@ ask_tk() { # $1=update-dialog.py $2=remota $3=notas $4=local
   done
   return 1
 }
+
+# Aviso de fallo en Linux con zenity (GNOME) o kdialog (KDE), si hay entorno
+# gráfico (U-19). Como ask_tk, las pruebas de extremo a extremo lo sustituyen.
+ask_notice() { # $1=texto
+  GUI="${DISPLAY:-}${WAYLAND_DISPLAY:-}"
+  if [ -n "$GUI" ] && command -v zenity >/dev/null 2>&1; then
+    zenity --warning --title="Actualización de NeverRed" --width=460 --timeout=120 \
+      --text="$(printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')" >/dev/null 2>&1
+  elif [ -n "$GUI" ] && command -v kdialog >/dev/null 2>&1; then
+    kdialog --title "Actualización de NeverRed" --sorry "$1" >/dev/null 2>&1
+  fi
+  return 0
+}

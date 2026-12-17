@@ -135,6 +135,9 @@ def source_copy(pubkey, url):
             "https://api.github.com/repos/$REPO/releases/latest", url + "latest")
     with open(str(sh), "a", encoding="utf-8", newline="\n") as f:
         f.write("\nask_tk() { echo install; }  # la prueba acepta la actualización\n")
+        # El aviso de fallo (U-19) se anota en vez de abrir una ventana que
+        # bloquearía el arranque hasta 120 s.
+        f.write('ask_notice() { printf \'%s\\n\' "$1" > "$DATA/aviso-fallo"; }\n')
     return src
 
 
@@ -437,12 +440,15 @@ def linux(release, src, key, wrong_key):
                 launch(icon, app)
                 app.wait(NEW)
                 stop(app)
+                check((data / "aviso-fallo").exists(), "avisa de que no se pudo instalar")
+                (data / "aviso-fallo").unlink()
                 say("Linux: si la nueva no arranca se repone la anterior")
                 broken = WORK / built[NEXT].name
                 broken.write_text("#!/bin/sh\nexit 1\n")
                 release.publish(NEXT, [broken], key)
                 launch(icon, app)
                 app.wait(NEW)
+                check((data / "aviso-fallo").exists(), "avisa de que la nueva no arrancó")
                 app.check_data()
                 stop(app)
             else:
