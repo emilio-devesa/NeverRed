@@ -210,8 +210,9 @@ def free_port():
 
 
 # ---------- Windows ----------
-def windows_notice():
-    """Texto del aviso de NeverRed que haya en pantalla, y lo cierra."""
+def windows_notice(expected):
+    """Texto del aviso de NeverRed en pantalla; lo cierra si ya dice `expected`.
+    Al abrirse, la ventana existe un instante antes que su texto."""
     import ctypes
     from ctypes import wintypes
     u = ctypes.windll.user32
@@ -227,8 +228,10 @@ def windows_notice():
         return ""
     each = kind(lambda h, _: found.append(text_of(h)) or True)
     u.EnumChildWindows(hwnd, each, 0)
-    u.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
-    return " ".join(found)
+    text = " ".join(found)
+    if expected in text:
+        u.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+    return text
 
 
 def rezip(source, dest, version):
@@ -333,14 +336,13 @@ def windows(release, src, key, wrong_key):
             launch()
             app.wait(NEXT, 150)
             app.check_data()
+            check(not [p for p in root.parent.iterdir() if "update-" in p.name], "sin restos de la antigua")
             stop()
 
             say("Windows, %s: puerto ocupado por otro programa" % kind)
             port = busy_port()
             proc = launch(PORT=str(port))
-            seen = []
-            until(lambda: seen.append(windows_notice()) or seen[-1], "aparece un aviso", 60)
-            check(str(port) in seen[-1], "el aviso nombra el puerto: " + seen[-1][:90])
+            until(lambda: str(port) in windows_notice(str(port)), "aparece un aviso que nombra el puerto", 60)
             proc.wait(30)
 
             if not suffix:
