@@ -75,8 +75,10 @@
      ```
 
    - La imagen Docker sí queda publicada, con `latest`, al terminar el workflow.
-   - Si un paquete falla, se repite solo ese trabajo desde GitHub («Re-run
-     failed jobs»). El DMG también se puede lanzar a mano indicando el tag; no
+     Sus etiquetas no llevan la «v»: `neverred:X.Y.Z`. Las notas enlazan al
+     `CHANGELOG.md` de la propia etiqueta, no al de `main`.
+   - Si un paquete o una prueba falla por un problema del equipo de GitHub, se
+     repite solo ese trabajo desde GitHub («Re-run failed jobs»). El DMG también se puede lanzar a mano indicando el tag; no
      hay que moverlo.
    - Las versiones de PyInstaller y de Inno Setup están fijadas en
      `packaging-windows.yml`. Se suben a propósito, probando el instalador.

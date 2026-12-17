@@ -19,18 +19,17 @@ NeverRed is a lightweight personal accounting application with a web frontend, a
 
 ### Development status
 
-This version is in active development. Version 2.10.0, published on 2026-12-17, is the last published one. The native Apple app of the `swift` branch is paused since 2026-12-16 and is no longer the planned successor of this code:
+This version is in active development. Version 2.10.1, published on 2026-12-17, is the last published one. The native Apple app of the `swift` branch is paused since 2026-12-16 and is no longer the planned successor of this code:
 
-- `v2.10.1-development` holds small fixes made after 2.10.0. Its version has not been bumped and no further scope is approved.
-- The audit report of 2.10.0 is `~/Desktop/NeverRed/NeverRed-v2.10.0-audit.md`. Only two manual checks remain open: a VoiceOver review (`U-13`) and opening the exported CSV in Numbers and Excel (`D-54`). `W-08` is deferred.
+- No version is in progress. The next one needs an approved scope and its own `vX.Y.Z-development` branch, created from `main`.
+- The audit report of 2.10.0 is `~/Desktop/NeverRed/NeverRed-v2.10.0-audit.md`. Only two manual checks remain open: a VoiceOver review (`U-13`) and opening the exported CSV in Excel (`D-54`; Numbers is already verified). The release notes part of `W-08` is done since 2.10.1; the rest is deferred while `main` contains this version.
 - Do not postpone a fix because the native app already has it.
 - Any work outside the approved scope needs a new approval.
 
 ### Repository branches
 
-- `main`: this version (Python, web, Docker and packaging) with the full original history. It contains 2.10.0 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
-- `v2.10.1-development`: current work. It starts from `main` and is integrated into it.
-- `v2.10.0-development` and `v2.9.2-development`: work on those versions, already integrated into `main`.
+- `main`: this version (Python, web, Docker and packaging) with the full original history. It contains 2.10.1 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
+- `v2.10.1-development`, `v2.10.0-development` and `v2.9.2-development`: work on those versions, already integrated into `main`.
 - `swift`: the native app, paused. Do not work on it or delete it without approval. Never merge it into these branches, nor these branches into it.
 - `legacy`, `monitor`, `backend`, `frontend` and `deprecated` no longer exist. Do not recreate them.
 - `docs` (remote; older local copies may call it `gh-pages`): documentation website.
