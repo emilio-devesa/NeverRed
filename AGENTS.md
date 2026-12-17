@@ -19,7 +19,7 @@ NeverRed is a lightweight personal accounting application with a web frontend, a
 
 ### Development status
 
-This version is in active development. Version 2.10.1, published on 2026-12-17, is the last published one. The native Apple app of the `swift` branch is paused since 2026-12-16 and is no longer the planned successor of this code:
+This version is in active development. Version 2.10.2, published on 2026-12-17, is the last published one. The native Apple app of the `swift` branch is paused since 2026-12-16 and is no longer the planned successor of this code:
 
 - No version is in progress. The next one needs an approved scope and its own `vX.Y.Z-development` branch, created from `main`.
 - The audit report of 2.10.0 is `~/Desktop/NeverRed/NeverRed-v2.10.0-audit.md`. Only two manual checks remain open: a VoiceOver review (`U-13`) and opening the exported CSV in Excel (`D-54`; Numbers is already verified). The release notes part of `W-08` is done since 2.10.1; the rest is deferred while `main` contains this version.
@@ -28,8 +28,8 @@ This version is in active development. Version 2.10.1, published on 2026-12-17, 
 
 ### Repository branches
 
-- `main`: this version (Python, web, Docker and packaging) with the full original history. It contains 2.10.1 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
-- `v2.10.1-development`, `v2.10.0-development` and `v2.9.2-development`: work on those versions, already integrated into `main`.
+- `main`: this version (Python, web, Docker and packaging) with the full original history. It contains 2.10.2 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
+- `v2.10.2-development`, `v2.10.1-development`, `v2.10.0-development` and `v2.9.2-development`: work on those versions, already integrated into `main`.
 - `swift`: the native app, paused. Do not work on it or delete it without approval. Never merge it into these branches, nor these branches into it.
 - `legacy`, `monitor`, `backend`, `frontend` and `deprecated` no longer exist. Do not recreate them.
 - `docs` (remote; older local copies may call it `gh-pages`): documentation website.
@@ -67,7 +67,7 @@ Both versions can be installed on the same Mac and share the GitHub repository.
 - `sw.js`: PWA service worker and application cache.
 - `manifest.webmanifest`, `icon.svg`, `assets/`: PWA metadata and static assets.
 - `Dockerfile`, `compose.yaml`, `Caddyfile`, `.dockerignore`: container and TLS-proxy deployment.
-- `packaging/`: platform-specific launchers, installers, update mechanisms, signing public key and build scripts (`linux/`, `macos/`, `windows/`, `update-common.sh`, `update-dialog.py`, `release-key.pub`).
+- `packaging/`: platform-specific launchers, installers, update mechanisms, signing public key and build scripts (`linux/`, `macos/`, `windows/`, `update-common.sh`, `update-dialog.py`, `release-key.pub`). The macOS update dialog is native (`macos/update-dialog.js`). The app icons come from `icon.svg`: `macos/icon.js` draws the macOS one at build time, and `windows/make_icon.py` regenerates the committed `assets/icon.ico` on a Mac; do not edit it by hand.
 - `.github/workflows/`: CI, packaging (Linux, macOS, Windows) and release automation.
 - `docs/ops/`: redacted operational documentation (releases and telemetry procedures). The complete private versions are intentionally not in the repository.
 - `docs/` images: used by the README. The documentation website is in another branch (see "Repository branches"); inspect it before editing.

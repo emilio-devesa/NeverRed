@@ -1,5 +1,33 @@
 # NeverRed — Historial de cambios
 
+## v2.10.2 — el aviso de actualización se ve bien en todas las plataformas
+Versión de mantenimiento. No cambia la contabilidad, los datos, las exportaciones
+ni la interfaz.
+
+**Al actualizar desde la 2.10.1 en macOS** puede salir todavía el aviso antiguo,
+con letras raras en las notas: es el de la versión que tienes. «Instalar»
+funciona igual y desde esta versión ya se ve el nuevo.
+
+- **macOS:** el aviso de actualización es una ventana nativa del sistema. El de
+  antes usaba el Tk del Python de Apple, que en macOS recientes se cerraba de
+  golpe («Python se ha cerrado inesperadamente»), y el aviso de respaldo
+  mostraba las tildes rotas («Versi√≥n»).
+- **Linux:** sin `python3-tk`, el aviso sale con zenity o, en KDE, con kdialog.
+  Antes un `&` o un `<` en las notas estropeaban el de zenity, y sin zenity
+  solo había un mensaje en la consola.
+- **Windows:** si el aviso no se puede abrir, se pregunta con el cuadro de
+  mensajes de Windows. Antes contaba como «Más tarde» y no se veía nada.
+- **Notas en el aviso:** se muestran como texto limpio, sin los símbolos de
+  formato (`##`, `**`…), y la versión sin la «v» de la etiqueta.
+- **Iconos:** el de macOS ya no tiene esquinas blancas y tiene el tamaño de los
+  demás iconos del sistema. En Windows, el programa, el actualizador y el
+  instalador llevan por fin el icono de NeverRed.
+- **CI:** el aviso se abre de verdad en macOS, Linux y Windows en cada prueba, y
+  se comprueba que el icono de macOS es transparente.
+
+- **Tests:** backend 288, frontal 184 y selftest de Windows 42: **514 en
+  total**, todas en verde, más el recorrido en Chromium.
+
 ## v2.10.1 — limpieza tras actualizar en Windows y notas de la versión corregidas
 Versión de mantenimiento. No cambia la contabilidad, los datos, las exportaciones
 ni la interfaz.
