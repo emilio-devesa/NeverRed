@@ -19,17 +19,18 @@ NeverRed is a lightweight personal accounting application with a web frontend, a
 
 ### Development status
 
-This version is in active development. Version 2.9.2, published on 2026-12-16, is the last published one. The native Apple app of the `swift` branch is paused since 2026-12-16 and is no longer the planned successor of this code:
+This version is in active development. Version 2.10.0, published on 2026-12-17, is the last published one. The native Apple app of the `swift` branch is paused since 2026-12-16 and is no longer the planned successor of this code:
 
-- 2.10.0 is the version in progress. Its scope, approved on 2026-12-16, is the 29 findings still pending in the audit report `~/Desktop/NeverRed/NeverRed_v.2.9.2_audit.md`.
+- `v2.10.1-development` holds small fixes made after 2.10.0. Its version has not been bumped and no further scope is approved.
+- The audit report of 2.10.0 is `~/Desktop/NeverRed/NeverRed-v2.10.0-audit.md`. Only two manual checks remain open: a VoiceOver review (`U-13`) and opening the exported CSV in Numbers and Excel (`D-54`). `W-08` is deferred.
 - Do not postpone a fix because the native app already has it.
 - Any work outside the approved scope needs a new approval.
 
 ### Repository branches
 
-- `main`: this version (Python, web, Docker and packaging) with the full original history. It contains 2.9.2 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
-- `v2.10.0-development`: work on 2.10.0. It starts from `main` and is integrated into it.
-- `v2.9.2-development`: work on 2.9.2, already integrated into `main`.
+- `main`: this version (Python, web, Docker and packaging) with the full original history. It contains 2.10.0 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
+- `v2.10.1-development`: current work. It starts from `main` and is integrated into it.
+- `v2.10.0-development` and `v2.9.2-development`: work on those versions, already integrated into `main`.
 - `swift`: the native app, paused. Do not work on it or delete it without approval. Never merge it into these branches, nor these branches into it.
 - `legacy`, `monitor`, `backend`, `frontend` and `deprecated` no longer exist. Do not recreate them.
 - `docs` (remote; older local copies may call it `gh-pages`): documentation website.
@@ -44,7 +45,7 @@ Both versions can be installed on the same Mac and share the GitHub repository.
 - The updaters of this version read `releases/latest`. It must always be a release of this version, never a native one. Verify it after publishing anything in the repository.
 - The `v*` tags belong to this version and run its workflows. The native app uses `native-vX.Y.Z`.
 - The macOS app uses the bundle identifier `com.neverred.app` and stores its data in `~/Library/Application Support/NeverRed`. Do not change either of them, and never read, write or delete the data directory of the native app. Data moves only through export and import.
-- The native app sends telemetry to the same monitor, with the platforms `iOS` and `macOS`. The deployed monitor has recognized `iOS` since 2026-12-16, and so does this code since 2.9.2 (`D-65`); 2.9.1 does not. Deploying the monitor from a tree without that change would undo it.
+- The native app sends telemetry to the same monitor, with the platforms `iOS` and `macOS`. The deployed monitor has recognized `iOS` since 2026-12-16, and so does this code since 2.9.2 (`D-65`); 2.9.1 does not. The deployed monitor and relay run the 2.10.0 modules, which also protect approved keys (`S-29`) and validate the input (`S-30`). Deploying them from an older tree would undo it.
 
 ### Main components
 
@@ -339,7 +340,7 @@ python3 packaging/windows/selftest.py   # Windows package logic, runs on any OS
 sh -n packaging/macos/Launcher.sh       # syntax check of shell launchers/scripts
 ```
 
-CI currently uses Python 3.9 and 3.12, and Node.js 20 (22 for `e2e/e2e.mjs`). Check the actual workflow configuration before relying on these versions. The Windows installer, PyInstaller output, the real update swap and the AppImage require their target platform; do not claim to have validated them elsewhere.
+CI currently uses Python 3.9 and 3.12, and Node.js 20 (22 for `e2e/e2e.mjs`). Check the actual workflow configuration before relying on these versions. The Windows installer, PyInstaller output, the real update swap and the AppImage require their target platform; do not claim to have validated them elsewhere. `packaging/e2e_update.py` covers them in the `update-windows` and `update-linux` jobs of the CI. It installs and uninstalls NeverRed, so never run it on a computer in use.
 
 ### Testing approach
 
