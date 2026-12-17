@@ -49,11 +49,51 @@ verify_sig() { # $1=fichero $2=url-de-su-.sig — 0=válido, 1=rechazado
   return 1
 }
 
-# JSON de la última release → tag, URL del activo y URL de su .sig, notas.
-# $1 = sufijo del activo (.dmg o .AppImage). Lee el JSON por stdin.
+# JSON de la última release → tag, URL del activo y URL de su .sig, notas
+# en texto llano (sin Markdown). $1 = sufijo del activo (.dmg o .AppImage).
+# Lee el JSON por stdin. plain_notes es la misma que en update_run.py.
 release_eval() {
   RELEASE_SUFFIX="$1" python3 -c '
-import json, os, sys
+import json, os, re, sys
+
+def plain_notes(md, limit=1500):
+    """Notas de la release (Markdown) en texto llano para los diálogos."""
+    md = re.split(r"(?m)^##\s*Descargar", md.replace("\r\n", "\n").replace("\r", "\n"))[0]
+    out, joinable, code = [], False, False
+    for line in md.split("\n"):
+        s = line.strip()
+        if s.startswith("```"):
+            code, joinable = not code, False
+            continue
+        if not s:
+            if out and out[-1]:
+                out.append("")
+            joinable = False
+            continue
+        item = re.match(r"[-*+]\s+", s)
+        if code:
+            out.append(line.rstrip())
+        elif s.startswith("#"):
+            out += [s.lstrip("#").strip(), ""]
+            joinable = False
+        elif item:
+            out.append("\u2022 " + s[item.end():])
+            joinable = True
+        elif joinable:
+            out[-1] += " " + s
+        else:
+            out.append(s)
+            joinable = True
+    text = "\n".join(out).strip()
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"`([^`]*)`", r"\1", text).replace("**", "").replace("__", "")
+    text = re.sub(r"(?<![\w*])\*(\S[^*\n]*?)\*(?!\w)", r"\1", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    if len(text) > limit:
+        text = text[:limit].rsplit(" ", 1)[0].rstrip() + "\u2026"
+    return text
+
+
 try:
     rel = json.loads(sys.stdin.read())
 except Exception:
@@ -63,7 +103,7 @@ assets = [a.get("browser_download_url", "") for a in rel.get("assets", [])]
 suffix = os.environ.get("RELEASE_SUFFIX", "")
 asset = next((u for u in assets if u.endswith(suffix)), "")
 sig = next((u for u in assets if u.endswith(suffix + ".sig")), "")
-body = str(rel.get("body") or "")[:900]
+body = plain_notes(str(rel.get("body") or ""))
 print(tag)
 print(asset)
 print(sig)

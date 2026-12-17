@@ -104,8 +104,8 @@ class ActivoWindows(unittest.TestCase):
         self.assertTrue(asset.endswith("/NeverRed-windows-2.6.9.zip"))
         self.assertTrue(sig.endswith(".zip.sig"))
         self.assertNotIn("portable", asset)
-        self.assertIn("Notas", notes)
-        # el bloque de Descargar llega entero; lo recorta el diálogo (run_dialog_inline)
+        # Texto llano y sin el bloque de Descargar (plain_notes).
+        self.assertEqual(notes, "Notas")
 
     def test_para_portable(self):
         _, asset, sig, _ = update_run.release_eval(self._rel(), False)

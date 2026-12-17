@@ -168,6 +168,45 @@ def fetch_latest_release():
         return json.loads(r.read().decode("utf-8"))
 
 
+def plain_notes(md, limit=1500):
+    """Notas de la release (Markdown) en texto llano para los diálogos.
+    Misma función en update-common.sh: la prueba las compara."""
+    md = re.split(r"(?m)^##\s*Descargar", md.replace("\r\n", "\n").replace("\r", "\n"))[0]
+    out, joinable, code = [], False, False
+    for line in md.split("\n"):
+        s = line.strip()
+        if s.startswith("```"):
+            code, joinable = not code, False
+            continue
+        if not s:
+            if out and out[-1]:
+                out.append("")
+            joinable = False
+            continue
+        item = re.match(r"[-*+]\s+", s)
+        if code:
+            out.append(line.rstrip())
+        elif s.startswith("#"):
+            out += [s.lstrip("#").strip(), ""]
+            joinable = False
+        elif item:
+            out.append("\u2022 " + s[item.end():])
+            joinable = True
+        elif joinable:
+            out[-1] += " " + s
+        else:
+            out.append(s)
+            joinable = True
+    text = "\n".join(out).strip()
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"`([^`]*)`", r"\1", text).replace("**", "").replace("__", "")
+    text = re.sub(r"(?<![\w*])\*(\S[^*\n]*?)\*(?!\w)", r"\1", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    if len(text) > limit:
+        text = text[:limit].rsplit(" ", 1)[0].rstrip() + "\u2026"
+    return text
+
+
 def release_eval(rel, asset_hint_on_windows):
     """Selección del activo de la release.
     Con .exe instalado se busca el ZIP del exe (sin 'portable'); si corre la
@@ -190,7 +229,7 @@ def release_eval(rel, asset_hint_on_windows):
     if not asset:
         return tag, "", "", ""
     sig = pick(lambda n, u: u == asset + ".sig")
-    body = str(rel.get("body") or "")[:1200]
+    body = plain_notes(str(rel.get("body") or ""))
     return tag, asset, sig, body
 
 

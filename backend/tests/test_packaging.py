@@ -303,6 +303,51 @@ esac""")
         self.assertNotIn("Descargar", text)
 
 
+class PlainNotesTest(unittest.TestCase):
+    """Los diálogos muestran las notas en texto llano, no en Markdown.
+
+    La limpieza está dos veces (update-common.sh para macOS y Linux,
+    update_run.py para Windows): deben dar lo mismo.
+    """
+
+    MD = ("## Novedades en v9.9.9 — título\r\n"
+          "Párrafo partido\nen dos líneas con `código` y **negrita**.\n\n"
+          "- **Windows:** viñeta que sigue\n  en la línea siguiente.\n"
+          "* Otra con [enlace](https://x.invalid/a) y *énfasis*.\n\n"
+          "```bash\ndocker run x\n```\n"
+          "## Descargar 📥\n- **macOS**: baja el `.dmg`\n")
+    PLAIN = ("Novedades en v9.9.9 — título\n\n"
+             "Párrafo partido en dos líneas con código y negrita.\n\n"
+             "• Windows: viñeta que sigue en la línea siguiente.\n"
+             "• Otra con enlace y énfasis.\n\n"
+             "docker run x")
+
+    def _shell(self, body):
+        rel = json.dumps({"tag_name": "v9.9.9", "body": body,
+                          "assets": [{"browser_download_url": "https://x.invalid/a.dmg"}]})
+        out = subprocess.run(
+            ["sh", "-c", '. "$1" && release_eval .dmg', "sh",
+             str(ROOT / "packaging" / "update-common.sh")],
+            input=rel.encode("utf-8"), stdout=subprocess.PIPE, check=True).stdout
+        return out.decode("utf-8").split("\n", 3)[3].rstrip("\n")
+
+    def _windows(self):
+        sys.path.insert(0, str(ROOT / "packaging" / "windows"))
+        self.addCleanup(sys.path.remove, str(ROOT / "packaging" / "windows"))
+        import update_run
+        return update_run.plain_notes
+
+    def test_texto_llano_igual_en_todas_las_plataformas(self):
+        self.assertEqual(self._shell(self.MD), self.PLAIN)
+        self.assertEqual(self._windows()(self.MD), self.PLAIN)
+
+    def test_recorta_en_una_palabra(self):
+        largo = "palabra " * 400
+        for text in (self._shell(largo), self._windows()(largo)):
+            self.assertLessEqual(len(text), 1501)
+            self.assertTrue(text.endswith("palabra…"), text[-20:])
+
+
 class LauncherPortTest(unittest.TestCase):
     """D-77: en el puerto puede haber otro programa, no NeverRed.
 

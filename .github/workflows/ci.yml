@@ -119,7 +119,8 @@ jobs:
           done
 
   # El diálogo nativo de actualización de macOS se abre y responde (se
-  # cierra solo). Las demás plataformas lo prueban en sus jobs de update.
+  # cierra solo; las demás plataformas lo prueban en sus jobs de update), y
+  # el icono de la app se genera con fondo transparente.
   dialog-macos:
     runs-on: macos-15
     timeout-minutes: 10
@@ -130,6 +131,13 @@ jobs:
           printf '## Novedades\nVersión «v» & <b>\n' > notas.txt
           test "$(NEVERRED_DIALOG_TIMEOUT_MS=3000 osascript -l JavaScript \
             packaging/macos/update-dialog.js v2.10.2 notas.txt 2.10.1)" = later
+      - name: El icono tiene fondo transparente
+        run: |
+          osascript -l JavaScript packaging/macos/icon.js "$PWD/icon.svg" "$PWD/AppIcon.iconset"
+          iconutil -c icns AppIcon.iconset -o AppIcon.icns
+          test "$(osascript -l JavaScript -e "ObjC.import('Cocoa')
+            var r = \$.NSBitmapImageRep.imageRepWithContentsOfFile('$PWD/AppIcon.iconset/icon_512x512@2x.png')
+            r.colorAtXY(4, 4).alphaComponent + ' ' + r.colorAtXY(512, 512).alphaComponent")" = "0 1"
 
   # Paquetes de verdad: instalar, actualizar, fallar y volver atrás.
   update-linux:
