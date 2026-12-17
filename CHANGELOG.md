@@ -1,5 +1,26 @@
 # NeverRed — Historial de cambios
 
+## v2.11.0 — el monitor de telemetría se desarrolla aparte
+No cambia la contabilidad, los datos, las exportaciones, la interfaz ni lo que
+se envía con la telemetría.
+
+- **Monitor de telemetría:** el receptor (`telemetry_sink.py`) y su relay
+  independiente (`telemetry_relay.py`) salen de `main` y se desarrollan en la
+  rama `telemetry-monitor`, con su historial y sus pruebas. La app conserva
+  todo su lado: consentimiento, envío, firma Ed25519 y el relay integrado.
+- **Docker:** la imagen ya no incluye el monitor, que nunca se usaba desde
+  ella. Si alguien lo arrancaba desde la imagen, ahora debe hacerlo desde la
+  rama `telemetry-monitor`.
+- **Pruebas:** el envío de la app se prueba de punta a punta contra un receptor
+  de prueba con el mismo contrato que el monitor, que también comprueba la
+  firma. Las pruebas del propio monitor están en su rama.
+- **Documentación:** `docs/ops/telemetry.md` describe el lado de la app y remite
+  a `telemetry-monitor` para el panel, las copias y el despliegue.
+
+- **Tests:** backend 247, frontal 184 y selftest de Windows 42: **473 en
+  total**, todas en verde, más el recorrido en Chromium. Las 42 pruebas que
+  solo cubrían el monitor siguen en su rama, donde pasan.
+
 ## v2.10.2 — el aviso de actualización se ve bien en todas las plataformas
 Versión de mantenimiento. No cambia la contabilidad, los datos, las exportaciones
 ni la interfaz.
