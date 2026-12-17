@@ -30,7 +30,7 @@ This version is in active development. Version 2.10.2, published on 2026-12-17, 
 
 - `main`: this version (Python, web, Docker and packaging) with the full original history. It contains 2.10.2 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
 - `v2.10.2-development`, `v2.10.1-development`, `v2.10.0-development` and `v2.9.2-development`: work on those versions, already integrated into `main`.
-- `telemetry-monitor`: the telemetry monitor alone (`telemetry_sink.py`, `telemetry_relay.py`, the shared contract `telemetry_common.py` and `telemetry_forward.py`, and `docs/ops/telemetry.md`), with its own tests and README. Its history is the history of those files in `main`, filtered; it shares no commits with `main` and is never merged into it or the other way round. `main` still contains the monitor until an approved change removes it: until then, apply every change to those files in both branches and keep them identical. The tests that need the app and the monitor together stay in `main`.
+- `telemetry-monitor`: the telemetry monitor alone (`telemetry_sink.py`, `telemetry_relay.py`, the shared contract `telemetry_common.py` and `telemetry_forward.py`, and `docs/ops/telemetry.md`), with its own tests and README. Its history is the history of those files in `main`, filtered; it shares no commits with `main` and is never merged into it or the other way round. Since 2.11.0 `main` no longer contains the monitor or the standalone relay. The contract files must stay identical in both branches: apply every change to them in both. The app side of telemetry is tested in `main` against `backend/tests/fake_receiver.py`, which follows the contract of the monitor; keep it in step with the monitor.
 - `swift`: the native app, paused. Do not work on it or delete it without approval. Never merge it into these branches, nor these branches into it.
 - `legacy`, `monitor`, `backend`, `frontend` and `deprecated` no longer exist. Do not recreate them.
 - `docs` (remote; older local copies may call it `gh-pages`): documentation website.
@@ -45,7 +45,7 @@ Both versions can be installed on the same Mac and share the GitHub repository.
 - The updaters of this version read `releases/latest`. It must always be a release of this version, never a native one. Verify it after publishing anything in the repository.
 - The `v*` tags belong to this version and run its workflows. The native app uses `native-vX.Y.Z`.
 - The macOS app uses the bundle identifier `com.neverred.app` and stores its data in `~/Library/Application Support/NeverRed`. Do not change either of them, and never read, write or delete the data directory of the native app. Data moves only through export and import.
-- The native app sends telemetry to the same monitor, with the platforms `iOS` and `macOS`. The deployed monitor has recognized `iOS` since 2026-12-16, and so does this code since 2.9.2 (`D-65`); 2.9.1 does not. The deployed monitor and relay run the 2.10.0 modules, which also protect approved keys (`S-29`) and validate the input (`S-30`). Deploying them from an older tree would undo it.
+- The native app sends telemetry to the same monitor, with the platforms `iOS` and `macOS`. The deployed monitor has recognized `iOS` since 2026-12-16, and so does this code since 2.9.2 (`D-65`); 2.9.1 does not. The deployed monitor and relay run the 2.10.0 modules, which also protect approved keys (`S-29`) and validate the input (`S-30`). Deploy them only from `telemetry-monitor`; deploying them from an older tree would undo it.
 
 ### Main components
 
@@ -61,7 +61,7 @@ Both versions can be installed on the same Mac and share the GitHub repository.
 - `backend/market.py`: market data integration and caching.
 - `backend/static.py`: static file serving, compression and caching headers.
 - `backend/backup.py`: database backups and retention.
-- `backend/telemetry*.py`: telemetry common contract, storage, forwarding (Ed25519 pairing), relay and sink/monitor.
+- `backend/telemetry*.py`, `backend/routes_telemetry.py`: telemetry common contract, storage, forwarding (Ed25519 pairing) and the relay inside the app. The monitor (`telemetry_sink.py`) and the standalone relay (`telemetry_relay.py`) live in the `telemetry-monitor` branch.
 - `backend/seed_demo.py`: demo data seeder (development only).
 - `backend/tests/`: Python backend and integration tests.
 - `frontend/tests/`: Node.js tests (ESM, `.mjs`) for frontend logic, shell, market, simulators and service worker behavior.
@@ -479,7 +479,7 @@ Real user databases must never be used as disposable test environments. Use isol
 - Preserve telemetry consent and data minimization requirements. The app must send nothing when no telemetry destination is configured.
 - Never collect accounting data, personal information or user content through telemetry unless explicitly approved.
 - Telemetry is off by default and opt-in. Without consent, the app must not contact the receiver at all, not even to register the installation.
-- Only the closed event catalog of `backend/telemetry_common.py` is allowed. Changing it requires approval and a matching change in the monitor.
+- Only the closed event catalog of `backend/telemetry_common.py` is allowed. Changing it requires approval and a matching change in the monitor (`telemetry-monitor` branch).
 - Show the real consent and sending state. Never report success without checking the response.
 - Values embedded in the packages are not secret. Never ship tokens or keys that must remain private.
 - Review dependencies and supply-chain risks before introducing new packages. Do not add dependencies without explaining why they are necessary and considering their maintenance and security implications.
