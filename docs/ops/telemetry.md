@@ -78,8 +78,27 @@ creciente.
 python3 backend/telemetry_sink.py --host 127.0.0.1 --port 8140
 ```
 
-El dashboard muestra totales, picos por día/hora, funciones, versiones,
-plataformas, fallos medios e instalaciones pendientes/aprobadas/vetadas. Los
+El dashboard muestra totales, picos por día/hora, uso por día del mes y por
+hora, funciones, versiones, plataformas, fallos medios e instalaciones
+pendientes/aprobadas/vetadas.
+
+La ficha «Uso por día del mes y por hora (UTC)» (desde el panel 2.12.0) dibuja
+cuadros de gris a verde, como el gráfico de contribuciones de GitHub: 31 por día
+del mes y 24 por hora, cada uno dos veces, por instalaciones activas y por suma
+de eventos. Usa solo lo que ya se recibe (fecha y hora UTC de cada agregado),
+así que incluye el historial y la app no envía nada nuevo.
+
+- Es acumulado, desde el primer día con datos hasta el último.
+- Una instalación activa cuenta una vez por día (u hora) en que usó la app.
+- Cada día del mes es la media de las veces que existió en ese periodo: el 31
+  solo está en siete meses y el 29 de febrero, en los bisiestos. Un día que no
+  existió en el periodo sale con borde discontinuo, distinto de «sin uso».
+- Niveles: gris sin actividad; cuatro verdes por cuartiles de los valores no
+  nulos, y el máximo siempre en el verde más intenso.
+- El día y la hora son UTC: un uso a las 00:30 de España cuenta en el día
+  anterior.
+- Cada cuadro tiene el valor exacto al pasar el ratón, y «Ver los valores»
+  abre la tabla. Los
 totales se agregan en SQL y el listado de instalaciones se limita a las 100
 más recientes (el encabezado muestra el total real). Las fichas de datos son
 `<details>` nativos: se pliegan con ratón o teclado y no necesitan JavaScript.
@@ -107,7 +126,7 @@ loopback y `Origin`/`Referer` propio si el navegador los envía.
 {
   "format": "neverred-sink",
   "format_version": 1,
-  "panel_version": "2.11.0",
+  "panel_version": "2.12.0",
   "exported_at": "2026-12-14T18:30:00Z",
   "counts": {"batches": 1, "identities": 1, "stats": 1},
   "batches": [{"install_id": "...", "day": "2026-12-13", "hour": "10",

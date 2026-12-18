@@ -14,6 +14,7 @@ En cada beta, configura:
 
 Panel: http://localhost:8140/ (totales, picos, tartas y medias de reintentos).
 """
+import datetime
 import hmac
 import json
 import math
@@ -227,7 +228,7 @@ DASHBOARD_MAX_IDENTITIES = 100
 # Versión del panel local. Se sube con la release (VERSION en config.py), pero
 # vive aquí porque el monitor se despliega copiando solo este módulo y
 # telemetry_common.py, sin config.py.
-PANEL_VERSION = "2.11.0"
+PANEL_VERSION = "2.12.0"
 # Copia de seguridad del monitor (fase 3 de 2.9.1). El número de formato se
 # sube solo si cambia el contrato del JSON de forma incompatible.
 EXPORT_FORMAT = "neverred-sink"
@@ -271,6 +272,205 @@ def pie_svg(pairs, size=180):
         % (PALETTE[i % len(PALETTE)], _esc(lab), v, 100 * v / total)
         for i, (lab, v) in enumerate(pairs))
     return "\n".join(out) + "<ul>%s</ul>" % legend
+
+
+# ---------------- Uso por día del mes y por hora (UTC) ----------------
+# Cuadros de gris a verde, como el gráfico de contribuciones de GitHub: gris
+# sin actividad y cuatro verdes por cuartiles de los valores no nulos. Son los
+# tonos del tema oscuro de GitHub; el gris es el de sus bordes, algo más claro
+# que el fondo del panel. La luminosidad (OKLab) sube en cada nivel:
+# 26,7 · 34,4 · 46,8 · 63,7 · 76,2.
+HEAT_COLORS = ("#21262d", "#0e4429", "#006d32", "#26a641", "#39d353")
+HEAT_EMPTY = "#2a3340"  # borde de un día que no existió en el periodo
+
+
+def heat_levels(values):
+    """Nivel 0–4 de cada valor (None se conserva: no hay dato posible).
+
+    0 es «sin actividad». Los demás se reparten por cuartiles de los valores
+    no nulos, como en GitHub, que los calcula sobre los datos de cada perfil.
+    El máximo lleva siempre el verde más intenso: con pocos datos los
+    cuartiles coinciden y, sin esa regla, un único día activo saldría con el
+    verde más pálido.
+    """
+    nonzero = sorted(v for v in values if v)
+    if not nonzero:
+        return [None if v is None else 0 for v in values]
+    n = len(nonzero)
+    cuts = [nonzero[max(0, math.ceil(p * n) - 1)] for p in (0.25, 0.5, 0.75)]
+    top = nonzero[-1]
+    levels = []
+    for v in values:
+        if v is None:
+            levels.append(None)
+        elif not v:
+            levels.append(0)
+        elif v >= top:
+            levels.append(4)
+        else:
+            levels.append(1 + sum(1 for c in cuts if v > c))
+    return levels
+
+
+def _month_days(year, month):
+    if month == 12:
+        return 31
+    return (datetime.date(year, month + 1, 1) - datetime.date(year, month, 1)).days
+
+
+def month_day_activity(con):
+    """Uso acumulado por día del mes (1–31), en fecha UTC.
+
+    Cada día del mes se divide entre las veces que existió en el periodo con
+    datos (del primer al último día recibido): el 31 solo está en siete meses
+    y el 29 de febrero, en los bisiestos; sumar sin más los penalizaría.
+    Devuelve 31 dicts con `months` (veces que existió), `installs`
+    (instalaciones activas, sumadas día a día) y `events` (suma de eventos).
+    """
+    rows = con.execute("SELECT day, COUNT(DISTINCT install_id), SUM(count)"
+                       " FROM sink_batches GROUP BY day").fetchall()
+    out = [{"day": d, "months": 0, "installs": 0, "events": 0} for d in range(1, 32)]
+    if not rows:
+        return out
+    dates = sorted(datetime.date(int(r[0][:4]), int(r[0][5:7]), int(r[0][8:]))
+                   for r in rows)
+    first, last = dates[0], dates[-1]
+    year, month = first.year, first.month
+    while (year, month) <= (last.year, last.month):
+        start = first.day if (year, month) == (first.year, first.month) else 1
+        end = _month_days(year, month)
+        if (year, month) == (last.year, last.month):
+            end = last.day
+        for d in range(start, end + 1):
+            out[d - 1]["months"] += 1
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    for day, installs, events in rows:
+        cell = out[int(day[8:]) - 1]
+        cell["installs"] += installs
+        cell["events"] += events or 0
+    return out
+
+
+def hour_activity(con):
+    """Uso acumulado por hora UTC (0–23): instalaciones activas, sumadas día
+    a día, y eventos."""
+    out = [{"hour": h, "installs": 0, "events": 0} for h in range(24)]
+    for hour, installs, events in con.execute(
+            "SELECT hour, COUNT(*), SUM(n) FROM (SELECT hour, day, install_id,"
+            " SUM(count) AS n FROM sink_batches GROUP BY hour, day, install_id)"
+            " GROUP BY hour"):
+        out[int(hour)]["installs"] = installs
+        out[int(hour)]["events"] = events or 0
+    return out
+
+
+def _num(v):
+    """Número en español: entero tal cual y, si no, un decimal con coma."""
+    if v == int(v):
+        return "%d" % v
+    return ("%.1f" % v).replace(".", ",")
+
+
+def heat_svg(cells, label, labeled):
+    """Fila de cuadros. `cells` = [(texto del eje, valor o None, título)]."""
+    size, gap, top = 16, 4, 0
+    width = len(cells) * (size + gap) - gap
+    levels = heat_levels([v for _, v, _ in cells])
+    out = ["<svg class=heatmap width=%d height=%d viewBox='0 0 %d %d' role=img"
+           " aria-label='%s'>" % (width, size + 16, width, size + 16, _esc(label))]
+    for i, ((axis, _value, title), level) in enumerate(zip(cells, levels)):
+        x = i * (size + gap)
+        if level is None:
+            out.append("<rect x=%.1f y=%.1f width=%d height=%d rx=3 fill='none'"
+                       " stroke='%s' stroke-dasharray='2 2'><title>%s</title></rect>"
+                       % (x + .5, top + .5, size - 1, size - 1, HEAT_EMPTY, _esc(title)))
+        else:
+            out.append("<rect x=%d y=%d width=%d height=%d rx=3 fill='%s'"
+                       " data-level=%d><title>%s</title></rect>"
+                       % (x, top, size, size, HEAT_COLORS[level], level, _esc(title)))
+        if axis in labeled:
+            out.append("<text x=%.1f y=%d text-anchor=middle>%s</text>"
+                       % (x + size / 2, top + size + 13, _esc(axis)))
+    out.append("</svg>")
+    return "".join(out)
+
+
+def activity_section_body(days, hours):
+    """Cuerpo de la ficha de uso: cuatro filas de cuadros, leyenda y tabla."""
+    if not any(c["installs"] for c in hours):
+        return "<p class=muted>Sin datos todavía.</p>"
+
+    def avg(c, key):
+        return c[key] / c["months"] if c["months"] else None
+
+    def peak(cells, key):
+        best = max(cells, key=lambda c: (c[1] or 0))
+        return best if best[1] else None
+
+    figures = []
+    specs = (
+        ("Día del mes · instalaciones activas", "installs", "instalaciones activas"),
+        ("Día del mes · eventos", "events", "eventos"),
+    )
+    for title, key, noun in specs:
+        cells = []
+        for c in days:
+            v = avg(c, key)
+            if v is None:
+                tip = "Día %d: no hubo ningún día %d en el periodo" % (c["day"], c["day"])
+            else:
+                tip = ("Día %d: %s %s de media (%s en %d %s)"
+                       % (c["day"], _num(round(v, 1)), noun, _num(c[key]),
+                          c["months"], "mes" if c["months"] == 1 else "meses"))
+            cells.append((str(c["day"]), v, tip))
+        best = peak(cells, key)
+        summary = ("Más uso: día %s, con %s de media." % (best[0], _num(round(best[1], 1)))
+                   if best else "Sin actividad.")
+        figures.append((title, cells, {"1", "5", "10", "15", "20", "25", "31"}, summary))
+    specs = (
+        ("Hora del día (UTC) · instalaciones activas", "installs", "instalaciones activas"),
+        ("Hora del día (UTC) · eventos", "events", "eventos"),
+    )
+    for title, key, noun in specs:
+        cells = [("%d" % c["hour"], c[key],
+                  "%02d:00–%02d:59 UTC: %s %s" % (c["hour"], c["hour"], _num(c[key]), noun))
+                 for c in hours]
+        best = peak(cells, key)
+        summary = ("Más uso: de %02d:00 a %02d:59 UTC, con %s."
+                   % (int(best[0]), int(best[0]), _num(best[1])) if best else "Sin actividad.")
+        figures.append((title, cells, {"0", "6", "12", "18", "23"}, summary))
+
+    parts = []
+    for title, cells, labeled, summary in figures:
+        parts.append("<figure class=heat><figcaption>%s</figcaption>%s"
+                     "<p class='muted peak'>%s</p></figure>"
+                     % (_esc(title), heat_svg(cells, "%s. %s" % (title, summary), labeled),
+                        _esc(summary)))
+    legend = ("<p class='legend muted'>Menos %s Más%s</p>"
+              % ("".join("<i style='background:%s'></i>" % c for c in HEAT_COLORS),
+                 " · <i class=none></i> ese día no existió en el periodo"
+                 if any(c["months"] == 0 for c in days) else ""))
+    day_rows = "".join(
+        "<tr><td>%d</td><td>%s</td><td>%s</td><td>%d</td></tr>"
+        % (c["day"],
+           "—" if not c["months"] else _num(round(c["installs"] / c["months"], 1)),
+           "—" if not c["months"] else _num(round(c["events"] / c["months"], 1)),
+           c["months"]) for c in days)
+    hour_rows = "".join(
+        "<tr><td>%02d</td><td>%d</td><td>%d</td></tr>"
+        % (c["hour"], c["installs"], c["events"]) for c in hours)
+    tables = ("<details class=heatdata><summary>Ver los valores</summary>"
+              "<div class=cols><table><caption>Por día del mes (media)</caption>"
+              "<tr><th>Día</th><th>Instalaciones</th><th>Eventos</th><th>Meses</th></tr>"
+              "%s</table><table><caption>Por hora UTC (total)</caption>"
+              "<tr><th>Hora</th><th>Instalaciones</th><th>Eventos</th></tr>%s</table>"
+              "</div></details>" % (day_rows, hour_rows))
+    note = ("<p class='muted heatnote'>Acumulado de todos los datos recibidos, en fecha y hora "
+            "UTC. Una instalación activa cuenta una vez por cada día (u hora) en "
+            "que usó la app; los eventos suman todo lo que hizo. Cada día del mes "
+            "es la media de los meses en que existió: así el 29, el 30 y el 31 "
+            "no salen perdiendo.</p>")
+    return "".join(parts) + legend + note + tables
 
 
 # Orden de los listados: servidor, sin JS. El porcentaje se calcula dentro de
@@ -871,6 +1071,7 @@ class Handler(BaseHTTPRequestHandler):
         identities = con.execute("SELECT install_id, pubkey, status, updated_at"
                                  " FROM sink_identities ORDER BY updated_at DESC LIMIT ?",
                                  (DASHBOARD_MAX_IDENTITIES,)).fetchall()
+        days, hours = month_day_activity(con), hour_activity(con)
         con.close()
         sends, fails = stats[0], stats[1]
         mean = (fails / sends) if sends else 0
@@ -1069,6 +1270,19 @@ form.importform{display:block;margin-top:1em}
 .row .pct{text-align:right;color:var(--muted)}
 .bar{display:block;height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}
 .bar i{display:block;height:100%%;border-radius:4px}
+figure.heat{margin:0 0 1.1em}
+figure.heat figcaption{font-size:.88em;margin-bottom:.45em}
+svg.heatmap{display:block;max-width:100%%;height:auto}
+svg.heatmap text{fill:var(--muted);font-size:10px;font-family:inherit}
+figure.heat .peak{margin:.2em 0 0;font-size:.8em}
+.heatnote{font-size:.85em}
+.legend{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:.8em}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px}
+.legend i.none{border:1px dashed #2a3340}
+details.heatdata summary{cursor:pointer;color:var(--muted);font-size:.85em}
+details.heatdata table{border-collapse:collapse;font-size:.8em;margin-top:.6em;font-variant-numeric:tabular-nums}
+details.heatdata caption{text-align:left;color:var(--muted);padding-bottom:.3em}
+details.heatdata th,details.heatdata td{padding:.15em .7em;text-align:right;border-bottom:1px solid var(--line)}
 footer{margin-top:2em;color:var(--muted);font-size:.8em}
 </style></head><body>
 <header><h1>📊 Telemetría beta</h1>
@@ -1079,7 +1293,7 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
 <div class=card><h3>%d</h3><p>pico en una hora%s</p></div>
 <div class=card><h3>%.2f</h3><p>fallos medios por envío · %d envíos, %d fallos</p></div>
 </div>
-%s%s%s%s%s
+%s%s%s%s%s%s
 <footer>NeverRed · panel v%s · la telemetría beta solo contiene conteos por (instalación, día, hora, evento). Sin importes, textos ni identificadores.</footer>
 </body></html>""" % (
             now_s, users,
@@ -1088,6 +1302,8 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
             peak_hour[2] if peak_hour else 0,
             " · %s %sh" % (_esc(peak_hour[0]), _esc(peak_hour[1])) if peak_hour else "",
             mean, sends, fails,
+            block("Uso por día del mes y por hora (UTC)", "acumulado",
+                  activity_section_body(days, hours)),
             section("Funciones más empleadas",
                     [(r[0], r[1]) for r in by_event], "sort_event"),
             section("Versiones", [(r[0] or "?", r[1]) for r in by_version],
