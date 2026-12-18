@@ -393,6 +393,30 @@ class SecretboxTest(unittest.TestCase):
             os.rmdir(tmp)
 
 
+    def test_fichero_fuera_del_repositorio(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            env = dict(os.environ)
+            env.pop("NEVERRED_SECRET_KEY")
+            env["NEVERRED_SECRET_KEY_FILE"] = os.path.join(tmp, "secret.key")
+            db_dir = os.path.join(tmp, "datos")
+            with mock.patch.dict(os.environ, env, clear=True), \
+                    mock.patch.object(secretbox, "DB_PATH", os.path.join(db_dir, "neverred.db")):
+                secretbox.reset()
+                token = secretbox.encrypt("ABCDEFGH12345678")
+                self.assertEqual(os.listdir(tmp), ["secret.key"], "se creó junto a la BD")
+                secretbox.reset()
+                self.assertEqual(secretbox.decrypt(token), "ABCDEFGH12345678")
+                # Carpeta inexistente: error claro, no una clave en otro sitio.
+                os.environ["NEVERRED_SECRET_KEY_FILE"] = os.path.join(tmp, "no-existe", "k")
+                secretbox.reset()
+                with self.assertRaises(SystemExit):
+                    secretbox.encrypt("x")
+        finally:
+            os.remove(os.path.join(tmp, "secret.key"))
+            os.rmdir(tmp)
+
+
 class ClaveMercadoTest(Base):
     def test_se_guarda_cifrada_y_se_usa_en_claro(self):
         self.make_user("mercado@t.local")

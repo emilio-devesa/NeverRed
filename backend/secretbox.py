@@ -2,8 +2,9 @@
 Alpha Vantage de cada usuario.
 
 La clave del servidor vive fuera de la BD: en NEVERRED_SECRET_KEY o, si no
-está, en el fichero `secret.key` (600) junto a la BD, que se crea la primera
-vez. Quien se lleve solo la BD (o una copia de seguridad) no puede leer los
+está, en un fichero (600) que se crea la primera vez: el que indique
+NEVERRED_SECRET_KEY_FILE o, por defecto, `secret.key` junto a la BD. En
+desarrollo conviene sacarlo del repositorio con NEVERRED_SECRET_KEY_FILE. Quien se lleve solo la BD (o una copia de seguridad) no puede leer los
 secretos. No protege frente a quien controle el servidor: eso llegará con el
 cifrado de extremo a extremo (3.0.0).
 
@@ -30,6 +31,9 @@ _keys = None  # (clave de cifrado, clave de autenticación)
 
 
 def key_path():
+    path = os.environ.get("NEVERRED_SECRET_KEY_FILE", "").strip()
+    if path:
+        return os.path.abspath(os.path.expanduser(path))
     return os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), "secret.key")
 
 
@@ -56,6 +60,8 @@ def _master():
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError:
         return _master()
+    except OSError as e:  # p. ej., la carpeta de NEVERRED_SECRET_KEY_FILE no existe
+        raise SystemExit("[neverred] No se pudo crear %s: %s" % (path, e.strerror))
     with os.fdopen(fd, "w") as f:
         f.write(key.hex() + "\n")
     return key

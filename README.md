@@ -210,8 +210,8 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   sincronización incremental (mejora futura, no incluida).
 - **Clave de Alpha Vantage**: se guarda cifrada en `market_keys`, con una clave
   del servidor que vive fuera de la BD: `NEVERRED_SECRET_KEY` (32 caracteres o
-  más) o, si no existe, el fichero `secret.key` (`0600`) junto a la BD, que se
-  crea al arrancar. Quien tenga solo la BD o una copia de seguridad no puede
+  más) o, si no existe, el fichero `secret.key` (`0600`) junto a la BD, o donde
+  diga `NEVERRED_SECRET_KEY_FILE`, que se crea la primera vez que hace falta. Quien tenga solo la BD o una copia de seguridad no puede
   leerla. Guarda `secret.key` aparte de las copias: si se pierde, cada usuario
   tiene que volver a escribir su clave (el libro no se ve afectado). Si defines `NEVERRED_ALPHA_VANTAGE_KEY`, el
   servidor la usa como respaldo para los usuarios que no han guardado la suya:
@@ -481,7 +481,8 @@ docker compose up -d --build
 |---|---|---|
 | `NEVERRED_SMTP_PORT`, `NEVERRED_SMTP_USER`, `NEVERRED_SMTP_PASS`, `NEVERRED_SMTP_FROM` | `587`, —, —, `neverred@localhost` | Correo de recuperación, junto con `NEVERRED_SMTP_HOST` |
 | `NEVERRED_RESET_TTL` | `3600` | Segundos que vale el enlace de recuperación |
-| `NEVERRED_SECRET_KEY` | — | Clave para cifrar las claves de Alpha Vantage en la BD (32 caracteres o más). Sin ella se usa `secret.key` junto a la BD |
+| `NEVERRED_SECRET_KEY` | — | Clave para cifrar las claves de Alpha Vantage en la BD (32 caracteres o más). Sin ella se usa el fichero de `NEVERRED_SECRET_KEY_FILE` |
+| `NEVERRED_SECRET_KEY_FILE` | `secret.key` junto a la BD | Fichero de esa clave (se crea con `0600` si no existe; su carpeta debe existir). Úsalo para guardarla fuera del repositorio o del volumen de las copias |
 | `NEVERRED_BACKUP_DIR` | — | Carpeta donde el servidor hace una copia de la BD al día y conserva las 14 últimas. Mejor fuera del volumen o el disco de la BD |
 | `NEVERRED_RATE_WINDOW` | `600` | Segundos de la ventana de `NEVERRED_RATE_MAX` |
 | `NEVERRED_RATE_MAX_KEYS` | `10000` | Direcciones que se recuerdan a la vez |
