@@ -196,10 +196,12 @@ def verify_envelope(pubkey, install_id, canonical, signature):
 
 
 def _store_aggregates(con, body, now):
-    """Guarda un lote validado. Devuelve nº de grupos."""
+    """Guarda un lote validado. Devuelve nº de grupos guardados: los eventos
+    que este monitor no conoce (de una app más nueva) se descartan."""
     version = str(body.get("version") or "")[:16]
     platform = _norm_platform(body.get("platform") or "")
-    for a in body["aggregates"]:
+    known = _tc.known_aggregates(body["aggregates"])
+    for a in known:
         con.execute(
             "INSERT INTO sink_batches (install_id, day, hour, event, count,"
             " version, platform, updated_at) VALUES (?,?,?,?,?,?,?,?) "
@@ -218,7 +220,7 @@ def _store_aggregates(con, body, now):
         (body["install_id"], stats.get("total_sends", 0),
          stats.get("total_fails", 0), version, now))
     con.commit()
-    return len(body["aggregates"])
+    return len(known)
 
 
 # Tartas: ocho tonos por tema, en este orden, validados para daltonismo con
@@ -681,8 +683,8 @@ def month_day_activity(con):
     Devuelve 31 dicts con `months` (veces que existió), `installs`
     (instalaciones activas, sumadas día a día) y `events` (suma de eventos).
     """
-    rows = con.execute("SELECT day, COUNT(DISTINCT install_id), SUM(count)"
-                       " FROM sink_batches GROUP BY day").fetchall()
+    rows = con.execute("SELECT day, COUNT(DISTINCT install_id), " + USAGE_COUNT
+                       + " FROM sink_batches GROUP BY day").fetchall()
     out = [{"day": d, "months": 0, "installs": 0, "events": 0} for d in range(1, 32)]
     if not rows:
         return out
@@ -711,7 +713,7 @@ def hour_activity(con):
     out = [{"hour": h, "installs": 0, "events": 0} for h in range(24)]
     for hour, installs, events in con.execute(
             "SELECT hour, COUNT(*), SUM(n) FROM (SELECT hour, day, install_id,"
-            " SUM(count) AS n FROM sink_batches GROUP BY hour, day, install_id)"
+            " " + USAGE_COUNT + " AS n FROM sink_batches GROUP BY hour, day, install_id)"
             " GROUP BY hour"):
         out[int(hour)]["installs"] = installs
         out[int(hour)]["events"] = events or 0
@@ -1179,6 +1181,19 @@ def _between(start, end):
     return " day BETWEEN ? AND ? ", (start.isoformat(), end.isoformat())
 
 
+# Eventos de 2.13.0 que no son funciones que use la persona (guardados,
+# errores, tiempos, modo, sistema, libro, hitos, demo): no suman en «eventos»
+# ni en las funciones, para que la 2.13.0 se compare con las anteriores.
+FEATURES_2_13 = frozenset(("simulador_prestamo", "simulador_rendimiento",
+                           "mercado_consultado", "informe_exportado_csv", "filtro_usado",
+                           "cuenta_archivada", "recurrente_configurado"))
+SYSTEM_EVENTS = frozenset(_tc.TELEMETRY_EVENTS_2_13) - FEATURES_2_13
+# Los nombres son del catálogo (EVENT_NAME_RE): se pueden escribir en el SQL.
+USAGE_SQL = " event NOT IN (%s) " % ",".join("'%s'" % e for e in sorted(SYSTEM_EVENTS))
+USAGE_COUNT = "SUM(CASE WHEN%sTHEN count ELSE 0 END)" % USAGE_SQL
+SINCE_2_13 = "2.13.0"
+
+
 def version_key(version):
     """Orden de versiones: 2.10.0 > 2.9.2; lo que no es X.Y.Z va al final."""
     parts = str(version or "").split(".")
@@ -1191,7 +1206,7 @@ def summary_kpis(con, start, end):
     """Cifras de cabecera de un periodo."""
     where, args = _between(start, end)
     active, events = con.execute(
-        "SELECT COUNT(DISTINCT install_id), COALESCE(SUM(count), 0) FROM sink_batches"
+        "SELECT COUNT(DISTINCT install_id), COALESCE(" + USAGE_COUNT + ", 0) FROM sink_batches"
         " WHERE" + where, args).fetchone()
     new = con.execute(
         "SELECT COUNT(*) FROM (SELECT MIN(day) AS f FROM sink_batches GROUP BY install_id)"
@@ -1211,7 +1226,7 @@ def daily_series(con, start, end):
     """[(fecha, activas, eventos, nuevas)] de cada día del periodo, con ceros."""
     where, args = _between(start, end)
     rows = {r[0]: (r[1], r[2]) for r in con.execute(
-        "SELECT day, COUNT(DISTINCT install_id), SUM(count) FROM sink_batches"
+        "SELECT day, COUNT(DISTINCT install_id), " + USAGE_COUNT + " FROM sink_batches"
         " WHERE" + where + "GROUP BY day", args)}
     new = dict(con.execute(
         "SELECT f, COUNT(*) FROM (SELECT MIN(day) AS f FROM sink_batches GROUP BY install_id)"
@@ -1292,15 +1307,32 @@ def funnel(con):
     return steps, median
 
 
+def active_since(con, start, end, since):
+    """Instalaciones activas en el periodo con una versión igual o posterior."""
+    where, args = _between(start, end)
+    floor = version_key(since)
+    return {iid for iid, v in con.execute(
+        "SELECT DISTINCT install_id, version FROM sink_batches WHERE" + where, args)
+        if version_key(v) >= floor}
+
+
 def feature_reach(con, start, end):
-    """[(evento, instalaciones que lo usaron)] y las activas del periodo."""
+    """[(evento, instalaciones que lo usaron, base)] y las activas del periodo.
+    La base de una función nueva son las activas que ya tienen su versión."""
     where, args = _between(start, end)
     rows = con.execute(
         "SELECT event, COUNT(DISTINCT install_id) FROM sink_batches WHERE" + where
-        + "GROUP BY event ORDER BY 2 DESC, 1", args).fetchall()
+        + "AND" + USAGE_SQL + "GROUP BY event ORDER BY 2 DESC, 1", args).fetchall()
     active = con.execute("SELECT COUNT(DISTINCT install_id) FROM sink_batches WHERE"
                          + where, args).fetchone()[0]
-    return [(r[0], r[1]) for r in rows], active
+    newer = {}
+    out = []
+    for event, n in rows:
+        since = _tc.TELEMETRY_SINCE.get(event)
+        if since and since not in newer:
+            newer[since] = len(active_since(con, start, end, since))
+        out.append((event, n, newer[since] if since else active))
+    return out, active
 
 
 def usage_quality(con, start, end):
@@ -1325,10 +1357,161 @@ def usage_quality(con, start, end):
             "exporters": exporters / active if active else None}
 
 
+# ---------------- Métricas de 2.13.0 ----------------
+SAVE_OK = ("guardado_rapido", "guardado_medio", "guardado_lento")
+SAVE_ERRORS = (("guardado_error_red", "de red"), ("guardado_error_servidor", "del servidor"),
+               ("guardado_rechazado", "rechazados"))
+LOAD_BUCKETS = (("carga_rapida", "menos de 1 s"), ("carga_media", "de 1 a 3 s"),
+                ("carga_lenta", "más de 3 s"))
+SAVE_BUCKETS = (("guardado_rapido", "menos de 0,5 s"), ("guardado_medio", "de 0,5 a 2 s"),
+                ("guardado_lento", "más de 2 s"))
+MODE_LABELS = (("modo_escritorio", "Escritorio"), ("modo_docker", "Docker"),
+               ("modo_servidor", "Servidor (Python)"))
+BOOK_LABELS = (("libro_hasta_100", "Hasta 100 asientos"),
+               ("libro_hasta_1000", "De 101 a 1000"), ("libro_mas_1000", "Más de 1000"))
+MILESTONES = (("hito_bienvenida_completada", "Bienvenida completada"),
+              ("hito_primera_cuenta", "Primera cuenta contable"),
+              ("hito_primer_asiento", "Primer asiento"),
+              ("hito_primera_copia", "Primera copia exportada"))
+
+
+def os_label(event):
+    """so_macos_15 → «macOS 15»; so_macos_otra → «macOS (otra)»."""
+    name = event[3:]
+    family, _, ver = name.partition("_")
+    family = {"macos": "macOS", "windows": "Windows", "linux": "Linux"}.get(family, family)
+    return family + ("" if not ver else " (otra)" if ver == "otra" else " " + ver)
+
+
+def _sums_by_version(con, start, end, events):
+    """{versión ≥ 2.13.0: {evento: suma}} de unos eventos en el periodo."""
+    where, args = _between(start, end)
+    marks = ",".join("?" * len(events))
+    out = {}
+    floor = version_key(SINCE_2_13)
+    for version, event, n in con.execute(
+            "SELECT version, event, SUM(count) FROM sink_batches WHERE" + where
+            + "AND event IN (%s) GROUP BY version, event" % marks, args + tuple(events)):
+        if version_key(version) >= floor:
+            out.setdefault(version, {})[event] = n
+    return out
+
+
+def reliability(con, start, end):
+    """Errores de guardado por versión (≥ 2.13.0) e incidencias de datos."""
+    names = SAVE_OK + tuple(e for e, _l in SAVE_ERRORS)
+    rows = []
+    for version, by in sorted(_sums_by_version(con, start, end, names).items(),
+                              key=lambda kv: version_key(kv[0]), reverse=True):
+        ok = sum(by.get(e, 0) for e in SAVE_OK)
+        errs = [by.get(e, 0) for e, _l in SAVE_ERRORS]
+        rows.append((version, ok + sum(errs), errs))
+    base = active_since(con, start, end, SINCE_2_13)
+    where, args = _between(start, end)
+
+    def total(event):
+        return con.execute("SELECT COALESCE(SUM(count), 0) FROM sink_batches WHERE" + where
+                           + "AND event = ?", args + (event,)).fetchone()[0]
+
+    def installs(event):
+        return {r[0] for r in con.execute("SELECT DISTINCT install_id FROM sink_batches WHERE"
+                                          + where + "AND event = ?", args + (event,))}
+    imports = (total("import_json"), total("import_rechazado"))
+    csvs = (total("csv_importado"), total("csv_rechazado"))
+    return {"versions": rows, "base": len(base),
+            "unreadable": len(installs("datos_ilegibles") & base),
+            "imports": imports, "csvs": csvs}
+
+
+def timing(con, start, end):
+    """Reparto de cargas y guardados por tramo de tiempo en el periodo."""
+    where, args = _between(start, end)
+    by = dict(con.execute("SELECT event, SUM(count) FROM sink_batches WHERE" + where
+                          + "AND (event LIKE 'carga\\_%' ESCAPE '\\' OR event IN (?,?,?))"
+                          " GROUP BY event", args + SAVE_OK).fetchall())
+    return ([(label, by.get(e, 0)) for e, label in LOAD_BUCKETS],
+            [(label, by.get(e, 0)) for e, label in SAVE_BUCKETS])
+
+
+def _latest_of(con, start, end, prefix):
+    """{instalación: su último evento del grupo (modo_, so_, libro_) en el periodo}."""
+    where, args = _between(start, end)
+    out = {}
+    for iid, event in con.execute(
+            "SELECT install_id, event FROM sink_batches WHERE" + where
+            + "AND event LIKE ? ESCAPE '\\' ORDER BY day, hour", args + (prefix + "%",)):
+        out[iid] = event
+    return out
+
+
+def environment(con, start, end):
+    """Modo, sistema, tamaño del libro, aplicación instalada y cuentas por
+    instalación, contando cada instalación una vez (su último dato)."""
+    def tally(prefix):
+        counts = {}
+        for event in _latest_of(con, start, end, prefix).values():
+            counts[event] = counts.get(event, 0) + 1
+        return counts
+    modes = _latest_of(con, start, end, "modo\\_")
+    where, args = _between(start, end)
+    pwa = {r[0] for r in con.execute("SELECT DISTINCT install_id FROM sink_batches WHERE"
+                                     + where + "AND event = 'pwa_instalada'", args)}
+    web = {iid for iid, m in modes.items() if m != "modo_escritorio"}
+    per_day = [n for _iid, n in con.execute(
+        "SELECT install_id, SUM(count) FROM sink_batches WHERE" + where
+        + "AND event = 'cuenta_activa_dia' GROUP BY install_id, day", args)]
+    most = {}
+    for iid, n in con.execute(
+            "SELECT install_id, MAX(n) FROM (SELECT install_id, day, SUM(count) AS n"
+            " FROM sink_batches WHERE" + where + "AND event = 'cuenta_activa_dia'"
+            " GROUP BY install_id, day) GROUP BY install_id", args):
+        most[iid] = n
+    accounts = [("1 cuenta", sum(1 for n in most.values() if n <= 1)),
+                ("De 2 a 5", sum(1 for n in most.values() if 2 <= n <= 5)),
+                ("Más de 5", sum(1 for n in most.values() if n > 5))]
+    systems = tally("so\\_")
+    return {"modes": [(label, sum(1 for m in modes.values() if m == e)) for e, label in MODE_LABELS],
+            "systems": sorted(((os_label(e), n) for e, n in systems.items()),
+                              key=lambda r: (-r[1], r[0])),
+            "books": [(label, tally("libro\\_").get(e, 0)) for e, label in BOOK_LABELS],
+            "pwa": (len(pwa & web), len(web)),
+            "accounts": accounts,
+            "accounts_mean": (sum(per_day) / len(per_day)) if per_day else None}
+
+
+def milestones(con):
+    """Hitos de las instalaciones nuevas desde la 2.13.0 (todo el historial).
+    Solo las que empezaron con ella: en las anteriores, el «primer» asiento
+    tras actualizar no sería el primero de verdad."""
+    floor = version_key(SINCE_2_13)
+    first = {}
+    for iid, day, version in con.execute(
+            "SELECT install_id, day, version FROM sink_batches ORDER BY day, hour"):
+        first.setdefault(iid, version)
+    base = {iid for iid, v in first.items() if version_key(v) >= floor}
+
+    def with_event(event):
+        return {r[0] for r in con.execute(
+            "SELECT DISTINCT install_id FROM sink_batches WHERE event = ?", (event,))} & base
+    steps = [("Empezaron con la %s" % SINCE_2_13, len(base))]
+    steps += [(label, len(with_event(e))) for e, label in MILESTONES]
+    demo = with_event("demo_entrada")
+    converted = demo & with_event("hito_primer_asiento")
+    return steps, (len(demo), len(converted))
+
+
+def demo_share(con, start, end):
+    """Asientos de la demo y totales en el periodo, en versiones ≥ 2.13.0."""
+    by = _sums_by_version(con, start, end, ("asiento_creado", "demo_asiento_creado"))
+    total = sum(v.get("asiento_creado", 0) for v in by.values())
+    demo = sum(v.get("demo_asiento_creado", 0) for v in by.values())
+    return total, demo
+
+
 def weekday_activity(con):
     """Uso acumulado por día de la semana, media por cada vez que existió."""
-    rows = con.execute("SELECT day, COUNT(DISTINCT install_id), SUM(count)"
-                       " FROM sink_batches GROUP BY day").fetchall()
+    rows = con.execute("SELECT day, COUNT(DISTINCT install_id), " + USAGE_COUNT
+                       + " FROM sink_batches GROUP BY day").fetchall()
     out = [{"wd": i, "times": 0, "installs": 0, "events": 0} for i in range(7)]
     if not rows:
         return out
@@ -1692,7 +1875,8 @@ def csv_safe(value):
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
 
 
-CSV_TABLES = ("actividad", "funciones", "versiones", "plataformas", "adopcion")
+CSV_TABLES = ("actividad", "funciones", "versiones", "plataformas", "adopcion",
+              "fiabilidad", "entorno")
 
 
 def csv_rows(con, table, start, end):
@@ -1704,9 +1888,25 @@ def csv_rows(con, table, start, end):
     if table in ("funciones", "versiones", "plataformas"):
         col = {"funciones": "event", "versiones": "version", "plataformas": "platform"}[table]
         rows = con.execute("SELECT %s, SUM(count), COUNT(DISTINCT install_id) FROM sink_batches"
-                           " WHERE%sGROUP BY 1 ORDER BY 2 DESC, 1" % (col, where), args)
+                           " WHERE%sAND%sGROUP BY 1 ORDER BY 2 DESC, 1" % (col, where, USAGE_SQL),
+                           args)
         return [({"event": "evento"}.get(col, {"version": "version"}.get(col, "plataforma")),
                  "eventos", "instalaciones")] + [tuple(r) for r in rows]
+    if table == "fiabilidad":
+        out = [("version", "intentos_de_guardar") + tuple(e for e, _l in SAVE_ERRORS)]
+        out += [(v, attempts) + tuple(errs)
+                for v, attempts, errs in reliability(con, start, end)["versions"]]
+        load_t, save_t = timing(con, start, end)
+        out += [("carga " + label, n) for label, n in load_t]
+        out += [("guardado " + label, n) for label, n in save_t]
+        return out
+    if table == "entorno":
+        env = environment(con, start, end)
+        out = [("grupo", "valor", "instalaciones")]
+        for group, key in (("modo", "modes"), ("sistema", "systems"), ("libro", "books"),
+                           ("cuentas", "accounts")):
+            out += [(group, label, n) for label, n in env[key]]
+        return out
     days, series = version_adoption(con, start, end)
     out = [("dia", "version", "fraccion_de_activas")]
     for name, _cls, shares in series:
@@ -2054,13 +2254,13 @@ class Handler(BaseHTTPRequestHandler):
             "SELECT day, hour, COUNT(DISTINCT install_id) FROM sink_batches "
             "GROUP BY day, hour ORDER BY 3 DESC LIMIT 1").fetchone()
         by_event = con.execute(
-            "SELECT event, SUM(count) FROM sink_batches WHERE" + where
+            "SELECT event, SUM(count) FROM sink_batches WHERE" + where + "AND" + USAGE_SQL
             + "GROUP BY event ORDER BY 2 DESC", wargs).fetchall()
         by_version = con.execute(
-            "SELECT version, SUM(count) FROM sink_batches WHERE" + where
+            "SELECT version, SUM(count) FROM sink_batches WHERE" + where + "AND" + USAGE_SQL
             + "GROUP BY version ORDER BY 2 DESC", wargs).fetchall()
         by_platform = con.execute(
-            "SELECT platform, SUM(count) FROM sink_batches WHERE" + where
+            "SELECT platform, SUM(count) FROM sink_batches WHERE" + where + "AND" + USAGE_SQL
             + "GROUP BY platform ORDER BY 2 DESC", wargs).fetchall()
         kpi = summary_kpis(con, start, end)
         kpi_prev = summary_kpis(con, *prev) if prev else None
@@ -2075,6 +2275,11 @@ class Handler(BaseHTTPRequestHandler):
         speed = adoption_speed(con)
         newest, stuck, downgrades = version_problems(con, end)
         hl = health(con, start, end)
+        rel = reliability(con, start, end)
+        load_t, save_t = timing(con, start, end)
+        env = environment(con, start, end)
+        mile_steps, demo_conv = milestones(con)
+        demo_total, demo_entries = demo_share(con, start, end)
         inactive = con.execute(
             "SELECT COUNT(*) FROM (SELECT MAX(day) AS l FROM sink_batches GROUP BY install_id)"
             " WHERE l < ?", ((today - datetime.timedelta(days=30)).isoformat(),)).fetchone()[0]
@@ -2182,13 +2387,15 @@ class Handler(BaseHTTPRequestHandler):
                 if not reach:
                     body = "<p class=muted>Sin datos en el periodo.</p>"
                 else:
-                    body = hbars([(name, n, reach_active, "%d" % n,
-                                   _pct(n / reach_active) if reach_active else "—")
-                                  for name, n in reach])
+                    body = hbars([(name + (" *" if name in _tc.TELEMETRY_SINCE else ""),
+                                   n, base, "%d" % n, _pct(n / base) if base else "—")
+                                  for name, n, base in reach])
                     body += ("<p class=muted>Porcentaje de las %d instalaciones activas del "
                              "periodo que usaron cada función al menos una vez. A diferencia "
                              "de los eventos, una instalación muy activa no pesa más que "
-                             "las demás.</p>" % reach_active)
+                             "las demás. Las marcadas con * llegan con la %s: su porcentaje "
+                             "es sobre las activas que ya la tienen.</p>"
+                             % (reach_active, SINCE_2_13))
                 return block("Funciones más empleadas", "%d funciones" % len(reach),
                              toggle + body + tiles + csv_link("funciones"))
             inner = section("Funciones más empleadas", [(r[0], r[1]) for r in by_event],
@@ -2295,12 +2502,29 @@ class Handler(BaseHTTPRequestHandler):
                     "llegado. Las cohortes marcadas con * tienen menos de %d instalaciones: "
                     "sus porcentajes cambian mucho con una sola y salen atenuados.</p></section>"
                     "<section><h3>Del primer dato al uso habitual</h3>%s<p class=muted>%s "
-                    "La demo no se puede separar: sus asientos cuentan como los demás.</p>"
+                    "Incluye la demo; desde la 2.13.0 se separa abajo, en los hitos.</p>"
                     "</section>"
                     % (table, COHORT_MIN, steps,
                        "Mediana hasta el primer asiento: %s." %
                        ("%d %s" % (first_entry_days, "día" if first_entry_days == 1 else "días")
                         if first_entry_days is not None else "sin asientos todavía")))
+            base = mile_steps[0][1]
+            if base:
+                tried, converted = demo_conv
+                body += ("<section><h3>Hitos de las instalaciones nuevas</h3>%s"
+                         "<div class=tiles><div><p class=val>%s</p><p>de los asientos del "
+                         "periodo son de la demo (%d de %d)</p></div><div><p class=val>%s</p>"
+                         "<p>de las que probaron la demo crearon su primer asiento real "
+                         "(%d de %d)</p></div></div><p class=muted>Solo instalaciones que "
+                         "empezaron con la %s o posterior: en las anteriores, el «primer» "
+                         "asiento tras actualizar no sería el primero. Cada hito cuenta la "
+                         "primera vez de cada cuenta, sin la demo.</p></section>"
+                         % (hbars([(name, n, base, "%d" % n, _pct(n / base))
+                                   for name, n in mile_steps]),
+                            _pct(demo_entries / demo_total) if demo_total else "—",
+                            demo_entries, demo_total,
+                            _pct(converted / tried) if tried else "—", converted, tried,
+                            SINCE_2_13))
             return block("Retención", "todo el historial", body)
 
         def versions_block():
@@ -2381,6 +2605,72 @@ class Handler(BaseHTTPRequestHandler):
                      for i, day in enumerate(adopt_days)])))
             return block("Adopción de versiones", span,
                          "<div class=adopt>%s</div>" % "".join(parts) + csv_link("adopcion"))
+
+        not_yet = ("<p class=muted>Sin datos de la %s o posterior en el periodo: estas cifras "
+                   "llegan con ella. Las versiones anteriores no las envían y no cuentan.</p>"
+                   % SINCE_2_13)
+
+        def share_rows(rows, wide=False):
+            total = sum(n for _l, n in rows) or 1
+            return hbars([(label, n, total, "%d" % n, _pct(n / total)) for label, n in rows],
+                         wide=wide)
+
+        def reliability_block():
+            if not rel["base"]:
+                return block("Fiabilidad y rendimiento", span, not_yet)
+            vrows = [(v, attempts, errs) for v, attempts, errs in rel["versions"] if attempts]
+            top = max((100 * sum(e) / a for _v, a, e in vrows), default=0) or 1
+            errors = hbars([(v, 100 * sum(e) / a, top, _dec(100 * sum(e) / a),
+                             "%d / %d" % (sum(e), a)) for v, a, e in vrows], wide=True) \
+                if vrows else "<p class=muted>Sin guardados en el periodo.</p>"
+            kinds = [sum(e[i] for _v, _a, e in vrows) for i in range(len(SAVE_ERRORS))]
+            kinds_text = ", ".join("%d %s" % (n, label) for n, (_e, label)
+                                   in zip(kinds, SAVE_ERRORS))
+            imp_ok, imp_bad = rel["imports"]
+            csv_ok, csv_bad = rel["csvs"]
+            tiles = ("<div class=tiles>"
+                     "<div><p class=val>%d</p><p>instalaciones con datos ilegibles en el servidor"
+                     "</p></div>"
+                     "<div><p class=val>%s</p><p>copias rechazadas al importar (%d de %d)</p></div>"
+                     "<div><p class=val>%s</p><p>CSV rechazados al importar (%d de %d)</p></div>"
+                     "</div>" % (rel["unreadable"],
+                                 _pct(imp_bad / (imp_ok + imp_bad)) if imp_ok + imp_bad else "—",
+                                 imp_bad, imp_ok + imp_bad,
+                                 _pct(csv_bad / (csv_ok + csv_bad)) if csv_ok + csv_bad else "—",
+                                 csv_bad, csv_ok + csv_bad))
+            body = ("<section><h3>Guardados fallidos por versión</h3>%s<p class=muted>Fallos "
+                    "por cada 100 intentos de guardar en el servidor (cada reintento cuenta). "
+                    "En el periodo: %s. Solo la clase del fallo, nunca su mensaje.</p>"
+                    "</section>%s"
+                    "<div class=split><section><h3>Carga del libro</h3>%s<p class=muted>Desde "
+                    "que se piden los datos hasta que se ven.</p></section>"
+                    "<section><h3>Guardado</h3>%s<p class=muted>Guardados confirmados, por lo "
+                    "que tardó el servidor en responder.</p></section></div>"
+                    % (errors, kinds_text, tiles, share_rows(load_t), share_rows(save_t)))
+            return block("Fiabilidad y rendimiento", span, body + csv_link("fiabilidad"))
+
+        def environment_block():
+            if not rel["base"]:
+                return block("Entorno de las instalaciones", span, not_yet)
+            pwa_n, web_n = env["pwa"]
+            mean = env["accounts_mean"]
+            body = ("<div class=split><section><h3>Modo de instalación</h3>%s</section>"
+                    "<section><h3>Sistema</h3>%s</section></div>"
+                    "<div class=split><section><h3>Tamaño del libro</h3>%s<p class=muted>"
+                    "Por tramos de asientos; la demo no cuenta.</p></section>"
+                    "<section><h3>Cuentas por instalación</h3>%s<p class=muted>Máximo de "
+                    "cuentas distintas que abrieron la app un mismo día; media por día: %s. "
+                    "En el escritorio suele ser 1; varias delatan un servidor compartido."
+                    "</p></section></div>"
+                    "<p class=muted>Aplicación web instalada: %d de %d instalaciones de "
+                    "servidor o Docker. Cada instalación cuenta una vez, con su último dato "
+                    "del periodo; el sistema no se envía desde Docker.</p>"
+                    % (share_rows(env["modes"]),
+                       share_rows(env["systems"]) if env["systems"] else
+                       "<p class=muted>Sin datos.</p>",
+                       share_rows(env["books"]), share_rows(env["accounts"]),
+                       _dec(mean) if mean is not None else "—", pwa_n, web_n))
+            return block("Entorno de las instalaciones", span, body + csv_link("entorno"))
 
         def health_block():
             conflicts = hl["conflicts"]
@@ -2745,7 +3035,8 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
             now_s, period_nav(), _esc(period_label.lower() if period != "todo"
                                       else "todo el historial"), _esc(span),
             kpi_cards(),
-            activity_block(), retention_block(), feature_section(),
+            activity_block(), retention_block(),
+            feature_section() + reliability_block() + environment_block(),
             block("Cuándo se usa (UTC)", "todo el historial",
                   activity_section_body(days, hours, weekdays, peak_day, peak_hour)),
             versions_block(),

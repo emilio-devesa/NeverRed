@@ -102,9 +102,20 @@ class ForwardCase(unittest.TestCase):
         st, _ = sink_call(self.port, "/api/telemetry-ingest",
                           {"install_id": "x" * 16, "aggregates": []}, token="malo")
         self.assertEqual(st, 401)
+        # Fuera del catálogo con nombre bien formado (app más nueva): el lote
+        # se acepta pero no se guarda nada; mal formado, se rechaza.
+        st, body = sink_call(self.port, "/api/telemetry-ingest",
+                             {"install_id": "x" * 16,
+                              "aggregates": [{"event": "euros", "date": "2026-01-01",
+                                              "hour": "10", "count": 1}]})
+        self.assertEqual((st, body.get("stored")), (200, 0))
+        con = sink.db()
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM sink_batches WHERE event = 'euros'")
+                         .fetchone()[0], 0)
+        con.close()
         st, _ = sink_call(self.port, "/api/telemetry-ingest",
                           {"install_id": "x" * 16,
-                           "aggregates": [{"event": "euros", "date": "2026-01-01",
+                           "aggregates": [{"event": "1.234,56 €", "date": "2026-01-01",
                                            "hour": "10", "count": 1}]})
         self.assertEqual(st, 400)
         st, _ = sink_call(self.port, "/api/telemetry-ingest",
@@ -888,7 +899,7 @@ class RelayCase(unittest.TestCase):
                             token="malo")
         self.assertEqual(st, 401)  # el sink manda; el relay no abre nada
         st, _ = self._relay({"install_id": "r" * 16, "version": "t",
-                             "aggregates": [{"event": "euros",
+                             "aggregates": [{"event": "Euros €",
                                              "date": "2026-09-29", "count": 1}]})
         self.assertEqual(st, 400)
 

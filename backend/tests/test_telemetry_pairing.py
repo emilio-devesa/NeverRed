@@ -33,6 +33,22 @@ import telemetry_common as common  # noqa: E402
 HAVE_SSH = shutil.which("ssh-keygen") is not None
 
 
+class CatalogoTest(unittest.TestCase):
+    def test_ampliacion_213_solo_recuentos_con_version(self):
+        for name in common.TELEMETRY_EVENTS_2_13:
+            self.assertEqual(common.TELEMETRY_EVENTS[name], {}, name)
+            self.assertEqual(common.TELEMETRY_SINCE[name], "2.13.0")
+        self.assertEqual(len(set(common.TELEMETRY_EVENTS_2_13)), len(common.TELEMETRY_EVENTS_2_13))
+        self.assertTrue(all(common.EVENT_NAME_RE.match(n) for n in common.TELEMETRY_EVENTS))
+        # Los eventos de antes no cambian.
+        self.assertEqual(common.TELEMETRY_EVENTS["asiento_creado"], {"n_lineas": int})
+        self.assertNotIn("app_opened", common.TELEMETRY_SINCE)
+
+    def test_known_aggregates(self):
+        aggs = [{"event": "app_opened"}, {"event": "evento_futuro"}]
+        self.assertEqual(common.known_aggregates(aggs), [{"event": "app_opened"}])
+
+
 def call(port, path, payload=None, raw=None):
     data = raw if raw is not None else (
         json.dumps(payload).encode() if payload is not None else None)
@@ -117,6 +133,26 @@ class PairingCase(unittest.TestCase):
                          signed_body(self.iid, self.priv, self.agg()))
         self.assertEqual(st, 200)
         self.assertEqual(body.get("stored"), 1)
+
+    def test_04b_evento_de_una_app_mas_nueva_no_rechaza_el_lote(self):
+        # Una app más nueva puede enviar eventos que este monitor no conoce:
+        # el lote (firmado entero) se acepta y solo se guardan los conocidos.
+        aggs = self.agg(date="2026-09-30") + [
+            {"event": "evento_futuro_2099", "date": "2026-09-30", "hour": "12", "count": 4}]
+        st, body = call(self.port, "/api/telemetry-ingest",
+                         signed_body(self.iid, self.priv, aggs))
+        self.assertEqual((st, body.get("stored")), (200, 1))
+        con = sqlite3.connect(_sink.name)
+        n = con.execute("SELECT COUNT(*) FROM sink_batches WHERE event = 'evento_futuro_2099'"
+                        ).fetchone()[0]
+        con.close()
+        self.assertEqual(n, 0)
+        # Un nombre mal formado sigue rechazando el lote entero.
+        for bad in ("Evento-raro!", "a" * 49, "", ["app_opened"], None):
+            aggs = self.agg() + [{"event": bad, "date": "2026-09-30", "hour": "12", "count": 1}]
+            st, _ = call(self.port, "/api/telemetry-ingest",
+                         signed_body(self.iid, self.priv, aggs))
+            self.assertEqual(st, 400, bad)
 
     def test_05_tamper_falla(self):
         aggs = self.agg(count=2)

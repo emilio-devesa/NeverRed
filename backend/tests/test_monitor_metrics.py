@@ -114,8 +114,9 @@ class FuncionesTest(unittest.TestCase):
                   ("b", "2026-12-02", "10", "export_json", 1)])
         reach, active = sink.feature_reach(con, D(2026, 12, 1), D(2026, 12, 2))
         self.assertEqual(active, 2)
-        self.assertEqual(dict(reach)["app_opened"], 2)
-        self.assertEqual(dict(reach)["vista_diario"], 1)
+        by = {e: (n, base) for e, n, base in reach}
+        self.assertEqual(by["app_opened"], (2, 2))
+        self.assertEqual(by["vista_diario"], (1, 2))
         q = sink.usage_quality(con, D(2026, 12, 1), D(2026, 12, 2))
         self.assertEqual(q["opens_per_day"], 2)       # 4 aperturas en 2 días-instalación
         self.assertEqual(q["views_per_open"], 1)      # 4 vistas / 4 aperturas
@@ -200,6 +201,84 @@ class VersionesTest(unittest.TestCase):
         # b y c estuvieron activas en los últimos 14 días con la 2.11.0; d no.
         self.assertEqual([(i, v) for i, v, _d in stuck], [("b", "2.11.0"), ("c", "2.11.0")])
         self.assertEqual(down, [("c", "2.12.0", "2.11.0", "2026-12-05")])
+
+
+class V213Test(unittest.TestCase):
+    """Métricas de los eventos de 2.13.0 y su convivencia con las anteriores."""
+
+    def rows(self):
+        # a: 2.13.0 desde el principio; b: 2.12.0 (no envía nada nuevo).
+        r = [("a", "2026-12-01", "10", "app_opened", 1, "2.13.0"),
+             ("a", "2026-12-01", "10", "guardado_rapido", 40, "2.13.0"),
+             ("a", "2026-12-01", "10", "guardado_lento", 8, "2.13.0"),
+             ("a", "2026-12-01", "10", "guardado_error_red", 2, "2.13.0"),
+             ("a", "2026-12-01", "10", "carga_media", 3, "2.13.0"),
+             ("a", "2026-12-01", "10", "modo_servidor", 1, "2.13.0"),
+             ("a", "2026-12-01", "10", "so_linux", 1, "2.13.0"),
+             ("a", "2026-12-01", "10", "libro_hasta_100", 1, "2.13.0"),
+             ("a", "2026-12-02", "10", "libro_hasta_1000", 1, "2.13.0"),
+             ("a", "2026-12-01", "10", "cuenta_activa_dia", 3, "2.13.0"),
+             ("a", "2026-12-01", "10", "pwa_instalada", 1, "2.13.0"),
+             ("a", "2026-12-01", "10", "demo_entrada", 1, "2.13.0"),
+             ("a", "2026-12-01", "10", "asiento_creado", 10, "2.13.0"),
+             ("a", "2026-12-01", "10", "demo_asiento_creado", 4, "2.13.0"),
+             ("a", "2026-12-01", "10", "hito_primer_asiento", 1, "2.13.0"),
+             ("a", "2026-12-01", "10", "simulador_prestamo", 1, "2.13.0"),
+             ("a", "2026-12-01", "10", "import_json", 1, "2.13.0"),
+             ("a", "2026-12-01", "10", "import_rechazado", 1, "2.13.0"),
+             ("b", "2026-12-01", "10", "app_opened", 1, "2.12.0"),
+             ("b", "2026-12-01", "10", "asiento_creado", 5, "2.12.0")]
+        return db(r)
+
+    def test_los_eventos_de_sistema_no_suman_como_uso(self):
+        k = sink.summary_kpis(self.rows(), D(2026, 12, 1), D(2026, 12, 2))
+        # Solo los de uso: a, 1 apertura + 1 demo + 10 asientos + 1 simulador +
+        # 1 importación; b, 1 + 5. Guardados, modo, hitos… no suman.
+        self.assertEqual(k["events"], 20)
+        reach, active = sink.feature_reach(self.rows(), D(2026, 12, 1), D(2026, 12, 2))
+        by = {e: (n, base) for e, n, base in reach}
+        self.assertNotIn("guardado_rapido", by)
+        self.assertNotIn("modo_servidor", by)
+        # Función nueva: su base son las activas que ya tienen la 2.13.0.
+        self.assertEqual(by["simulador_prestamo"], (1, 1))
+        self.assertEqual(by["app_opened"], (2, 2))
+
+    def test_fiabilidad_y_tiempos(self):
+        r = sink.reliability(self.rows(), D(2026, 12, 1), D(2026, 12, 2))
+        self.assertEqual(r["versions"], [("2.13.0", 50, [2, 0, 0])])
+        self.assertEqual((r["base"], r["imports"]), (1, (1, 1)))
+        load, save = sink.timing(self.rows(), D(2026, 12, 1), D(2026, 12, 2))
+        self.assertEqual([n for _l, n in load], [0, 3, 0])
+        self.assertEqual([n for _l, n in save], [40, 0, 8])
+
+    def test_entorno_cuenta_cada_instalacion_una_vez(self):
+        env = sink.environment(self.rows(), D(2026, 12, 1), D(2026, 12, 2))
+        self.assertEqual(dict(env["modes"])["Servidor (Python)"], 1)
+        self.assertEqual(env["systems"], [("Linux", 1)])
+        # El último tramo del periodo: de 101 a 1000.
+        self.assertEqual([n for _l, n in env["books"]], [0, 1, 0])
+        self.assertEqual(env["pwa"], (1, 1))
+        self.assertEqual([n for _l, n in env["accounts"]], [0, 1, 0])
+        self.assertEqual(env["accounts_mean"], 3)
+
+    def test_hitos_solo_de_las_nuevas_y_demo(self):
+        steps, (tried, converted) = sink.milestones(self.rows())
+        self.assertEqual(steps[0], ("Empezaron con la 2.13.0", 1))
+        self.assertEqual(dict(steps)["Primer asiento"], 1)
+        self.assertEqual((tried, converted), (1, 1))
+        # Solo versiones 2.13.0+: la 2.12.0 no separa la demo.
+        self.assertEqual(sink.demo_share(self.rows(), D(2026, 12, 1), D(2026, 12, 2)), (10, 4))
+
+    def test_csv_de_fiabilidad_y_entorno(self):
+        rows = sink.csv_rows(self.rows(), "fiabilidad", D(2026, 12, 1), D(2026, 12, 2))
+        self.assertEqual(rows[1], ("2.13.0", 50, 2, 0, 0))
+        rows = sink.csv_rows(self.rows(), "entorno", D(2026, 12, 1), D(2026, 12, 2))
+        self.assertIn(("sistema", "Linux", 1), rows)
+
+    def test_nombre_del_sistema(self):
+        self.assertEqual(sink.os_label("so_macos_15"), "macOS 15")
+        self.assertEqual(sink.os_label("so_windows_otra"), "Windows (otra)")
+        self.assertEqual(sink.os_label("so_linux"), "Linux")
 
 
 class SaludTest(unittest.TestCase):
