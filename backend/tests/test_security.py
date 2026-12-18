@@ -22,6 +22,8 @@ from unittest import mock
 _tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 _tmp.close()
 os.environ["NEVERRED_DB"] = _tmp.name
+# Clave de secretbox fija: sin ella crearía secret.key en la carpeta temporal.
+os.environ["NEVERRED_SECRET_KEY"] = "clave-de-pruebas-de-neverred-0123456789"
 os.environ["NEVERRED_FAST_HASH"] = "1"
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

@@ -30,19 +30,37 @@ USER_MAX_BYTES = int(os.environ.get("NEVERRED_USER_MAX_BYTES", str(5 * 1024 * 10
 # Demo: una cuenta temporal por visitante (S-48), borrada a las 4 horas.
 DEMO_TTL = 4 * 3600
 DEMO_MAX = 1000                 # demos vivas a la vez; por encima, 503
+# Condiciones de uso y política de privacidad (S-49): versión vigente de
+# condiciones.html y privacidad.html. Subirla pide aceptarlas de nuevo al
+# entrar. Solo se exigen en el servicio público (con VERIFY_EMAIL): en la app
+# de escritorio y en un servidor propio no hay un tercero que trate los datos.
+TERMS_VERSION = 1
+TERMS_REQUIRED = VERIFY_EMAIL
+# Cuentas inactivas (D-94): tras estos días sin entrar se avisa por correo y,
+# si siguen sin entrar INACTIVE_GRACE días más, se borran. 0 = nunca (por
+# defecto: la app de escritorio y los servidores propios no borran nada).
+INACTIVE_DAYS = int(os.environ.get("NEVERRED_INACTIVE_DAYS", "0"))
+INACTIVE_GRACE = 30
 # Días que dura una sesión con «recordarme».
 SESSION_DAYS = int(os.environ.get("NEVERRED_SESSION_DAYS", "30"))
 
 
 def check_public_setup():
-    """Con VERIFY_EMAIL, el arranque falla si no se pueden enviar los enlaces:
-    abrir el registro sin confirmación sería peor que no arrancar (S-44)."""
-    if not VERIFY_EMAIL:
+    """Con VERIFY_EMAIL o INACTIVE_DAYS, el arranque falla si no se pueden
+    enviar correos: abrir el registro sin confirmación (S-44) o borrar cuentas
+    sin avisar (D-94) sería peor que no arrancar."""
+    if INACTIVE_DAYS < 0:
+        raise SystemExit("[neverred] NEVERRED_INACTIVE_DAYS no puede ser negativo.")
+    needs = [name for name, on in (("NEVERRED_VERIFY_EMAIL=1", VERIFY_EMAIL),
+                                   ("NEVERRED_INACTIVE_DAYS", INACTIVE_DAYS > 0)) if on]
+    if not needs:
         return
     missing = [name for name in ("NEVERRED_SMTP_HOST", "NEVERRED_APP_URL")
                if not os.environ.get(name, "").strip()]
     if missing:
-        raise SystemExit("[neverred] NEVERRED_VERIFY_EMAIL=1 necesita %s." % " y ".join(missing))
+        raise SystemExit("[neverred] %s necesita %s." % (" y ".join(needs), " y ".join(missing)))
+    if not VERIFY_EMAIL:
+        return
     if os.environ.get("NEVERRED_TRUST_PROXY") != "1":
         # No se activa solo (es una decisión de despliegue, S-04), pero tras un
         # proxy todos los visitantes compartirían el tope diario de registros.

@@ -153,6 +153,18 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   visitantes juntos; el servidor lo avisa al arrancar). Exige SMTP y
   `NEVERRED_APP_URL`: sin ellos, el servidor no arranca. Las cuentas que ya
   existían quedan confirmadas.
+- **Condiciones y privacidad** (con `NEVERRED_VERIFY_EMAIL=1`): `condiciones.html`
+  y `privacidad.html` se enlazan desde el acceso y el pie, y registrarse exige
+  aceptarlas. Se guardan la versión aceptada y la fecha; si sube
+  `TERMS_VERSION` (`backend/config.py`), se piden de nuevo al entrar. Son un
+  borrador: rellena los datos marcados y haz que los revise un profesional
+  antes de abrir el servicio.
+- **Cuentas inactivas** (`NEVERRED_INACTIVE_DAYS`, `0` = nunca, por defecto):
+  tras esos días sin entrar se avisa por correo y, si nadie entra en los 30
+  días siguientes, la cuenta se borra. Sin aviso enviado no se borra nada. Para
+  el servicio público se recomiendan 730 días (24 meses, como dice
+  `privacidad.html`). Exige SMTP y `NEVERRED_APP_URL`. Las cuentas que ya
+  existían cuentan desde que se actualiza el servidor.
 - **Cuota por usuario**: el libro de cada cuenta puede ocupar como mucho
   `NEVERRED_USER_MAX_BYTES` (5 MB por defecto, unos 22 000 asientos). Un
   guardado mayor se rechaza con `413` y lo no guardado sigue en el navegador.
@@ -196,9 +208,12 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   `budgets` y `recurring` completos (con 800 ms de debounce). Es adecuado para
   miles de asientos; con decenas de miles y conexiones lentas conviene una
   sincronización incremental (mejora futura, no incluida).
-- **Clave de Alpha Vantage**: se guarda en `market_keys` en claro dentro de la
-  BD (creada con permisos `0600`). Protege las copias de seguridad: quien lea
-  un backup puede leer la clave. Si defines `NEVERRED_ALPHA_VANTAGE_KEY`, el
+- **Clave de Alpha Vantage**: se guarda cifrada en `market_keys`, con una clave
+  del servidor que vive fuera de la BD: `NEVERRED_SECRET_KEY` (32 caracteres o
+  más) o, si no existe, el fichero `secret.key` (`0600`) junto a la BD, que se
+  crea al arrancar. Quien tenga solo la BD o una copia de seguridad no puede
+  leerla. Guarda `secret.key` aparte de las copias: si se pierde, cada usuario
+  tiene que volver a escribir su clave (el libro no se ve afectado). Si defines `NEVERRED_ALPHA_VANTAGE_KEY`, el
   servidor la usa como respaldo para los usuarios que no han guardado la suya:
   esa clave es compartida y la cuota diaria (25 peticiones/día) también, así
   que el contador que ve cada usuario incluye el consumo de los demás.
@@ -378,7 +393,8 @@ docs/                     — capturas y notas de operación redactadas (la web 
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/api/register` | `{name, email, password}` → `201 {token, user}` (409 si el correo existe). Con `NEVERRED_VERIFY_EMAIL=1`, siempre `202 {pending: true}` y sin sesión: el enlace llega por correo |
+| POST | `/api/register` | `{name, email, password}` → `201 {token, user}` (409 si el correo existe). Con `NEVERRED_VERIFY_EMAIL=1`, siempre `202 {pending: true}` y sin sesión: el enlace llega por correo; además exige `terms` con la versión de `/api/health` (400 con `code: "terms"` si falta) |
+| POST | `/api/terms` | `{version}` acepta las condiciones vigentes; se piden cuando `user.terms_required` trae su versión (409 si ya no es la vigente) |
 | POST | `/api/verify` | `{token}` del enlace de confirmación → `200 {token, user}` y abre sesión |
 | POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 si falla; 403 con `code: "unverified"` si falta confirmar el correo, y se reenvía el enlace) |
 | POST | `/api/logout` | Invalida el token (cabecera `Authorization: Bearer …`) |
@@ -408,7 +424,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | DELETE | `/api/market/tickers?symbol=X` | Quita un ticker (la serie en caché se conserva) |
 | GET | `/api/market/history?symbol=X` | Serie diaria de cierre (~100 sesiones; sin ajustar, la ajustada es premium) + mín/máx/variación + dividendos/splits (`&refresh=1` fuerza descarga) |
 | POST | `/api/ping` | `{tab}` latido de pestaña para el autoapagado (sin auth) |
-| GET | `/api/health` | Salud del servicio → `200 {ok: true, version, build}` (usado por Docker) |
+| GET | `/api/health` | Salud del servicio → `200 {ok: true, version, build, demo, registration, verify_email, terms}` (usado por Docker; `terms` es la versión de las condiciones que exige el registro, o `0`) |
 | POST | `/api/telemetry` | Telemetría opt-in (solo conteos; 403 sin consentimiento) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |
 | PUT | `/api/telemetry-consent` | Activa o desactiva (desactivar borra lo acumulado) |
@@ -465,6 +481,7 @@ docker compose up -d --build
 |---|---|---|
 | `NEVERRED_SMTP_PORT`, `NEVERRED_SMTP_USER`, `NEVERRED_SMTP_PASS`, `NEVERRED_SMTP_FROM` | `587`, —, —, `neverred@localhost` | Correo de recuperación, junto con `NEVERRED_SMTP_HOST` |
 | `NEVERRED_RESET_TTL` | `3600` | Segundos que vale el enlace de recuperación |
+| `NEVERRED_SECRET_KEY` | — | Clave para cifrar las claves de Alpha Vantage en la BD (32 caracteres o más). Sin ella se usa `secret.key` junto a la BD |
 | `NEVERRED_BACKUP_DIR` | — | Carpeta donde el servidor hace una copia de la BD al día y conserva las 14 últimas. Mejor fuera del volumen o el disco de la BD |
 | `NEVERRED_RATE_WINDOW` | `600` | Segundos de la ventana de `NEVERRED_RATE_MAX` |
 | `NEVERRED_RATE_MAX_KEYS` | `10000` | Direcciones que se recuerdan a la vez |

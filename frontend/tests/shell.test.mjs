@@ -46,6 +46,11 @@ describe('carcasa ESM', () => {
     assert.ok(shell && build && bust);
     assert.equal(build, shell, 'app.js y backend/config.py usan build ids distintos');
     assert.equal(bust, shell, 'styles.css?v= y backend/config.py usan build ids distintos');
+    // Las páginas legales (S-49) cargan la misma hoja: mismo identificador.
+    for (const page of ['privacidad.html', 'condiciones.html']) {
+      assert.equal(match1(/styles\.css\?v=([^"'&]+)/, read(page), page), shell,
+        page + ' usa otro styles.css?v=');
+    }
     assert.notEqual(shell, match1(/VERSION = os\.environ\.get\("NEVERRED_VERSION", "([^"]+)"\)/,
       CONFIG, 'VERSION'), 'el build id no debe ser la versión de release');
   });

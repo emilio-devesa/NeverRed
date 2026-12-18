@@ -1,5 +1,5 @@
 """Rutas de cuenta y sesión: registro, acceso, contraseña, recuperación,
-nombre, sesiones abiertas, demo y borrado de la cuenta.
+nombre, condiciones aceptadas, sesiones abiertas, demo y borrado de la cuenta.
 
 Mixin del `Handler` de server.py, como los demás `routes_*.py`. Usa del
 Handler: `_auth_user`, `_new_session`, `_set_session_cookie`,
@@ -32,6 +32,11 @@ from money import api_data_to_blob, dump_blob
 from schema import db, erase_user, etag_of
 
 
+def _is_terms_version(value):
+    """La versión vigente, como número: `true` no vale (en Python, True == 1)."""
+    return type(value) is int and value == config.TERMS_VERSION
+
+
 class AuthRoutes:
     def _api_register(self):
         if not config.REGISTRATION_ENABLED:
@@ -50,16 +55,23 @@ class AuthRoutes:
             return self._send_json(
                 400, {"error": "La contraseña debe tener entre 8 y 256 caracteres."}
             )
+        accepted = _is_terms_version(body.get("terms"))
+        if config.TERMS_REQUIRED and not accepted:
+            return self._send_json(400, {
+                "error": "Para crear la cuenta, acepta las condiciones de uso y la "
+                         "política de privacidad.", "code": "terms"})
+        terms = (config.TERMS_VERSION, int(time.time())) if accepted else (0, 0)
         if config.VERIFY_EMAIL:
-            return self._register_pending(name, email, password)
+            return self._register_pending(name, email, password, terms)
         con = db()
         if con.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
             con.close()
             return self._send_json(409, {"error": "Ese correo ya está registrado. Inicia sesión."})
         try:
             cur = con.execute(
-                "INSERT INTO users (name, email, password_hash, created_at) VALUES (?,?,?,?)",
-                (name, email, hash_password(password), int(time.time())),
+                "INSERT INTO users (name, email, password_hash, created_at,"
+                " terms_version, terms_at) VALUES (?,?,?,?,?,?)",
+                (name, email, hash_password(password), int(time.time())) + terms,
             )
             user_id = cur.lastrowid
             con.execute(
@@ -82,7 +94,7 @@ class AuthRoutes:
         self._set_session_cookie(token, config.SESSION_DAYS if remember else 0)
         self._send_json(201, {"token": token, "user": public_user(user)})
 
-    def _register_pending(self, name, email, password):
+    def _register_pending(self, name, email, password, terms):
         """Registro con confirmación del correo (S-44, S-45). La respuesta es
         la misma exista o no la cuenta: lo distinto va por correo. No abre
         sesión: sin confirmar no se guarda nada."""
@@ -100,8 +112,9 @@ class AuthRoutes:
             if user is None:
                 try:
                     cur = con.execute(
-                        "INSERT INTO users (name, email, password_hash, created_at, email_verified)"
-                        " VALUES (?,?,?,?,0)", (name, email, password_hash, now))
+                        "INSERT INTO users (name, email, password_hash, created_at, email_verified,"
+                        " terms_version, terms_at) VALUES (?,?,?,?,0,?,?)",
+                        (name, email, password_hash, now) + terms)
                     con.execute("INSERT INTO user_data (user_id, data, updated_at, etag)"
                                 " VALUES (?, '{}', ?, ?)", (cur.lastrowid, now, etag_of({})))
                     con.commit()
@@ -242,6 +255,25 @@ class AuthRoutes:
         con.close()
         audit("password_change", user["id"])
         self._send_json(200, {"ok": True})
+
+    def _api_terms(self):
+        """Acepta la versión vigente de las condiciones y la privacidad (S-49).
+        Se guarda la versión y cuándo; el frontal la pide si cambia."""
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        body = self._read_json() or {}
+        if not _is_terms_version(body.get("version")):
+            return self._send_json(409, {"error": "Las condiciones han cambiado. Recarga la "
+                                                  "página para leer las vigentes."})
+        con = db()
+        con.execute("UPDATE users SET terms_version = ?, terms_at = ? WHERE id = ?",
+                    (config.TERMS_VERSION, int(time.time()), user["id"]))
+        con.commit()
+        row = con.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        con.close()
+        audit("terms_accept", user["id"], str(config.TERMS_VERSION))
+        self._send_json(200, {"user": public_user(row)})
 
     def _api_logout(self):
         token = self._current_token()

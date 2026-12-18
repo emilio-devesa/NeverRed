@@ -50,6 +50,7 @@
         <label>Nombre<input type="text" id="regName" placeholder="Ej. Emilio" maxlength="40" autocomplete="name" aria-describedby="regError" /></label>
         <label>Correo electrónico<input type="email" id="regEmail" placeholder="tu@correo.com" required autocomplete="email" aria-describedby="regError" /></label>
         <label>Contraseña (mín. 8 caracteres)<input type="password" id="regPassword" placeholder="••••••••" required minlength="8" autocomplete="new-password" aria-describedby="regError" /></label>
+        <label class="check" id="regTermsRow" hidden><input type="checkbox" id="regTerms" aria-describedby="regError" /> <span>He leído y acepto las <a href="condiciones.html" target="_blank" rel="noopener">condiciones de uso</a> y la <a href="privacidad.html" target="_blank" rel="noopener">política de privacidad</a></span></label>
         <p class="error" id="regError" role="alert"></p>
         <button class="btn primary" type="submit" id="btnRegister">Crear cuenta y entrar</button>
       </form>
@@ -62,6 +63,13 @@
         <p class="small muted"><a href="#" id="linkReset">¿Olvidaste tu contraseña?</a></p>
       </form>
       </div>
+      <!-- Condiciones nuevas o nunca aceptadas (S-49): se piden antes de entrar. -->
+      <div id="termsBox" hidden>
+        <p>Para seguir usando NeverRed, lee y acepta las <a href="condiciones.html" target="_blank" rel="noopener">condiciones de uso</a> y la <a href="privacidad.html" target="_blank" rel="noopener">política de privacidad</a>.</p>
+        <p class="error" id="termsError" role="alert"></p>
+        <button class="btn primary" type="button" id="btnAcceptTerms">Aceptar y entrar</button>
+        <button class="btn ghost" type="button" id="btnDeclineTerms">Salir</button>
+      </div>
       <p class="muted small" id="authBackendNote">Conectando con la base de datos…</p>
       <div id="authFileWarn" class="file-warn">
         ⚠️ Los módulos ES exigen HTTP: abre
@@ -71,6 +79,7 @@
       </div>
       <button class="btn ghost" id="btnRetryBackend" type="button" hidden>Reintentar conexión</button>
       <button class="btn ghost" id="btnWorkOffline" type="button" hidden>Trabajar sin conexión</button>
+      <p class="muted small legal-links" hidden><a href="condiciones.html" target="_blank" rel="noopener">Condiciones de uso</a> · <a href="privacidad.html" target="_blank" rel="noopener">Privacidad</a></p>
     </div>
   </div>
 
@@ -395,6 +404,7 @@
   <footer class="footer">
     <span>NeverRed · tus datos viven en tu servidor; el navegador guarda una copia para trabajar sin conexión. Exporta copia de seguridad cuando quieras.</span>
     <span><span class="muted small" id="appVersion" title="Versión de la aplicación"></span>
+    <span class="legal-links" hidden><a href="condiciones.html" target="_blank" rel="noopener">Condiciones</a> · <a href="privacidad.html" target="_blank" rel="noopener">Privacidad</a></span>
     <button class="btn ghost small" id="btnRename">Cambiar nombre</button>
     <button class="btn ghost small" id="btnPassword">Cambiar contraseña</button>
     <button class="btn ghost small" id="btnSessions">Sesiones</button>

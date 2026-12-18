@@ -471,6 +471,11 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
                 con.execute("UPDATE sessions SET last_seen = ? WHERE token_hash = ?",
                             (now, token_hash(token)))
                 changed = True
+            if now - row["last_active"] >= 86400:
+                # Actividad de la cuenta para la caducidad por inactividad
+                # (D-94): basta con un día de precisión.
+                con.execute("UPDATE users SET last_active = ? WHERE id = ?", (now, row["id"]))
+                changed = True
             if cleanup_sessions(con, now):
                 changed = True
             if changed:
@@ -488,6 +493,7 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
             " VALUES (?,?,?,?,?)",
             (token_hash(token), user_id, now, now + days * 86400, now),
         )
+        con.execute("UPDATE users SET last_active = ? WHERE id = ?", (now, user_id))
         # Limpieza oportunista de sesiones caducadas
         con.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
         # Tope de sesiones por usuario: expulsa las más antiguas (rowid = orden real)
@@ -548,6 +554,7 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         ("POST", "/api/reset-request"): "_api_reset_request",
         ("POST", "/api/reset-confirm"): "_api_reset_confirm",
         ("POST", "/api/verify"): "_api_verify",
+        ("POST", "/api/terms"): "_api_terms",
         ("POST", "/api/sessions/rotate"): "_api_sessions_rotate",
         ("POST", "/api/ping"): "_api_ping",
         ("POST", "/api/telemetry"): "_api_telemetry",
@@ -592,7 +599,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
             200, {"ok": True, "version": VERSION, "build": SHELL,
                   "demo": config.DEMO_ENABLED,
                   "registration": config.REGISTRATION_ENABLED,
-                  "verify_email": config.VERIFY_EMAIL})
+                  "verify_email": config.VERIFY_EMAIL,
+                  "terms": config.TERMS_VERSION if config.TERMS_REQUIRED else 0})
 
     def do_GET(self):  # noqa: N802 - firma de la stdlib
         return self._dispatch("GET")

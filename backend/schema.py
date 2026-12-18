@@ -2,7 +2,9 @@
 import hashlib
 import json
 import sqlite3
+import time
 
+import secretbox
 from config import DB_PATH
 
 # Versión del texto de consentimiento de telemetría. Subirla vuelve a preguntar
@@ -275,6 +277,30 @@ def init_db():
     if "email_verified" not in cols:
         con.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1")
         con.commit()
+    # Migración (2.14.0): condiciones aceptadas (S-49) y actividad de la cuenta
+    # (D-94). Cada ALTER es su propio paso: si se interrumpe, el siguiente
+    # arranque añade las que falten.
+    for col, ddl in (("terms_version", "INTEGER NOT NULL DEFAULT 0"),
+                     ("terms_at", "INTEGER NOT NULL DEFAULT 0"),
+                     ("last_active", "INTEGER NOT NULL DEFAULT 0"),
+                     ("inactive_warned", "INTEGER NOT NULL DEFAULT 0")):
+        if col not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
+            con.execute("ALTER TABLE users ADD COLUMN %s %s" % (col, ddl))
+            con.commit()
+    # Sin actividad conocida (cuentas anteriores a 2.14.0, o una migración
+    # interrumpida) cuenta desde ahora: nadie recibe el aviso de inactividad
+    # por haber actualizado. Las cuentas sin confirmar tienen su propia limpieza.
+    con.execute("UPDATE users SET last_active = ? WHERE last_active = 0 AND email_verified = 1",
+                (int(time.time()),))
+    con.commit()
+    # Migración (2.14.0): las claves de Mercado se cifran con la clave del
+    # servidor (S-47). Solo las que siguen en claro; es idempotente.
+    rows = con.execute("SELECT user_id, api_key FROM market_keys WHERE api_key != ''").fetchall()
+    for row in rows:
+        if not secretbox.is_encrypted(row["api_key"]):
+            con.execute("UPDATE market_keys SET api_key = ? WHERE user_id = ?",
+                        (secretbox.encrypt(row["api_key"]), row["user_id"]))
+    con.commit()
     # Migración: el índice redundante idx_sessions_token (token_hash ya es
     # PRIMARY KEY de sessions) se quitó del esquema; se limpia de BDs anteriores.
     con.execute("DROP INDEX IF EXISTS idx_sessions_token")

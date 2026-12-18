@@ -27,6 +27,7 @@ export function createAuth(ctx) {
   } catch { resetToken = null; }
   try { verifyToken = new URLSearchParams(location.hash.slice(1)).get('verify'); } catch { verifyToken = null; }
   let demoAllowed = true;
+  let termsVersion = 0; // condiciones que exige este servidor (S-49); 0 = ninguna
 
   function setAuthTab(which) {
     const reg = which === 'register';
@@ -406,8 +407,37 @@ export function createAuth(ctx) {
     return 'ok';
   }
 
+  /** Condiciones nuevas o nunca aceptadas (S-49): se piden en la pantalla de
+   * acceso antes de entrar. El libro ya está cargado; solo falta mostrarlo. */
+  function askTerms() {
+    for (const id of ['knownBox', 'quickLogin', 'authTabsWrap']) document.getElementById(id).hidden = true;
+    authNote.textContent = '';
+    setFieldError(document.getElementById('termsError'), '');
+    document.getElementById('termsBox').hidden = false;
+    ctx.openModal(authOverlay);
+    document.getElementById('btnAcceptTerms').focus();
+  }
+
+  async function acceptTerms() {
+    const err = document.getElementById('termsError');
+    setFieldError(err, '');
+    try {
+      const res = await fetch(ctx.api('/api/terms'), {
+        method: 'POST', headers: ctx.authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ version: ctx.currentUser.terms_required }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setFieldError(err, data.error || 'No se pudo guardar la aceptación.'); return; }
+    } catch { setFieldError(err, 'Sin conexión con el servidor. Inténtalo de nuevo.'); return; }
+    delete ctx.currentUser.terms_required;
+    document.getElementById('termsBox').hidden = true;
+    enterApp();
+  }
+
   function enterApp() {
     if (!ctx.currentUser) return;
+    // Sin conexión no se pueden aceptar: se piden al volver a entrar con servidor.
+    if (ctx.currentUser.terms_required && !ctx.sync.offline) { askTerms(); return; }
     ctx.views.tools.resetMarket(); // la pestaña recargará los tickers de ESTE usuario al abrirse
     ctx.views.tools.resetSimulators(); // los simuladores no persisten: empiezan limpios
     ctx.backup.refreshBackupBanner(); // aviso de copia según tu última exportación
@@ -562,6 +592,11 @@ export function createAuth(ctx) {
       document.getElementById('tabRegister').hidden = h.registration === false;
       // Con confirmación del correo no se entra al crear la cuenta (S-44).
       if (h.verify_email) document.getElementById('btnRegister').textContent = 'Crear cuenta';
+      // Servicio público: enlaces a los textos legales y aceptación al registrarse.
+      termsVersion = Number.isInteger(h.terms) ? h.terms : 0;
+      document.getElementById('regTermsRow').hidden = !termsVersion;
+      document.getElementById('regTerms').required = !!termsVersion;
+      for (const el of document.querySelectorAll('.legal-links')) el.hidden = !termsVersion;
       renderKnown();
     } catch {}
     document.getElementById('btnRetryBackend').hidden = true;
@@ -635,11 +670,23 @@ export function createAuth(ctx) {
     });
     document.getElementById('formRegister').addEventListener('submit', ev => {
       ev.preventDefault();
+      const accepted = document.getElementById('regTerms').checked;
+      if (termsVersion && !accepted) {
+        setFieldError(document.getElementById('regError'),
+          'Para crear la cuenta, acepta las condiciones de uso y la política de privacidad.');
+        return;
+      }
       handleAuth('/api/register', {
         name: document.getElementById('regName').value.trim(),
         email: document.getElementById('regEmail').value.trim(),
         password: document.getElementById('regPassword').value,
+        ...(termsVersion && accepted ? { terms: termsVersion } : {}),
       }, document.getElementById('regError'));
+    });
+    document.getElementById('btnAcceptTerms').addEventListener('click', acceptTerms);
+    document.getElementById('btnDeclineTerms').addEventListener('click', () => {
+      document.getElementById('termsBox').hidden = true;
+      logout();
     });
     document.getElementById('formLogin').addEventListener('submit', ev => {
       ev.preventDefault();

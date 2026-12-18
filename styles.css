@@ -208,6 +208,15 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color:
   display: flex; gap: 10px; align-items: center; justify-content: space-between;
   color: var(--muted); font-size: 13px; flex-wrap: wrap;
 }
+/* Enlaces a las condiciones y la privacidad (S-49): solo en el servicio público. */
+.legal-links[hidden], #regTermsRow[hidden], #termsBox[hidden] { display: none; }
+/* Páginas legales (privacidad.html, condiciones.html): texto largo y legible. */
+.legal { max-width: 760px; margin: 0 auto; padding: 24px 20px 48px; }
+.legal h1 { font-size: 26px; margin: 18px 0 4px; }
+.legal h2 { font-size: 18px; margin: 28px 0 8px; }
+.legal p, .legal li { color: var(--text); }
+.legal ul { padding-left: 22px; }
+.legal .todo { background: var(--red-bg); color: var(--red-text); padding: 0 4px; border-radius: 4px; }
 /* Aviso de versión nueva (D-92): por encima de los diálogos, porque suele
    aparecer justo cuando hay uno abierto. */
 .update-notice {

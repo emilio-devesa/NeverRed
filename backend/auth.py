@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 
+import config
 from demo import is_demo_email
 
 
@@ -51,6 +52,9 @@ def public_user(row):
     user = {"id": row["id"], "name": row["name"], "email": row["email"]}
     if is_demo_email(row["email"]):
         user["demo"] = True  # cuenta temporal de la demo (S-48)
+    elif config.TERMS_REQUIRED and row["terms_version"] < config.TERMS_VERSION:
+        # Condiciones nuevas o nunca aceptadas: el frontal las pide al entrar (S-49).
+        user["terms_required"] = config.TERMS_VERSION
     return user
 
 

@@ -39,6 +39,7 @@ GZIP_MIN_BYTES = 1024
 STATIC_FILES = {
     "index.html", "styles.css", "app.js", "sw.js",
     "icon.svg", "manifest.webmanifest",
+    "privacidad.html", "condiciones.html",  # textos legales (S-49)
 }
 STATIC_DIRS = ("lib/", "js/", "assets/")
 STATIC_EXT = {".css", ".js", ".mjs", ".json", ".svg", ".png", ".ico",

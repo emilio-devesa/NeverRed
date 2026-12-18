@@ -1,6 +1,7 @@
-"""Correos de la cuenta: recuperación y confirmación (smtplib de la biblioteca estándar)."""
+"""Correos de la cuenta: recuperación, confirmación y avisos (smtplib, stdlib)."""
 import os
 import ssl
+import time
 
 APP_URL = os.environ.get("NEVERRED_APP_URL", "http://127.0.0.1:8000").rstrip("/")
 RESET_TTL = int(os.environ.get("NEVERRED_RESET_TTL", "3600"))
@@ -71,6 +72,18 @@ def _send_existing_email(to, link):
           "pero ya tienes una. Entra en:\n%s\n\nSi no recuerdas la contraseña, "
           "usa «¿Olvidaste tu contraseña?». Si no fuiste tú, ignora este correo.\n" % link,
           "aviso de cuenta existente")
+
+
+def _send_inactive_email(to, link, delete_at):
+    """Aviso previo al borrado de una cuenta inactiva (D-94). Si falla, la
+    cuenta no se marca como avisada y no se borra."""
+    _send(to, "NeverRed: tu cuenta se borrará por inactividad",
+          "Hola,\n\nHace tiempo que no entras en NeverRed. Si no entras antes del %s, "
+          "tu cuenta y toda tu contabilidad se borrarán de este servidor.\n\n"
+          "Para conservarla, solo tienes que entrar:\n%s\n\n"
+          "Si prefieres irte, puedes exportar una copia de tus datos antes.\n"
+          % (time.strftime("%d/%m/%Y", time.gmtime(delete_at)), link),
+          "aviso de inactividad")
 
 
 def deliver(send, *args):
