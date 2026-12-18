@@ -302,14 +302,14 @@ class PanelTest(unittest.TestCase):
 
     def test_cabecera_con_icono_y_enlaces(self):
         _, _, html = self.get("/")
-        head = html[html.index("<header>"):html.index("</header>")]
+        head = html[html.index("<header class=topbar>"):html.index("</header>")]
         self.assertIn("<img src='data:image/svg+xml;base64,", head)
         self.assertIn("<link rel=icon type='image/svg+xml' href='data:image/svg+xml;base64,",
                       html)
-        self.assertIn("href='https://github.com/emilio-devesa/NeverRed' target=_blank"
-                      " rel='noopener noreferrer'>Repositorio", head)
-        self.assertIn("href='https://emilio-devesa.github.io/NeverRed/' target=_blank"
-                      " rel='noopener noreferrer'>Documentación", head)
+        self.assertIn("<a class=chip href='https://github.com/emilio-devesa/NeverRed'"
+                      " target=_blank rel='noopener noreferrer'>GitHub", head)
+        self.assertIn("<a class=chip href='https://emilio-devesa.github.io/NeverRed/'"
+                      " target=_blank rel='noopener noreferrer'>Documentación", head)
         self.assertNotIn("<script", html)
         self.assertEqual(head.count("(se abre en otra pestaña)"), 2)
         # Los números de las tarjetas no son encabezados (h1 → h2 sin saltos).
@@ -320,11 +320,26 @@ class PanelTest(unittest.TestCase):
         icon = base64.b64decode(head.split("base64,")[1].split("'")[0]).decode()
         self.assertTrue(icon.startswith("<svg") and icon.endswith("</svg>"))
 
+    def test_dos_bandas_y_fichas_con_icono(self):
+        _, _, html = self.get("/")
+        # Barra, franja con el título y las fichas, y después el contenido.
+        self.assertLess(html.index("<header class=topbar>"), html.index("<section class=hero>"))
+        hero = html[html.index("<section class=hero>"):html.index("</section>")]
+        self.assertIn("<h1>Telemetría beta</h1>", hero)
+        self.assertIn("<p class=badge><i aria-hidden=true></i>Solo agregados · actualizado", hero)
+        self.assertLess(html.index("</section>"), html.index("<main class=wrap>"))
+        self.assertNotIn("@@I_", html)
+        cards = re.findall(r"<div class=card><span class=ico>(<svg [^>]*>)", hero)
+        self.assertEqual(cards, ["<svg viewBox='0 0 24 24' aria-hidden=true focusable=false>"] * 4)
+        for name in ("users", "calendar", "clock", "alert"):
+            self.assertIn(sink.icon(name), hero)
+
     def test_tema_oscuro_por_defecto_y_boton_al_claro(self):
         _, _, html = self.get("/?sort_event=name:asc")
         self.assertIn("<html lang=es data-tema=oscuro>", html)
-        self.assertIn("<a class=btn href='/?sort_event=name%3Aasc&amp;tema=claro'>"
-                      "☀ Tema claro</a>", html)
+        self.assertIn("<a class='chip icon' href='/?sort_event=name%3Aasc&amp;tema=claro'"
+                      " aria-label='Cambiar a tema claro' title='Cambiar a tema claro'>"
+                      + sink.icon("moon") + "</a>", html)
 
     def test_el_boton_guarda_el_tema_y_vuelve_al_panel(self):
         status, headers, _ = self.get("/?sort_event=name:asc&tema=claro")
@@ -337,7 +352,8 @@ class PanelTest(unittest.TestCase):
         _, _, html = self.get("/", cookie="otra=1; nr_monitor_tema=claro")
         self.assertIn("<html lang=es data-tema=claro>", html)
         self.assertIn("<meta name=color-scheme content='light'>", html)
-        self.assertIn(">☾ Tema oscuro</a>", html)
+        self.assertIn(" aria-label='Cambiar a tema oscuro' title='Cambiar a tema oscuro'>%s</a>"
+                      % sink.icon("sun"), html)
         # Los dos temas definen los cinco tonos del gráfico de uso.
         for n in range(5):
             self.assertEqual(html.count("--h%d:" % n), 2)

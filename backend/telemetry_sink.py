@@ -438,6 +438,25 @@ THEME_COOKIE = "nr_monitor_tema"
 THEMES = ("oscuro", "claro")
 
 
+# Iconos de trazo de 24×24, con el mismo estilo que las funciones de la web de
+# documentación. Son decorativos (aria-hidden): el texto de al lado dice lo mismo.
+ICONS = {
+    "users": "<circle cx=9 cy=8 r=4 /><path d='M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1'/>"
+             "<path d='M16 3.5a4 4 0 0 1 0 8M19 14.5a6 6 0 0 1 3 5.5v1'/>",
+    "calendar": "<rect x=3 y=4 width=18 height=17 rx=2 /><path d='M8 2v4M16 2v4M3 10h18'/>",
+    "clock": "<circle cx=12 cy=12 r=9 /><path d='M12 7v5l3 2'/>",
+    "alert": "<path d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/>"
+             "<path d='M12 9v4M12 17h.01'/>",
+    "sun": "<circle cx=12 cy=12 r=4 /><path d='M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4"
+           "M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/>",
+    "moon": "<path d='M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z'/>",
+}
+
+
+def icon(name):
+    return "<svg viewBox='0 0 24 24' aria-hidden=true focusable=false>%s</svg>" % ICONS[name]
+
+
 def _theme_vars(heat, pie, base):
     return (base + "".join("--h%d:%s;" % (i, c) for i, c in enumerate(heat))
             + "".join("--s%d:%s;" % (i + 1, c) for i, c in enumerate(pie[:-1]))
@@ -1444,6 +1463,9 @@ class Handler(BaseHTTPRequestHandler):
         params = {k: list(v) for k, v in query.items() if k != "tema"}
         params["tema"] = [other]
         theme_href = "/?" + urlencode(params, doseq=True)
+        # Como en la web de documentación: el icono es el del tema actual y el
+        # nombre accesible dice a cuál se cambia.
+        theme_label = "Cambiar a tema %s" % other
         html = ("""<!doctype html><html lang=es data-tema=%s><head><meta charset=utf-8>
 <meta name=viewport content='width=device-width,initial-scale=1'>
 <meta name=color-scheme content='%s'>
@@ -1453,19 +1475,34 @@ class Handler(BaseHTTPRequestHandler):
 :root{%s--radius:14px}
 :root[data-tema=claro]{%s}
 *{box-sizing:border-box}body{background:var(--bg);color:var(--text);
-font-family:system-ui,-apple-system,sans-serif;max-width:960px;margin:auto;padding:1.5em}
-header{display:flex;align-items:center;gap:.8em 1em;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:1em;margin-bottom:1.5em}
-header img{width:40px;height:40px;display:block}
-header h1{margin:0;font-size:1.4em}header p{margin:0}
-.brand{display:flex;align-items:center;gap:.7em}
-.brand div{display:flex;flex-direction:column;gap:.1em}
-.brand p{font-size:.85em}
-header nav{margin-left:auto;display:flex;align-items:center;gap:.9em;flex-wrap:wrap;font-size:.85em}
-header nav a{color:var(--muted);text-decoration:none}
-header nav a:hover,header nav a:focus-visible{color:var(--text)}
-header nav a.btn{color:var(--text)}
+font-family:system-ui,-apple-system,sans-serif;margin:0}
+.wrap{max-width:960px;margin:auto;padding:0 1.5em}
+/* Dos bandas a todo el ancho, como la web de documentación: la barra con la
+   marca y los enlaces, y la franja con los dos resplandores. */
+header.topbar{border-bottom:1px solid var(--line);background:var(--bg)}
+header.topbar .wrap{display:flex;align-items:center;gap:.8em 1em;flex-wrap:wrap;min-height:68px;padding-top:.6em;padding-bottom:.6em}
+.brand{display:flex;align-items:center;gap:.7em;font-weight:600;font-size:1.1em}
+.brand img{width:40px;height:40px;display:block;border-radius:10px}
+.brand span{color:var(--accent)}
+header.topbar nav{margin-left:auto;display:flex;align-items:center;gap:.5em;flex-wrap:wrap}
+a.chip{display:inline-flex;align-items:center;min-height:38px;padding:0 .9em;border:1px solid var(--control);border-radius:8px;color:var(--text);text-decoration:none;font-size:.88em;font-weight:500}
+a.chip:hover,a.chip:focus-visible{border-color:var(--accent);background:var(--panel2)}
+a.chip.icon{width:38px;padding:0;justify-content:center;background:var(--panel)}
+a.chip svg{width:18px;height:18px}
+svg[aria-hidden]{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+section.hero{position:relative;overflow:hidden;border-bottom:1px solid var(--line);padding:2em 0 2.2em}
+section.hero::before,section.hero::after{content:"";position:absolute;pointer-events:none}
+section.hero::before{top:-260px;left:-15%%;width:70%%;height:620px;background:radial-gradient(closest-side,rgba(139,147,255,.24),transparent)}
+section.hero::after{bottom:-300px;right:-15%%;width:65%%;height:560px;background:radial-gradient(closest-side,rgba(192,132,252,.16),transparent)}
+section.hero .wrap{position:relative}
+section.hero h1{margin:.5em 0 1em;font-size:1.9em;letter-spacing:-.01em}
+.badge{display:inline-flex;align-items:center;gap:.55em;padding:.35em .9em;border:1px solid var(--control);border-radius:999px;background:var(--panel);color:var(--muted);font-size:.8em;font-weight:600}
+.badge i{width:8px;height:8px;border-radius:50%%;background:var(--green);box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 22%%,transparent)}
+main.wrap{padding-top:.3em;padding-bottom:1.5em}
 .muted{color:var(--muted)}.ok{color:var(--green)}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1em}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:1em}
+.card .ico{display:grid;place-items:center;width:34px;height:34px;margin-bottom:.7em;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--accent)}
+.card .ico svg{width:18px;height:18px}
 .card p{margin:0;color:var(--muted);font-size:.85em}
 .card p.val{margin:0 0 .2em;font-size:1.8em;font-weight:bold;color:var(--accent)}
 .card.warn p.val{color:var(--red)}.card.ok p.val{color:var(--green)}
@@ -1544,25 +1581,29 @@ table.installs td.acts form+form{margin-left:.4em}
 footer{margin-top:2em;color:var(--muted);font-size:.8em}
 %s
 </style></head><body>
-<header><div class=brand><img src='%s' alt=''>
-<div><h1>NeverRed · Telemetría beta</h1>
-<p class=muted>Solo agregados · actualizado %s</p></div></div>
-<nav aria-label='Enlaces'><a href='%s' target=_blank rel='noopener noreferrer'>Repositorio<span class=sr> (se abre en otra pestaña)</span></a>
-<a href='%s' target=_blank rel='noopener noreferrer'>Documentación<span class=sr> (se abre en otra pestaña)</span></a>
-<a class=btn href='%s'>%s</a></nav></header>
+<header class=topbar><div class=wrap>
+<div class=brand><img src='%s' alt=''><span>NeverRed</span></div>
+<nav aria-label='Enlaces'><a class=chip href='%s' target=_blank rel='noopener noreferrer'>GitHub<span class=sr> (se abre en otra pestaña)</span></a>
+<a class=chip href='%s' target=_blank rel='noopener noreferrer'>Documentación<span class=sr> (se abre en otra pestaña)</span></a>
+<a class='chip icon' href='%s' aria-label='%s' title='%s'>%s</a></nav></div></header>
+<section class=hero><div class=wrap>
+<p class=badge><i aria-hidden=true></i>Solo agregados · actualizado %s</p>
+<h1>Telemetría beta</h1>
 <div class=cards>
-<div class=card><p class=val>%d</p><p>instalaciones totales</p></div>
-<div class=card><p class=val>%d</p><p>pico en un día%s</p></div>
-<div class=card><p class=val>%d</p><p>pico en una hora%s</p></div>
-<div class=card><p class=val>%.2f</p><p>fallos medios por envío · %d envíos, %d fallos</p></div>
-</div>
+<div class=card><span class=ico>@@I_USERS@@</span><p class=val>%d</p><p>instalaciones totales</p></div>
+<div class=card><span class=ico>@@I_DAY@@</span><p class=val>%d</p><p>pico en un día%s</p></div>
+<div class=card><span class=ico>@@I_HOUR@@</span><p class=val>%d</p><p>pico en una hora%s</p></div>
+<div class=card><span class=ico>@@I_FAIL@@</span><p class=val>%.2f</p><p>fallos medios por envío · %d envíos, %d fallos</p></div>
+</div></div></section>
+<main class=wrap>
 %s%s%s%s%s%s
 <footer>NeverRed · panel v%s · la telemetría beta solo contiene conteos por (instalación, día, hora, evento). Sin importes, textos ni identificadores.</footer>
-</body></html>""" % (
+</main></body></html>""" % (
             theme, "dark" if theme == "oscuro" else "light", APP_ICON_URI,
             THEME_DARK, THEME_LIGHT, PIE_HOVER_CSS,
-            APP_ICON_URI, now_s, REPO_URL, DOCS_URL, _esc(theme_href),
-            "☀ Tema claro" if theme == "oscuro" else "☾ Tema oscuro",
+            APP_ICON_URI, REPO_URL, DOCS_URL, _esc(theme_href),
+            theme_label, theme_label, icon("moon" if theme == "oscuro" else "sun"),
+            now_s,
             users,
             peak_day[1] if peak_day else 0,
             " · %s" % _esc(peak_day[0]) if peak_day else "",
@@ -1578,6 +1619,11 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
             section("Plataformas", [(r[0], r[1]) for r in by_platform],
                     "sort_platform"),
             ident_section(), backup_section(), PANEL_VERSION))
+        # Los iconos se insertan después del formateo: sus atributos no llevan
+        # %, pero así la plantilla no depende de ello.
+        for mark, name in (("@@I_USERS@@", "users"), ("@@I_DAY@@", "calendar"),
+                           ("@@I_HOUR@@", "clock"), ("@@I_FAIL@@", "alert")):
+            html = html.replace(mark, icon(name), 1)
         return html.encode("utf-8")
 
     def _export(self):

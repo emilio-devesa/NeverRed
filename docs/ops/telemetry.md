@@ -105,9 +105,16 @@ más recientes (el encabezado muestra el total real). Las fichas de datos son
 `<details>` nativos: se pliegan con ratón o teclado y no necesitan JavaScript.
 El pie muestra la versión del panel (`PANEL_VERSION`, también publicada como
 `panel_version` en `/api/sink-summary`), que se sube junto con la release.
-La cabecera lleva el icono de la app (copia de `icon.svg` de `main`, incrustada
-en `telemetry_sink.py`), enlaces al repositorio y a la web de documentación, y un
-botón de tema claro u oscuro. El botón es un enlace GET (`?tema=claro` u
+La cabecera sigue el estilo de la web de documentación, con dos bandas a
+todo el ancho de la ventana. La primera es una barra con el icono de la app
+(copia de `icon.svg` de `main`, incrustada en `telemetry_sink.py`), los chips
+«GitHub» y «Documentación» y el botón cuadrado de tema, que muestra el icono
+del tema actual y se anuncia como «Cambiar a tema claro» u «oscuro». La
+segunda es una franja con los dos resplandores de la web (índigo y violeta),
+la píldora «Solo agregados · actualizado …», el título y las cuatro fichas de
+datos, cada una con un icono de trazo como las funciones de la web. Los
+iconos son decorativos para los lectores de pantalla. El botón de tema es un
+enlace GET (`?tema=claro` u
 `?tema=oscuro`) que guarda la preferencia en la cookie `nr_monitor_tema`
 (`HttpOnly`, `SameSite=Strict`) y vuelve al panel sin el parámetro; sin cookie,
 el panel es oscuro.
