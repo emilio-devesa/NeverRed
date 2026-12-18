@@ -105,6 +105,29 @@ más recientes (el encabezado muestra el total real). Las fichas de datos son
 `<details>` nativos: se pliegan con ratón o teclado y no necesitan JavaScript.
 El pie muestra la versión del panel (`PANEL_VERSION`, también publicada como
 `panel_version` en `/api/sink-summary`), que se sube junto con la release.
+La cabecera lleva el icono de la app (copia de `icon.svg` de `main`, incrustada
+en `telemetry_sink.py`), enlaces al repositorio y a la web de documentación, y un
+botón de tema claro u oscuro. El botón es un enlace GET (`?tema=claro` u
+`?tema=oscuro`) que guarda la preferencia en la cookie `nr_monitor_tema`
+(`HttpOnly`, `SameSite=Strict`) y vuelve al panel sin el parámetro; sin cookie,
+el panel es oscuro.
+Colores y accesibilidad del panel:
+
+- Las tartas usan ocho tonos por tema, validados para daltonismo entre
+  porciones contiguas. Con más de ocho categorías muestran las siete mayores y
+  «Otros (n)» en gris, que suma el resto; ningún color se repite. Las porciones
+  van separadas por una línea del color del fondo. Son decorativas para los
+  lectores de pantalla: la leyenda y la lista tienen todos los nombres y
+  valores. Las barras de la lista usan el color de su porción, o el gris si
+  esa categoría entra en «Otros».
+- Todo el texto tiene un contraste de al menos 4,5:1 y los bordes de botones y
+  campos, de al menos 3:1, en los dos temas. La prueba
+  `test_monitor_activity.py` lo comprueba.
+- Los números de las tarjetas no son encabezados, los botones de cada
+  instalación dicen a cuál afectan, los enlaces externos avisan de que abren
+  otra pestaña y, en pantallas estrechas, cada fila de los rankings ocupa dos
+  líneas.
+
 Los rankings se ordenan por nombre, total o porcentaje desde enlaces GET
 (`sort_event`, `sort_version` y `sort_platform`, con valores como
 `name:asc` o `count:desc`), sin JavaScript. Las instalaciones se ordenan por

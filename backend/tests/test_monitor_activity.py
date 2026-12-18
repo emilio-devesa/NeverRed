@@ -178,7 +178,7 @@ class FichaTest(unittest.TestCase):
     def test_dia_que_no_existio_se_distingue_de_cero(self):
         html = self.body([("a" * 16, "2026-02-01", "10", "app_opened", 1),
                           ("a" * 16, "2026-02-28", "10", "app_opened", 1)])
-        self.assertEqual(html.count("stroke-dasharray"), 3 * 2)  # 29, 30 y 31
+        self.assertEqual(html.count("class=vacio"), 3 * 2)  # 29, 30 y 31
         self.assertIn("no hubo ningún día 31 en el periodo", html)
         self.assertIn("ese día no existió en el periodo", html)
 
@@ -199,24 +199,153 @@ class FichaTest(unittest.TestCase):
         self.assertIn("Sin datos todavía.", self.body([]))
 
 
+class TartaTest(unittest.TestCase):
+    def test_hasta_ocho_categorias_una_porcion_cada_una(self):
+        pairs = [("e%d" % i, 10 - i) for i in range(8)]
+        self.assertEqual([c for _, _, c in sink.pie_slices(pairs)],
+                         ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"])
+
+    def test_con_mas_de_ocho_el_resto_va_a_otros(self):
+        pairs = [("e%d" % i, 20 - i) for i in range(15)]
+        slices = sink.pie_slices(pairs)
+        self.assertEqual(len(slices), 8)
+        self.assertEqual(slices[-1], ("Otros (8)", sum(20 - i for i in range(7, 15)), "so"))
+        # Ningún color se repite: cada porción es una categoría distinta.
+        self.assertEqual(len({c for _, _, c in slices}), 8)
+
+    def test_tarta_decorativa_y_leyenda_con_texto(self):
+        svg = sink.pie_svg([("a", 3), ("b", 1)])
+        self.assertIn("aria-hidden=true", svg[:svg.index(">")])
+        self.assertIn("a: <strong>3</strong> (75.0%)", svg)
+        self.assertNotIn("fill=", svg)  # el color sale del tema (CSS)
+
+    def test_paletas_de_ocho_mas_otros(self):
+        self.assertEqual(len(sink.PIE_COLORS), sink.PIE_SLOTS + 1)
+        self.assertEqual(len(sink.PIE_COLORS_LIGHT), sink.PIE_SLOTS + 1)
+        for theme in (sink.THEME_DARK, sink.THEME_LIGHT):
+            for var in ["--s%d:" % n for n in range(1, 9)] + ["--so:", "--control:"]:
+                self.assertEqual(theme.count(var), 1, var)
+
+
+class ContrasteTest(unittest.TestCase):
+    """WCAG: texto ≥ 4,5:1 y bordes de controles ≥ 3:1, en los dos temas."""
+
+    @staticmethod
+    def ratio(a, b):
+        def lum(h):
+            def lin(c):
+                c /= 255
+                return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+            r, g, bl = (lin(int(h[i:i + 2], 16)) for i in (1, 3, 5))
+            return 0.2126 * r + 0.7152 * g + 0.0722 * bl
+        hi, lo = sorted((lum(a), lum(b)), reverse=True)
+        return (hi + 0.05) / (lo + 0.05)
+
+    def test_contrastes(self):
+        for theme in (sink.THEME_DARK, sink.THEME_LIGHT):
+            v = dict(re.findall(r"--([a-z0-9]+):(#[0-9a-f]{6});", theme))
+            for bg in ("bg", "panel", "panel2"):
+                for fg in ("text", "muted", "accent", "green"):
+                    self.assertGreaterEqual(self.ratio(v[fg], v[bg]), 4.5, (fg, bg))
+                self.assertGreaterEqual(self.ratio(v["control"], v[bg]), 3, bg)
+            # El rojo solo se usa en números grandes (≥ 3:1 basta).
+            self.assertGreaterEqual(self.ratio(v["red"], v["panel"]), 4.5)
+
+
 class PanelTest(unittest.TestCase):
-    def test_el_panel_muestra_la_ficha(self):
+    @classmethod
+    def setUpClass(cls):
         from http.server import ThreadingHTTPServer
         sink.init_db()
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), sink.Handler)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.port = cls.srv.server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+
+    def get(self, path, cookie=None):
+        import http.client
+        con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        con.request("GET", path, headers={"Cookie": cookie} if cookie else {})
+        res = con.getresponse()
+        body = res.read().decode()
+        con.close()
+        return res.status, res.headers, body
+
+    def test_cabecera_con_icono_y_enlaces(self):
+        _, _, html = self.get("/")
+        head = html[html.index("<header>"):html.index("</header>")]
+        self.assertIn("<img src='data:image/svg+xml;base64,", head)
+        self.assertIn("<link rel=icon type='image/svg+xml' href='data:image/svg+xml;base64,",
+                      html)
+        self.assertIn("href='https://github.com/emilio-devesa/NeverRed' target=_blank"
+                      " rel='noopener noreferrer'>Repositorio", head)
+        self.assertIn("href='https://emilio-devesa.github.io/NeverRed/' target=_blank"
+                      " rel='noopener noreferrer'>Documentación", head)
+        self.assertNotIn("<script", html)
+        self.assertEqual(head.count("(se abre en otra pestaña)"), 2)
+        # Los números de las tarjetas no son encabezados (h1 → h2 sin saltos).
+        levels = [int(n) for n in re.findall(r"<h([1-6])[ >]", html)]
+        self.assertEqual(levels[:2], [1, 2])
+        import base64
+        icon = base64.b64decode(head.split("base64,")[1].split("'")[0]).decode()
+        self.assertTrue(icon.startswith("<svg") and icon.endswith("</svg>"))
+
+    def test_tema_oscuro_por_defecto_y_boton_al_claro(self):
+        _, _, html = self.get("/?sort_event=name:asc")
+        self.assertIn("<html lang=es data-tema=oscuro>", html)
+        self.assertIn("<a class=btn href='/?sort_event=name%3Aasc&amp;tema=claro'>"
+                      "☀ Tema claro</a>", html)
+
+    def test_el_boton_guarda_el_tema_y_vuelve_al_panel(self):
+        status, headers, _ = self.get("/?sort_event=name:asc&tema=claro")
+        self.assertEqual(status, 303)
+        self.assertEqual(headers["Location"], "/?sort_event=name%3Aasc")
+        cookie = headers["Set-Cookie"]
+        self.assertTrue(cookie.startswith("nr_monitor_tema=claro;"))
+        for attr in ("Path=/", "HttpOnly", "SameSite=Strict"):
+            self.assertIn(attr, cookie)
+        _, _, html = self.get("/", cookie="otra=1; nr_monitor_tema=claro")
+        self.assertIn("<html lang=es data-tema=claro>", html)
+        self.assertIn("<meta name=color-scheme content='light'>", html)
+        self.assertIn(">☾ Tema oscuro</a>", html)
+        # Los dos temas definen los cinco tonos del gráfico de uso.
+        for n in range(5):
+            self.assertEqual(html.count("--h%d:" % n), 2)
+
+    def test_botones_de_instalacion_con_contexto(self):
         con = sink.db()
-        con.execute("INSERT INTO sink_batches (install_id, day, hour, event, count,"
-                    " updated_at) VALUES (?,?,?,?,?,?)",
+        con.execute("INSERT OR IGNORE INTO sink_identities (install_id, pubkey, status,"
+                    " updated_at) VALUES (?,?,?,?)",
+                    ("f1e2d3c4b5a69788", "ssh-ed25519 " + "A" * 68, "pending", 0))
+        con.commit()
+        con.close()
+        _, _, html = self.get("/")
+        self.assertIn("<button aria-label='Aprobar la instalación f1e2d3c4b5a6…'>"
+                      "Aprobar</button>", html)
+        self.assertIn("<button aria-label='Rechazar la instalación f1e2d3c4b5a6…'>"
+                      "Rechazar</button>", html)
+
+    def test_un_tema_desconocido_no_se_guarda(self):
+        status, headers, _ = self.get("/?tema=<b>")
+        self.assertEqual(status, 303)
+        self.assertIsNone(headers.get("Set-Cookie"))
+        self.assertEqual(headers["Location"], "/")
+        _, _, html = self.get("/", cookie="nr_monitor_tema=<b>")
+        self.assertIn("data-tema=oscuro>", html)
+
+    def test_el_panel_muestra_la_ficha(self):
+        con = sink.db()
+        con.execute("INSERT OR IGNORE INTO sink_batches (install_id, day, hour, event,"
+                    " count, updated_at) VALUES (?,?,?,?,?,?)",
                     ("e" * 16, "2026-12-31", "23", "app_opened", 1, 0))
         con.commit()
         con.close()
-        srv = ThreadingHTTPServer(("127.0.0.1", 0), sink.Handler)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        try:
-            with urllib.request.urlopen("http://127.0.0.1:%d/" % srv.server_address[1]) as r:
-                html = r.read().decode()
-        finally:
-            srv.shutdown()
-            srv.server_close()
+        with urllib.request.urlopen("http://127.0.0.1:%d/" % self.port) as r:
+            html = r.read().decode()
         self.assertIn("<h2>Uso por día del mes y por hora (UTC)</h2>", html)
         self.assertEqual(html.count("<svg class=heatmap"), 4)
         self.assertIn("Más uso: día 31", html)

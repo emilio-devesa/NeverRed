@@ -14,6 +14,7 @@ En cada beta, configura:
 
 Panel: http://localhost:8140/ (totales, picos, tartas y medias de reintentos).
 """
+import base64
 import datetime
 import hmac
 import json
@@ -218,8 +219,17 @@ def _store_aggregates(con, body, now):
     return len(body["aggregates"])
 
 
-PALETTE = ["#4f9cf9", "#22c55e", "#f59e0b", "#ef4444", "#a78bfa", "#14b8a6",
-           "#f472b6", "#84cc16", "#f97316", "#06b6d4", "#e879f9", "#94a3b8"]
+# Tartas: ocho tonos por tema, en este orden, validados para daltonismo con
+# las porciones contiguas (diferencia mínima 10,1 en oscuro y 11,8 en claro).
+# Con más de ocho categorías se muestran las siete mayores y el resto se suma
+# en «Otros», en gris: repetir colores haría ambigua la leyenda. En el tema
+# claro, cuatro tonos quedan por debajo de 3:1 sobre blanco; la leyenda y la
+# lista llevan siempre el nombre y el valor en texto.
+PIE_SLOTS = 8
+PIE_COLORS = ("#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23",
+              "#9887ef", "#eb6263", "#8b949e")
+PIE_COLORS_LIGHT = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17",
+                    "#6a4ce2", "#ec4647", "#6e7781")
 # Altas sin aprobar: cuántas se admiten a la vez y cuánto esperan.
 PENDING_MAX = 500
 PENDING_DAYS = 30
@@ -243,45 +253,188 @@ _IMPORT_TS_MAX = 4 * 10 ** 9   # epoch con holgura (año ~2096)
 _IMPORT_HOUR_RE = re.compile(r"\A([01][0-9]|2[0-3])\Z")
 
 
+def pie_slices(pairs):
+    """[(etiqueta, valor, clase de color)] de la tarta, en orden descendente.
+
+    Hasta PIE_SLOTS categorías, una porción cada una (clases s1…s8). Con más,
+    las siete mayores y «Otros (n)» con la suma del resto (clase so).
+    """
+    if len(pairs) <= PIE_SLOTS:
+        return [(lab, v, "s%d" % (i + 1)) for i, (lab, v) in enumerate(pairs)]
+    head = [(lab, v, "s%d" % (i + 1)) for i, (lab, v) in enumerate(pairs[:PIE_SLOTS - 1])]
+    rest = pairs[PIE_SLOTS - 1:]
+    return head + [("Otros (%d)" % len(rest), sum(v for _, v in rest), "so")]
+
+
 def pie_svg(pairs, size=180):
-    """Tarta SVG sin dependencias: [(etiqueta, valor)]."""
-    total = sum(v for _, v in pairs) or 1
+    """Tarta SVG sin dependencias: [(etiqueta, valor)] en orden descendente.
+
+    Es decorativa para los lectores de pantalla (aria-hidden): la leyenda y la
+    lista de al lado tienen todos los nombres y valores.
+    """
+    slices = pie_slices(pairs)
+    total = sum(v for _, v, _ in slices) or 1
     cx = cy = r = size // 2
-    out = ["<svg width=%d height=%d viewBox='0 0 %d %d'>" % (size, size, size, size)]
+    out = ["<svg class=pie width=%d height=%d viewBox='0 0 %d %d' aria-hidden=true"
+           " focusable=false>" % (size, size, size, size)]
     angle = -90.0
-    for i, (label, v) in enumerate(pairs):
+    for label, v, cls in slices:
         frac = v / total
         a0, a1 = math.radians(angle), math.radians(angle + frac * 360)
         x0, y0 = cx + r * math.cos(a0), cy + r * math.sin(a0)
         x1, y1 = cx + r * math.cos(a1), cy + r * math.sin(a1)
         large = 1 if frac > 0.5 else 0
-        color = PALETTE[i % len(PALETTE)]
         if frac >= 1:
-            out.append("<circle cx=%d cy=%d r=%d fill='%s'><title>%s: %d (%.1f%%)</title></circle>"
-                       % (cx, cy, r, color, _esc(label), v, frac * 100))
+            out.append("<circle cx=%d cy=%d r=%d class=%s><title>%s: %d (%.1f%%)</title></circle>"
+                       % (cx, cy, r - 1, cls, _esc(label), v, frac * 100))
         elif frac > 0:
-            out.append("<path d='M%d,%d L%.1f,%.1f A%d,%d 0 %d 1 %.1f,%.1f Z' fill='%s'>"
+            out.append("<path d='M%d,%d L%.1f,%.1f A%d,%d 0 %d 1 %.1f,%.1f Z' class=%s>"
                        "<title>%s: %d (%.1f%%)</title></path>"
-                       % (cx, cy, x0, y0, r, r, large, x1, y1, color,
+                       % (cx, cy, x0, y0, r, r, large, x1, y1, cls,
                           _esc(label), v, frac * 100))
         angle += frac * 360
     out.append("</svg>")
     legend = "".join(
-        "<li><span style='display:inline-block;width:12px;height:12px;background:%s'></span> "
+        "<li><span class='sw %s' aria-hidden=true></span> "
         "%s: <strong>%d</strong> (%.1f%%)</li>"
-        % (PALETTE[i % len(PALETTE)], _esc(lab), v, 100 * v / total)
-        for i, (lab, v) in enumerate(pairs))
+        % (cls, _esc(lab), v, 100 * v / total)
+        for lab, v, cls in slices)
     return "\n".join(out) + "<ul>%s</ul>" % legend
 
 
-# ---------------- Uso por día del mes y por hora (UTC) ----------------
+# ---------------- Colores del gráfico de uso ----------------
 # Cuadros de gris a verde, como el gráfico de contribuciones de GitHub: gris
 # sin actividad y cuatro verdes por cuartiles de los valores no nulos. Son los
 # tonos del tema oscuro de GitHub; el gris es el de sus bordes, algo más claro
 # que el fondo del panel. La luminosidad (OKLab) sube en cada nivel:
 # 26,7 · 34,4 · 46,8 · 63,7 · 76,2.
 HEAT_COLORS = ("#21262d", "#0e4429", "#006d32", "#26a641", "#39d353")
-HEAT_EMPTY = "#2a3340"  # borde de un día que no existió en el periodo
+# Tema claro: los de GitHub claro, cuya luminosidad baja en cada nivel.
+HEAT_COLORS_LIGHT = ("#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39")
+
+
+# ---------------- Cabecera: icono, enlaces y tema ----------------
+# Copia de icon.svg de la rama main: el monitor se despliega solo con sus .py.
+APP_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <clipPath id="sq"><rect x="2" y="2" width="60" height="60" rx="14"/></clipPath>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#10141b"/>
+  <g clip-path="url(#sq)">
+    <rect x="0.6" y="0.6" width="6.8" height="6.8" fill="#1fa84f"/>
+    <rect x="8.6" y="0.6" width="6.8" height="6.8" fill="#1fa84f"/>
+    <rect x="16.6" y="0.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="24.6" y="0.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="32.6" y="0.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="40.6" y="0.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="48.6" y="0.6" width="6.8" height="6.8" fill="#7bf1a8"/>
+    <rect x="56.6" y="0.6" width="6.8" height="6.8" fill="#7bf1a8"/>
+    <rect x="0.6" y="8.6" width="6.8" height="6.8" fill="#ff9e00"/>
+    <rect x="8.6" y="8.6" width="6.8" height="6.8" fill="#1fa84f"/>
+    <rect x="16.6" y="8.6" width="6.8" height="6.8" fill="#1fa84f"/>
+    <rect x="24.6" y="8.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="32.6" y="8.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="40.6" y="8.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="48.6" y="8.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="56.6" y="8.6" width="6.8" height="6.8" fill="#7bf1a8"/>
+    <rect x="0.6" y="16.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="8.6" y="16.6" width="6.8" height="6.8" fill="#ff9e00"/>
+    <rect x="16.6" y="16.6" width="6.8" height="6.8" fill="#1fa84f"/>
+    <rect x="24.6" y="16.6" width="6.8" height="6.8" fill="#1fa84f"/>
+    <rect x="32.6" y="16.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="40.6" y="16.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="48.6" y="16.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="56.6" y="16.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="0.6" y="24.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="8.6" y="24.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="16.6" y="24.6" width="6.8" height="6.8" fill="#ff9e00"/>
+    <rect x="24.6" y="24.6" width="6.8" height="6.8" fill="#1fa84f"/>
+    <rect x="32.6" y="24.6" width="6.8" height="6.8" fill="#1fa84f"/>
+    <rect x="40.6" y="24.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="48.6" y="24.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="56.6" y="24.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="0.6" y="32.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="8.6" y="32.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="16.6" y="32.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="24.6" y="32.6" width="6.8" height="6.8" fill="#ff9e00"/>
+    <rect x="32.6" y="32.6" width="6.8" height="6.8" fill="#1fa84f"/>
+    <rect x="40.6" y="32.6" width="6.8" height="6.8" fill="#1fa84f"/>
+    <rect x="48.6" y="32.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="56.6" y="32.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="0.6" y="40.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="8.6" y="40.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="16.6" y="40.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="24.6" y="40.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="32.6" y="40.6" width="6.8" height="6.8" fill="#ff9e00"/>
+    <rect x="40.6" y="40.6" width="6.8" height="6.8" fill="#1fa84f"/>
+    <rect x="48.6" y="40.6" width="6.8" height="6.8" fill="#1fa84f"/>
+    <rect x="56.6" y="40.6" width="6.8" height="6.8" fill="#00e065"/>
+    <rect x="0.6" y="48.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="8.6" y="48.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="16.6" y="48.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="24.6" y="48.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="32.6" y="48.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="40.6" y="48.6" width="6.8" height="6.8" fill="#ff9e00"/>
+    <rect x="48.6" y="48.6" width="6.8" height="6.8" fill="#1fa84f"/>
+    <rect x="56.6" y="48.6" width="6.8" height="6.8" fill="#1fa84f"/>
+    <rect x="0.6" y="56.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="8.6" y="56.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="16.6" y="56.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="24.6" y="56.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="32.6" y="56.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="40.6" y="56.6" width="6.8" height="6.8" fill="#e10600"/>
+    <rect x="48.6" y="56.6" width="6.8" height="6.8" fill="#ff9e00"/>
+    <rect x="56.6" y="56.6" width="6.8" height="6.8" fill="#1fa84f"/>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(1.4,1.8)" stroke="#052e16" stroke-opacity="0.5" stroke-width="7">
+      <path d="M12 50 L23 39 L30 30 L35 38 L43 27 L52 14"/><path d="M44 14 H52 V22"/>
+    </g>
+    <g stroke="#ffffff" stroke-width="5.5">
+      <path d="M12 50 L23 39 L30 30 L35 38 L43 27 L52 14"/><path d="M44 14 H52 V22"/>
+    </g>
+    <g transform="translate(-0.7,-0.7)" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.6">
+      <path d="M12 50 L23 39 L30 30 L35 38 L43 27 L52 14"/><path d="M44 14 H52 V22"/>
+    </g>
+  </g>
+</svg>"""
+APP_ICON_URI = "data:image/svg+xml;base64," + base64.b64encode(
+    APP_ICON_SVG.encode("utf-8")).decode("ascii")
+REPO_URL = "https://github.com/emilio-devesa/NeverRed"
+DOCS_URL = "https://emilio-devesa.github.io/NeverRed/"
+# Tema del panel: oscuro por defecto; el botón lo guarda en una cookie (sin JS).
+THEME_COOKIE = "nr_monitor_tema"
+THEMES = ("oscuro", "claro")
+
+
+def _theme_vars(heat, pie, base):
+    return (base + "".join("--h%d:%s;" % (i, c) for i, c in enumerate(heat))
+            + "".join("--s%d:%s;" % (i + 1, c) for i, c in enumerate(pie[:-1]))
+            + "--so:%s;" % pie[-1])
+
+
+# --control es el borde de botones y campos: al menos 3:1 sobre los dos fondos
+# de cada tema (WCAG 1.4.11); --line es solo decorativo.
+THEME_DARK = _theme_vars(HEAT_COLORS, PIE_COLORS, (
+    "--bg:#0e1116;--panel:#171c24;--panel2:#1f2631;--text:#eef2f7;"
+    "--muted:#9aa5b4;--line:#2a3340;--control:#6b7686;--green:#22c55e;--red:#ef4444;"
+    "--accent:#38bdf8;"))
+THEME_LIGHT = _theme_vars(HEAT_COLORS_LIGHT, PIE_COLORS_LIGHT, (
+    "--bg:#f6f8fa;--panel:#ffffff;--panel2:#eef1f5;--text:#1f2328;"
+    "--muted:#59636e;--line:#d1d9e0;--control:#7a8491;--green:#187733;--red:#cf222e;"
+    "--accent:#0969da;"))
+
+
+def theme_of(cookie_header):
+    """Tema guardado en la cookie; cualquier otro valor cae al oscuro."""
+    for part in str(cookie_header or "").split(";"):
+        name, _, value = part.strip().partition("=")
+        if name == THEME_COOKIE and value in THEMES:
+            return value
+    return "oscuro"
+
+
+# ---------------- Uso por día del mes y por hora (UTC) ----------------
 
 
 def heat_levels(values):
@@ -390,13 +543,13 @@ def heat_svg(cells, label, row_sizes, row_labels):
         x = gutter + col * (size + gap)
         y = row * (size + gap)
         if level is None:
-            out.append("<rect x=%.1f y=%.1f width=%d height=%d rx=3 fill='none'"
-                       " stroke='%s' stroke-dasharray='2 2'><title>%s</title></rect>"
-                       % (x + .5, y + .5, size - 1, size - 1, HEAT_EMPTY, _esc(title)))
+            out.append("<rect x=%.1f y=%.1f width=%d height=%d rx=3 class=vacio>"
+                       "<title>%s</title></rect>"
+                       % (x + .5, y + .5, size - 1, size - 1, _esc(title)))
         else:
-            out.append("<rect x=%d y=%d width=%d height=%d rx=3 fill='%s'"
+            out.append("<rect x=%d y=%d width=%d height=%d rx=3 class=l%d"
                        " data-level=%d><title>%s</title></rect>"
-                       % (x, y, size, size, HEAT_COLORS[level], level, _esc(title)))
+                       % (x, y, size, size, level, level, _esc(title)))
     out.append("</svg>")
     return "".join(out)
 
@@ -456,7 +609,7 @@ def activity_section_body(days, hours):
                       % (_esc(heading), "".join(figs)))
     parts = ["<div class=heatgroups>%s</div>" % "".join(groups)]
     legend = ("<p class='legend muted'>Menos %s Más%s</p>"
-              % ("".join("<i style='background:%s'></i>" % c for c in HEAT_COLORS),
+              % ("".join("<i class=l%d></i>" % n for n in range(len(HEAT_COLORS))),
                  " · <i class=none></i> ese día no existió en el periodo"
                  if any(c["months"] == 0 for c in days) else ""))
     day_rows = "".join(
@@ -470,9 +623,11 @@ def activity_section_body(days, hours):
         % (c["hour"], c["installs"], c["events"]) for c in hours)
     tables = ("<details class=heatdata><summary>Ver los valores</summary>"
               "<div class=cols><table><caption>Por día del mes (media)</caption>"
-              "<tr><th>Día</th><th>Instalaciones</th><th>Eventos</th><th>Meses</th></tr>"
+              "<tr><th scope=col>Día</th><th scope=col>Instalaciones</th><th scope=col>Eventos</th>"
+              "<th scope=col>Meses</th></tr>"
               "%s</table><table><caption>Por hora UTC (total)</caption>"
-              "<tr><th>Hora</th><th>Instalaciones</th><th>Eventos</th></tr>%s</table>"
+              "<tr><th scope=col>Hora</th><th scope=col>Instalaciones</th>"
+              "<th scope=col>Eventos</th></tr>%s</table>"
               "</div></details>" % (day_rows, hour_rows))
     note = ("<p class='muted heatnote'>Acumulado de todos los datos recibidos, en fecha y hora "
             "UTC. Una instalación activa cuenta una vez por cada día (u hora) en "
@@ -1131,14 +1286,15 @@ class Handler(BaseHTTPRequestHandler):
             top = max(v for _, v in pairs) or 1
             total = sum(v for _, v in pairs) or 1
             # La tarta conserva el orden descendente y sus colores; las filas
-            # pueden ir en otro orden sin cambiar la leyenda.
-            colors = {lab: PALETTE[i % len(PALETTE)]
-                      for i, (lab, _) in enumerate(pairs)}
+            # pueden ir en otro orden sin cambiar la leyenda. Lo que la tarta
+            # suma en «Otros» lleva su gris.
+            colors = {lab: "so" for lab, _ in pairs}
+            colors.update({lab: cls for lab, _, cls in pie_slices(pairs)})
             rows = "".join(
                 "<div class=row><span class=name>%s</span>"
-                "<span class=bar><i style='width:%.1f%%;background:%s'></i></span>"
+                "<span class=bar><i class=%s style='width:%.1f%%'></i></span>"
                 "<span class=num>%d</span><span class=pct muted>%.1f%%</span></div>"
-                % (_esc(lab), 100 * v / top, colors[lab], v, 100 * v / total)
+                % (_esc(lab), colors[lab], 100 * v / top, v, 100 * v / total)
                 for lab, v in ordered)
             nav = sort_nav(key, _RANK_SORTS, title,
                            {"name": "Nombre", "count": "Total",
@@ -1164,20 +1320,21 @@ class Handler(BaseHTTPRequestHandler):
                              "%s"
                              "<input type=hidden name=install_id value='%s'>"
                              "<input type=hidden name=action value='approve'>"
-                             "<button>Aprobar</button></form>"
+                             "<button aria-label='Aprobar la instalación %s…'>Aprobar</button></form>"
                              "<form method=post action='/api/sink-identity'>"
                              "%s"
                              "<input type=hidden name=install_id value='%s'>"
                              "<input type=hidden name=action value='reject'>"
-                             "<button>Rechazar</button></form>")
-                            % (csrf_field, _esc(iid), csrf_field, _esc(iid)))
+                             "<button aria-label='Rechazar la instalación %s…'>Rechazar</button></form>")
+                            % (csrf_field, _esc(iid), _esc(iid[:12]),
+                               csrf_field, _esc(iid), _esc(iid[:12])))
                 elif status == "approved":
                     acts = (("<form method=post action='/api/sink-identity'>"
                              "%s"
                              "<input type=hidden name=install_id value='%s'>"
                              "<input type=hidden name=action value='revoke'>"
-                             "<button>Expulsar</button></form>")
-                            % (csrf_field, _esc(iid)))
+                             "<button aria-label='Expulsar la instalación %s…'>Expulsar</button></form>")
+                            % (csrf_field, _esc(iid), _esc(iid[:12])))
                 else:
                     acts = "<span class=muted>rechazada</span>"
                 rows.append("<div class=row><span class=name>%s… · %s</span>"
@@ -1233,22 +1390,37 @@ class Handler(BaseHTTPRequestHandler):
                          "trátalo como dato sensible.</p>"
                          + banner + form)
 
-        html = ("""<!doctype html><html lang=es><head><meta charset=utf-8>
+        theme = theme_of(self.headers.get("Cookie"))
+        other = "claro" if theme == "oscuro" else "oscuro"
+        params = {k: list(v) for k, v in query.items() if k != "tema"}
+        params["tema"] = [other]
+        theme_href = "/?" + urlencode(params, doseq=True)
+        html = ("""<!doctype html><html lang=es data-tema=%s><head><meta charset=utf-8>
 <meta name=viewport content='width=device-width,initial-scale=1'>
+<meta name=color-scheme content='%s'>
 <title>NeverRed · Telemetría beta</title>
+<link rel=icon type='image/svg+xml' href='%s'>
 <style>
-:root{--bg:#0e1116;--panel:#171c24;--panel2:#1f2631;--text:#eef2f7;
---muted:#9aa5b4;--line:#2a3340;--green:#22c55e;--red:#ef4444;--accent:#38bdf8;--radius:14px}
+:root{%s--radius:14px}
+:root[data-tema=claro]{%s}
 *{box-sizing:border-box}body{background:var(--bg);color:var(--text);
 font-family:system-ui,-apple-system,sans-serif;max-width:960px;margin:auto;padding:1.5em}
-header{display:flex;align-items:baseline;gap:1em;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:1em;margin-bottom:1.5em}
+header{display:flex;align-items:center;gap:.8em 1em;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:1em;margin-bottom:1.5em}
+header img{width:40px;height:40px;display:block}
 header h1{margin:0;font-size:1.4em}header p{margin:0}
+.brand{display:flex;align-items:center;gap:.7em}
+.brand div{display:flex;flex-direction:column;gap:.1em}
+.brand p{font-size:.85em}
+header nav{margin-left:auto;display:flex;align-items:center;gap:.9em;flex-wrap:wrap;font-size:.85em}
+header nav a{color:var(--muted);text-decoration:none}
+header nav a:hover,header nav a:focus-visible{color:var(--text)}
+header nav a.btn{color:var(--text)}
 .muted{color:var(--muted)}.ok{color:var(--green)}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1em}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:1em}
-.card h3{margin:0 0 .2em;font-size:1.8em;color:var(--accent)}
-.card.warn h3{color:var(--red)}.card.ok h3{color:var(--green)}
 .card p{margin:0;color:var(--muted);font-size:.85em}
-form{display:inline}button,.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:.3em .8em;cursor:pointer;font-size:.85em}
+.card p.val{margin:0 0 .2em;font-size:1.8em;font-weight:bold;color:var(--accent)}
+.card.warn p.val{color:var(--red)}.card.ok p.val{color:var(--green)}
+form{display:inline}button,.btn{background:var(--panel2);color:var(--text);border:1px solid var(--control);border-radius:8px;padding:.3em .8em;cursor:pointer;font-size:.85em}
 .btn{display:inline-block;text-decoration:none}
 button:hover,.btn:hover,button:focus-visible,.btn:focus-visible{border-color:var(--accent)}
 details.block{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);margin-top:1.2em}
@@ -1272,42 +1444,64 @@ details.block>.body{padding:0 1.2em 1.2em}
 .sortbar a:hover,.sortbar a:focus-visible{color:var(--text);border-bottom-color:var(--text)}
 form.importform{display:block;margin-top:1em}
 .importform label{display:block;margin:.6em 0;color:var(--muted);font-size:.85em}
-.importform input[type=file],.importform textarea{display:block;width:100%%;margin-top:.35em;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:.5em;font:inherit}
+.importform input[type=file],.importform textarea{display:block;width:100%%;margin-top:.35em;background:var(--panel2);color:var(--text);border:1px solid var(--control);border-radius:8px;padding:.5em;font:inherit}
 .row{display:grid;grid-template-columns:170px 1fr 52px 56px;gap:.6em;align-items:center;padding:.28em 0;font-size:.88em}
 .row .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .num{text-align:right;font-variant-numeric:tabular-nums}
 .row .pct{text-align:right;color:var(--muted)}
 .bar{display:block;height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}
 .bar i{display:block;height:100%%;border-radius:4px}
+@media (max-width:560px){.row{grid-template-columns:minmax(0,1fr) auto auto}
+.row .bar{grid-column:1/-1;order:1}}
+.s1{fill:var(--s1);background:var(--s1)}.s2{fill:var(--s2);background:var(--s2)}
+.s3{fill:var(--s3);background:var(--s3)}.s4{fill:var(--s4);background:var(--s4)}
+.s5{fill:var(--s5);background:var(--s5)}.s6{fill:var(--s6);background:var(--s6)}
+.s7{fill:var(--s7);background:var(--s7)}.s8{fill:var(--s8);background:var(--s8)}
+.so{fill:var(--so);background:var(--so)}
+svg.pie path,svg.pie circle{stroke:var(--panel);stroke-width:2;stroke-linejoin:round}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .heatgroups{display:flex;flex-wrap:wrap;gap:1em 3em}
 .heatgroup h3{margin:0 0 .6em;font-size:.95em}
 figure.heat{margin:0 0 1em}
 figure.heat figcaption{font-size:.8em;color:var(--muted);margin-bottom:.4em}
 svg.heatmap{display:block;max-width:100%%;height:auto}
-svg.heatmap text{fill:var(--muted);font-size:10px;font-family:inherit}
+svg.heatmap text{fill:var(--muted);font-size:11px;font-family:inherit}
+.l0{fill:var(--h0);background:var(--h0)}.l1{fill:var(--h1);background:var(--h1)}
+.l2{fill:var(--h2);background:var(--h2)}.l3{fill:var(--h3);background:var(--h3)}
+.l4{fill:var(--h4);background:var(--h4)}
+.heatmap .vacio{fill:none;stroke:var(--line);stroke-dasharray:2 2}
 figure.heat .peak{margin:.2em 0 0;font-size:.8em}
 .heatnote{font-size:.85em}
 .legend{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:.8em}
 .legend i{display:inline-block;width:11px;height:11px;border-radius:2px}
-.legend i.none{border:1px dashed #2a3340}
+.legend i.none{border:1px dashed var(--line)}
 details.heatdata summary{cursor:pointer;color:var(--muted);font-size:.85em}
 details.heatdata table{border-collapse:collapse;font-size:.8em;margin-top:.6em;font-variant-numeric:tabular-nums}
 details.heatdata caption{text-align:left;color:var(--muted);padding-bottom:.3em}
 details.heatdata th,details.heatdata td{padding:.15em .7em;text-align:right;border-bottom:1px solid var(--line)}
 footer{margin-top:2em;color:var(--muted);font-size:.8em}
 </style></head><body>
-<header><h1>📊 Telemetría beta</h1>
-<p class=muted>Solo agregados · actualizado %s</p></header>
+<header><div class=brand><img src='%s' alt=''>
+<div><h1>NeverRed · Telemetría beta</h1>
+<p class=muted>Solo agregados · actualizado %s</p></div></div>
+<nav aria-label='Enlaces'><a href='%s' target=_blank rel='noopener noreferrer'>Repositorio<span class=sr> (se abre en otra pestaña)</span></a>
+<a href='%s' target=_blank rel='noopener noreferrer'>Documentación<span class=sr> (se abre en otra pestaña)</span></a>
+<a class=btn href='%s'>%s</a></nav></header>
 <div class=cards>
-<div class=card><h3>%d</h3><p>instalaciones totales</p></div>
-<div class=card><h3>%d</h3><p>pico en un día%s</p></div>
-<div class=card><h3>%d</h3><p>pico en una hora%s</p></div>
-<div class=card><h3>%.2f</h3><p>fallos medios por envío · %d envíos, %d fallos</p></div>
+<div class=card><p class=val>%d</p><p>instalaciones totales</p></div>
+<div class=card><p class=val>%d</p><p>pico en un día%s</p></div>
+<div class=card><p class=val>%d</p><p>pico en una hora%s</p></div>
+<div class=card><p class=val>%.2f</p><p>fallos medios por envío · %d envíos, %d fallos</p></div>
 </div>
 %s%s%s%s%s%s
 <footer>NeverRed · panel v%s · la telemetría beta solo contiene conteos por (instalación, día, hora, evento). Sin importes, textos ni identificadores.</footer>
 </body></html>""" % (
-            now_s, users,
+            theme, "dark" if theme == "oscuro" else "light", APP_ICON_URI,
+            THEME_DARK, THEME_LIGHT,
+            APP_ICON_URI, now_s, REPO_URL, DOCS_URL, _esc(theme_href),
+            "☀ Tema claro" if theme == "oscuro" else "☾ Tema oscuro",
+            users,
             peak_day[1] if peak_day else 0,
             " · %s" % _esc(peak_day[0]) if peak_day else "",
             peak_hour[2] if peak_hour else 0,
@@ -1365,6 +1559,21 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
                                     "csrf": csrf_issue()})
         if path != "/":
             return self._json(404, {"error": "Ruta no encontrada."})
+        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        if "tema" in query:
+            # Guarda el tema y vuelve al panel sin el parámetro (el resto de la
+            # URL, como el orden de las listas, se conserva).
+            value = str((query.get("tema") or [""])[0])
+            rest = {k: v for k, v in query.items() if k != "tema"}
+            self.send_response(303)
+            if value in THEMES:
+                self.send_header("Set-Cookie", "%s=%s; Path=/; Max-Age=31536000;"
+                                 " HttpOnly; SameSite=Strict" % (THEME_COOKIE, value))
+            self.send_header("Location", "/" + ("?" + urlencode(rest, doseq=True)
+                                                 if rest else ""))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
         body = self._dashboard()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")

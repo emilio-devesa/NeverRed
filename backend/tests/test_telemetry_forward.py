@@ -227,18 +227,18 @@ class ForwardCase(unittest.TestCase):
             _, rows_default = rows_for("")
             color_default = re.search(
                 r"<span class=name>sort-aaa</span><span class=bar>"
-                r"<i style='width:[0-9.]+%;background:([^']+)'",
+                r"<i class=(s[1-8]|so) style='width:[0-9.]+%'",
                 rows_default).group(1)
 
             html, rows = rows_for("?sort_version=name:asc")
             self.assertLess(rows.index("sort-aaa"), rows.index("sort-zzz"))
             match = re.search(
                 r"<span class=name>sort-aaa</span><span class=bar>"
-                r"<i style='width:([0-9.]+)%;background:([^']+)'", rows)
+                r"<i class=(s[1-8]|so) style='width:([0-9.]+)%'", rows)
             self.assertIsNotNone(match)
-            self.assertEqual(match.group(1), "11.1")
+            self.assertEqual(match.group(2), "11.1")
             # La fila reordenada conserva el color que tenía por defecto.
-            self.assertEqual(match.group(2), color_default)
+            self.assertEqual(match.group(1), color_default)
             self.assertIn("aria-current=true", html)
             self.assertIn("sort_version=count%3Adesc", html)
 
@@ -576,7 +576,7 @@ class ForwardCase(unittest.TestCase):
         pairs = [("b", 2), ("a", 5)]
         svg = sink.pie_svg(pairs)
         self.assertLess(svg.index("b: 2"), svg.index("a: 5"))
-        self.assertLess(svg.index(sink.PALETTE[0]), svg.index(sink.PALETTE[1]))
+        self.assertLess(svg.index("class=s1"), svg.index("class=s2"))
         # Ordenar las filas no reconstruye la tarta ni cambia sus colores.
         ordenado = sink._sorted_pairs(pairs, "name", "asc")
         self.assertEqual([p[0] for p in ordenado], ["a", "b"])
