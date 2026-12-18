@@ -132,7 +132,7 @@ Si al entrar el servidor no responde (o se cae la conexión), verás una barra d
 
 ## Historial y copias {#historial}
 
-El botón **Historial** de la cabecera muestra las versiones guardadas en el servidor: una automática por hora como máximo, otra al importar y otra antes de restaurar. Puedes descargarlas o restaurarlas. Se conservan las 20 últimas (5 MB por usuario). **Borrar todo** pide tu contraseña y las elimina todas salvo una copia de lo que borras, por si te arrepientes. Aun así no sustituyen a una copia: exporta tu JSON de vez en cuando.
+El menú **Datos** de la cabecera agrupa Exportar, Importar e **Historial**, que muestra las versiones guardadas en el servidor: una automática por hora como máximo, otra al importar y otra antes de restaurar. Puedes descargarlas o restaurarlas. Se conservan las 20 últimas (5 MB por usuario). **Borrar todo** pide tu contraseña y las elimina todas salvo una copia de lo que borras, por si te arrepientes. Aun así no sustituyen a una copia: exporta tu JSON de vez en cuando.
 
 Si tus datos guardados se dañan, la app lo explica y te ofrece restaurar la última versión válida. Si importas un archivo que no es válido, tus datos no cambian.
 

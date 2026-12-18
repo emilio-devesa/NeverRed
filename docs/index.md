@@ -6,7 +6,7 @@ title: Inicio
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.13.0 · publicada y firmada</p>
+      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.13.1 · publicada y firmada</p>
       <h1>Contabilidad personal por partida doble.<br><span class="accent">Nunca en rojo.</span></h1>
       <p class="lead">Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.</p>
       <div class="hero-actions">
@@ -324,6 +324,11 @@ python3 backend/server.py</code></pre>
     </header>
 
     <div class="doc-grid">
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.13.1">
+        <h3>v2.13.1</h3>
+        <p>Revisión visual: gráficos con escalas redondas, miles separados siempre, Debe y Haber alineados, un menú «Datos» en la cabecera y pestañas en una sola fila en el móvil. Sin cambios en tus datos.</p>
+        <span aria-hidden="true">Ver la release →</span>
+      </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.13.0">
         <h3>v2.13.0</h3>
         <p>La telemetría opcional cuenta también errores al guardar, tiempos de carga, primeros pasos y el tipo de instalación, siempre como recuentos. Por eso se vuelve a pedir tu consentimiento. Sin cambios en tus datos.</p>
