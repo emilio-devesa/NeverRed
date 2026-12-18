@@ -15,6 +15,7 @@ import { createApi } from './js/core/api.mjs';
 import { createTelemetry } from './js/core/telemetry.mjs';
 import { createSync } from './js/core/sync.mjs';
 import { createNav } from './js/ui/nav.mjs';
+import { createUpdateNotice, requestPersistence } from './js/ui/pwa.mjs';
 import { createDashboardView } from './js/views/dashboard.mjs';
 import { createJournalView } from './js/views/journal.mjs';
 import { createLedgerView } from './js/views/ledger.mjs';
@@ -150,11 +151,13 @@ if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').catch(() => {});
   // Si el SW instala una versión nueva habiendo ya una activa, recarga solo
-  let refreshed = false;
+  // cuando no se pierde nada; si no, lo avisa (D-92).
+  const update = createUpdateNotice({ hasUnsaved: () => sync.hasUnsaved() });
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hadController && !refreshed) { refreshed = true; location.reload(); }
+    if (hadController) update.onControllerChange();
   });
 }
+requestPersistence();
 
 // Latido de pestaña: el servidor apaga todo al cerrar la última (modo .app).
 // Cada pestaña tiene id propio (sessionStorage); las demás pestañas del

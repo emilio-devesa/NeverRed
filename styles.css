@@ -208,6 +208,15 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color:
   display: flex; gap: 10px; align-items: center; justify-content: space-between;
   color: var(--muted); font-size: 13px; flex-wrap: wrap;
 }
+/* Aviso de versión nueva (D-92): por encima de los diálogos, porque suele
+   aparecer justo cuando hay uno abierto. */
+.update-notice {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60;
+  display: flex; gap: 12px; align-items: center; max-width: calc(100% - 24px);
+  padding: 10px 14px; background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: 14px;
+}
+.update-notice[hidden] { display: none; }
 .footer-danger { display: inline-flex; gap: 6px; margin-left: 6px; padding-left: 10px; border-left: 1px solid var(--line); }
 .btn.risky { color: var(--red-text); }
 .btn.risky:hover { border-color: var(--red); }

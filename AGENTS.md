@@ -70,7 +70,7 @@ Both versions can be installed on the same Mac and share the GitHub repository.
 - `sw.js`: PWA service worker and application cache.
 - `manifest.webmanifest`, `icon.svg`, `assets/`: PWA metadata and static assets.
 - `Dockerfile`, `compose.yaml`, `Caddyfile`, `.dockerignore`: container and TLS-proxy deployment.
-- `packaging/`: platform-specific launchers, installers, update mechanisms, signing public key and build scripts (`linux/`, `macos/`, `windows/`, `update-common.sh`, `update-dialog.py`, `release-key.pub`). The macOS update dialog is native (`macos/update-dialog.js`). The app icons come from `icon.svg`: `macos/icon.js` draws the macOS one at build time, and `windows/make_icon.py` regenerates the committed `assets/icon.ico` on a Mac; do not edit it by hand.
+- `packaging/`: platform-specific launchers, installers, update mechanisms, signing public key and build scripts (`linux/`, `macos/`, `windows/`, `update-common.sh`, `update-dialog.py`, `release-key.pub`). The macOS update dialog is native (`macos/update-dialog.js`). The app icons come from `icon.svg`: `macos/icon.js` draws the macOS one at build time, `windows/make_icon.py` regenerates the committed `assets/icon.ico` and `make_pwa_icons.py` the committed PWA icons (`assets/icon-*.png`, `assets/apple-touch-icon.png`), both on a Mac; do not edit them by hand.
 - `.github/workflows/`: CI, packaging (Linux, macOS, Windows) and release automation.
 - `docs/ops/`: redacted operational documentation (releases and telemetry procedures). The complete private versions are intentionally not in the repository.
 - `docs/` images: used by the README. The documentation website is in another branch (see "Repository branches"); inspect it before editing.

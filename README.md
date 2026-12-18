@@ -250,7 +250,10 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 - **Importar CSV** del banco como asientos cuadrados: reconoce separador,
   codificación y columnas, y antes de guardar enseña los totales, las filas que
   no entiende y los posibles duplicados (sin marcar).
-- **PWA**: instalable y carcasa offline (la API necesita red).
+- **PWA**: instalable (iconos para Android e iOS, capturas en el manifiesto) y
+  carcasa offline (la API necesita red). Una versión nueva se aplica sola solo
+  si no hay nada abierto ni sin guardar; si no, avisa para recargar. Instalada,
+  pide al navegador que no borre la copia local.
 - **Tus datos**: viven en la base de datos del servidor y se sincronizan con
   una caché local por usuario. Exporta/importa JSON para copia o traslado
   (la app te avisa si llevas más de 30 días sin exportar). Importar muestra un

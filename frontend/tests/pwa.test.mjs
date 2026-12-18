@@ -1,0 +1,115 @@
+// PWA instalable (U-25, U-26), actualizaciones sin perder trabajo (D-92) y
+// almacenamiento persistente (D-93).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { installDom } from './fake-dom.mjs';
+
+const { createUpdateNotice, requestPersistence } = await import('../../js/ui/pwa.mjs');
+const root = new URL('../../', import.meta.url);
+const read = name => fs.readFileSync(new URL(name, root), 'utf8');
+const HTML = read('index.html');
+const MANIFEST = JSON.parse(read('manifest.webmanifest'));
+const SW = read('sw.js');
+
+/** Ancho y alto de un PNG (cabecera IHDR) o de un JPEG (marcador SOFn). */
+function imageSize(name) {
+  const b = fs.readFileSync(new URL(name, root));
+  if (b.readUInt32BE(0) === 0x89504e47) return [b.readUInt32BE(16), b.readUInt32BE(20)];
+  for (let i = 2; i < b.length;) {
+    const marker = b[i + 1], len = b.readUInt16BE(i + 2);
+    if (marker >= 0xc0 && marker <= 0xc3) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+    i += 2 + len;
+  }
+  throw new Error('formato desconocido: ' + name);
+}
+
+test('U-25: iOS recibe un icono PNG opaco de 180 px', () => {
+  assert.match(HTML, /<link rel="apple-touch-icon" href="assets\/apple-touch-icon\.png" \/>/);
+  assert.doesNotMatch(HTML, /apple-touch-icon" href="icon\.svg"/);
+  assert.match(HTML, /<meta name="apple-mobile-web-app-title" content="NeverRed" \/>/);
+  assert.deepEqual(imageSize('assets/apple-touch-icon.png'), [180, 180]);
+});
+
+test('U-26: el manifiesto tiene identidad, iconos PNG, maskable y capturas', () => {
+  for (const key of ['id', 'name', 'short_name', 'lang', 'start_url', 'scope', 'display', 'theme_color', 'background_color']) {
+    assert.ok(MANIFEST[key], key);
+  }
+  assert.equal(MANIFEST.lang, 'es');
+  const purposes = MANIFEST.icons.map(i => `${i.sizes}:${i.purpose}`);
+  for (const want of ['192x192:any', '512x512:any', '512x512:maskable']) assert.ok(purposes.includes(want), want);
+  for (const icon of [...MANIFEST.icons, ...MANIFEST.screenshots]) {
+    if (icon.sizes === 'any') continue;
+    assert.deepEqual(imageSize(icon.src), icon.sizes.split('x').map(Number), icon.src);
+  }
+  const forms = MANIFEST.screenshots.map(s => s.form_factor);
+  assert.ok(forms.includes('wide') && forms.includes('narrow'));
+  for (const s of MANIFEST.screenshots) assert.ok(s.label, `${s.src} sin texto alternativo`);
+});
+
+test('U-26: el servidor sirve los ficheros nuevos y el SW precarga el módulo', () => {
+  // backend/static.py sirve assets/ completo; pwa.mjs es parte de la carcasa.
+  assert.match(SW, /'js\/ui\/pwa\.mjs'/);
+  assert.match(SW, /'\/js\/ui\/pwa\.mjs'/);
+  assert.match(read('app.js'), /from '\.\/js\/ui\/pwa\.mjs'/);
+});
+
+function updateNotice({ unsaved = false, modalOpen = false } = {}) {
+  const { $ } = installDom();
+  globalThis.document.querySelector = sel => (sel === '.modal-backdrop:not([hidden])' && modalOpen ? $('entryModal') : null);
+  $('updateNotice').hidden = true;
+  let reloads = 0;
+  const notice = createUpdateNotice({ hasUnsaved: () => unsaved, reload: () => { reloads++; } });
+  return { $, notice, reloads: () => reloads };
+}
+
+test('D-92: en reposo, la versión nueva se aplica sola', () => {
+  const t = updateNotice();
+  t.notice.onControllerChange();
+  assert.equal(t.reloads(), 1);
+  assert.equal(t.$('updateNotice').hidden, true);
+  t.notice.onControllerChange();
+  assert.equal(t.reloads(), 1, 'recarga dos veces');
+});
+
+test('D-92: con un diálogo abierto o cambios sin guardar, avisa y no recarga', () => {
+  for (const state of [{ modalOpen: true }, { unsaved: true }]) {
+    const t = updateNotice(state);
+    t.notice.onControllerChange();
+    assert.equal(t.reloads(), 0, JSON.stringify(state));
+    assert.equal(t.$('updateNotice').hidden, false);
+    t.$('btnUpdateReload').click();
+    assert.equal(t.reloads(), 1, 'el botón no recarga');
+  }
+  assert.match(HTML, /<div id="updateNotice" class="update-notice" role="status" hidden>/);
+});
+
+function fakeNavigator({ standalone = false, persisted = false, grant = true, missing = false } = {}) {
+  const calls = [];
+  const nav = {
+    storage: missing ? undefined : {
+      persisted: async () => { calls.push('persisted'); return persisted; },
+      persist: async () => { calls.push('persist'); return grant; },
+    },
+  };
+  const win = { matchMedia: q => ({ matches: standalone && q === '(display-mode: standalone)' }) };
+  return { nav, win, calls };
+}
+
+test('D-93: solo se pide almacenamiento persistente con la app instalada', async () => {
+  let f = fakeNavigator();
+  assert.equal(await requestPersistence(f.nav, f.win), false);
+  assert.deepEqual(f.calls, [], 'en una pestaña normal no se pide');
+  f = fakeNavigator({ standalone: true });
+  assert.equal(await requestPersistence(f.nav, f.win), true);
+  assert.deepEqual(f.calls, ['persisted', 'persist']);
+  f = fakeNavigator({ standalone: true, persisted: true });
+  assert.equal(await requestPersistence(f.nav, f.win), true);
+  assert.deepEqual(f.calls, ['persisted'], 'lo pide otra vez aunque ya lo tenga');
+  f = fakeNavigator({ standalone: true, missing: true });
+  assert.equal(await requestPersistence(f.nav, f.win), false);
+  // Safari en la pantalla de inicio usa navigator.standalone.
+  f = fakeNavigator();
+  f.nav.standalone = true;
+  assert.equal(await requestPersistence(f.nav, f.win), true);
+});
