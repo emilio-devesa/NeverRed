@@ -704,7 +704,7 @@ class ForwardCase(unittest.TestCase):
                 html = r.read().decode()
             block = html[html.index("<h2>Instalaciones"):]
             block = block[:block.index("</details>")]
-            rows = block[block.index("<div class=ranking>"):]
+            rows = block[block.index("<table class=installs>"):]
             self.assertLess(rows.index(ids[0][:12]), rows.index(ids[1][:12]))
             # Las cuatro fichas de datos (funciones, versiones, plataformas e
             # instalaciones) van en <details> abiertos.

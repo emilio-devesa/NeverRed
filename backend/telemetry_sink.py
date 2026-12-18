@@ -1232,9 +1232,17 @@ class Handler(BaseHTTPRequestHandler):
             " FROM sink_stats").fetchone()
         ident_total = con.execute(
             "SELECT COUNT(*) FROM sink_identities").fetchone()[0]
-        identities = con.execute("SELECT install_id, pubkey, status, updated_at"
-                                 " FROM sink_identities ORDER BY updated_at DESC LIMIT ?",
-                                 (DASHBOARD_MAX_IDENTITIES,)).fetchall()
+        # Por instalación: estado y fecha del último cambio de estado (en una
+        # aceptada, la de aceptación: nada más la toca hasta que se expulse),
+        # último envío recibido (sink_stats se actualiza en cada lote) y la
+        # plataforma del lote más reciente.
+        identities = con.execute(
+            "SELECT i.install_id, i.status, i.updated_at, s.updated_at AS last_send,"
+            " (SELECT b.platform FROM sink_batches b WHERE b.install_id = i.install_id"
+            "  ORDER BY b.updated_at DESC LIMIT 1) AS platform"
+            " FROM sink_identities i LEFT JOIN sink_stats s ON s.install_id = i.install_id"
+            " ORDER BY i.updated_at DESC LIMIT ?",
+            (DASHBOARD_MAX_IDENTITIES,)).fetchall()
         days, hours = month_day_activity(con), hour_activity(con)
         con.close()
         sends, fails = stats[0], stats[1]
@@ -1309,37 +1317,45 @@ class Handler(BaseHTTPRequestHandler):
                 return ""
             mode, direction = _sort_state(query, "sort_install", _INSTALL_SORTS,
                                           ("recent", "desc"))
+            def when(ts):
+                if not ts:
+                    return "—"
+                return ("<time datetime='%s'>%s</time>"
+                        % (time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(ts)),
+                           time.strftime("%d/%m/%Y %H:%M", time.localtime(ts))))
+
+            def action(iid, act, label):
+                return ("<form method=post action='/api/sink-identity'>%s"
+                        "<input type=hidden name=install_id value='%s'>"
+                        "<input type=hidden name=action value='%s'>"
+                        "<button aria-label='%s la instalación %s'>%s</button></form>"
+                        % (csrf_field, _esc(iid), act, label, _esc(iid), label))
+
+            states = {"pending": "pendiente", "approved": "aceptada",
+                      "rejected": "rechazada"}
             rows = []
             for r in _sorted_identities(identities, mode, direction):
                 iid, status = r["install_id"], r["status"]
-                key = (r["pubkey"] or "").split()
-                fp = key[1][-12:] if len(key) > 1 else "?"
-                seen = time.strftime("%d/%m %H:%M", time.localtime(r["updated_at"] or 0))
                 if status == "pending":
-                    acts = (("<form method=post action='/api/sink-identity'>"
-                             "%s"
-                             "<input type=hidden name=install_id value='%s'>"
-                             "<input type=hidden name=action value='approve'>"
-                             "<button aria-label='Aprobar la instalación %s…'>Aprobar</button></form>"
-                             "<form method=post action='/api/sink-identity'>"
-                             "%s"
-                             "<input type=hidden name=install_id value='%s'>"
-                             "<input type=hidden name=action value='reject'>"
-                             "<button aria-label='Rechazar la instalación %s…'>Rechazar</button></form>")
-                            % (csrf_field, _esc(iid), _esc(iid[:12]),
-                               csrf_field, _esc(iid), _esc(iid[:12])))
+                    acts = (action(iid, "approve", "Aceptar")
+                            + action(iid, "reject", "Rechazar"))
                 elif status == "approved":
-                    acts = (("<form method=post action='/api/sink-identity'>"
-                             "%s"
-                             "<input type=hidden name=install_id value='%s'>"
-                             "<input type=hidden name=action value='revoke'>"
-                             "<button aria-label='Expulsar la instalación %s…'>Expulsar</button></form>")
-                            % (csrf_field, _esc(iid), _esc(iid[:12])))
+                    acts = action(iid, "revoke", "Expulsar")
                 else:
-                    acts = "<span class=muted>rechazada</span>"
-                rows.append("<div class=row><span class=name>%s… · %s</span>"
-                            "<span class=num>%s</span><span>%s</span></div>"
-                            % (_esc(iid[:12]), _esc(status), _esc(fp + " · " + seen), acts))
+                    acts = "—"
+                rows.append(
+                    "<tr><td><code>%s</code></td><td>%s</td><td>%s</td>"
+                    "<td>%s</td><td>%s</td><td class=acts>%s</td></tr>"
+                    % (_esc(iid), _esc(states.get(status, status)),
+                       when(r["updated_at"]) if status == "approved" else "—",
+                       _esc(r["platform"] or "—"), when(r["last_send"]), acts))
+            table = ("<div class=tablewrap role=region tabindex=0"
+                     " aria-label='Instalaciones'><table class=installs>"
+                     "<thead><tr><th scope=col>ID</th><th scope=col>Estado</th>"
+                     "<th scope=col>Aceptada</th><th scope=col>Plataforma</th>"
+                     "<th scope=col>Último envío</th>"
+                     "<th scope=col><span class=sr>Acción</span></th></tr></thead>"
+                     "<tbody>%s</tbody></table></div>" % "".join(rows))
             more = (" Mostrando las %d más recientes." % DASHBOARD_MAX_IDENTITIES
                     if ident_total > len(identities) else "")
             meta = ("%d mostradas" % len(identities)
@@ -1348,11 +1364,12 @@ class Handler(BaseHTTPRequestHandler):
                            {"name": "Nombre", "recent": "Recientes"},
                            ("recent", "desc"))
             return block("Instalaciones (%d)" % ident_total, meta,
-                         "%s<div class=ranking>%s</div>"
-                         "<p class=muted>Solo las aprobadas cuentan en las "
+                         "%s%s"
+                         "<p class=muted>Solo las aceptadas cuentan en las "
                          "estadísticas. Lo pendiente se queda en la app emisora "
-                         "sin perderse.%s</p>"
-                         % (nav, "".join(rows), more))
+                         "sin perderse. Fechas en la hora local de este equipo; "
+                         "la plataforma es la del último envío.%s</p>"
+                         % (nav, table, more))
 
         def backup_section():
             banner = ""
@@ -1480,6 +1497,14 @@ details.heatdata summary{cursor:pointer;color:var(--muted);font-size:.85em}
 details.heatdata table{border-collapse:collapse;font-size:.8em;margin-top:.6em;font-variant-numeric:tabular-nums}
 details.heatdata caption{text-align:left;color:var(--muted);padding-bottom:.3em}
 details.heatdata th,details.heatdata td{padding:.15em .7em;text-align:right;border-bottom:1px solid var(--line)}
+.tablewrap{overflow-x:auto}
+.tablewrap:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+table.installs{width:100%%;border-collapse:collapse;font-size:.85em;margin-bottom:.6em}
+table.installs th{text-align:left;color:var(--muted);font-weight:600;white-space:nowrap}
+table.installs th,table.installs td{padding:.45em .6em;border-bottom:1px solid var(--line);vertical-align:middle}
+table.installs td{white-space:nowrap}
+table.installs code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
+table.installs td.acts form+form{margin-left:.4em}
 footer{margin-top:2em;color:var(--muted);font-size:.8em}
 </style></head><body>
 <header><div class=brand><img src='%s' alt=''>

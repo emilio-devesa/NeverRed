@@ -9,6 +9,7 @@ import sqlite3
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.request
 
@@ -316,18 +317,66 @@ class PanelTest(unittest.TestCase):
         for n in range(5):
             self.assertEqual(html.count("--h%d:" % n), 2)
 
-    def test_botones_de_instalacion_con_contexto(self):
+    def installs_row(self, html, iid):
+        table = html[html.index("<table class=installs>"):]
+        table = table[:table.index("</table>")]
+        # Desde la celda del ID (excluida) hasta el final de la fila.
+        row = table[table.index("<code>%s</code></td>" % iid) + len("<code>%s</code></td>" % iid):]
+        return row[:row.index("</tr>")]
+
+    def test_tabla_de_instalaciones(self):
+        approved, pending, rejected = "a1b2c3d4e5f60718", "f1e2d3c4b5a69788", "0badc0de0badc0de"
+        accepted_at, sent_at = 1765000000, 1766000000
         con = sink.db()
-        con.execute("INSERT OR IGNORE INTO sink_identities (install_id, pubkey, status,"
-                    " updated_at) VALUES (?,?,?,?)",
-                    ("f1e2d3c4b5a69788", "ssh-ed25519 " + "A" * 68, "pending", 0))
+        con.executemany(
+            "INSERT OR REPLACE INTO sink_identities (install_id, pubkey, status,"
+            " first_seen, updated_at) VALUES (?,?,?,?,?)",
+            [(approved, "ssh-ed25519 " + "A" * 68, "approved", 1, accepted_at),
+             (pending, "ssh-ed25519 " + "B" * 68, "pending", 1, 2),
+             (rejected, "ssh-ed25519 " + "C" * 68, "rejected", 1, 3)])
+        # La plataforma es la del lote más reciente, y el último envío, el de
+        # sink_stats (se actualiza con cada lote recibido).
+        con.executemany(
+            "INSERT OR REPLACE INTO sink_batches (install_id, day, hour, event, count,"
+            " version, platform, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+            [(approved, "2026-11-01", "10", "app_opened", 1, "2.11.0", "Linux", 10),
+             (approved, "2026-12-01", "10", "app_opened", 1, "2.12.0", "macOS", 20)])
+        con.execute("INSERT OR REPLACE INTO sink_stats (install_id, total_sends,"
+                    " total_fails, version, updated_at) VALUES (?,?,?,?,?)",
+                    (approved, 5, 0, "2.12.0", sent_at))
         con.commit()
         con.close()
         _, _, html = self.get("/")
-        self.assertIn("<button aria-label='Aprobar la instalación f1e2d3c4b5a6…'>"
-                      "Aprobar</button>", html)
-        self.assertIn("<button aria-label='Rechazar la instalación f1e2d3c4b5a6…'>"
-                      "Rechazar</button>", html)
+        self.assertIn("<th scope=col>ID</th><th scope=col>Estado</th>"
+                      "<th scope=col>Aceptada</th><th scope=col>Plataforma</th>"
+                      "<th scope=col>Último envío</th>", html)
+
+        def stamp(ts):
+            return ("<time datetime='%s'>%s</time>"
+                    % (time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(ts)),
+                       time.strftime("%d/%m/%Y %H:%M", time.localtime(ts))))
+
+        row = self.installs_row(html, approved)
+        self.assertEqual(re.findall(r"<td[^>]*>(.*?)</td>", row)[:4],
+                         ["aceptada", stamp(accepted_at), "macOS", stamp(sent_at)])
+        self.assertIn("<button aria-label='Expulsar la instalación %s'>Expulsar</button>"
+                      % approved, row)
+
+        row = self.installs_row(html, pending)
+        self.assertEqual(re.findall(r"<td[^>]*>(.*?)</td>", row)[:4],
+                         ["pendiente", "—", "—", "—"])
+        self.assertIn("<button aria-label='Aceptar la instalación %s'>Aceptar</button>"
+                      % pending, row)
+        self.assertIn("<button aria-label='Rechazar la instalación %s'>Rechazar</button>"
+                      % pending, row)
+
+        row = self.installs_row(html, rejected)
+        self.assertEqual(re.findall(r"<td[^>]*>(.*?)</td>", row),
+                         ["rechazada", "—", "—", "—", "—"])
+        self.assertNotIn("<button", row)
+        # La tabla se puede desplazar con el teclado en pantallas estrechas.
+        self.assertIn("<div class=tablewrap role=region tabindex=0"
+                      " aria-label='Instalaciones'>", html)
 
     def test_un_tema_desconocido_no_se_guarda(self):
         status, headers, _ = self.get("/?tema=<b>")

@@ -131,8 +131,19 @@ Colores y accesibilidad del panel:
 Los rankings se ordenan por nombre, total o porcentaje desde enlaces GET
 (`sort_event`, `sort_version` y `sort_platform`, con valores como
 `name:asc` o `count:desc`), sin JavaScript. Las instalaciones se ordenan por
-nombre o por actividad reciente (`sort_install`). El orden es compartible por
-URL y un valor inválido cae al orden por defecto.
+nombre o por el último cambio de estado (`sort_install`). El orden es
+compartible por URL y un valor inválido cae al orden por defecto.
+
+La ficha de instalaciones es una tabla con, por instalación: el ID completo,
+el estado (pendiente, aceptada o rechazada), la fecha y hora de aceptación, la
+plataforma, la fecha y hora del último envío recibido y el botón que
+corresponde (Aceptar y Rechazar, o Expulsar). La aceptación es la fecha del
+cambio de estado de una instalación aceptada; la plataforma es la del lote más
+reciente y el último envío sale de las estadísticas de cliente, que se
+actualizan con cada lote. Las fechas van en la hora local del equipo del
+monitor. Una instalación pendiente o rechazada no tiene envíos aceptados, así
+que esas columnas quedan en «—». En pantallas estrechas la tabla se desplaza
+en horizontal dentro de su ficha.
 Debe escucharse en loopback o en una red privada, nunca expuesto
 directamente. Aunque se enlace a `0.0.0.0`, el panel y
 `/api/sink-summary` solo responden a clientes cuya IP de origen sea
