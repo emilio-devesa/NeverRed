@@ -190,6 +190,9 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
 - **CORS restringido** al mismo origen, y las escrituras que lanza otra web se
   rechazan con `403`. Los programas que no son un navegador no se ven afectados.
 - **Conexiones**: 256 simultáneas como máximo; las siguientes reciben `503`.
+  Las contraseñas se comprueban como mucho de una en una por núcleo (PBKDF2
+  ocupa un núcleo entero); quien espera más de 5 s recibe `503` y los
+  guardados no pasan por ese tope. Cifras medidas en `docs/ops/produccion.md`.
 - **HTTP/1.1 con keep-alive**: los estáticos van comprimidos con gzip, con
   `ETag`/`Last-Modified` y `304`; `HEAD` responde con las mismas cabeceras y
   sin cuerpo. Los estáticos usan `Cache-Control: no-cache` (revalidan siempre)
@@ -424,7 +427,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | DELETE | `/api/market/tickers?symbol=X` | Quita un ticker (la serie en caché se conserva) |
 | GET | `/api/market/history?symbol=X` | Serie diaria de cierre (~100 sesiones; sin ajustar, la ajustada es premium) + mín/máx/variación + dividendos/splits (`&refresh=1` fuerza descarga) |
 | POST | `/api/ping` | `{tab}` latido de pestaña para el autoapagado (sin auth) |
-| GET | `/api/health` | Salud del servicio → `200 {ok: true, version, build, demo, registration, verify_email, terms}` (usado por Docker; `terms` es la versión de las condiciones que exige el registro, o `0`) |
+| GET | `/api/health` | Salud del servicio → `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}` (usado por Docker; `terms` es la versión de las condiciones que exige el registro, o `0`). `disk` es `"low"` con menos de 500 MB libres junto a la BD; en el servicio público (`NEVERRED_VERIFY_EMAIL=1`) responde entonces `503` con `ok: false` |
 | POST | `/api/telemetry` | Telemetría opt-in (solo conteos; 403 sin consentimiento) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |
 | PUT | `/api/telemetry-consent` | Activa o desactiva (desactivar borra lo acumulado) |
@@ -473,7 +476,9 @@ docker compose up -d --build
   Con Compose el contenedor no se llama `neverred`: usa
   `docker compose exec neverred python3 backend/backup.py …` y
   `docker compose cp neverred:/data/backups/. /ruta/de/copias/` desde la
-  carpeta del proyecto.
+  carpeta del proyecto. Para comprobar una copia sin modificarla:
+  `python3 backend/backup.py --verify <copia>.db` (integridad y que cada
+  libro se lea; sale con error si no vale).
 
 <details><summary>Más variables de configuración (todas opcionales)</summary>
 
@@ -595,5 +600,6 @@ cuenta. Lo ya enviado **no** se borra del receptor.
 La configuración del envío y el procedimiento de release están en
 [`docs/ops/telemetry.md`](docs/ops/telemetry.md) y
 [`docs/ops/releases.md`](docs/ops/releases.md) (copias redactadas, sin
-secretos). El receptor (monitor y relay) se desarrolla aparte, en la rama
+secretos). Para abrir NeverRed al público en un servidor propio, sigue
+[`docs/ops/produccion.md`](docs/ops/produccion.md). El receptor (monitor y relay) se desarrolla aparte, en la rama
 [`telemetry-monitor`](https://github.com/emilio-devesa/NeverRed/tree/telemetry-monitor).

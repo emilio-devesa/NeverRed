@@ -7,6 +7,7 @@ import hmac
 import os
 import re
 import secrets
+import threading
 
 import config
 from demo import is_demo_email
@@ -19,11 +20,32 @@ PBKDF2_ITERATIONS = 200_000 if os.environ.get("NEVERRED_FAST_HASH") == "1" else 
 
 
 # ---------------- Contraseñas ----------------
+# Cada PBKDF2 ocupa un núcleo entero. Sin tope, una ráfaga de accesos dejaba
+# sin CPU a los guardados de todos (D-95): como mucho uno por núcleo a la vez,
+# y quien espere más de HASH_WAIT segundos recibe 503 (ServerBusy).
+HASH_SLOTS = max(2, os.cpu_count() or 2)
+HASH_WAIT = 5
+_hash_slots = threading.BoundedSemaphore(HASH_SLOTS)
+
+
+class ServerBusy(Exception):
+    """Demasiadas contraseñas comprobándose a la vez; el despacho responde 503."""
+
+
+def _pbkdf2(password, salt, iterations):
+    if not _hash_slots.acquire(timeout=HASH_WAIT):
+        raise ServerBusy()
+    try:
+        return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+    finally:
+        _hash_slots.release()
+
+
 def hash_password(password, salt=None):
     """PBKDF2-HMAC-SHA256. Formato: pbkdf2$iter$salt_hex$hash_hex. Nunca texto plano."""
     if salt is None:
         salt = secrets.token_bytes(16)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF2_ITERATIONS)
+    dk = _pbkdf2(password, salt, PBKDF2_ITERATIONS)
     return "pbkdf2${}${}${}".format(PBKDF2_ITERATIONS, salt.hex(), dk.hex())
 
 
@@ -35,11 +57,14 @@ def token_hash(token):
 def verify_password(password, stored):
     try:
         _, iters, salt_hex, hash_hex = stored.split("$")
-        dk = hashlib.pbkdf2_hmac(
-            "sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), int(iters)
-        )
-        return hmac.compare_digest(dk.hex(), hash_hex)
+        salt, iters = bytes.fromhex(salt_hex), int(iters)
     except Exception:
+        return False
+    # Fuera del try: ServerBusy no debe confundirse con «contraseña incorrecta».
+    dk = _pbkdf2(password, salt, iters)
+    try:
+        return hmac.compare_digest(dk.hex(), hash_hex)
+    except TypeError:  # hash guardado con caracteres no ASCII
         return False
 
 

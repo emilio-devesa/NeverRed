@@ -41,6 +41,11 @@ TERMS_REQUIRED = VERIFY_EMAIL
 # defecto: la app de escritorio y los servidores propios no borran nada).
 INACTIVE_DAYS = int(os.environ.get("NEVERRED_INACTIVE_DAYS", "0"))
 INACTIVE_GRACE = 30
+# Espacio libre mínimo en el disco de la BD (W-18). Por debajo, /api/health
+# lo dice ("disk": "low") y, en el servicio público, responde 503 para que lo
+# vean Docker y los monitores. En el escritorio sigue con 200: los lanzadores
+# usan /api/health para saber si el servidor está en marcha.
+DISK_MIN_BYTES = 500 * 1024 * 1024
 # Días que dura una sesión con «recordarme».
 SESSION_DAYS = int(os.environ.get("NEVERRED_SESSION_DAYS", "30"))
 

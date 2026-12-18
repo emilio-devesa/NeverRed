@@ -9,6 +9,9 @@ Uso:
 
 Para automatizarla cada noche (cron):
     0 3 * * * /usr/bin/python3 /ruta/a/neverred/backend/backup.py >> /var/log/neverred-backup.log 2>&1
+
+Para comprobar una copia antes de fiarse de ella (simulacro de restauración):
+    python3 backend/backup.py --verify backend/backups/neverred-AAAAMMDD-HHMMSS.db
 """
 import argparse
 import os
@@ -128,13 +131,63 @@ def backup_loop(db_path, dest, keep=14, log=print, check_every=BACKUP_CHECK):
         time.sleep(check_every)
 
 
+def verify_backup(path):
+    """Comprueba una copia sin modificarla (W-18): integridad de SQLite y que
+    cada libro se lea como lo lee el servidor. Devuelve un informe con
+    recuentos e identificadores de usuario; nunca datos ni correos."""
+    from money import blob_to_api, parse_json_exact
+    from validation import repair_data, validate_data
+    if not os.path.isfile(path):
+        raise FileNotFoundError("No existe la copia: %s" % path)
+    con = sqlite3.connect("file:%s?mode=ro" % os.path.abspath(path), uri=True)
+    try:
+        check = con.execute("PRAGMA integrity_check").fetchone()[0]
+        report = {"integrity": check, "users": 0, "ledgers": 0,
+                  "unreadable": [], "invalid": []}
+        if check != "ok":
+            return report
+        report["users"] = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        for user_id, payload in con.execute("SELECT user_id, data FROM user_data"):
+            report["ledgers"] += 1
+            try:
+                blob = repair_data(parse_json_exact(payload))
+                api = blob_to_api(blob)
+            except Exception:
+                report["unreadable"].append(user_id)
+                continue
+            if validate_data(api):
+                # Legible pero con algo que corregir: la app lo señala al entrar.
+                report["invalid"].append(user_id)
+        return report
+    finally:
+        con.close()
+
+
 def main():
     ap = argparse.ArgumentParser(description="Backup de la BD de NeverRed.")
+    ap.add_argument("--verify", metavar="COPIA",
+                    help="comprueba una copia en vez de crear otra (no la modifica)")
     ap.add_argument("--db", default=os.environ.get(
         "NEVERRED_DB", os.path.join(HERE, "neverred.db")))
     ap.add_argument("--dest", default=os.path.join(HERE, "backups"))
     ap.add_argument("--keep", type=int, default=14)
     args = ap.parse_args()
+    if args.verify:
+        try:
+            r = verify_backup(args.verify)
+        except (FileNotFoundError, sqlite3.DatabaseError) as exc:
+            raise SystemExit("Copia NO válida: %s" % exc)
+        if r["integrity"] != "ok":
+            raise SystemExit("Copia NO válida: integrity_check = %s" % r["integrity"])
+        print("Integridad: ok · usuarios: %d · libros: %d" % (r["users"], r["ledgers"]))
+        if r["invalid"]:
+            print("Libros con algo que corregir (se abren y la app lo señala): usuarios %s"
+                  % ", ".join(map(str, r["invalid"])))
+        if r["unreadable"]:
+            raise SystemExit("Copia NO válida: libros ilegibles de los usuarios %s"
+                             % ", ".join(map(str, r["unreadable"])))
+        print("Copia válida.")
+        return
     if args.keep < 1:
         ap.error("--keep debe ser 1 o más")
     try:

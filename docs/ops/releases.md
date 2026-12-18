@@ -10,8 +10,8 @@
    - `VERSION` en `backend/config.py` — versión de release (`X.Y.Z`).
    - `SHELL` en `backend/config.py` — identificador de carcasa; debe ser el
      mismo que `NEVERRED_BUILD` en `app.js` y que `styles.css?v=` en
-     `index.html`, `privacidad.html` y `condiciones.html`. `/api/health` lo publica como `build` y el frontal
-     refresca la carcasa si no coincide.
+     `index.html`, `privacidad.html` y `condiciones.html`. `/api/health` lo
+     publica como `build` y el frontal refresca la carcasa si no coincide.
    - Subir `SHELL`, `NEVERRED_BUILD` y `styles.css?v=` siempre que cambie
      cualquier asset de la carcasa, aunque no cambie la versión.
    - Subir `CACHE` en `sw.js` (por ejemplo `neverred-v15`) si cambian la

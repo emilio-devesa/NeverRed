@@ -1,0 +1,176 @@
+# Servicio público — operación (copia redactada)
+
+> Guía para abrir NeverRed al público en un servidor propio (Linux con Docker y
+> Caddy). No contiene hostnames, direcciones ni credenciales reales: los
+> valores entre `<…>` son ejemplos que hay que sustituir fuera del repositorio.
+
+## 1. Antes de abrir
+
+- [ ] Textos legales: rellenar los datos marcados de `privacidad.html` y
+      `condiciones.html` (responsable, NIF, contacto, URL, fecha, proveedores,
+      registro de IP del proxy, plazo de las copias) y hacer que los revise un
+      profesional. Si cambia algo esencial más adelante, subir `TERMS_VERSION`
+      en `backend/config.py`.
+- [ ] Disco del servidor **cifrado** (lo promete `privacidad.html`): la
+      contabilidad se guarda sin cifrado de extremo a extremo hasta la 3.0.0.
+- [ ] Dominio con TLS en Caddy (`Caddyfile`) y NeverRed escuchando solo en
+      `127.0.0.1`.
+- [ ] Correo con SPF, DKIM y DMARC (sección 3).
+- [ ] Copias fuera del servidor y un simulacro de restauración hecho
+      (sección 4).
+- [ ] Vigilancia de `/api/health` (sección 5).
+- [ ] Contacto de soporte y abusos publicado en las páginas legales, y el
+      procedimiento de incidentes (sección 6) a mano.
+
+## 2. Configuración
+
+Variables del contenedor para el servicio público (en un fichero `.env`
+fuera del repositorio, nunca en `compose.yaml`):
+
+```sh
+NEVERRED_VERIFY_EMAIL=1          # confirmar el correo; activa también las condiciones
+NEVERRED_APP_URL=https://<dominio>
+NEVERRED_TRUST_PROXY=1           # Caddy delante: IP real para los límites y cookie Secure
+NEVERRED_SMTP_HOST=<smtp>
+NEVERRED_SMTP_PORT=587
+NEVERRED_SMTP_USER=<usuario>
+NEVERRED_SMTP_PASS=<contraseña>
+NEVERRED_SMTP_FROM=<remitente@dominio>
+NEVERRED_INACTIVE_DAYS=730       # 24 meses, como dice privacidad.html
+NEVERRED_SECRET_KEY_FILE=/claves/secret.key   # fuera del volumen de datos
+NEVERRED_BACKUP_DIR=/copias      # copia diaria local (14); además, la externa
+NEVERRED_USER_MAX_BYTES=5242880  # 5 MB por libro (valor por defecto)
+```
+
+`/claves` y `/copias` son volúmenes aparte de `/data`, que hay que añadir al
+`compose.yaml` del servidor.
+
+- Sin `NEVERRED_SMTP_HOST` o `NEVERRED_APP_URL`, el servidor **no arranca** con
+  `NEVERRED_VERIFY_EMAIL=1` ni con `NEVERRED_INACTIVE_DAYS`.
+- `secret.key` cifra las claves de Alpha Vantage. Guárdala aparte de las
+  copias de la BD (otro volumen montado en `/claves`) y haz copia de ella por
+  separado. Si se pierde, cada usuario vuelve a escribir su clave; los libros
+  no se ven afectados.
+- La demo (`NEVERRED_DEMO`) y el registro (`NEVERRED_REGISTRATION`) siguen
+  abiertos por defecto. La demo crea cuentas temporales de 4 horas, como mucho
+  1000 a la vez.
+
+## 3. Correo
+
+- Un proveedor SMTP con dominio propio verificado. Publicar SPF, firmar con
+  DKIM y una política DMARC (al principio `p=none` con informes; después
+  `quarantine`).
+- Prueba antes de abrir: registrarse con direcciones de dos o tres
+  proveedores grandes y comprobar que el enlace llega a la bandeja de entrada,
+  no a spam, y que abre la cuenta.
+- Un fallo de envío sale en el registro como `No se pudo enviar el correo`,
+  seguido del error del servidor SMTP (que puede incluir la dirección
+  rechazada): trata los registros como datos personales.
+
+## 4. Copias de seguridad y restauración
+
+**Diaria, cifrada y fuera del servidor.** `NEVERRED_BACKUP_DIR` hace una
+copia consistente al día en el mismo host (sirve ante errores, no ante la
+pérdida del servidor). Además, una vez al día, sube esa carpeta a otro sitio
+con una herramienta que cifre en el origen (por ejemplo restic o borg, con
+la contraseña fuera del servidor). `secret.key` se copia aparte, por otro
+camino.
+
+**Comprobar cada copia** antes de fiarse de ella:
+
+```bash
+docker compose exec neverred python3 backend/backup.py --verify /copias/<copia>.db
+```
+
+Comprueba la integridad de SQLite y que cada libro se lea como lo lee el
+servidor. No modifica la copia y solo muestra recuentos e identificadores de
+usuario. Sale con error si la copia está dañada o algún libro es ilegible.
+
+**Simulacro de restauración, cada trimestre**, en una máquina o carpeta
+aislada, nunca sobre el servidor en uso:
+
+1. Descargar la última copia externa y descifrarla.
+2. `python3 backend/backup.py --verify <copia>.db`.
+3. Copiarla como `neverred.db` en una carpeta vacía y arrancar un servidor
+   con `NEVERRED_DB` apuntando ahí y `NEVERRED_SECRET_KEY_FILE` a la copia de
+   `secret.key`, escuchando solo en `127.0.0.1`.
+4. Entrar con una cuenta de prueba propia y comprobar sus asientos y su
+   clave de Mercado.
+5. Apuntar la fecha y el resultado. Borrar la carpeta del simulacro.
+
+Comprobado en local con datos sintéticos (diciembre de 2026): la copia
+restaurada abre la sesión con todos los asientos; sin la `secret.key`
+original también, pero la clave de Mercado deja de leerse.
+
+**Restaurar de verdad:** parar el contenedor, guardar aparte la BD dañada (no
+borrarla), copiar la copia verificada como `/data/neverred.db`, comprobar que
+`secret.key` es la de siempre y arrancar. Los cambios posteriores a la copia
+se pierden en el servidor; los usuarios que tengan cambios sin sincronizar en
+el navegador verán el aviso de conflicto al volver.
+
+## 5. Vigilancia
+
+- **`/api/health`** desde fuera (cualquier monitor externo), cada minuto.
+  Responde `200 {"ok": true}` con el servicio sano. En el servicio público
+  responde `503 {"ok": false, "disk": "low"}` cuando quedan menos de 500 MB
+  libres junto a la BD: con el disco lleno no se puede guardar nada. El
+  `HEALTHCHECK` de Docker también lo marca como averiado.
+- **Disco:** además, una alarma del sistema al 80 % de uso, para tener margen.
+- **Registros:** `docker compose logs`. Buscar `500`, `database is locked`,
+  `No se pudo enviar` y `La copia de seguridad automática ha fallado`.
+
+## 6. Capacidad
+
+Medida con `e2e/carga.py` (servidor local, BD temporal, usuarios sintéticos,
+PBKDF2 real, libros de 1000 asientos y 198 KB por guardado), en un Mac de 10
+núcleos con Python 3.9:
+
+| Escenario | Por segundo | p50 | p95 |
+|---|---|---|---|
+| Inicios de sesión, 10 a la vez | 45–52 | 0,2 s | 0,2–0,3 s |
+| Guardados, 20 usuarios a la vez | 53 | 0,3 s | 1,0 s |
+| Guardados durante 64 inicios de sesión a la vez | 25 | 0,2 s | 3,6–4,3 s |
+| Esos 64 inicios de sesión | 37 | 1,1 s | 5,8 s |
+
+- Cada comprobación de contraseña ocupa un núcleo. El servidor admite tantas a
+  la vez como núcleos (mínimo 2); quien espera más de 5 s recibe `503
+  «El servidor está ocupado»`, y los guardados no pasan por ese tope. En un
+  servidor pequeño (1–2 núcleos) esto es lo que protege a los guardados.
+- El límite real en esta máquina es la escritura en SQLite (una a la vez).
+  Hasta 2.13.1 la espera por el bloqueo era de 5 s y, en esa ráfaga, algunas
+  peticiones recibían `500 database is locked`. Desde 2.14.0 es de 30 s
+  (`DB_BUSY_SECONDS` en `backend/schema.py`): ningún error, y la petición más
+  lenta tarda unos 11 s. El frontal espera hasta 60 s cada guardado.
+- Además, como mucho 256 conexiones a la vez; las siguientes reciben `503`.
+- **Repetir la medición en el servidor de destino** antes de abrir y anotar
+  aquí las cifras:
+
+  ```bash
+  python3 e2e/carga.py --segundos 30
+  ```
+
+## 7. Incidentes y brechas de seguridad
+
+1. **Contener:** cortar el acceso afectado (parar el contenedor, rotar
+   credenciales del SMTP o del servidor, invalidar sesiones borrando la tabla
+   `sessions` si hace falta). No borrar pruebas: copiar la BD y los registros.
+2. **Evaluar:** qué datos, cuántas cuentas, desde cuándo. Apuntar todo con
+   fecha y hora en un registro de incidentes (obligatorio aunque no haya que
+   notificar, RGPD art. 33.5).
+3. **Notificar a la AEPD en 72 horas** desde que se conoce, salvo que sea
+   improbable que suponga un riesgo para las personas (RGPD art. 33), por la
+   sede electrónica de la AEPD.
+4. **Avisar a los afectados** sin demora si el riesgo es alto (art. 34):
+   qué ha pasado, qué datos, qué se ha hecho y qué pueden hacer (por ejemplo,
+   cambiar la contraseña).
+5. **Corregir y revisar:** arreglar la causa, restaurar si hace falta
+   (sección 4) y añadir una prueba que lo cubra.
+
+## 8. Actualizar el servidor
+
+1. Leer el `CHANGELOG.md` de la versión.
+2. Hacer una copia y verificarla (sección 4).
+3. `docker compose pull` o reconstruir la imagen, y `docker compose up -d`.
+4. Comprobar `/api/health` (la `version` nueva) y entrar con la cuenta de
+   prueba. Los navegadores con la app abierta ven «Hay una versión nueva» y
+   recargan cuando no hay nada a medias.

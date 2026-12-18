@@ -52,10 +52,16 @@ def erase_user(con, user_id, email):
                 " AND detail = ?", (email[:200],))
 
 
+DB_BUSY_SECONDS = 30
+
+
 def db():
-    con = sqlite3.connect(DB_PATH, timeout=10)
+    # SQLite admite una escritura a la vez y su espera no es equitativa: con
+    # 5 s, una ráfaga de guardados e inicios de sesión acababa en 500 «database
+    # is locked» (D-96, medido con e2e/carga.py). Mejor lento que fallido.
+    con = sqlite3.connect(DB_PATH, timeout=DB_BUSY_SECONDS)
     con.row_factory = sqlite3.Row
-    con.execute("PRAGMA busy_timeout=5000")
+    con.execute("PRAGMA busy_timeout=%d" % (DB_BUSY_SECONDS * 1000))
     # Las FK del esquema (CASCADE) solo se aplican si se activan por conexión.
     con.execute("PRAGMA foreign_keys=ON")
     return con

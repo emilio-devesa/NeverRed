@@ -70,3 +70,16 @@ solo en ese proceso, con una BD desechable. Nunca toca la base de datos real.
 - No se ejecuta en CI: requiere un navegador y no debe alargar la matriz.
 - Si el navegador o Node no están disponibles, el recorrido manual por vista y
   modal sigue siendo obligatorio antes de tocar `app.js`.
+
+## Medición de capacidad (`carga.py`, `D-95`)
+
+```bash
+python3 e2e/carga.py [--segundos 10] [--usuarios 20] [--rafaga 64]
+```
+
+Arranca su propio servidor con una BD temporal, usuarios y libros sintéticos
+(1000 asientos) y PBKDF2 real, y mide inicios de sesión y guardados por
+segundo, con su latencia, también durante una ráfaga de inicios de sesión.
+`--registro FICHERO` guarda la salida del servidor. Lo borra todo al terminar
+y no contacta con nada externo. Las cifras y cómo repetirlas en el servidor
+de destino están en `docs/ops/produccion.md`.

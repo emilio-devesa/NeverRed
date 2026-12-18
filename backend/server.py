@@ -18,6 +18,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sqlite3  # re-export histórico para tests
 import ssl
 import threading
@@ -29,7 +30,7 @@ from urllib.parse import urlparse
 import config
 import mail
 from auditlog import AUDIT_DAYS, audit
-from auth import token_hash
+from auth import ServerBusy, token_hash
 from config import BASE_DIR, DB_PATH, SHELL, VERSION  # BASE_DIR se re-exporta para tests
 from demo import DEMO_DOMAIN, DEMO_EMAIL, DEMO_NAME  # noqa: F401 - para tests
 from money import parse_json, parse_json_exact
@@ -582,6 +583,16 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
     )
 
     def _dispatch(self, method):
+        try:
+            return self._route(method)
+        except ServerBusy:
+            # Demasiadas contraseñas a la vez (D-95): mejor un 503 claro que
+            # dejar sin CPU al resto. Nada se ha escrito todavía.
+            self._discard_body()
+            return self._send_json(503, {"error": "El servidor está ocupado. "
+                                                  "Inténtalo de nuevo en unos segundos."})
+
+    def _route(self, method):
         path = urlparse(self.path).path
         name = self.ROUTES.get((method, path))
         if name:
@@ -595,12 +606,20 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         return self._send_json(404, {"error": "Ruta no encontrada."})
 
     def _api_health(self):
+        try:
+            low = shutil.disk_usage(os.path.dirname(os.path.abspath(DB_PATH))).free \
+                < config.DISK_MIN_BYTES
+        except OSError:
+            low = False  # sin dato no se da por averiado
+        down = low and config.VERIFY_EMAIL
         return self._send_json(
-            200, {"ok": True, "version": VERSION, "build": SHELL,
-                  "demo": config.DEMO_ENABLED,
-                  "registration": config.REGISTRATION_ENABLED,
-                  "verify_email": config.VERIFY_EMAIL,
-                  "terms": config.TERMS_VERSION if config.TERMS_REQUIRED else 0})
+            503 if down else 200,
+            {"ok": not down, "disk": "low" if low else "ok",
+             "version": VERSION, "build": SHELL,
+             "demo": config.DEMO_ENABLED,
+             "registration": config.REGISTRATION_ENABLED,
+             "verify_email": config.VERIFY_EMAIL,
+             "terms": config.TERMS_VERSION if config.TERMS_REQUIRED else 0})
 
     def do_GET(self):  # noqa: N802 - firma de la stdlib
         return self._dispatch("GET")
