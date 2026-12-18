@@ -58,6 +58,26 @@ export function createNav({ track }) {
       }
     }));
     tabKeys(document.querySelector('.tabs'), mainTabs);
+    bindMenus();
+  }
+
+  /** Menús desplegables con <details> (Datos): se cierran al elegir una
+   *  opción, al pulsar fuera o con Escape, y el foco vuelve a su botón. */
+  function bindMenus() {
+    const menus = [...document.querySelectorAll('details.menu')];
+    for (const menu of menus) {
+      menu.querySelectorAll('.menu-list button').forEach(b =>
+        b.addEventListener('click', () => { menu.open = false; }));
+      menu.addEventListener('keydown', ev => {
+        if (ev.key !== 'Escape' || !menu.open) return;
+        menu.open = false;
+        menu.querySelector('summary').focus();
+        ev.stopPropagation();
+      });
+    }
+    document.addEventListener('click', ev => {
+      for (const menu of menus) if (menu.open && !menu.contains(ev.target)) menu.open = false;
+    });
   }
 
   return {

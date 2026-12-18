@@ -560,7 +560,9 @@ export function createAuth(ctx) {
       enterApp();
     } catch {
       try { localStorage.removeItem('neverred_session'); } catch {}
-      authNote.textContent = 'Regístrate con tu correo y una contraseña para empezar.';
+      authNote.textContent = document.getElementById('tabRegister').hidden
+        ? 'Inicia sesión con tu correo y tu contraseña.'
+        : 'Inicia sesión o, si es tu primera vez, crea una cuenta en «Registrarse».';
     }
   }
 

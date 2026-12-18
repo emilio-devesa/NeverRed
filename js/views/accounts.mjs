@@ -22,10 +22,10 @@ export function createAccountsView(ctx) {
       const accs = ctx.state.accounts.filter(a => a.type === type && !a.archived);
       const rows = accs.map(a => {
         const used = isUsed(a.id);
-        return `<div class="acc-row"><span class="code">${ctx.esc(a.code)}</span><span>${ctx.esc(a.name)}</span>
+        return `<div class="acc-row"><span class="code">${ctx.esc(a.code)}</span><span class="name">${ctx.esc(a.name)}</span>
           <span class="bal">${ctx.fmt(ctx.balanceOf(a, t))}</span>
-          <button data-acc-edit="${ctx.esc(a.id)}" title="Editar">✏️</button>
-          <button data-acc-del="${ctx.esc(a.id)}" title="${used ? 'Tiene movimientos o plantillas: se archivará' : 'Eliminar'}">${used ? '📦' : '🗑️'}</button></div>`;
+          <span class="acc-actions"><button class="btn ghost small icon" type="button" data-acc-edit="${ctx.esc(a.id)}" title="Editar" aria-label="Editar ${ctx.esc(a.name)}">✏️</button>
+          <button class="btn ghost small icon" type="button" data-acc-del="${ctx.esc(a.id)}" title="${used ? 'Tiene movimientos o plantillas: se archivará' : 'Eliminar'}" aria-label="${used ? 'Archivar' : 'Eliminar'} ${ctx.esc(a.name)}">${used ? '📦' : '🗑️'}</button></span></div>`;
       }).join('') || '<p class="muted small">Sin cuentas.</p>';
       return `<div class="acc-group"><h3>${type}</h3>${rows}</div>`;
     }).join('') + archivedGroup(t);
@@ -39,7 +39,7 @@ export function createAccountsView(ctx) {
       <p class="muted small">No aparecen en los selectores, pero siguen contando en todos los totales.</p>${accs.map(a =>
       `<div class="acc-row"><span class="code">${ctx.esc(a.code)}</span><span>${ctx.esc(a.name)} <span class="muted small">(${ctx.esc(a.type)})</span></span>
           <span class="bal">${ctx.fmt(ctx.balanceOf(a, t))}</span>
-          <button data-acc-restore="${ctx.esc(a.id)}" title="Volver a mostrarla en los selectores">Restaurar</button></div>`).join('')}</div>`;
+          <button class="btn ghost small" type="button" data-acc-restore="${ctx.esc(a.id)}" title="Volver a mostrarla en los selectores">Restaurar</button></div>`).join('')}</div>`;
   }
 
   function renderBudgets() {

@@ -1,7 +1,8 @@
 /* NeverRed — vista de inicio: saldos, gráfica de flujo y avisos de presupuesto. */
 import { NR } from '../core/nr.mjs';
 import { EXPENSE_COLOR, INCOME_COLOR } from '../core/constants.mjs';
-import { prepareCanvas, themeColor } from '../core/util.mjs';
+import { niceTicks, prepareCanvas, themeColor } from '../core/util.mjs';
+import { fmtTick } from '../core/format.mjs';
 
 export function createDashboardView(ctx) {
   function setKpi(id, v) {
@@ -31,21 +32,35 @@ export function createDashboardView(ctx) {
       }
       return { m: m.slice(5), inc: ctx.round2(inc), exp: ctx.round2(exp) };
     });
-    const max = Math.max(1, ...data.map(d => Math.max(d.inc, d.exp)));
-    const bw = W / (data.length * 3);
+    // Escala con importes redondos: sin ella las barras no decían cuánto (U-21).
+    const scale = niceTicks(0, Math.max(1, ...data.map(d => Math.max(d.inc, d.exp))), 4);
+    const padL = 56, padR = 8, padT = 28, padB = 22;
+    const plotH = H - padT - padB, plotW = W - padL - padR;
+    const Y = v => padT + plotH - (v / scale.hi) * plotH;
+    g.font = '11px system-ui';
+    g.textAlign = 'right'; g.textBaseline = 'middle';
+    g.strokeStyle = themeColor('--line'); g.lineWidth = 1;
+    for (const v of scale.ticks) {
+      const y = Math.round(Y(v)) + 0.5;
+      g.beginPath(); g.moveTo(padL, y); g.lineTo(W - padR, y); g.stroke();
+      g.fillStyle = ink; g.fillText(fmtTick(v, scale.decimals), padL - 6, y);
+    }
+    g.textBaseline = 'alphabetic';
+    const slot = plotW / data.length;
+    const bw = slot / 3;
     data.forEach((d, i) => {
-      const x = i * (W / data.length) + W / data.length / 2;
-      const hi = (d.inc / max) * (H - 40), he = (d.exp / max) * (H - 40);
-      g.fillStyle = INCOME_COLOR; g.fillRect(x - bw - 2, H - 20 - hi, bw, hi);
-      g.fillStyle = EXPENSE_COLOR; g.fillRect(x + 2, H - 20 - he, bw, he);
-      g.fillStyle = ink; g.font = '11px system-ui'; g.textAlign = 'center';
-      g.fillText(d.m, x, H - 6);
+      const x = padL + i * slot + slot / 2;
+      const hi = Math.max(0, padT + plotH - Y(d.inc)), he = Math.max(0, padT + plotH - Y(d.exp));
+      g.fillStyle = INCOME_COLOR; g.fillRect(x - bw - 2, padT + plotH - hi, bw, hi);
+      g.fillStyle = EXPENSE_COLOR; g.fillRect(x + 2, padT + plotH - he, bw, he);
+      g.fillStyle = ink; g.textAlign = 'center';
+      g.fillText(NR.monthLabel(months[i]).slice(0, 3).toLowerCase(), x, H - 6);
     });
     g.fillStyle = ink; g.textAlign = 'left';
-    g.fillStyle = INCOME_COLOR; g.fillRect(8, 8, 10, 10);
-    g.fillStyle = ink; g.fillText('Ingresos', 22, 17);
-    g.fillStyle = EXPENSE_COLOR; g.fillRect(95, 8, 10, 10);
-    g.fillStyle = ink; g.fillText('Gastos', 109, 17);
+    g.fillStyle = INCOME_COLOR; g.fillRect(padL, 8, 10, 10);
+    g.fillStyle = ink; g.fillText('Ingresos', padL + 14, 17);
+    g.fillStyle = EXPENSE_COLOR; g.fillRect(padL + 87, 8, 10, 10);
+    g.fillStyle = ink; g.fillText('Gastos', padL + 101, 17);
     document.getElementById('chartFlowData').innerHTML =
       `<table class="table" aria-label="Ingresos y gastos de los últimos 6 meses"><thead><tr><th scope="col">Mes</th><th scope="col" class="num">Ingresos</th><th scope="col" class="num">Gastos</th></tr></thead><tbody>` +
       data.map(d => `<tr><td>${d.m}</td><td class="num">${ctx.fmt(d.inc)}</td><td class="num">${ctx.fmt(d.exp)}</td></tr>`).join('') +

@@ -24,8 +24,12 @@ export function createDialogs() {
     if (!modal || modal.hidden) return;
     modal.hidden = true;
     if (modal === authOverlay) setBackgroundInert(false);
-    const back = modalReturnFocus.get(modal);
+    let back = modalReturnFocus.get(modal);
     modalReturnFocus.delete(modal);
+    // Quien abrió el diálogo puede estar dentro de un menú ya cerrado (Datos):
+    // el foco vuelve al botón del menú.
+    const menu = back && back.closest ? back.closest('details') : null;
+    if (menu && !menu.open) back = menu.querySelector('summary') || back;
     // No devolver el foco a algo que ya no se ve (p. ej. el propio login): en
     // ese caso se enfoca el contenido principal.
     if (back && back.isConnected && back.offsetParent !== null) {

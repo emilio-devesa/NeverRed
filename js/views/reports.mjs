@@ -1,5 +1,7 @@
 /* NeverRed — informes: evolución de patrimonio, resultados y balance. */
 import { NR } from '../core/nr.mjs';
+import { fmtTick } from '../core/format.mjs';
+import { monthStarts, niceTicks } from '../core/util.mjs';
 
 import { SERIES_COLORS } from '../core/constants.mjs';
 
@@ -18,26 +20,21 @@ export function createReportsView(ctx) {
     totalName = totalName || 'Patrimonio total';
     const n = data.dates.length;
     const all = data.total.concat(data.series.flatMap(s => s.points));
-    let lo = Math.min(...all), hi = Math.max(...all);
-    if (lo === hi) { lo -= 1; hi += 1; }
+    const scale = niceTicks(Math.min(...all), Math.max(...all), 3);
+    const { lo, hi } = scale;
     const X = i => n < 2 ? padL : padL + (i * (W - padL - padR)) / (n - 1);
     const Y = v => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
     const f1 = x => Math.round(x * 10) / 10;
     const label = `${totalName} de los últimos ${n} días`;
     let s = `<svg class="assets-chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${ctx.esc(label)}">`;
-    for (let g = 0; g <= 3; g++) {
-      const v = lo + ((hi - lo) * g) / 3, y = Y(v);
+    for (const v of scale.ticks) {
+      const y = Y(v);
       s += `<line x1="${padL}" y1="${f1(y)}" x2="${W - padR}" y2="${f1(y)}" stroke="var(--line)"/>`;
-      s += `<text x="${padL - 6}" y="${f1(y + 3)}" text-anchor="end" font-size="9" fill="var(--muted)">${ctx.esc(ctx.fmtNum(v))}</text>`;
+      s += `<text x="${padL - 6}" y="${f1(y + 3)}" text-anchor="end" font-size="9" fill="var(--muted)">${ctx.esc(fmtTick(v, scale.decimals))}</text>`;
     }
-    let lastM = '';
-    data.dates.forEach((d, i) => {
-      const m = d.slice(5, 7);
-      if (m !== lastM) {
-        lastM = m;
-        s += `<text x="${f1(X(i))}" y="${H - 5}" text-anchor="middle" font-size="9" fill="var(--muted)">${MES_S[Number(m) - 1]}</text>`;
-      }
-    });
+    for (const i of monthStarts(data.dates)) {
+      s += `<text x="${f1(X(i))}" y="${H - 5}" text-anchor="middle" font-size="9" fill="var(--muted)">${MES_S[Number(data.dates[i].slice(5, 7)) - 1]}</text>`;
+    }
     const path = pts => pts.map((v, i) => `${i ? 'L' : 'M'}${f1(X(i))},${f1(Y(v))}`).join('');
     data.series.forEach((se, si) => {
       const c = colorOf(si);
@@ -47,11 +44,11 @@ export function createReportsView(ctx) {
     data.series.forEach((se, si) => {
       const c = colorOf(si);
       se.points.forEach((v, i) => {
-        s += `<circle class="pt" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="2" fill="${c}" data-s="${si}" data-i="${i}"><title>${ctx.esc(se.name)} · ${ctx.esc(NR.fmtDateES(data.dates[i]))} · ${ctx.esc(ctx.fmt(v))}</title></circle>`;
+        s += `<circle class="pt${i === n - 1 ? ' last' : ''}" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="3" fill="${c}" data-s="${si}" data-i="${i}"><title>${ctx.esc(se.name)} · ${ctx.esc(NR.fmtDateES(data.dates[i]))} · ${ctx.esc(ctx.fmt(v))}</title></circle>`;
       });
     });
     data.total.forEach((v, i) => {
-      s += `<circle class="pt" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="2" fill="${TOTAL_COLOR}" data-s="-1" data-i="${i}"><title>${ctx.esc(totalName)} · ${ctx.esc(NR.fmtDateES(data.dates[i]))} · ${ctx.esc(ctx.fmt(v))}</title></circle>`;
+      s += `<circle class="pt${i === n - 1 ? ' last' : ''}" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="3" fill="${TOTAL_COLOR}" data-s="-1" data-i="${i}"><title>${ctx.esc(totalName)} · ${ctx.esc(NR.fmtDateES(data.dates[i]))} · ${ctx.esc(ctx.fmt(v))}</title></circle>`;
     });
     return s + '</svg>';
   }

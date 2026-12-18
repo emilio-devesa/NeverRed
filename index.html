@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NeverRed — Contabilidad personal por partida doble</title>
   <meta name="description" content="NeverRed: empieza y mantén tu contabilidad personal con el sistema de doble partida. Sin números rojos." />
-  <link rel="stylesheet" href="styles.css?v=2026-12-18.2" />
+  <link rel="stylesheet" href="styles.css?v=2026-12-18.3" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#0e1116" />
@@ -93,9 +93,14 @@
       <span id="userEmail" class="muted small" title="Usuario actual"></span>
       <span id="syncBadge" class="badge ok" role="status" aria-live="polite" title="Estado de sincronización">✓</span>
       <span id="balanceBadge" class="badge ok" title="Cuadre contable">✓ Cuadrado</span>
-      <button id="btnExport" class="btn ghost" title="Exportar datos JSON">Exportar</button>
-      <button id="btnImport" class="btn ghost" title="Importar datos JSON">Importar</button>
-      <button id="btnHistory" class="btn ghost" title="Historial de versiones guardadas">Historial</button>
+      <details class="menu" id="dataMenu">
+        <summary class="btn ghost" title="Exportar, importar o recuperar tus datos">Datos</summary>
+        <div class="menu-list">
+          <button id="btnExport" class="btn ghost" type="button" title="Exportar datos JSON">Exportar</button>
+          <button id="btnImport" class="btn ghost" type="button" title="Importar datos JSON">Importar</button>
+          <button id="btnHistory" class="btn ghost" type="button" title="Historial de versiones guardadas">Historial</button>
+        </div>
+      </details>
       <button id="btnLogout" class="btn ghost" title="Cerrar sesión">Salir</button>
       <input type="file" id="fileImport" accept=".json,application/json" hidden />
     </div>
@@ -150,7 +155,7 @@
         </div>
       </div>
 
-      <div class="grid-2">
+      <div class="grid-2 top">
         <div class="card">
           <h3>Ingresos vs gastos · últimos 6 meses</h3>
           <canvas id="chartFlow" width="600" height="260" aria-hidden="true"></canvas>
@@ -178,8 +183,8 @@
         <h2>Libro diario</h2>
         <div class="toolbar-row">
           <input id="searchDiario" type="search" aria-label="Buscar asientos por descripción o cuenta" placeholder="Buscar por descripción o cuenta…" />
-          <input id="filterFrom" type="date" title="Desde" aria-label="Desde la fecha" />
-          <input id="filterTo" type="date" title="Hasta" aria-label="Hasta la fecha" />
+          <label class="inline-field">Desde <input id="filterFrom" type="date" /></label>
+          <label class="inline-field">Hasta <input id="filterTo" type="date" /></label>
           <button class="btn primary" id="btnNewEntry2">+ Nuevo asiento</button>
           <button class="btn ghost" id="btnCsv">Importar CSV</button>
         </div>
@@ -389,8 +394,9 @@
     <button class="btn ghost small" id="btnPassword">Cambiar contraseña</button>
     <button class="btn ghost small" id="btnSessions">Sesiones</button>
     <button class="btn ghost small" id="btnTelemetry">Telemetría</button>
-    <button class="btn ghost small" id="btnDeleteAccount">Eliminar mi cuenta</button>
-    <button class="btn ghost small" id="btnWipe">Borrar todo</button></span>
+    <span class="footer-danger" role="group" aria-label="Acciones que borran datos">
+    <button class="btn ghost small risky" id="btnDeleteAccount">Eliminar mi cuenta</button>
+    <button class="btn ghost small risky" id="btnWipe">Borrar todo</button></span></span>
   </footer>
 
   <!-- MODAL ASIENTO -->
@@ -561,7 +567,19 @@
   <div class="modal-backdrop" id="consentModal" hidden>
     <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="consentTitle" aria-describedby="consentHelp">
       <h3 id="consentTitle">Ayúdanos a mejorar NeverRed</h3>
-      <p class="muted small" id="consentHelp">¿Quieres compartir qué funciones usas? Se registran cuántas veces usas cada función y a qué hora, los errores al guardar o importar (solo su tipo), lo que tardan la carga y el guardado (en tramos), el modo de instalación, el sistema operativo y su versión principal, el tamaño aproximado del libro (hasta 100, hasta 1000 o más asientos), la versión de la app y el recuento de envíos. Si hay un receptor configurado, como en los paquetes oficiales, se envían a quien mantiene NeverRed con un identificador aleatorio y fijo de la instalación. Nunca importes, textos, nombres ni correos. Sin tu permiso no se envía nada tuyo. Puedes cambiarlo en el pie → Telemetría; lo ya enviado no se borra del receptor. Si ya habías aceptado, te lo preguntamos otra vez porque ahora se envían más datos.</p>
+      <div class="muted small consent-text" id="consentHelp">
+        <p>¿Quieres compartir qué funciones usas? Se registra:</p>
+        <ul>
+          <li>cuántas veces usas cada función y a qué hora;</li>
+          <li>los errores al guardar o importar (solo su tipo);</li>
+          <li>lo que tardan la carga y el guardado (en tramos);</li>
+          <li>el modo de instalación, el sistema operativo y su versión principal;</li>
+          <li>el tamaño aproximado del libro (hasta 100, hasta 1000 o más asientos);</li>
+          <li>la versión de la app y el recuento de envíos.</li>
+        </ul>
+        <p><strong>Nunca importes, textos, nombres ni correos.</strong> Si hay un receptor configurado, como en los paquetes oficiales, se envían a quien mantiene NeverRed con un identificador aleatorio y fijo de la instalación. Sin tu permiso no se envía nada tuyo.</p>
+        <p>Puedes cambiarlo en el pie → Telemetría; lo ya enviado no se borra del receptor. Si ya habías aceptado, te lo preguntamos otra vez porque ahora se envían más datos.</p>
+      </div>
       <div class="modal-actions">
         <button class="btn ghost" id="btnConsentNo">Ahora no</button>
         <span class="spacer"></span>
