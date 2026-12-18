@@ -12,10 +12,25 @@ export const dateTimeFormat = new Intl.DateTimeFormat('es-ES', {
   day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
 });
 
+/* `useGrouping: 'always'`: en español Intl no separa los miles de los
+ * números de cuatro cifras («1016,54» junto a «11.317,47»), y en una misma
+ * tabla parecía un error. Un navegador sin ese valor lo trata como `true` y
+ * vuelve a la regla anterior: nada se rompe. */
 const numFormat = new Intl.NumberFormat('es-ES', {
-  minimumFractionDigits: 2, maximumFractionDigits: 2,
+  minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always',
 });
 export function fmtNum(n) { return numFormat.format(n || 0); }
+
+const tickFormats = new Map();
+/** Etiqueta de un eje: con los decimales justos del paso de la escala. */
+export function fmtTick(n, decimals = 0) {
+  if (!tickFormats.has(decimals)) {
+    tickFormats.set(decimals, new Intl.NumberFormat('es-ES', {
+      minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: 'always',
+    }));
+  }
+  return tickFormats.get(decimals).format(n || 0);
+}
 
 /** Crea los formateadores de la sesión. `getCurrency` se evalúa en cada
  *  llamada para que un cambio de divisa no deje el formateador cacheado. */
@@ -26,7 +41,7 @@ export function createFormat(getCurrency) {
     fmt(n) {
       const wanted = getCurrency() || 'EUR';
       if (wanted !== code) {
-        try { currency = new Intl.NumberFormat('es-ES', { style: 'currency', currency: wanted }); }
+        try { currency = new Intl.NumberFormat('es-ES', { style: 'currency', currency: wanted, useGrouping: 'always' }); }
         catch { currency = null; }
         code = wanted;
       }

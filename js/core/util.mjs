@@ -27,6 +27,42 @@ export function isCalendarDate(text) {
   return year >= 1 && month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1];
 }
 
+/** Escala «redonda» para un eje: marcas en 1, 2, 2,5 o 5 × 10ⁿ que cubren
+ *  [min, max]. Antes se dividía el rango en tercios exactos y las marcas salían
+ *  como 12.750,93 o 4250,31. `decimals` es lo que necesita la etiqueta. */
+export function niceTicks(min, max, count = 4) {
+  if (!Number.isFinite(min) || !Number.isFinite(max)) { min = 0; max = 1; }
+  if (min > max) [min, max] = [max, min];
+  if (min === max) {
+    const pad = Math.abs(min) / 10 || 1;
+    min -= pad; max += pad;
+  }
+  const raw = (max - min) / Math.max(1, count);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const norm = raw / mag;
+  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
+  const fix = v => Number(v.toPrecision(12));
+  const lo = fix(Math.floor(min / step) * step);
+  const hi = fix(Math.ceil(max / step) * step);
+  const ticks = [];
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(fix(v));
+  const decimals = Math.min(2, Math.max(0, -Math.floor(Math.log10(step) + 1e-9) + (step / mag === 2.5 ? 1 : 0)));
+  return { lo, hi, step, ticks, decimals };
+}
+
+/** Índices de `dates` (AAAA-MM-DD) donde empieza un mes, sin etiquetas que se
+ *  pisen: si el primer mes apenas asoma, se omite su rótulo. */
+export function monthStarts(dates, minGap = 12) {
+  const out = [];
+  let last = '';
+  dates.forEach((d, i) => {
+    const m = String(d).slice(0, 7);
+    if (m !== last) { last = m; out.push(i); }
+  });
+  if (out.length > 1 && out[1] - out[0] < minGap) out.shift();
+  return out;
+}
+
 /** Escapa texto para insertarlo en HTML generado por plantillas. */
 export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({

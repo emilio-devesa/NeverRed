@@ -22,7 +22,9 @@ export function createJournalView(ctx) {
     }).join('');
     return `<article class="entry">
       <div class="entry-head"><time>${ctx.esc(e.date)}</time><strong>${ctx.esc(e.desc)}</strong><span class="amount">${ctx.fmt(d)}</span></div>
-      <table class="entry-lines" aria-label="Líneas del asiento">${lines}</table>
+      <table class="entry-lines" aria-label="Líneas del asiento"><colgroup><col /><col class="amt" /><col class="amt" /></colgroup>
+        <thead><tr><th scope="col">Cuenta</th><th scope="col" class="num">Debe</th><th scope="col" class="num">Haber</th></tr></thead>
+        <tbody>${lines}</tbody></table>
       <div class="entry-actions">
         <button class="btn ghost small" data-edit="${ctx.esc(e.id)}">Editar</button>
         <button class="btn ghost small" data-dupe="${ctx.esc(e.id)}">Duplicar</button>
@@ -188,18 +190,35 @@ export function createJournalView(ctx) {
     });
   }
 
+  /** Muestra el error del asiento y marca solo los campos a los que se
+   *  refiere: un descuadre no es culpa de la fecha ni de la descripción. */
+  function entryError(message, fields) {
+    const err = document.getElementById('entryError');
+    setFieldError(err, message);
+    if (!message || !fields) return;
+    for (const el of document.querySelectorAll('[aria-describedby~="entryError"]')) {
+      if (!fields.includes(el)) el.removeAttribute('aria-invalid');
+    }
+  }
+
+  function amountFields() {
+    return [...document.getElementById('entryLines').querySelectorAll('input')];
+  }
+
   function updateTotals() {
     const lines = readLines();
     const d = NR.fromCents(lines.reduce((s, l) => s + NR.toCents(l.debit), 0));
     const h = NR.fromCents(lines.reduce((s, l) => s + NR.toCents(l.credit), 0));
     document.getElementById('totalDebe').textContent = ctx.fmt(d);
     document.getElementById('totalHaber').textContent = ctx.fmt(h);
-    const err = document.getElementById('entryError');
     if (lines.some(l => l.invalid)) {
-      setFieldError(err, AMOUNT_HELP);
+      entryError(AMOUNT_HELP, amountFields());
       return;
     }
-    setFieldError(err, d === h && d > 0 ? '' : `Debe (${ctx.fmt(d)}) ≠ Haber (${ctx.fmt(h)}). Ajusta los importes para poder guardar.`);
+    // Sin ningún importe todavía no hay nada que corregir: el formulario
+    // vacío ya no se abre en rojo (U-22). Al guardar sí se avisa.
+    if (d === 0 && h === 0) { entryError(''); return; }
+    entryError(d === h ? '' : `Debe (${ctx.fmt(d)}) ≠ Haber (${ctx.fmt(h)}). Ajusta los importes para poder guardar.`, amountFields());
   }
 
   function openEntryModal(preset, editId) {
@@ -319,21 +338,20 @@ export function createJournalView(ctx) {
       const date = document.getElementById('entryDate').value || ctx.todayISO();
       const desc = document.getElementById('entryDesc').value.trim();
       const rawLines = readLines();
-      const err = document.getElementById('entryError');
       if (rawLines.some(l => l.invalid)) {
-        setFieldError(err, AMOUNT_HELP);
+        entryError(AMOUNT_HELP, amountFields());
         return;
       }
       const lines = rawLines.filter(l => l.accountId && (l.debit > 0 || l.credit > 0))
         .map(({ accountId, debit, credit }) => ({ accountId, debit, credit })); // sin `invalid`, que es del formulario
-      if (!isCalendarDate(date)) { setFieldError(err, 'La fecha del asiento no es válida.'); return; }
-      if (!desc) { setFieldError(err, 'Pon una descripción al asiento.'); return; }
-      if (lines.length < 2) { setFieldError(err, 'La partida doble exige al menos 2 líneas con importe.'); return; }
-      if (lines.some(l => l.debit > 0 && l.credit > 0)) { setFieldError(err, 'Una misma línea no puede tener debe y haber a la vez.'); return; }
+      if (!isCalendarDate(date)) { entryError('La fecha del asiento no es válida.', [document.getElementById('entryDate')]); return; }
+      if (!desc) { entryError('Pon una descripción al asiento.', [document.getElementById('entryDesc')]); return; }
+      if (lines.length < 2) { entryError('La partida doble exige al menos 2 líneas con importe.', amountFields()); return; }
+      if (lines.some(l => l.debit > 0 && l.credit > 0)) { entryError('Una misma línea no puede tener debe y haber a la vez.', amountFields()); return; }
       const dCents = lines.reduce((s, l) => s + NR.toCents(l.debit), 0);
       const hCents = lines.reduce((s, l) => s + NR.toCents(l.credit), 0);
       if (dCents !== hCents || dCents <= 0) {
-        setFieldError(err, `Asiento descuadrado: debe (${ctx.fmt(NR.fromCents(dCents))}) ≠ haber (${ctx.fmt(NR.fromCents(hCents))}).`);
+        entryError(`Asiento descuadrado: debe (${ctx.fmt(NR.fromCents(dCents))}) ≠ haber (${ctx.fmt(NR.fromCents(hCents))}).`, amountFields());
         return;
       }
       if (editingEntryId) {

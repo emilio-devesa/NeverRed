@@ -1,6 +1,7 @@
 /* NeverRed — herramientas: mercado (Alpha Vantage) y simuladores locales. */
 import { NR } from '../core/nr.mjs';
-import { prepareCanvas, setFieldError, themeColor } from '../core/util.mjs';
+import { monthStarts, niceTicks, prepareCanvas, setFieldError, themeColor } from '../core/util.mjs';
+import { fmtTick } from '../core/format.mjs';
 import { selectTab, tabKeys } from '../ui/nav.mjs';
 import { EXPENSE_COLOR, GAIN_COLOR, INCOME_COLOR, SIM_DEFAULTS } from '../core/constants.mjs';
 
@@ -48,29 +49,24 @@ export function createToolsView(ctx) {
   function marketSVG(dates, closes, color, symbol) {
     const W = 640, H = 140, padL = 56, padR = 10, padT = 8, padB = 20;
     const n = dates.length;
-    let lo = Math.min(...closes), hi = Math.max(...closes);
-    if (lo === hi) { lo -= 1; hi += 1; }
+    const scale = niceTicks(Math.min(...closes), Math.max(...closes), 3);
+    const { lo, hi } = scale;
     const X = i => n < 2 ? padL : padL + (i * (W - padL - padR)) / (n - 1);
     const Y = v => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
     const f1 = x => Math.round(x * 10) / 10;
     const label = `Evolución de ${symbol || 'la cotización'}`;
     let s = `<svg class="assets-chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${ctx.esc(label)}">`;
-    for (let g = 0; g <= 3; g++) {
-      const v = lo + ((hi - lo) * g) / 3, y = Y(v);
+    for (const v of scale.ticks) {
+      const y = Y(v);
       s += `<line x1="${padL}" y1="${f1(y)}" x2="${W - padR}" y2="${f1(y)}" stroke="var(--line)"/>`;
-      s += `<text x="${padL - 6}" y="${f1(y + 3)}" text-anchor="end" font-size="9" fill="var(--muted)">${ctx.esc(ctx.fmtNum(v))}</text>`;
+      s += `<text x="${padL - 6}" y="${f1(y + 3)}" text-anchor="end" font-size="9" fill="var(--muted)">${ctx.esc(fmtTick(v, scale.decimals))}</text>`;
     }
-    let lastM = '';
-    dates.forEach((d, i) => {
-      const m = d.slice(5, 7);
-      if (m !== lastM) {
-        lastM = m;
-        s += `<text x="${f1(X(i))}" y="${H - 5}" text-anchor="middle" font-size="9" fill="var(--muted)">${MES_S[Number(m) - 1]}</text>`;
-      }
-    });
+    for (const i of monthStarts(dates)) {
+      s += `<text x="${f1(X(i))}" y="${H - 5}" text-anchor="middle" font-size="9" fill="var(--muted)">${MES_S[Number(dates[i].slice(5, 7)) - 1]}</text>`;
+    }
     s += `<path d="${closes.map((v, i) => `${i ? 'L' : 'M'}${f1(X(i))},${f1(Y(v))}`).join('')}" fill="none" stroke="${color}" stroke-width="1.5"/>`;
     closes.forEach((v, i) => {
-      s += `<circle class="pt" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="2" fill="${color}" data-i="${i}"><title>${ctx.esc(NR.fmtDateES(dates[i]))} · ${ctx.esc(ctx.fmtNum(v))}</title></circle>`;
+      s += `<circle class="pt${i === n - 1 ? ' last' : ''}" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="3" fill="${color}" data-i="${i}"><title>${ctx.esc(NR.fmtDateES(dates[i]))} · ${ctx.esc(ctx.fmtNum(v))}</title></circle>`;
     });
     return s + '</svg>';
   }
