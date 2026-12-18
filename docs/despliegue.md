@@ -30,7 +30,7 @@ description: Docker, VPS con Python, variables de entorno y copias de seguridad.
 
 ## Docker {#docker}
 
-La imagen la construye y publica el workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.12.0`, con también `:2.12` y `:latest`). También puedes usar el `compose.yaml` incluido: `docker compose up -d --build`. La base de datos persiste en el volumen.
+La imagen la construye y publica el workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.13.0`, con también `:2.13` y `:latest`). También puedes usar el `compose.yaml` incluido: `docker compose up -d --build`. La base de datos persiste en el volumen.
 
 El ejemplo solo escucha en tu equipo. Para acceder desde otro, pon delante un proxy con TLS: no expongas el puerto en claro.
 

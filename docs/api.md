@@ -93,6 +93,6 @@ Los importes se escriben con cifras y punto decimal, con dos decimales como máx
 |---|---|---|
 | POST | `/api/ping` | `{tab}` latido de pestaña para el autoapagado (sin auth) |
 | GET | `/api/health` | `200 {ok: true, version, build}` |
-| POST | `/api/telemetry` | Registra el uso de funciones (403 sin consentimiento) |
+| POST | `/api/telemetry` | Registra el uso de funciones (403 sin consentimiento; 400 con un evento fuera del catálogo o reservado al servidor, como `modo_*`, `so_*`, `libro_*` o `cuenta_activa_dia`) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |
 | PUT | `/api/telemetry-consent` | `{enabled}` activa o desactiva. Desactivar borra lo guardado en tu servidor, no lo ya enviado |

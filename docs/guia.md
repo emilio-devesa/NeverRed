@@ -138,11 +138,11 @@ Si tus datos guardados se dañan, la app lo explica y te ofrece restaurar la úl
 
 ## Telemetría (opcional) {#telemetria}
 
-Está **apagada** hasta que la aceptas. Si lo haces, se registra cuántas veces usas cada función y a qué hora, la versión de la app, el sistema operativo y el recuento de envíos. Nunca importes, textos, nombres ni correos.
+Está **apagada** hasta que la aceptas. Si lo haces, se registra cuántas veces usas cada función y a qué hora, la versión de la app, el sistema operativo y el recuento de envíos. Desde la 2.13.0 también se cuentan los guardados e importaciones fallidos (solo el tipo de error), los tiempos de carga y de guardado por tramos, tus primeros pasos (bienvenida, primera cuenta, primer asiento, primera copia), los asientos de la demo aparte, la forma de instalación (escritorio, Docker o servidor), la versión principal del sistema, las cuentas activas al día y el tamaño del libro por tramos. Nunca importes, textos, nombres, correos ni mensajes de error.
 
 En los paquetes oficiales esos datos se envían a quien mantiene NeverRed con un identificador aleatorio y fijo de tu instalación: son seudónimos, no anónimos. Desde el código o con Docker no hay receptor y no sale nada de tu servidor.
 
-Puedes cambiarlo en el pie de la app → **Telemetría**. Al desactivarla se borra lo guardado en tu equipo, pero lo ya enviado permanece en el receptor. Desde la 2.9.2 se vuelve a preguntar a quien la había aceptado, porque ahora se explica mejor qué se envía.
+Puedes cambiarlo en el pie de la app → **Telemetría**. Al desactivarla se borra lo guardado en tu equipo, pero lo ya enviado permanece en el receptor. Desde la 2.9.2 se vuelve a preguntar a quien la había aceptado, porque ahora se explica mejor qué se envía, y otra vez en la 2.13.0, porque se envían más datos. Hasta que respondas no se registra nada.
 
 ## Cerrar la app (macOS y Windows) {#cerrar-la-app}
 
