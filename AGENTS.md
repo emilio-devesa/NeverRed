@@ -19,17 +19,17 @@ NeverRed is a lightweight personal accounting application with a web frontend, a
 
 ### Development status
 
-This version is in active development. Version 2.12.0, published on 2026-12-18, is the last published one. The native Apple app of the `swift` branch is paused since 2026-12-16 and is no longer the planned successor of this code:
+This version is in active development. Version 2.13.0, published on 2026-12-18, is the last published one. The native Apple app of the `swift` branch is paused since 2026-12-16 and is no longer the planned successor of this code:
 
 - No version is in progress. The next one needs an approved scope and its own `vX.Y.Z-development` branch, created from `main`.
-- The latest audit report is `~/Desktop/NeverRed/NeverRed-v2.11.0-audit.md`, resolved in 2.12.0. Three manual checks remain open: a VoiceOver review (`U-13`), opening the exported CSV in Excel (`D-54`; Numbers is already verified) and the update-failure warning in real macOS and Linux windows (`U-19`). The release notes part of `W-08` is done since 2.10.1; the rest is deferred while `main` contains this version.
+- The latest audit report is `~/Desktop/NeverRed/NeverRed-v2.11.0-audit.md`, resolved in 2.12.0. 2.13.0 extended the telemetry catalog (see `docs/ops/telemetry.md`) and asked for consent again (`CONSENT_NOTICE` 2). Three manual checks remain open: a VoiceOver review (`U-13`), opening the exported CSV in Excel (`D-54`; Numbers is already verified) and the update-failure warning in real macOS and Linux windows (`U-19`). The release notes part of `W-08` is done since 2.10.1; the rest is deferred while `main` contains this version.
 - Do not postpone a fix because the native app already has it.
 - Any work outside the approved scope needs a new approval.
 
 ### Repository branches
 
-- `main`: this version (Python, web, Docker and packaging) with the full original history. It contains 2.12.0 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
-- `v2.12.0-development`, `v2.11.0-development`, `v2.10.2-development`, `v2.10.1-development`, `v2.10.0-development` and `v2.9.2-development`: work on those versions, already integrated into `main`.
+- `main`: this version (Python, web, Docker and packaging) with the full original history. It contains 2.13.0 and is the base and the target of this code. The `v2.9.1` tag is the fixed reference of how 2.9.1 behaves, also for the native app.
+- `v2.13.0-development`, `v2.12.0-development`, `v2.11.0-development`, `v2.10.2-development`, `v2.10.1-development`, `v2.10.0-development` and `v2.9.2-development`: work on those versions, already integrated into `main`.
 - `telemetry-monitor`: the telemetry monitor alone (`telemetry_sink.py`, `telemetry_relay.py`, the shared contract `telemetry_common.py` and `telemetry_forward.py`, and `docs/ops/telemetry.md`), with its own tests and README. Its history is the history of those files in `main`, filtered; it shares no commits with `main` and is never merged into it or the other way round. Since 2.11.0 `main` no longer contains the monitor or the standalone relay. The contract files must stay identical in both branches: apply every change to them in both, first in `telemetry-monitor` and then in `main`, because the CI of `main` fails if they differ. The app side of telemetry is tested in `main` against `backend/tests/fake_receiver.py`, which follows the contract of the monitor; keep it in step with the monitor.
 - `swift`: the native app, paused. Do not work on it or delete it without approval. Never merge it into these branches, nor these branches into it.
 - `legacy`, `monitor`, `backend`, `frontend` and `deprecated` no longer exist. Do not recreate them.
@@ -45,7 +45,7 @@ Both versions can be installed on the same Mac and share the GitHub repository.
 - The updaters of this version read `releases/latest`. It must always be a release of this version, never a native one. Verify it after publishing anything in the repository.
 - The `v*` tags belong to this version and run its workflows. The native app uses `native-vX.Y.Z`.
 - The macOS app uses the bundle identifier `com.neverred.app` and stores its data in `~/Library/Application Support/NeverRed`. Do not change either of them, and never read, write or delete the data directory of the native app. Data moves only through export and import.
-- The native app sends telemetry to the same monitor, with the platforms `iOS` and `macOS`. The deployed monitor has recognized `iOS` since 2026-12-16, and so does this code since 2.9.2 (`D-65`); 2.9.1 does not. The deployed monitor and relay run the 2.10.0 modules, which also protect approved keys (`S-29`) and validate the input (`S-30`). Deploy them only from `telemetry-monitor`; deploying them from an older tree would undo it.
+- The native app sends telemetry to the same monitor, with the platforms `iOS` and `macOS`. The deployed monitor has recognized `iOS` since 2026-12-16, and so does this code since 2.9.2 (`D-65`); 2.9.1 does not. The deployed monitor and relay run the modules of `telemetry-monitor` with the 2.13.0 contract: they protect approved keys (`S-29`), validate the input (`S-30`) and accept well-formed events they do not know, discarding them when storing, instead of rejecting the whole batch. Deploy them only from `telemetry-monitor`; deploying them from an older tree would undo it.
 
 ### Main components
 
@@ -481,7 +481,7 @@ Real user databases must never be used as disposable test environments. Use isol
 - Preserve telemetry consent and data minimization requirements. The app must send nothing when no telemetry destination is configured.
 - Never collect accounting data, personal information or user content through telemetry unless explicitly approved.
 - Telemetry is off by default and opt-in. Without consent, the app must not contact the receiver at all, not even to register the installation.
-- Only the closed event catalog of `backend/telemetry_common.py` is allowed. Changing it requires approval and a matching change in the monitor (`telemetry-monitor` branch).
+- Only the closed event catalog of `backend/telemetry_common.py` is allowed. Changing it requires approval and a matching change in the monitor (`telemetry-monitor` branch). Deploy the monitor before publishing an app that sends new events: monitors older than 2.13.0 reject a whole batch with an unknown event. New events carry their first version in `TELEMETRY_SINCE`, and the panel computes their metrics only over installations that already have it. Collecting new categories of data requires raising `CONSENT_NOTICE`.
 - Show the real consent and sending state. Never report success without checking the response.
 - Values embedded in the packages are not secret. Never ship tokens or keys that must remain private.
 - Review dependencies and supply-chain risks before introducing new packages. Do not add dependencies without explaining why they are necessary and considering their maintenance and security implications.
