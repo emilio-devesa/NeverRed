@@ -1138,6 +1138,43 @@ class ServerCase(unittest.TestCase):
         self.assertEqual((n, m), (0, 0))
 
 
+    def test_telemetria_213_hitos_y_eventos_del_servidor(self):
+        import telemetry
+        tok = mkuser(self.port, "t213")
+        call(self.port, "/api/telemetry-consent", "PUT", {"enabled": True}, token=tok)
+        st, _, _ = call(self.port, "/api/data", "PUT", VALID_DATA, token=tok)
+        self.assertEqual(st, 200)
+        # El navegador no puede enviar lo que solo sabe el servidor.
+        for name in ("modo_docker", "so_linux", "libro_mas_1000", "cuenta_activa_dia"):
+            st, _, _ = call(self.port, "/api/telemetry", "POST",
+                            {"events": [{"event": name}]}, token=tok)
+            self.assertEqual(st, 400, name)
+        batch = {"events": [{"event": "app_opened"}, {"event": "hito_primer_asiento"},
+                            {"event": "pwa_instalada"}, {"event": "pwa_instalada"}]}
+        for _ in range(2):  # dos aperturas el mismo día
+            st, _, _ = call(self.port, "/api/telemetry", "POST", batch, token=tok)
+            self.assertEqual(st, 200)
+        con = server.db()
+        uid = con.execute("SELECT id FROM users WHERE email = 't213@t.local'").fetchone()[0]
+        got = dict(con.execute("SELECT event, COUNT(*) FROM telemetry_events WHERE user_id = ?"
+                               " GROUP BY event", (uid,)).fetchall())
+        con.close()
+        expected = {"app_opened": 2, "hito_primer_asiento": 1, "pwa_instalada": 1,
+                    telemetry.install_mode(): 1, "cuenta_activa_dia": 1, "libro_hasta_100": 1}
+        if telemetry.os_event():
+            expected[telemetry.os_event()] = 1
+        self.assertEqual(got, expected)
+        # Revocar borra también los hitos: sin consentimiento no queda nada.
+        call(self.port, "/api/telemetry-consent", "PUT", {"enabled": False}, token=tok)
+        con = server.db()
+        n = con.execute("SELECT COUNT(*) FROM telemetry_milestones WHERE user_id = ?",
+                        (uid,)).fetchone()[0]
+        con.close()
+        self.assertEqual(n, 0)
+        st, _, _ = call(self.port, "/api/account", "DELETE",
+                        {"current": "secreta123"}, token=tok)
+        self.assertEqual(st, 200)
+
     def test_estaticos_gzip_etag_304(self):
         app_js = os.path.join(server.BASE_DIR, "app.js")
         with open(app_js, "rb") as f:

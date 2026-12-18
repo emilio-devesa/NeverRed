@@ -519,9 +519,22 @@ La app puede ayudar a mejorar registrando **qué funciones se usan**. Está
 (Sí / Ahora no).
 
 **Qué se recopila:** cuántas veces se usa cada función (abrir una vista, crear
-un asiento, importar un CSV…), agrupado por día y hora, la versión de la app,
-el sistema operativo y el recuento de envíos y fallos. Nunca importes, textos,
-nombres, correos ni ningún dato contable.
+un asiento, importar un CSV, usar un simulador…), agrupado por día y hora, la
+versión de la app, el sistema operativo y el recuento de envíos y fallos.
+Desde la 2.13.0, también, siempre como recuentos:
+
+- los errores al guardar o importar, solo su tipo (red, servidor, rechazo);
+- lo que tardan la carga y el guardado, en tramos (por ejemplo, menos de 1 s);
+- la primera vez que una cuenta crea una cuenta contable, un asiento o una
+  copia, o completa la bienvenida;
+- el modo de instalación (escritorio, Docker, servidor, aplicación web
+  instalada) y la versión principal del sistema (por ejemplo, macOS 15);
+- cuántas cuentas abren la app cada día en la instalación;
+- el tamaño aproximado del libro: hasta 100, hasta 1000 o más asientos.
+
+Nunca importes, textos, nombres, correos, mensajes de error ni ningún otro
+dato contable. Quien había aceptado con la 2.12.0 o antes vuelve a ver la
+pregunta: hasta que responda, no se registra nada.
 
 **A quién se envía:** los datos se guardan primero en tu propio servidor, con
 purga automática a los 90 días. Si la instalación tiene un receptor

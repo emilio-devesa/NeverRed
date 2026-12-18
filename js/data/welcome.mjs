@@ -44,6 +44,7 @@ export function createWelcome(ctx) {
       const problem = lines.some(l => !l.accountId)
         ? 'falta una cuenta de activo, pasivo o patrimonio'
         : (lines.some(l => Math.max(l.debit, l.credit) > MAX_AMOUNT) ? 'tiene ' + TOO_BIG : '');
+      if (!ctx.isDemo) ctx.track('hito_bienvenida_completada');
       if (lines.length >= 2 && !problem) ctx.state.entries.push({ id: ctx.uid(), n: ctx.state.seq++, date: ctx.todayISO(), desc: 'Asiento de apertura', lines });
       ctx.save(); ctx.closeModal(welcomeModal); ctx.renderAll();
       if (problem) ctx.showAlert(`No se ha creado el asiento de apertura: ${problem}. Añádelo a mano desde el diario.`, 'Asiento de apertura');

@@ -58,6 +58,7 @@ function makeServer() {
 
 function makeTab(server, { slow } = {}) {
   const alerts = [];
+  const tracked = [];
   let n = 0;
   const store = createStore({ baseAccounts: [], newId: () => 't' + Math.random() + n++ });
   store.currentUser = { id: 7, name: 'Prueba' };
@@ -65,12 +66,12 @@ function makeTab(server, { slow } = {}) {
   const sync = createSync({
     store, api: p => p, authHeaders: x => ({ ...x }), dialogs: { showAlert: m => alerts.push(m) },
     onUnauthorized: () => { tab.loggedOut = true; sync.reset(); store.currentUser = null; },
-    renderAll() {}, track() {}, delays: slow || { debounce: 5, retry: 10, retryMax: 40 },
+    renderAll() {}, track: e => tracked.push(e), delays: slow || { debounce: 5, retry: 10, retryMax: 40 },
   });
   sync.etag = server.etag;
   sync.bind();
   const tab = {
-    store, sync, alerts,
+    store, sync, alerts, tracked,
     edit(text) { store.state.accounts.push({ id: text, name: text, type: 'Activo', code: '1' }); sync.save(); },
   };
   return tab;
@@ -359,5 +360,23 @@ test('D-81: editar con un conflicto a la vista y recargar no pisa lo del servido
   await document.getElementById('btnConflictKeep').handlers.click();
   await until(() => !tab.sync.hasUnsaved(), 'decisión');
   assert.deepEqual(names(server.data), ['mío']);
+  tab.sync.reset();
+});
+
+test('2.13.0: cada guardado registra su tramo o la clase de su fallo, nunca el mensaje', async () => {
+  const server = makeServer();
+  globalThis.fetch = server.fetch;
+  const tab = makeTab(server);
+  tab.edit('uno');
+  await until(() => tab.tracked.includes('guardado_rapido'), 'tramo del guardado');
+  for (const [mode, event] of [['500', 'guardado_error_servidor'], ['down', 'guardado_error_red'],
+    ['400', 'guardado_rechazado']]) {
+    server.mode = mode;
+    tab.tracked.length = 0;
+    tab.edit(mode);
+    await until(() => tab.tracked.includes(event), event);
+    assert.ok(tab.tracked.every(e => /^guardado_|^conflicto_409$/.test(e)), tab.tracked.join());
+  }
+  server.mode = 'ok';
   tab.sync.reset();
 });

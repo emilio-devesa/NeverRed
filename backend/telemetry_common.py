@@ -56,6 +56,47 @@ TELEMETRY_EVENTS = {
     "export_json": {},
     "conflicto_409": {},
 }
+
+# Ampliación de 2.13.0. Siguen siendo solo recuentos, sin props: lo que antes
+# sería una prop (un tramo, un sistema) es un evento con nombre propio, porque
+# el monitor guarda un valor por (instalación, día, hora, evento) y dos
+# agregados del mismo evento se pisarían.
+TELEMETRY_EVENTS_2_13 = (
+    # Fiabilidad: la clase del error, nunca el mensaje.
+    "guardado_error_red", "guardado_error_servidor", "guardado_rechazado",
+    "datos_ilegibles", "import_rechazado", "csv_rechazado",
+    # Demo: `asiento_creado` la sigue incluyendo; esto permite restarla.
+    "demo_asiento_creado",
+    # Hitos: la primera vez de cada cuenta (no la demo).
+    "hito_bienvenida_completada", "hito_primera_cuenta", "hito_primer_asiento",
+    "hito_primera_copia",
+    # Funciones.
+    "simulador_prestamo", "simulador_rendimiento", "mercado_consultado",
+    "informe_exportado_csv", "filtro_usado", "cuenta_archivada",
+    "recurrente_configurado",
+    # Modo de instalación (una vez al día) y aplicación web instalada.
+    "modo_escritorio", "modo_docker", "modo_servidor", "pwa_instalada",
+    # Cuentas distintas que abrieron la app ese día (no la demo).
+    "cuenta_activa_dia",
+    # Rendimiento por tramos: carga (< 1 s, 1-3 s, > 3 s) y guardado
+    # (< 0,5 s, 0,5-2 s, > 2 s).
+    "carga_rapida", "carga_media", "carga_lenta",
+    "guardado_rapido", "guardado_medio", "guardado_lento",
+    # Tamaño del libro por tramos de asientos (una vez al día, no la demo).
+    "libro_hasta_100", "libro_hasta_1000", "libro_mas_1000",
+    # Versión principal del sistema (una vez al día; no en Docker).
+    "so_macos_11", "so_macos_12", "so_macos_13", "so_macos_14", "so_macos_15",
+    "so_macos_26", "so_macos_27", "so_macos_otra",
+    "so_windows_10", "so_windows_11", "so_windows_otra", "so_linux",
+)
+TELEMETRY_EVENTS.update((name, {}) for name in TELEMETRY_EVENTS_2_13)
+# Versión de la app que empieza a enviar cada evento. El monitor calcula las
+# métricas de un evento nuevo solo con las instalaciones que ya la tienen: las
+# anteriores no lo envían y bajarían cualquier porcentaje.
+TELEMETRY_SINCE = {name: "2.13.0" for name in TELEMETRY_EVENTS_2_13}
+# Nombre aceptable para un evento que este monitor aún no conoce (de una app
+# más nueva): se valida la forma y se descarta al guardar, sin rechazar el lote.
+EVENT_NAME_RE = re.compile(r"\A[a-z][a-z0-9_]{0,47}\Z")
 TELEMETRY_DAYS = 90
 TELEMETRY_MAX_BATCH = 100
 AGGREGATE_MAX_BATCH = 500
@@ -125,7 +166,11 @@ def validate_payload(body):
         if not isinstance(a, dict):
             return "Agregado inválido."
         # Primero el tipo: una lista o un objeto no se pueden buscar (S-30).
-        if not isinstance(a.get("event"), str) or a["event"] not in TELEMETRY_EVENTS:
+        # Un evento fuera del catálogo con nombre bien formado viene de una app
+        # más nueva: se acepta aquí (va firmado con el resto) y se descarta al
+        # guardar con known_aggregates(). Sin esto, un solo evento nuevo hacía
+        # rechazar el lote entero.
+        if not isinstance(a.get("event"), str) or not EVENT_NAME_RE.match(a["event"]):
             return "Evento no catalogado: %r." % (str(a.get("event"))[:40],)
         if not _real_date(a.get("date")):
             return "Fecha inválida."
@@ -146,6 +191,11 @@ def validate_payload(body):
         if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= STAT_MAX:
             return "Stat inválida: %s." % k
     return None
+
+
+def known_aggregates(aggregates):
+    """Solo los agregados de eventos del catálogo; el resto no se guarda."""
+    return [a for a in aggregates if a.get("event") in TELEMETRY_EVENTS]
 
 
 def validate_pubkey(pubkey):

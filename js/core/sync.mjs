@@ -2,6 +2,7 @@
  * La copia local nunca se borra si hay cambios pendientes; un 409 obliga a
  * decidir explícitamente qué copia se conserva. */
 import { fingerprint, payloadOf, repairDocument, validateDocument } from './document.mjs';
+import { saveBucket } from './telemetry.mjs';
 
 const DEFAULT_DELAYS = { debounce: 800, retry: 2000, retryMax: 60000, request: 60000 };
 
@@ -105,8 +106,19 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     return run;
   }
 
-  /** Un PUT. Resultado: ok | conflict | rejected | unauthorized | network | stale. */
+  /** Un PUT, con su registro de uso: el tramo de tiempo si se guardó y la
+   *  clase de fallo si no (nunca el mensaje). Un 409 ya cuenta aparte. */
   async function put(body) {
+    const started = Date.now();
+    const res = await putOnce(body);
+    if (res.kind === 'ok') track(saveBucket(Date.now() - started));
+    else if (res.kind === 'network') track(res.status ? 'guardado_error_servidor' : 'guardado_error_red');
+    else if (res.kind === 'rejected') track(res.unreadable ? 'datos_ilegibles' : 'guardado_rechazado');
+    return res;
+  }
+
+  /** Un PUT. Resultado: ok | conflict | rejected | unauthorized | network | stale. */
+  async function putOnce(body) {
     const mySession = session;
     const headers = authHeaders();
     if (serverEtag) headers['If-Match'] = serverEtag;
@@ -124,7 +136,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       if (res.status === 409 && data.server) return { kind: 'conflict', data };
       // Un fallo pasajero del servidor se reintenta; un rechazo, no.
       if ((res.status >= 500 && data.code !== 'data_unreadable') || res.status === 429) return { kind: 'network', status: res.status };
-      return { kind: 'rejected', status: res.status, error: data.error };
+      return { kind: 'rejected', status: res.status, error: data.error, unreadable: data.code === 'data_unreadable' };
     } catch {
       return { kind: mySession === session ? 'network' : 'stale' };
     } finally {

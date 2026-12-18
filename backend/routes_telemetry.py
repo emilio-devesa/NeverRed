@@ -14,7 +14,9 @@ from telemetry import (
     TELEMETRY_DAYS,
     TELEMETRY_SINK,
     TELEMETRY_TOKEN,
+    SERVER_EVENTS,
     _validate_telemetry,
+    enrich_events,
     forward_once,
     forward_state,
     identity_status,
@@ -38,10 +40,13 @@ class TelemetryRoutes:
         body = self._read_json()
         events = body.get("events") if isinstance(body, dict) else None
         err = _validate_telemetry(events)
+        if not err and any(e["event"] in SERVER_EVENTS for e in events):
+            err = "Evento reservado al servidor."
         if err:
             con.close()
             return self._send_json(400, {"error": err})
         now = int(time.time())
+        events = enrich_events(con, user, events, now)
         con.executemany(
             "INSERT INTO telemetry_events (ts, user_id, event, props) VALUES (?,?,?,?)",
             [(now, user["id"], e["event"], json.dumps(e["props"], sort_keys=True))
@@ -78,6 +83,7 @@ class TelemetryRoutes:
         if not body["enabled"]:
             # Al revocar, se borra lo acumulado: sin consentimiento no hay datos.
             con.execute("DELETE FROM telemetry_events WHERE user_id = ?", (user["id"],))
+            con.execute("DELETE FROM telemetry_milestones WHERE user_id = ?", (user["id"],))
         con.commit()
         con.close()
         self._audit("telemetry_consent", user["id"], "enabled=%s" % body["enabled"])

@@ -95,11 +95,44 @@ test('D-56: la interfaz solo registra eventos del catálogo cerrado', () => {
   const catalog = JSON.parse(execFileSync('python3', ['-B', '-c',
     'import json, sys; sys.path.insert(0, "backend"); import telemetry_common as t; print(json.dumps(list(t.TELEMETRY_EVENTS)))',
   ], { cwd: ROOT, encoding: 'utf8' }));
+  // Los que solo pone el servidor (modo, sistema, libro, cuentas activas).
+  const serverOnly = JSON.parse(execFileSync('python3', ['-B', '-c',
+    'import json, sys; sys.path.insert(0, "backend"); import telemetry as t; print(json.dumps(sorted(t.SERVER_EVENTS)))',
+  ], { cwd: ROOT, encoding: 'utf8' })); // importarlo no abre ni crea ninguna base
   const files = fs.readdirSync(path.join(ROOT, 'js'), { recursive: true })
     .filter(f => f.endsWith('.mjs')).map(f => path.join('js', f)).concat('app.js');
   const used = files.flatMap(f =>
-    [...fs.readFileSync(path.join(ROOT, f), 'utf8').matchAll(/\btrack\('([^']+)'(\s*\+)?/g)]
+    [...fs.readFileSync(path.join(ROOT, f), 'utf8').matchAll(/\btrack(?:Once)?\('([^']+)'(\s*\+)?/g)]
       .filter(m => !m[2]).map(m => m[1]));
   assert.ok(used.length > 5);
-  for (const name of used) assert.ok(catalog.includes(name), name + ' no está en el catálogo');
+  for (const name of used) {
+    assert.ok(catalog.includes(name), name + ' no está en el catálogo');
+    assert.ok(!serverOnly.includes(name), name + ' solo lo puede poner el servidor');
+  }
+  assert.ok(used.includes('filtro_usado') && used.includes('hito_primer_asiento'));
+});
+
+test('2.13.0: tramos de carga y de guardado', async () => {
+  const { loadBucket, saveBucket } = await import('../../js/core/telemetry.mjs');
+  assert.deepEqual([0, 999, 1000, 3000, 3001].map(loadBucket),
+    ['carga_rapida', 'carga_rapida', 'carga_media', 'carga_media', 'carga_lenta']);
+  assert.deepEqual([0, 499, 500, 2000, 2001].map(saveBucket),
+    ['guardado_rapido', 'guardado_rapido', 'guardado_medio', 'guardado_medio', 'guardado_lento']);
+});
+
+test('2.13.0: trackOnce registra una vez por sesión y nada sin consentimiento', async () => {
+  t.trackOnce('filtro_usado');
+  body = { enabled: true, asked: true };
+  await t.loadConsent();
+  t.trackOnce('filtro_usado');
+  t.trackOnce('filtro_usado');
+  status = 200; body = {};
+  await t.flush();
+  assert.deepEqual(sent.at(-1).events.map(e => e.event), ['filtro_usado']);
+  t.reset();
+  body = { enabled: true, asked: true };
+  await t.loadConsent();
+  t.trackOnce('filtro_usado'); // otra sesión: vuelve a contar
+  await t.flush();
+  assert.deepEqual(sent.at(-1).events.map(e => e.event), ['filtro_usado']);
 });

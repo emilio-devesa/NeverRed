@@ -356,6 +356,7 @@ export function createCsvImport(ctx) {
 
   function load(buffer) {
     parsed = parseCsv(decodeCsv(buffer), (ctx.state.user && ctx.state.user.currency) || 'EUR');
+    if (parsed.error || !parsed.rows.length) ctx.track('csv_rechazado');
     setFieldError(el('csvError'), parsed.error || (parsed.rows.length ? '' : 'Ninguna fila se puede importar.'));
     render();
   }

@@ -106,11 +106,12 @@ class FakeReceiver:
     def store(self, body):
         with self.lock:
             iid = body["install_id"]
-            for a in body["aggregates"]:
+            for a in _tc.known_aggregates(body["aggregates"]):
                 self.batches[(iid, a["date"], a.get("hour"), a["event"])] = a["count"]
             self.platforms[iid] = body.get("platform")
             self.stats[iid] = body.get("client_stats", {})
-        return len(body["aggregates"])
+        # Como el monitor: lo que no está en el catálogo no se guarda.
+        return len(_tc.known_aggregates(body["aggregates"]))
 
     def approve(self, install_id):
         with self.lock:
