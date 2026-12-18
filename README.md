@@ -258,7 +258,7 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   necesita conexión con el servidor.
 - **Historial de versiones**: el servidor guarda copias del estado anterior
   (una automática por hora como máximo, otra al importar y otra antes de
-  restaurar). Desde la cabecera puedes descargarlas o restaurarlas con
+  restaurar). Desde el menú «Datos» → Historial puedes descargarlas o restaurarlas con
   confirmación. Se conservan 20 por usuario y 5 MB por usuario; el total del
   servidor se limita a 64 MB. «Borrar todo» vacía también el historial.
 - **Accesibilidad**: objetivo WCAG 2.1 AAA en los pares de contraste críticos

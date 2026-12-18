@@ -1,5 +1,31 @@
 # NeverRed — Historial de cambios
 
+## v2.13.1 — Revisión visual
+No cambia la contabilidad, el formato de los datos ni las exportaciones.
+
+- **Gráficos:** los ejes usan valores redondos (0, 5.000, 10.000…) en lugar de
+  tercios exactos; el rótulo del primer mes ya no pisa al segundo; solo se
+  dibuja el último punto de cada serie (el resto aparece al pasar el puntero);
+  el gráfico de Inicio tiene escala y su tarjeta ya no se estira (`U-21`).
+- **Miles:** los importes de cuatro cifras también llevan punto («1.016,54 €»),
+  como los demás (`U-21`).
+- **Asientos:** en Diario e Inicio, Debe y Haber van en columnas fijas con
+  cabecera y quedan alineados entre asientos (`U-20`). Con ratón, Editar,
+  Duplicar, Mensual y Eliminar aparecen al pasar por encima o al llegar con el
+  teclado; en pantallas táctiles siguen siempre visibles (`U-24`).
+- **Nuevo asiento:** el formulario ya no se abre en rojo con «Debe ≠ Haber», y
+  cada error marca solo los campos a los que se refiere (`U-22`).
+- **Cabecera:** Exportar, Importar e Historial pasan al menú «Datos»; en el
+  móvil las pestañas ocupan una sola fila desplazable (`U-23`).
+- **Diario:** los filtros de fecha tienen las etiquetas «Desde» y «Hasta», el
+  buscador ya no corta su texto y «Mes siguiente» se ve desactivado cuando lo
+  está (`U-23`).
+- **Cuentas:** dos columnas, con botones del tema que no se salen de la fila
+  (`U-24`).
+- **Pie:** «Eliminar mi cuenta» y «Borrar todo» van aparte y en rojo (`U-23`).
+- **Telemetría:** el aviso de consentimiento dice lo mismo, en forma de lista.
+- **Acceso:** la pestaña «Iniciar sesión» ya no invita a registrarse.
+
 ## v2.13.0 — Telemetría ampliada, con nuevo consentimiento
 No cambia la contabilidad ni el formato de los datos y las exportaciones.
 
