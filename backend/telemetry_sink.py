@@ -257,16 +257,21 @@ def _pie_hover_css():
     """Resaltado al pasar el ratón por la tarta, su leyenda o la lista, sin JS.
 
     Con :has() la ficha (.cols) sabe qué porción o fila está bajo el ratón:
-    - sobre una porción o un elemento de la leyenda: se oscurecen las demás
-      porciones y se resaltan sus filas de la lista (todas las de «Otros»);
-    - sobre una fila: se resalta su porción, se oscurecen las demás y se
-      resalta esa fila (no las otras que también suman en «Otros»).
+    - sobre una porción o un elemento de la leyenda: se resaltan sus filas de
+      la lista (todas las de «Otros») y su elemento de la leyenda; las demás
+      porciones, filas y elementos de la leyenda se oscurecen;
+    - sobre una fila: se resaltan esa fila (no las otras que también suman en
+      «Otros»), su porción y su elemento de la leyenda; el resto se oscurece.
     Los navegadores sin :has() muestran el panel igual, sin resaltado.
     """
-    rules = []
+    rules = [".cols:has(.row:hover) .row:not(:hover){opacity:.4}"]
     for cls in ["s%d" % n for n in range(1, PIE_SLOTS + 1)] + ["so"]:
         rules.append(".cols:has([data-s=%s]:hover) svg.pie [data-s]:not([data-s=%s])"
                      "{opacity:.25}" % (cls, cls))
+        rules.append(".cols:has([data-s=%s]:hover) li[data-s]:not([data-s=%s]),"
+                     ".cols:has(svg.pie [data-s=%s]:hover,li[data-s=%s]:hover)"
+                     " .row:not([data-s=%s]){opacity:.4}"
+                     % (cls, cls, cls, cls, cls))
         rules.append(".cols:has([data-s=%s]:hover) li[data-s=%s],"
                      ".cols:has(svg.pie [data-s=%s]:hover,li[data-s=%s]:hover)"
                      " .row[data-s=%s]{background:var(--panel2);color:var(--text);"
@@ -1492,8 +1497,8 @@ form.importform{display:block;margin-top:1em}
 .importform input[type=file],.importform textarea{display:block;width:100%%;margin-top:.35em;background:var(--panel2);color:var(--text);border:1px solid var(--control);border-radius:8px;padding:.5em;font:inherit}
 .row{display:grid;grid-template-columns:170px 1fr 52px 56px;gap:.6em;align-items:center;padding:.28em .4em;margin:0 -.4em;border-radius:6px;font-size:.88em}
 .row:hover{background:var(--panel2);box-shadow:inset 3px 0 0 var(--accent)}
-svg.pie path,svg.pie circle{transition:opacity .15s}
-@media (prefers-reduced-motion:reduce){svg.pie path,svg.pie circle{transition:none}}
+svg.pie path,svg.pie circle,.cols li,.row{transition:opacity .15s}
+@media (prefers-reduced-motion:reduce){svg.pie path,svg.pie circle,.cols li,.row{transition:none}}
 .row .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .num{text-align:right;font-variant-numeric:tabular-nums}
 .row .pct{text-align:right;color:var(--muted)}

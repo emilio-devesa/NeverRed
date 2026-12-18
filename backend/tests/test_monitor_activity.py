@@ -236,6 +236,13 @@ class TartaTest(unittest.TestCase):
         self.assertIn(".cols:has(svg.pie [data-s=so]:hover,li[data-s=so]:hover)"
                       " .row[data-s=so]", css)
         self.assertNotIn(".row[data-s=so]:hover", css)
+        # Lo no resaltado de la lista y la leyenda también se oscurece: desde
+        # una porción, las filas de otras porciones; desde una fila, todas las
+        # demás filas (también las de «Otros»).
+        self.assertIn(".cols:has([data-s=s3]:hover) li[data-s]:not([data-s=s3]),"
+                      ".cols:has(svg.pie [data-s=s3]:hover,li[data-s=s3]:hover)"
+                      " .row:not([data-s=s3]){opacity:.4}", css)
+        self.assertIn(".cols:has(.row:hover) .row:not(:hover){opacity:.4}", css)
 
     def test_paletas_de_ocho_mas_otros(self):
         self.assertEqual(len(sink.PIE_COLORS), sink.PIE_SLOTS + 1)
