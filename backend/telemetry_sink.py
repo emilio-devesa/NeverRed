@@ -15,8 +15,10 @@ En cada beta, configura:
 Panel: http://localhost:8140/ (totales, picos, tartas y medias de reintentos).
 """
 import base64
+import csv
 import datetime
 import hmac
+import io
 import json
 import math
 import os
@@ -262,16 +264,22 @@ def _pie_hover_css():
       porciones, filas y elementos de la leyenda se oscurecen;
     - sobre una fila: se resaltan esa fila (no las otras que también suman en
       «Otros»), su porción y su elemento de la leyenda; el resto se oscurece.
+    Con el teclado, las filas se enfocan (Tab) y el foco resalta igual.
     Los navegadores sin :has() muestran el panel igual, sin resaltado.
     """
-    rules = [".cols:has(.row:hover) .row:not(:hover){opacity:.4}"]
+    rules = [".cols:has(.row:hover) .row:not(:hover){opacity:.4}",
+             ".cols:has(.row:focus) .row:not(:focus){opacity:.4}"]
     for cls in ["s%d" % n for n in range(1, PIE_SLOTS + 1)] + ["so"]:
-        rules.append(".cols:has([data-s=%s]:hover) svg.pie [data-s]:not([data-s=%s])"
-                     "{opacity:.25}" % (cls, cls))
+        rules.append(".cols:has([data-s=%s]:hover) svg.pie [data-s]:not([data-s=%s]),"
+                     ".cols:has(.row[data-s=%s]:focus) svg.pie [data-s]:not([data-s=%s])"
+                     "{opacity:.25}" % (cls, cls, cls, cls))
         rules.append(".cols:has([data-s=%s]:hover) li[data-s]:not([data-s=%s]),"
+                     ".cols:has(.row[data-s=%s]:focus) li[data-s]:not([data-s=%s]),"
                      ".cols:has(svg.pie [data-s=%s]:hover,li[data-s=%s]:hover)"
                      " .row:not([data-s=%s]){opacity:.4}"
-                     % (cls, cls, cls, cls, cls))
+                     % (cls, cls, cls, cls, cls, cls, cls))
+        rules.append(".cols:has(.row[data-s=%s]:focus) li[data-s=%s]{background:var(--panel2);"
+                     "color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}" % (cls, cls))
         rules.append(".cols:has([data-s=%s]:hover) li[data-s=%s],"
                      ".cols:has(svg.pie [data-s=%s]:hover,li[data-s=%s]:hover)"
                      " .row[data-s=%s]{background:var(--panel2);color:var(--text);"
@@ -281,6 +289,39 @@ def _pie_hover_css():
 
 
 PIE_HOVER_CSS = _pie_hover_css()
+
+
+ADOPT_SLOTS = PIE_SLOTS - 1  # versiones con color propio; el resto, «Otras»
+
+
+def _adopt_hover_css():
+    """Resaltado en «Adopción de versiones», sin JS, como en las tartas.
+
+    - Sobre una franja del gráfico (cada día tiene un tramo por versión) o un
+      elemento de la leyenda: se resaltan su leyenda y sus filas de «Velocidad
+      de adopción» (todas las de «Otras»); el resto de franjas, filas y
+      elementos de la leyenda se oscurece.
+    - Sobre una fila (o con el foco en ella, Tab): se resaltan esa fila, su
+      franja y su leyenda; el resto se oscurece.
+    Una versión de la tabla sin franja en el periodo se oscurece siempre."""
+    rules = [".adopt:has(tr.v:hover) tr.v:not(:hover),"
+             ".adopt:has(tr.v:focus) tr.v:not(:focus){opacity:.4}"]
+    for cls in ["s%d" % n for n in range(1, ADOPT_SLOTS + 1)] + ["so"]:
+        over = (".adopt:has(svg.chart [data-s=%s]:hover,li[data-s=%s]:hover)" % (cls, cls))
+        row = (".adopt:has(tr.v[data-s=%s]:hover)" % cls,
+               ".adopt:has(tr.v[data-s=%s]:focus)" % cls)
+        rules.append(",".join("%s svg.chart .band:not([data-s=%s])" % (sel, cls)
+                              for sel in (over,) + row) + "{opacity:.25}")
+        rules.append(",".join("%s li[data-s]:not([data-s=%s])" % (sel, cls)
+                              for sel in (over,) + row)
+                     + ",%s tr.v:not([data-s=%s]){opacity:.4}" % (over, cls))
+        rules.append(",".join("%s li[data-s=%s]" % (sel, cls) for sel in (over,) + row)
+                     + ",%s tr.v[data-s=%s]{background:var(--panel2);color:var(--text);"
+                       "box-shadow:inset 3px 0 0 var(--accent)}" % (over, cls))
+    return "\n".join(rules)
+
+
+ADOPT_HOVER_CSS = _adopt_hover_css()
 
 
 def pie_slices(pairs):
@@ -450,11 +491,121 @@ ICONS = {
     "sun": "<circle cx=12 cy=12 r=4 /><path d='M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4"
            "M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/>",
     "moon": "<path d='M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z'/>",
+    "userplus": "<circle cx=9 cy=8 r=4 /><path d='M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1'/>"
+                "<path d='M19 8v6M16 11h6'/>",
+    "repeat": "<path d='M17 2l4 4-4 4'/><path d='M3 11v-1a4 4 0 0 1 4-4h14'/>"
+              "<path d='M7 22l-4-4 4-4'/><path d='M21 13v1a4 4 0 0 1-4 4H3'/>",
+    "pulse": "<path d='M3 12h4l3-8 4 16 3-8h4'/>",
+    "bell": "<path d='M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9'/><path d='M10.3 21a1.9 1.9 0 0 0 3.4 0'/>",
 }
 
 
 def icon(name):
     return "<svg viewBox='0 0 24 24' aria-hidden=true focusable=false>%s</svg>" % ICONS[name]
+
+
+# Navegación sin recargar la página. Es una mejora por encima: los enlaces del
+# panel son enlaces normales y, sin JavaScript (o si algo falla), cada clic
+# recarga la página como siempre. Con él, un clic en un enlace del propio panel
+# (periodo, orden, medida, tema) pide la página nueva y sustituye solo la barra
+# de enlaces, la cabecera y el contenido: se conservan la posición, las fichas
+# plegadas y el foco, y la URL cambia igual (Atrás y Adelante funcionan). No
+# toca las descargas (/api/…), los enlaces externos ni los formularios, que
+# siguen siendo envíos normales con su token anti-CSRF.
+PANEL_SCRIPT = """<script>
+(() => {
+  if (!window.fetch || !window.DOMParser || !history.pushState) return;
+  const PARTS = ['header.topbar nav', 'section.hero', 'main'];
+  const live = document.getElementById('nr-live');
+  let busy = null;
+
+  // El foco vuelve al enlace en la misma posición dentro de su zona (la ficha,
+  // la cabecera o la barra), aunque cambie el número de enlaces de la página.
+  function zoneOf(el) {
+    const zone = el.closest('details.block, section.hero, header.topbar nav');
+    if (!zone) return null;
+    const title = zone.matches('details.block') ? zone.querySelector('summary h2').textContent
+                                                 : zone.tagName;
+    return {title, index: [...zone.querySelectorAll('a[href]')].indexOf(el)};
+  }
+
+  function findZone(spot) {
+    for (const zone of document.querySelectorAll('details.block, section.hero, header.topbar nav')) {
+      const title = zone.matches('details.block') ? zone.querySelector('summary h2').textContent
+                                                   : zone.tagName;
+      if (title === spot.title) return zone.querySelectorAll('a[href]')[spot.index] || null;
+    }
+    return null;
+  }
+
+  function keyOf(d) {
+    const block = d.closest('details.block');
+    const title = block ? block.querySelector('summary h2').textContent : '';
+    return title + '|' + (d === block ? '' : d.querySelector('summary').textContent);
+  }
+
+  async function go(url, push) {
+    const ctrl = new AbortController();
+    if (busy) busy.abort();
+    busy = ctrl;
+    document.documentElement.setAttribute('aria-busy', 'true');
+    const active = document.activeElement;
+    const spot = active && active.matches('a[href]') ? zoneOf(active) : null;
+    const closed = new Set([...document.querySelectorAll('details')]
+      .filter(d => !d.open && d.querySelector('summary')).map(keyOf));
+    const opened = new Set([...document.querySelectorAll('details')]
+      .filter(d => d.open && d.querySelector('summary')).map(keyOf));
+    try {
+      const res = await fetch(url, {credentials: 'same-origin', signal: ctrl.signal,
+                                    headers: {Accept: 'text/html'}});
+      const type = res.headers.get('Content-Type') || '';
+      if (!res.ok || !type.startsWith('text/html')) throw new Error('respuesta');
+      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+      const fresh = PARTS.map(sel => doc.querySelector(sel));
+      if (fresh.some(n => !n)) throw new Error('estructura');
+      PARTS.forEach((sel, i) => document.querySelector(sel).replaceWith(
+        document.importNode(fresh[i], true)));
+      const theme = doc.documentElement.getAttribute('data-tema');
+      if (theme) document.documentElement.setAttribute('data-tema', theme);
+      const scheme = doc.querySelector('meta[name=color-scheme]');
+      const mine = document.querySelector('meta[name=color-scheme]');
+      if (scheme && mine) mine.content = scheme.content;
+      document.querySelectorAll('details').forEach(d => {
+        if (!d.querySelector('summary')) return;
+        const k = keyOf(d);
+        if (closed.has(k)) d.open = false;
+        else if (opened.has(k)) d.open = true;
+      });
+      // El tema vuelve a la misma URL: no se añade una entrada vacía al historial.
+      if (push && res.url !== location.href) history.pushState(null, '', res.url);
+      const target = spot && findZone(spot);
+      if (target) target.focus({preventScroll: true});
+      if (live) live.textContent = 'Panel actualizado.';
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      location.href = url;
+    } finally {
+      if (busy === ctrl) {
+        busy = null;
+        document.documentElement.removeAttribute('aria-busy');
+      }
+    }
+  }
+
+  document.addEventListener('click', e => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey ||
+        e.shiftKey || e.altKey) return;
+    const a = e.target.closest('a[href]');
+    if (!a || a.target || a.hasAttribute('download')) return;
+    const u = new URL(a.href, location.href);
+    if (u.origin !== location.origin || u.pathname !== '/') return;
+    if (u.hash && u.search === location.search) return;
+    e.preventDefault();
+    go(u.href, true);
+  });
+  window.addEventListener('popstate', () => go(location.href, false));
+})();
+</script>"""
 
 
 def _theme_vars(heat, pie, base):
@@ -604,9 +755,12 @@ def heat_svg(cells, label, row_sizes, row_labels):
     return "".join(out)
 
 
-def activity_section_body(days, hours):
+def activity_section_body(days, hours, weekdays=None, peak_day=None, peak_hour=None):
     """Cuerpo de la ficha de uso: por instalaciones activas y por eventos,
-    cada uno con el mes (15 + 16) y las horas (12 × 2); leyenda y tabla."""
+    cada uno con el mes (15 + 16), la semana (7) y las horas (12 × 2);
+    leyenda, picos y tabla."""
+    weekdays = weekdays or [{"wd": i, "times": 0, "installs": 0, "events": 0}
+                            for i in range(7)]
     if not any(c["installs"] for c in hours):
         return "<p class=muted>Sin datos todavía.</p>"
 
@@ -644,12 +798,29 @@ def activity_section_body(days, hours):
         return ("Hora del día (UTC)", "Hora del día (UTC) · %s" % noun, cells, (12, 12),
                 ("0 h", "12 h"), summary)
 
+    def week_figure(key, noun):
+        cells = []
+        for c in weekdays:
+            name = WEEKDAYS[c["wd"]]
+            if not c["times"]:
+                cells.append((name, None, "%s: no hubo ninguno en el periodo" % name))
+                continue
+            v = c[key] / c["times"]
+            cells.append((name, v, "%s: %s %s de media (%d %s)"
+                          % (name, _num(round(v, 1)), noun, c["times"],
+                             "vez" if c["times"] == 1 else "veces")))
+        best = peak(cells, key)
+        summary = ("Más uso: %s, con %s de media." % (best[0], _num(round(best[1], 1)))
+                   if best else "Sin actividad.")
+        return ("Día de la semana", "Día de la semana · %s" % noun, cells, (7,),
+                ("lun",), summary)
+
     groups = []
     for heading, key, noun in (("Instalaciones activas", "installs", "instalaciones activas"),
                                ("Eventos", "events", "eventos")):
         figs = []
         for caption, label, cells, row_sizes, row_labels, summary in (
-                month_figure(key, noun), hour_figure(key, noun)):
+                month_figure(key, noun), week_figure(key, noun), hour_figure(key, noun)):
             figs.append("<figure class=heat><figcaption>%s</figcaption>%s"
                         "<p class='muted peak'>%s</p></figure>"
                         % (_esc(caption),
@@ -668,6 +839,12 @@ def activity_section_body(days, hours):
            "—" if not c["months"] else _num(round(c["installs"] / c["months"], 1)),
            "—" if not c["months"] else _num(round(c["events"] / c["months"], 1)),
            c["months"]) for c in days)
+    week_rows = "".join(
+        "<tr><td>%s</td><td>%s</td><td>%s</td><td>%d</td></tr>"
+        % (WEEKDAYS[c["wd"]],
+           "—" if not c["times"] else _num(round(c["installs"] / c["times"], 1)),
+           "—" if not c["times"] else _num(round(c["events"] / c["times"], 1)),
+           c["times"]) for c in weekdays)
     hour_rows = "".join(
         "<tr><td>%02d</td><td>%d</td><td>%d</td></tr>"
         % (c["hour"], c["installs"], c["events"]) for c in hours)
@@ -675,16 +852,27 @@ def activity_section_body(days, hours):
               "<div class=cols><table><caption>Por día del mes (media)</caption>"
               "<tr><th scope=col>Día</th><th scope=col>Instalaciones</th><th scope=col>Eventos</th>"
               "<th scope=col>Meses</th></tr>"
-              "%s</table><table><caption>Por hora UTC (total)</caption>"
+              "%s</table><table><caption>Por día de la semana (media)</caption>"
+              "<tr><th scope=col>Día</th><th scope=col>Instalaciones</th><th scope=col>Eventos</th>"
+              "<th scope=col>Veces</th></tr>%s</table>"
+              "<table><caption>Por hora UTC (total)</caption>"
               "<tr><th scope=col>Hora</th><th scope=col>Instalaciones</th>"
               "<th scope=col>Eventos</th></tr>%s</table>"
-              "</div></details>" % (day_rows, hour_rows))
+              "</div></details>" % (day_rows, week_rows, hour_rows))
     note = ("<p class='muted heatnote'>Acumulado de todos los datos recibidos, en fecha y hora "
             "UTC. Una instalación activa cuenta una vez por cada día (u hora) en "
             "que usó la app; los eventos suman todo lo que hizo. Cada día del mes "
             "es la media de los meses en que existió: así el 29, el 30 y el 31 "
             "no salen perdiendo.</p>")
-    return "".join(parts) + legend + note + tables
+    peaks = ""
+    if peak_day:
+        peaks = ("<div class=tiles><div><p class=val>%d</p><p>pico en un día · %s</p></div>"
+                 "%s</div>"
+                 % (peak_day[1], _esc(_date(peak_day[0]).strftime("%d/%m/%Y")),
+                    "<div><p class=val>%d</p><p>pico en una hora · %s, %s h UTC</p></div>"
+                    % (peak_hour[2], _esc(_date(peak_hour[0]).strftime("%d/%m/%Y")),
+                       _esc(peak_hour[1])) if peak_hour else ""))
+    return "".join(parts) + legend + note + peaks + tables
 
 
 # Orden de los listados: servidor, sin JS. El porcentaje se calcula dentro de
@@ -936,6 +1124,595 @@ def _import_blob(raw):
         return raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise ValueError("La copia no está en UTF-8.")
+
+
+# ---------------- Métricas del panel (solo con los datos que ya llegan) ------
+#
+# Todo sale de sink_batches (instalación, día, hora UTC, evento, recuento,
+# versión, plataforma, hora de recepción) y sink_stats (envíos y fallos
+# acumulados). Nada de esto pide cambios en la app ni en el contrato.
+
+PERIODS = (("7", "7 días"), ("30", "30 días"), ("90", "90 días"), ("todo", "Todo"))
+PERIOD_DEFAULT = "30"
+# Con menos instalaciones que esto, una cohorte sale atenuada: una sola
+# instalación mueve mucho el porcentaje. No se ocultan porque quien ve el panel
+# ya ve la actividad de cada instalación en su tabla.
+COHORT_MIN = 5
+COHORT_WEEKS = 8
+COHORT_ROWS = 8
+STUCK_WINDOW_DAYS = 14
+STUCK_LIST_MAX = 20
+WEEKDAYS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+LAG_BUCKETS = ((3600, "menos de 1 h"), (6 * 3600, "de 1 a 6 h"),
+               (24 * 3600, "de 6 a 24 h"), (7 * 86400, "de 1 a 7 días"),
+               (None, "más de 7 días"))
+
+
+def _today():
+    """Fecha UTC de hoy (las fechas de los lotes también son UTC)."""
+    return datetime.datetime.now(datetime.timezone.utc).date()
+
+
+def _date(text):
+    return datetime.date(int(text[:4]), int(text[5:7]), int(text[8:10]))
+
+
+def period_of(query):
+    value = str((query.get("periodo") or [PERIOD_DEFAULT])[0])
+    return value if value in dict(PERIODS) else PERIOD_DEFAULT
+
+
+def period_bounds(con, key, today):
+    """(inicio, fin, anterior): fechas inclusivas del periodo y del periodo
+    anterior de la misma longitud (None con «Todo»)."""
+    if key == "todo":
+        first, last = con.execute("SELECT MIN(day), MAX(day) FROM sink_batches").fetchone()
+        start = _date(first) if first else today
+        end = max(today, _date(last)) if last else today
+        return start, end, None
+    n = int(key)
+    start = today - datetime.timedelta(days=n - 1)
+    return start, today, (start - datetime.timedelta(days=n), start - datetime.timedelta(days=1))
+
+
+def _between(start, end):
+    return " day BETWEEN ? AND ? ", (start.isoformat(), end.isoformat())
+
+
+def version_key(version):
+    """Orden de versiones: 2.10.0 > 2.9.2; lo que no es X.Y.Z va al final."""
+    parts = str(version or "").split(".")
+    if not parts or not all(p.isdigit() for p in parts):
+        return (-1,)
+    return tuple(int(p) for p in parts)
+
+
+def summary_kpis(con, start, end):
+    """Cifras de cabecera de un periodo."""
+    where, args = _between(start, end)
+    active, events = con.execute(
+        "SELECT COUNT(DISTINCT install_id), COALESCE(SUM(count), 0) FROM sink_batches"
+        " WHERE" + where, args).fetchone()
+    new = con.execute(
+        "SELECT COUNT(*) FROM (SELECT MIN(day) AS f FROM sink_batches GROUP BY install_id)"
+        " WHERE f BETWEEN ? AND ?", args).fetchone()[0]
+    active_days = con.execute(
+        "SELECT COUNT(*) FROM (SELECT DISTINCT day, install_id FROM sink_batches"
+        " WHERE" + where + ")", args).fetchone()[0]
+    ndays = (end - start).days + 1
+    return {"active": active, "new": new, "events": events,
+            # Media de activas al día ÷ activas del periodo: 100 % es que todas
+            # usan la app todos los días.
+            "fidelity": (active_days / ndays / active) if active else None,
+            "per_active": (events / active) if active else None}
+
+
+def daily_series(con, start, end):
+    """[(fecha, activas, eventos, nuevas)] de cada día del periodo, con ceros."""
+    where, args = _between(start, end)
+    rows = {r[0]: (r[1], r[2]) for r in con.execute(
+        "SELECT day, COUNT(DISTINCT install_id), SUM(count) FROM sink_batches"
+        " WHERE" + where + "GROUP BY day", args)}
+    new = dict(con.execute(
+        "SELECT f, COUNT(*) FROM (SELECT MIN(day) AS f FROM sink_batches GROUP BY install_id)"
+        " WHERE f BETWEEN ? AND ? GROUP BY f", args).fetchall())
+    out, d = [], start
+    while d <= end:
+        a, e = rows.get(d.isoformat(), (0, 0))
+        out.append((d, a, e or 0, new.get(d.isoformat(), 0)))
+        d += datetime.timedelta(days=1)
+    return out
+
+
+def weekly_new(series):
+    """[(lunes, nuevas)] por semana ISO, a partir de la serie diaria."""
+    weeks = {}
+    for d, _a, _e, n in series:
+        monday = d - datetime.timedelta(days=d.weekday())
+        weeks[monday] = weeks.get(monday, 0) + n
+    return sorted(weeks.items())
+
+
+def cohorts(con, today):
+    """Retención por semana de alta: [(lunes, tamaño, [% o None por semana])].
+
+    Una instalación cuenta en la semana N si tiene datos en esa semana desde
+    la de su alta. Las semanas que aún no han llegado van a None.
+    """
+    first = {}
+    weeks = {}
+    for iid, day in con.execute("SELECT DISTINCT install_id, day FROM sink_batches"):
+        d = _date(day)
+        monday = d - datetime.timedelta(days=d.weekday())
+        weeks.setdefault(iid, set()).add(monday)
+        if iid not in first or monday < first[iid]:
+            first[iid] = monday
+    groups = {}
+    for iid, start in first.items():
+        groups.setdefault(start, []).append(iid)
+    this_week = today - datetime.timedelta(days=today.weekday())
+    out = []
+    for start in sorted(groups)[-COHORT_ROWS:]:
+        members = groups[start]
+        row = []
+        for n in range(COHORT_WEEKS):
+            week = start + datetime.timedelta(weeks=n)
+            if week > this_week:
+                row.append(None)
+                continue
+            kept = sum(1 for iid in members if week in weeks[iid])
+            row.append(kept / len(members))
+        out.append((start, len(members), row))
+    return out
+
+
+def funnel(con):
+    """Embudo de todo el historial: instalaciones que llegaron a cada paso."""
+    def installs_with(event):
+        return {r[0] for r in con.execute(
+            "SELECT DISTINCT install_id FROM sink_batches WHERE event = ?", (event,))}
+    seen = {r[0] for r in con.execute("SELECT DISTINCT install_id FROM sink_batches")}
+    diario = installs_with("vista_diario")
+    created = installs_with("asiento_creado")
+    recurrent = {r[0] for r in con.execute(
+        "SELECT install_id FROM sink_batches WHERE event = 'asiento_creado'"
+        " GROUP BY install_id HAVING COUNT(DISTINCT day) >= 2")}
+    exported = installs_with("export_json")
+    steps = [("Enviaron datos", len(seen)),
+             ("Abrieron el libro diario", len(diario & seen)),
+             ("Crearon un asiento", len(created & seen)),
+             ("Asientos en 2 días o más", len(recurrent & seen)),
+             ("Exportaron una copia", len(exported & seen))]
+    # Días desde el primer dato hasta el primer asiento (mediana).
+    delays = sorted(r[0] for r in con.execute(
+        "SELECT julianday(MIN(CASE WHEN event = 'asiento_creado' THEN day END))"
+        " - julianday(MIN(day)) FROM sink_batches GROUP BY install_id"
+        " HAVING MIN(CASE WHEN event = 'asiento_creado' THEN day END) IS NOT NULL"))
+    median = delays[len(delays) // 2] if delays else None
+    return steps, median
+
+
+def feature_reach(con, start, end):
+    """[(evento, instalaciones que lo usaron)] y las activas del periodo."""
+    where, args = _between(start, end)
+    rows = con.execute(
+        "SELECT event, COUNT(DISTINCT install_id) FROM sink_batches WHERE" + where
+        + "GROUP BY event ORDER BY 2 DESC, 1", args).fetchall()
+    active = con.execute("SELECT COUNT(DISTINCT install_id) FROM sink_batches WHERE"
+                         + where, args).fetchone()[0]
+    return [(r[0], r[1]) for r in rows], active
+
+
+def usage_quality(con, start, end):
+    """Indicadores de cómo se usa la app en el periodo."""
+    where, args = _between(start, end)
+    by = dict(con.execute("SELECT event, SUM(count) FROM sink_batches WHERE" + where
+                          + "GROUP BY event", args).fetchall())
+    active_days = con.execute(
+        "SELECT COUNT(*) FROM (SELECT DISTINCT day, install_id FROM sink_batches"
+        " WHERE" + where + ")", args).fetchone()[0]
+    active = con.execute("SELECT COUNT(DISTINCT install_id) FROM sink_batches WHERE"
+                         + where, args).fetchone()[0]
+    exporters = con.execute(
+        "SELECT COUNT(DISTINCT install_id) FROM sink_batches WHERE event = 'export_json'"
+        " AND" + where, args).fetchone()[0]
+    opened = by.get("app_opened", 0)
+    views = sum(v for k, v in by.items() if k.startswith("vista_"))
+    created = by.get("asiento_creado", 0)
+    return {"opens_per_day": opened / active_days if active_days else None,
+            "views_per_open": views / opened if opened else None,
+            "deleted_per_100": 100 * by.get("asiento_eliminado", 0) / created if created else None,
+            "exporters": exporters / active if active else None}
+
+
+def weekday_activity(con):
+    """Uso acumulado por día de la semana, media por cada vez que existió."""
+    rows = con.execute("SELECT day, COUNT(DISTINCT install_id), SUM(count)"
+                       " FROM sink_batches GROUP BY day").fetchall()
+    out = [{"wd": i, "times": 0, "installs": 0, "events": 0} for i in range(7)]
+    if not rows:
+        return out
+    dates = sorted(_date(r[0]) for r in rows)
+    d = dates[0]
+    while d <= dates[-1]:
+        out[d.weekday()]["times"] += 1
+        d += datetime.timedelta(days=1)
+    for day, installs, events in rows:
+        cell = out[_date(day).weekday()]
+        cell["installs"] += installs
+        cell["events"] += events or 0
+    return out
+
+
+def _install_day_versions(con, start=None, end=None):
+    """{(día, instalación): versión más alta de ese día}."""
+    sql = "SELECT DISTINCT day, install_id, version FROM sink_batches"
+    args = ()
+    if start is not None:
+        sql += " WHERE day BETWEEN ? AND ?"
+        args = (start.isoformat(), end.isoformat())
+    best = {}
+    for day, iid, version in con.execute(sql, args):
+        key = (day, iid)
+        v = version or ""
+        if key not in best or version_key(v) > version_key(best[key]):
+            best[key] = v
+    return best
+
+
+def version_adoption(con, start, end, folded=None):
+    """Reparto diario de las activas por versión: (días, [(versión, clase,
+    [fracción por día])]). Siete versiones más recientes y «Otras»; si se pasa
+    la lista `folded`, recibe las versiones agrupadas en «Otras»."""
+    best = _install_day_versions(con, start, end)
+    versions = sorted({v for v in best.values()}, key=version_key, reverse=True)
+    shown = versions[:ADOPT_SLOTS] if len(versions) > PIE_SLOTS else versions
+    days, d = [], start
+    while d <= end:
+        days.append(d.isoformat())
+        d += datetime.timedelta(days=1)
+    per_day = {day: {} for day in days}
+    for (day, _iid), v in best.items():
+        label = v if v in shown else None
+        per_day[day][label] = per_day[day].get(label, 0) + 1
+    series = []
+    for i, v in enumerate(shown):
+        series.append((v or "desconocida", "s%d" % (i + 1),
+                       [(per_day[day].get(v, 0) / sum(per_day[day].values()))
+                        if per_day[day] else None for day in days]))
+    if folded is not None:
+        folded.extend(v or "desconocida" for v in versions[len(shown):])
+    if len(versions) > len(shown):
+        series.append(("Otras (%d)" % (len(versions) - len(shown)), "so",
+                       [(per_day[day].get(None, 0) / sum(per_day[day].values()))
+                        if per_day[day] else None for day in days]))
+    return days, series
+
+
+def adoption_speed(con):
+    """Por versión (todo el historial): primer día visto y días hasta llegar
+    al 50 % y al 90 % de las instalaciones activas de un día."""
+    best = _install_day_versions(con)
+    per_day = {}
+    for (day, _iid), v in best.items():
+        per_day.setdefault(day, {})
+        per_day[day][v] = per_day[day].get(v, 0) + 1
+    first_seen = {}
+    for day in sorted(per_day):
+        for v in per_day[day]:
+            first_seen.setdefault(v, day)
+    out = []
+    for v, first in sorted(first_seen.items(), key=lambda kv: version_key(kv[0]), reverse=True):
+        reach = {}
+        for day in sorted(per_day):
+            if day < first:
+                continue
+            # Una versión cuenta con las que son iguales o más nuevas: quien ya
+            # pasó a la siguiente también actualizó desde esta.
+            total = sum(per_day[day].values())
+            newer = sum(n for w, n in per_day[day].items()
+                        if version_key(w) >= version_key(v) and version_key(w) != (-1,))
+            share = newer / total if total else 0
+            for goal in (0.5, 0.9):
+                if goal not in reach and share >= goal:
+                    reach[goal] = (_date(day) - _date(first)).days
+        out.append((v or "desconocida", first, reach.get(0.5), reach.get(0.9)))
+    return out
+
+
+def version_problems(con, end):
+    """Instalaciones atascadas en una versión antigua (activas en los últimos
+    días) y las que bajaron de versión alguna vez."""
+    best = _install_day_versions(con)
+    by_install = {}
+    for (day, iid), v in best.items():
+        by_install.setdefault(iid, []).append((day, v))
+    window = (end - datetime.timedelta(days=STUCK_WINDOW_DAYS - 1)).isoformat()
+    recent = {iid: max(days)[1] for iid, days in by_install.items()
+              if max(days)[0] >= window}
+    newest = max((v for v in recent.values()), key=version_key, default=None)
+    stuck = sorted(((iid, v, max(by_install[iid])[0]) for iid, v in recent.items()
+                    if newest is not None and version_key(v) < version_key(newest)),
+                   key=lambda r: (version_key(r[1]), r[0]))
+    downgrades = []
+    for iid, days in by_install.items():
+        top = None
+        for day, v in sorted(days):
+            if top is not None and version_key(v) < version_key(top) and version_key(v) != (-1,):
+                downgrades.append((iid, top, v, day))
+                break
+            if top is None or version_key(v) > version_key(top):
+                top = v
+    return newest, stuck, sorted(downgrades, key=lambda r: r[3], reverse=True)
+
+
+def health(con, start, end):
+    """Conflictos por cada 100 asientos (periodo), fallos de envío por versión
+    y plataforma (acumulados) y retraso de entrega de los lotes (periodo)."""
+    where, args = _between(start, end)
+    conflicts = []
+    for version, created, c409 in con.execute(
+            "SELECT version, SUM(CASE WHEN event = 'asiento_creado' THEN count ELSE 0 END),"
+            " SUM(CASE WHEN event = 'conflicto_409' THEN count ELSE 0 END)"
+            " FROM sink_batches WHERE" + where + "GROUP BY version", args):
+        if created or c409:
+            conflicts.append((version or "desconocida", created, c409))
+    conflicts.sort(key=lambda r: version_key(r[0]), reverse=True)
+    fails_version = [(r[0] or "desconocida", r[1], r[2]) for r in con.execute(
+        "SELECT version, SUM(total_sends), SUM(total_fails) FROM sink_stats"
+        " GROUP BY version")]
+    fails_version.sort(key=lambda r: version_key(r[0]), reverse=True)
+    fails_platform = [(r[0] or "desconocida", r[1], r[2]) for r in con.execute(
+        "SELECT (SELECT b.platform FROM sink_batches b WHERE b.install_id = s.install_id"
+        "  ORDER BY b.updated_at DESC LIMIT 1) AS p, SUM(total_sends), SUM(total_fails)"
+        " FROM sink_stats s GROUP BY p ORDER BY 2 DESC")]
+    lags = []
+    for day, hour, received in con.execute(
+            "SELECT day, hour, updated_at FROM sink_batches WHERE" + where
+            + "AND updated_at > 0", args):
+        d = _date(day)
+        hour_end = (datetime.datetime(d.year, d.month, d.day, int(hour),
+                                      tzinfo=datetime.timezone.utc).timestamp() + 3600)
+        lags.append(max(0, received - hour_end))
+    buckets = [0] * len(LAG_BUCKETS)
+    for lag in lags:
+        for i, (limit, _label) in enumerate(LAG_BUCKETS):
+            if limit is None or lag < limit:
+                buckets[i] += 1
+                break
+    lags.sort()
+    median = lags[len(lags) // 2] if lags else None
+    return {"conflicts": conflicts, "fails_version": fails_version,
+            "fails_platform": fails_platform,
+            "lag_buckets": [(label, n) for (_l, label), n in zip(LAG_BUCKETS, buckets)],
+            "lag_median": median, "lag_n": len(lags)}
+
+
+# ---------------- Gráficos SVG sin JavaScript ----------------------------
+
+def nice_max(value):
+    """Tope redondo del eje: 1, 2, 2,5 o 5 por una potencia de 10."""
+    if value <= 0:
+        return 1
+    exp = 10 ** math.floor(math.log10(value))
+    for m in (1, 2, 2.5, 5, 10):
+        if value <= m * exp:
+            return m * exp
+    return 10 * exp
+
+
+def _ticks(vmax):
+    """0, mitad y tope; la mitad solo si es un número entero (son recuentos)."""
+    half = vmax / 2
+    return (0, half, vmax) if half == int(half) else (0, vmax)
+
+
+def _short_date(d):
+    return "%d/%d" % (d.day, d.month)
+
+
+def _x_labels(n, every_max=7):
+    step = max(1, math.ceil(n / every_max))
+    return [i for i in range(n) if i % step == 0]
+
+
+def line_chart(points, label, noun):
+    """Serie diaria: línea con área. `points` = [(fecha, valor)]. Cada día
+    tiene una franja con su valor al pasar el ratón (título nativo)."""
+    w, h, left, bottom, top = 720, 200, 36, 22, 8
+    n = len(points)
+    vmax = nice_max(max((v for _, v in points), default=0))
+    pw = w - left - 8
+    ph = h - bottom - top
+
+    def x(i):
+        return left + (pw * (i + 0.5) / n)
+
+    def y(v):
+        return top + ph - ph * v / vmax
+    out = ["<svg class=chart viewBox='0 0 %d %d' role=img aria-label='%s'"
+           ">" % (w, h, _esc(label))]
+    for t in _ticks(vmax):
+        yy = y(t)
+        out.append("<line class=grid x1=%d x2=%d y1=%.1f y2=%.1f />" % (left, w - 8, yy, yy))
+        out.append("<text class=axis x=%d y=%.1f text-anchor=end>%s</text>"
+                   % (left - 6, yy + 4, _num(t)))
+    for i in _x_labels(n):
+        out.append("<text class=axis x=%.1f y=%d text-anchor=middle>%s</text>"
+                   % (x(i), h - 6, _short_date(points[i][0])))
+    if n:
+        line = " ".join("%.1f,%.1f" % (x(i), y(v)) for i, (_, v) in enumerate(points))
+        out.append("<polygon class=area points='%.1f,%.1f %s %.1f,%.1f'/>"
+                   % (x(0), y(0), line, x(n - 1), y(0)))
+        out.append("<polyline class=line points='%s'/>" % line)
+    band = pw / n if n else 0
+    for i, (d, v) in enumerate(points):
+        out.append("<rect class=hit x=%.1f y=%d width=%.1f height=%d><title>%s: %s %s"
+                   "</title></rect>" % (left + band * i, top, band, ph,
+                                        d.strftime("%d/%m/%Y"), _num(v), noun))
+    out.append("</svg>")
+    return "".join(out)
+
+
+def bar_chart(items, label, noun):
+    """Barras verticales: `items` = [(etiqueta, título, valor)]."""
+    w, h, left, bottom, top = 720, 160, 36, 22, 8
+    n = len(items)
+    vmax = nice_max(max((v for _, _, v in items), default=0))
+    pw, ph = w - left - 8, h - bottom - top
+    band = pw / n if n else 0
+    bw = max(2, min(28, band * 0.6))
+    out = ["<svg class=chart viewBox='0 0 %d %d' role=img aria-label='%s'"
+           ">" % (w, h, _esc(label))]
+    for t in _ticks(vmax):
+        yy = top + ph - ph * t / vmax
+        out.append("<line class=grid x1=%d x2=%d y1=%.1f y2=%.1f />" % (left, w - 8, yy, yy))
+        out.append("<text class=axis x=%d y=%.1f text-anchor=end>%s</text>"
+                   % (left - 6, yy + 4, _num(t)))
+    show = set(_x_labels(n))
+    for i, (text, title, v) in enumerate(items):
+        cx = left + band * (i + 0.5)
+        bh = ph * v / vmax
+        if v:
+            out.append("<path class=barv d='M%.1f,%.1f v%.1f a3,3 0 0 1 3,-3 h%.1f"
+                       " a3,3 0 0 1 3,3 v%.1f z'/>"
+                       % (cx - bw / 2, top + ph, -(max(bh, 3) - 3), bw - 6, max(bh, 3) - 3))
+        if i in show:
+            out.append("<text class=axis x=%.1f y=%d text-anchor=middle>%s</text>"
+                       % (cx, h - 6, _esc(text)))
+        out.append("<rect class=hit x=%.1f y=%d width=%.1f height=%d><title>%s: %s %s"
+                   "</title></rect>" % (left + band * i, top, band, ph, _esc(title),
+                                        _num(v), noun))
+    out.append("</svg>")
+    return "".join(out)
+
+
+def stack_chart(days, series, label):
+    """Áreas apiladas al 100 % (reparto diario por versión)."""
+    w, h, left, bottom, top = 720, 200, 36, 22, 8
+    n = len(days)
+    pw, ph = w - left - 8, h - bottom - top
+    band = pw / n if n else 0
+
+    def x(i):
+        return left + band * (i + 0.5)
+    out = ["<svg class=chart viewBox='0 0 %d %d' role=img aria-label='%s'"
+           ">" % (w, h, _esc(label))]
+    for t in (0, 0.5, 1):
+        yy = top + ph - ph * t
+        out.append("<line class=grid x1=%d x2=%d y1=%.1f y2=%.1f />" % (left, w - 8, yy, yy))
+        out.append("<text class=axis x=%d y=%.1f text-anchor=end>%d %%</text>"
+                   % (left - 6, yy + 4, round(100 * t)))
+    for i in _x_labels(n):
+        out.append("<text class=axis x=%.1f y=%d text-anchor=middle>%s</text>"
+                   % (x(i), h - 6, _short_date(_date(days[i]))))
+    base = [0.0] * n
+    for name, cls, shares in series:
+        low = base[:]
+        high = [b + (s or 0) for b, s in zip(base, shares)]
+        idx = [i for i in range(n) if shares[i] is not None]
+        if idx:
+            upper = " ".join("%.1f,%.1f" % (x(i), top + ph - ph * high[i]) for i in idx)
+            lower = " ".join("%.1f,%.1f" % (x(i), top + ph - ph * low[i]) for i in reversed(idx))
+            out.append("<polygon class='band %s' data-s=%s points='%s %s'/>"
+                       % (cls, cls, upper, lower))
+        base = high
+    # Zonas de ratón: un tramo por día y versión, con su valor y el reparto de
+    # ese día; al pasar por él se resalta su versión (ADOPT_HOVER_CSS).
+    for i, day in enumerate(days):
+        when = _date(day).strftime("%d/%m/%Y")
+        parts = ["%s %d %%" % (name, round(100 * shares[i])) for name, _c, shares in series
+                 if shares[i]]
+        if not parts:
+            out.append("<rect class=hit x=%.1f y=%d width=%.1f height=%d><title>%s: sin datos"
+                       "</title></rect>" % (left + band * i, top, band, ph, when))
+            continue
+        low = 0.0
+        for name, cls, shares in series:
+            share = shares[i] or 0
+            if share:
+                y1, y0 = top + ph - ph * (low + share), top + ph - ph * low
+                out.append("<rect class=hit data-s=%s x=%.1f y=%.1f width=%.1f height=%.1f>"
+                           "<title>%s: %s %d %% (%s)</title></rect>"
+                           % (cls, left + band * i, y1, band, y0 - y1, when, _esc(name),
+                              round(100 * share), _esc(", ".join(parts))))
+            low += share
+    out.append("</svg>")
+    return "".join(out)
+
+
+def hbars(rows, wide=False):
+    """Barras horizontales: [(nombre, valor, máximo, texto valor, texto %)].
+    `wide` deja más sitio a la última columna (p. ej. «455 envíos»)."""
+    out = []
+    for name, value, top, val_text, pct_text in rows:
+        width = 100 * value / top if top else 0
+        out.append("<div class='row%s'><span class=name>%s</span>"
+                   "<span class=bar><i class=acc style='width:%.1f%%'></i></span>"
+                   "<span class=num>%s</span><span class=pct>%s</span></div>"
+                   % (" wide" if wide else "", _esc(name), width, _esc(val_text),
+                      _esc(pct_text)))
+    return "<div class=ranking>%s</div>" % "".join(out)
+
+
+def _pct(v, digits=0):
+    if v is None:
+        return "—"
+    return ("%." + str(digits) + "f %%") % (100 * v) if digits else "%d %%" % round(100 * v)
+
+
+def _dec(v, digits=1):
+    if v is None:
+        return "—"
+    return (("%." + str(digits) + "f") % v).replace(".", ",")
+
+
+def _ago(ts, now):
+    """«hace 5 min» con la fecha exacta en el título."""
+    if not ts:
+        return "—"
+    delta = max(0, int(now - ts))
+    if delta < 60:
+        text = "hace menos de 1 min"
+    elif delta < 3600:
+        text = "hace %d min" % (delta // 60)
+    elif delta < 86400:
+        text = "hace %d h" % (delta // 3600)
+    else:
+        days = delta // 86400
+        text = "hace %d %s" % (days, "día" if days == 1 else "días")
+    exact = time.strftime("%d/%m/%Y %H:%M", time.localtime(ts))
+    return ("<time datetime='%s' title='%s'>%s</time>"
+            % (time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(ts)), exact, text))
+
+
+def csv_safe(value):
+    """Celda CSV que una hoja de cálculo no ejecuta como fórmula."""
+    text = str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+CSV_TABLES = ("actividad", "funciones", "versiones", "plataformas", "adopcion")
+
+
+def csv_rows(con, table, start, end):
+    """Filas (con cabecera) de una tabla del panel para descargar en CSV."""
+    where, args = _between(start, end)
+    if table == "actividad":
+        return ([("dia", "instalaciones_activas", "eventos", "instalaciones_nuevas")]
+                + [(d.isoformat(), a, e, n) for d, a, e, n in daily_series(con, start, end)])
+    if table in ("funciones", "versiones", "plataformas"):
+        col = {"funciones": "event", "versiones": "version", "plataformas": "platform"}[table]
+        rows = con.execute("SELECT %s, SUM(count), COUNT(DISTINCT install_id) FROM sink_batches"
+                           " WHERE%sGROUP BY 1 ORDER BY 2 DESC, 1" % (col, where), args)
+        return [({"event": "evento"}.get(col, {"version": "version"}.get(col, "plataforma")),
+                 "eventos", "instalaciones")] + [tuple(r) for r in rows]
+    days, series = version_adoption(con, start, end)
+    out = [("dia", "version", "fraccion_de_activas")]
+    for name, _cls, shares in series:
+        out.extend((day, name, "%.4f" % s) for day, s in zip(days, shares) if s is not None)
+    return out
+
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1263,7 +2040,12 @@ class Handler(BaseHTTPRequestHandler):
                                 "skipped": result["skipped"]})
 
     def _dashboard(self):
+        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        today = _today()
+        period = period_of(query)
         con = db()
+        start, end, prev = period_bounds(con, period, today)
+        where, wargs = _between(start, end)
         users = con.execute("SELECT COUNT(DISTINCT install_id) FROM sink_batches").fetchone()[0]
         peak_day = con.execute(
             "SELECT day, COUNT(DISTINCT install_id) FROM sink_batches "
@@ -1272,11 +2054,32 @@ class Handler(BaseHTTPRequestHandler):
             "SELECT day, hour, COUNT(DISTINCT install_id) FROM sink_batches "
             "GROUP BY day, hour ORDER BY 3 DESC LIMIT 1").fetchone()
         by_event = con.execute(
-            "SELECT event, SUM(count) FROM sink_batches GROUP BY event ORDER BY 2 DESC").fetchall()
+            "SELECT event, SUM(count) FROM sink_batches WHERE" + where
+            + "GROUP BY event ORDER BY 2 DESC", wargs).fetchall()
         by_version = con.execute(
-            "SELECT version, SUM(count) FROM sink_batches GROUP BY version ORDER BY 2 DESC").fetchall()
+            "SELECT version, SUM(count) FROM sink_batches WHERE" + where
+            + "GROUP BY version ORDER BY 2 DESC", wargs).fetchall()
         by_platform = con.execute(
-            "SELECT platform, SUM(count) FROM sink_batches GROUP BY platform ORDER BY 2 DESC").fetchall()
+            "SELECT platform, SUM(count) FROM sink_batches WHERE" + where
+            + "GROUP BY platform ORDER BY 2 DESC", wargs).fetchall()
+        kpi = summary_kpis(con, start, end)
+        kpi_prev = summary_kpis(con, *prev) if prev else None
+        series = daily_series(con, start, end)
+        cohort_rows = cohorts(con, today)
+        funnel_steps, first_entry_days = funnel(con)
+        reach, reach_active = feature_reach(con, start, end)
+        quality = usage_quality(con, start, end)
+        weekdays = weekday_activity(con)
+        adopt_folded = []
+        adopt_days, adopt_series = version_adoption(con, start, end, adopt_folded)
+        speed = adoption_speed(con)
+        newest, stuck, downgrades = version_problems(con, end)
+        hl = health(con, start, end)
+        inactive = con.execute(
+            "SELECT COUNT(*) FROM (SELECT MAX(day) AS l FROM sink_batches GROUP BY install_id)"
+            " WHERE l < ?", ((today - datetime.timedelta(days=30)).isoformat(),)).fetchone()[0]
+        pending = con.execute("SELECT COUNT(*) FROM sink_identities"
+                              " WHERE status = 'pending'").fetchone()[0]
         stats = con.execute(
             "SELECT COALESCE(SUM(total_sends), 0), COALESCE(SUM(total_fails), 0)"
             " FROM sink_stats").fetchone()
@@ -1295,22 +2098,47 @@ class Handler(BaseHTTPRequestHandler):
             (DASHBOARD_MAX_IDENTITIES,)).fetchall()
         days, hours = month_day_activity(con), hour_activity(con)
         con.close()
-        sends, fails = stats[0], stats[1]
-        mean = (fails / sends) if sends else 0
+        sends, fails_total = stats[0], stats[1]
+        mean = (fails_total / sends) if sends else 0
         now_s = time.strftime("%d/%m/%Y %H:%M")
-        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        now_ts = time.time()
         # Un token por render: los formularios del panel lo llevan oculto y
         # /api/sink-identity lo exige (ver _identity_action).
         csrf = csrf_issue()
         csrf_field = ("<input type=hidden name=csrf value='%s'>" % _esc(csrf))
 
-        def block(title, meta, body):
+        def block(title, meta, body, anchor=None):
             """Ficha colapsable nativa: sin JS y con teclado del navegador."""
-            return ("<details class=block open><summary>"
+            return ("<details class=block open%s><summary>"
                     "<span class=chev aria-hidden=true>▸</span>"
                     "<h2>%s</h2><span class='meta muted'>%s</span></summary>"
                     "<div class=body>%s</div></details>"
-                    % (_esc(title), _esc(meta), body))
+                    % (" id=%s" % anchor if anchor else "", _esc(title), _esc(meta), body))
+
+        def link_with(**changes):
+            """Enlace al panel con la URL actual cambiando solo `changes`."""
+            params = {k: list(v) for k, v in query.items()}
+            for k, v in changes.items():
+                params[k] = [v]
+            return "/?" + urlencode(params, doseq=True)
+
+        period_label = dict(PERIODS)[period]
+        span = ("del %s al %s" % (start.strftime("%d/%m/%Y"), end.strftime("%d/%m/%Y")))
+
+        def csv_link(table):
+            return ("<a class='btn csv' href='/api/sink-csv?%s'>Descargar CSV</a>"
+                    % _esc(urlencode({"tabla": table, "periodo": period})))
+
+        def values_table(caption, headers, rows):
+            head = "".join("<th scope=col>%s</th>" % _esc(h) for h in headers)
+            body = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % _esc(c) for c in r)
+                           for r in rows)
+            return ("<table><caption>%s</caption><tr>%s</tr>%s</table>"
+                    % (_esc(caption), head, body))
+
+        def values(*tables):
+            return ("<details class=heatdata><summary>Ver los valores</summary>"
+                    "<div class=cols>%s</div></details>" % "".join(tables))
 
         def sort_nav(key, modes, title, labels, default):
             """Enlaces GET de orden; el modo activo se anuncia sin depender
@@ -1334,10 +2162,271 @@ class Handler(BaseHTTPRequestHandler):
             return ("<nav class=sortbar aria-label='Ordenar %s'>%s</nav>"
                     % (_esc(title), " ".join(links)))
 
-        def section(title, pairs, key):
-            if not pairs:
-                return block(title, "sin datos",
+        def feature_section():
+            measure = str((query.get("medida") or ["eventos"])[0])
+            measure = measure if measure in ("eventos", "alcance") else "eventos"
+            toggle = ("<nav class=sortbar aria-label='Medida'>Medida: %s</nav>"
+                      % " ".join("<a href='%s'%s>%s</a>"
+                                 % (_esc(link_with(medida=m)),
+                                    " aria-current=true" if m == measure else "", lab)
+                                 for m, lab in (("eventos", "Eventos"),
+                                                ("alcance", "Alcance (instalaciones)"))))
+            tiles = ("<div class=tiles>"
+                     "<div><p class=val>%s</p><p>aperturas por día activo</p></div>"
+                     "<div><p class=val>%s</p><p>vistas por apertura</p></div>"
+                     "<div><p class=val>%s</p><p>asientos borrados por cada 100 creados</p></div>"
+                     "<div><p class=val>%s</p><p>de las activas exportaron una copia</p></div>"
+                     "</div>" % (_dec(quality["opens_per_day"]), _dec(quality["views_per_open"]),
+                                 _dec(quality["deleted_per_100"], 0), _pct(quality["exporters"])))
+            if measure == "alcance":
+                if not reach:
+                    body = "<p class=muted>Sin datos en el periodo.</p>"
+                else:
+                    body = hbars([(name, n, reach_active, "%d" % n,
+                                   _pct(n / reach_active) if reach_active else "—")
+                                  for name, n in reach])
+                    body += ("<p class=muted>Porcentaje de las %d instalaciones activas del "
+                             "periodo que usaron cada función al menos una vez. A diferencia "
+                             "de los eventos, una instalación muy activa no pesa más que "
+                             "las demás.</p>" % reach_active)
+                return block("Funciones más empleadas", "%d funciones" % len(reach),
+                             toggle + body + tiles + csv_link("funciones"))
+            inner = section("Funciones más empleadas", [(r[0], r[1]) for r in by_event],
+                            "sort_event", raw=True)
+            return block("Funciones más empleadas", "%d entradas" % len(by_event),
+                         toggle + inner + tiles + csv_link("funciones"))
+
+        def kpi_cards():
+            def delta(cur, old, kind):
+                if kpi_prev is None or cur is None or old is None:
+                    return ""
+                if kind == "pts":
+                    diff = 100 * (cur - old)
+                    text = "%+.0f pts" % diff
+                elif kind == "pct":
+                    if not old:
+                        return ""
+                    diff = 100 * (cur - old) / old
+                    text = "%+.0f %%" % diff
+                else:
+                    diff = cur - old
+                    text = "%+d" % diff
+                if not round(diff):
+                    return "<p class='delta same'>= igual que los %s anteriores</p>" % period_label
+                arrow, cls = ("▲", "up") if diff > 0 else ("▼", "down")
+                return ("<p class='delta %s'><span aria-hidden=true>%s</span> %s frente a "
+                        "los %s anteriores</p>" % (cls, arrow, text, period_label))
+            prev_k = kpi_prev or {}
+            cards = [
+                ("users", "%d" % kpi["active"],
+                 "instalaciones activas · de %d con datos" % users,
+                 delta(kpi["active"], prev_k.get("active"), "abs")),
+                ("userplus", "%d" % kpi["new"], "instalaciones nuevas",
+                 delta(kpi["new"], prev_k.get("new"), "abs")),
+                ("repeat", _pct(kpi["fidelity"]),
+                 "fidelidad: media de activas al día ÷ activas del periodo",
+                 delta(kpi["fidelity"], prev_k.get("fidelity"), "pts")),
+                ("pulse", _dec(kpi["per_active"]), "eventos por instalación activa",
+                 delta(kpi["per_active"], prev_k.get("per_active"), "pct")),
+            ]
+            return "".join(
+                "<div class=card><span class=ico>%s</span><p class=val>%s</p><p>%s</p>%s</div>"
+                % (icon(ic), _esc(val), _esc(text), dl) for ic, val, text, dl in cards)
+
+        def period_nav():
+            return ("<nav class=periods aria-label='Periodo'>%s</nav>"
+                    % "".join("<a class=chip href='%s'%s>%s</a>"
+                              % (_esc(link_with(periodo=k)),
+                                 " aria-current=true" if k == period else "", lab)
+                              for k, lab in PERIODS))
+
+        def activity_block():
+            if not any(a for _d, a, _e, _n in series):
+                return block("Actividad", span, "<p class=muted>Sin datos en el periodo.</p>")
+            line = line_chart([(d, a) for d, a, _e, _n in series],
+                              "Instalaciones activas por día, %s" % span, "activas")
+            weeks = weekly_new(series)
+            bars = bar_chart([(_short_date(m), "Semana del %s" % m.strftime("%d/%m/%Y"), n)
+                              for m, n in weeks],
+                             "Instalaciones nuevas por semana, %s" % span, "nuevas")
+            body = ("<figure class=chartfig><figcaption>Instalaciones activas por día"
+                    "</figcaption><div class=chartscroll>%s</div></figure>"
+                    "<figure class=chartfig><figcaption>Instalaciones nuevas por semana"
+                    "</figcaption><div class=chartscroll>%s</div></figure>"
+                    "<p class=muted>Activa: con al menos un evento ese día (UTC). %d "
+                    "instalaciones llevan más de 30 días sin enviar datos: puede ser que "
+                    "dejaran la app o que retiraran el consentimiento; no se distingue.</p>"
+                    % (line, bars, inactive))
+            body += values(values_table("Por día", ("Día", "Activas", "Eventos", "Nuevas"),
+                                        [(d.strftime("%d/%m/%Y"), a, e, n)
+                                         for d, a, e, n in series]))
+            return block("Actividad", span, body + csv_link("actividad"))
+
+        def retention_block():
+            if not cohort_rows:
+                return block("Retención", "todo el historial",
                              "<p class=muted>Sin datos todavía.</p>")
+            head = "".join("<th scope=col>S%d</th>" % n for n in range(COHORT_WEEKS))
+            trs = []
+            for monday, size, row in cohort_rows:
+                cells = []
+                for v in row:
+                    if v is None:
+                        cells.append("<td class=na>·</td>")
+                    else:
+                        lvl = 0 if v == 0 else min(4, 1 + int(v * 4 - 1e-9))
+                        cells.append("<td%s><i class=l%d aria-hidden=true></i>%s</td>"
+                                     % (" class=small" if size < COHORT_MIN else "", lvl, _pct(v)))
+                trs.append("<tr%s><th scope=row>%s</th><td>%d%s</td>%s</tr>"
+                           % (" class=small" if size < COHORT_MIN else "",
+                              monday.strftime("%d/%m/%Y"), size,
+                              "*" if size < COHORT_MIN else "", "".join(cells)))
+            table = ("<div class=tablewrap role=region tabindex=0 aria-label='Retención por "
+                     "cohorte'><table class=cohort><caption class=sr>Porcentaje de cada "
+                     "cohorte activo N semanas después de su alta</caption><tr><th scope=col>"
+                     "Semana de alta</th><th scope=col>Altas</th>%s</tr>%s</table></div>"
+                     % (head, "".join(trs)))
+            top = funnel_steps[0][1] or 1
+            steps = hbars([(name, n, top, "%d" % n, _pct(n / top))
+                           for name, n in funnel_steps])
+            body = ("<section><h3>Cohortes semanales</h3>%s"
+                    "<p class=muted>Porcentaje de cada cohorte con datos N semanas después "
+                    "de su alta (S0, la semana del alta); «·», semanas que aún no han "
+                    "llegado. Las cohortes marcadas con * tienen menos de %d instalaciones: "
+                    "sus porcentajes cambian mucho con una sola y salen atenuados.</p></section>"
+                    "<section><h3>Del primer dato al uso habitual</h3>%s<p class=muted>%s "
+                    "La demo no se puede separar: sus asientos cuentan como los demás.</p>"
+                    "</section>"
+                    % (table, COHORT_MIN, steps,
+                       "Mediana hasta el primer asiento: %s." %
+                       ("%d %s" % (first_entry_days, "día" if first_entry_days == 1 else "días")
+                        if first_entry_days is not None else "sin asientos todavía")))
+            return block("Retención", "todo el historial", body)
+
+        def versions_block():
+            parts = []
+            if adopt_series:
+                chart = stack_chart(adopt_days, adopt_series,
+                                    "Reparto diario de las instalaciones activas por versión, %s"
+                                    % span)
+                last = {}
+                for name, cls, shares in adopt_series:
+                    known = [v for v in shares if v is not None]
+                    last[name] = known[-1] if known else None
+                legend = "".join("<li data-s=%s><span class='sw %s' aria-hidden=true></span> %s: "
+                                 "<strong>%s</strong></li>" % (cls, cls, _esc(name),
+                                                               _pct(last[name]))
+                                 for name, cls, _s in adopt_series)
+                parts.append("<figure class=chartfig><figcaption>Reparto de las activas por "
+                             "versión (último día con datos en la leyenda)</figcaption>"
+                             "<div class=chartscroll>%s</div>"
+                             "<ul class=hlegend>%s</ul></figure>" % (chart, legend))
+            if speed:
+                # Cada versión, con el color de su franja (las agrupadas, el de
+                # «Otras»); sin franja en el periodo, sin color.
+                slot = {name: cls for name, cls, _s in adopt_series}
+                slot.update((v, "so") for v in adopt_folded)
+
+                def slot_of(v):
+                    cls = slot.get(v or "desconocida")
+                    return " data-s=%s" % cls if cls else ""
+                rows = "".join("<tr class=v tabindex=0%s><td>%s</td><td>%s</td><td>%s</td>"
+                               "<td>%s</td></tr>"
+                               % (slot_of(v), _esc(v), _date(first).strftime("%d/%m/%Y"),
+                                  "—" if d50 is None else "%d d" % d50,
+                                  "—" if d90 is None else "%d d" % d90)
+                               for v, first, d50, d90 in speed[:10])
+                parts.append("<section><h3>Velocidad de adopción</h3><div class=tablewrap "
+                             "role=region tabindex=0 aria-label='Velocidad de adopción'><table "
+                             "class='installs vt'><tr><th scope=col>Versión</th><th scope=col>Vista "
+                             "por primera vez</th><th scope=col>Hasta el 50 %%</th><th scope=col>"
+                             "Hasta el 90 %%</th></tr>%s</table></div><p class=muted>Días desde "
+                             "que llegó el primer dato de la versión hasta que esa versión o una "
+                             "posterior era la de la mitad (y el 90 %%) de las activas de un día. "
+                             "Mide si la actualización automática funciona.</p></section>" % rows)
+            items = []
+            if stuck:
+                items.append("<p><strong>%d</strong> instalaciones activas en los últimos %d "
+                             "días siguen en una versión anterior a la %s.</p>"
+                             % (len(stuck), STUCK_WINDOW_DAYS, _esc(newest)))
+                items.append("<details class=heatdata><summary>Ver las instalaciones</summary>"
+                             "<div class=tablewrap role=region tabindex=0 aria-label='Atascadas'>"
+                             "<table class='installs vt'><tr><th scope=col>ID</th><th scope=col>"
+                             "Versión</th><th scope=col>Último dato</th></tr>%s</table></div>"
+                             "</details>"
+                             % "".join("<tr><td><code>%s…</code></td><td>%s</td><td>%s</td></tr>"
+                                       % (_esc(i[:12]), _esc(v or "desconocida"),
+                                          _date(d).strftime("%d/%m/%Y"))
+                                       for i, v, d in stuck[:STUCK_LIST_MAX]))
+            else:
+                items.append("<p class=muted>Ninguna instalación activa en los últimos %d días "
+                             "se ha quedado en una versión antigua.</p>" % STUCK_WINDOW_DAYS)
+            if downgrades:
+                items.append("<p><strong>%d</strong> instalaciones han bajado de versión alguna "
+                             "vez (por ejemplo, al reinstalar una antigua).</p>" % len(downgrades))
+                items.append("<details class=heatdata><summary>Ver las instalaciones</summary>"
+                             "<div class=tablewrap role=region tabindex=0 aria-label='Bajadas'>"
+                             "<table class='installs vt'><tr><th scope=col>ID</th><th scope=col>De</th>"
+                             "<th scope=col>A</th><th scope=col>Día</th></tr>%s</table></div>"
+                             "</details>"
+                             % "".join("<tr><td><code>%s…</code></td><td>%s</td><td>%s</td>"
+                                       "<td>%s</td></tr>" % (_esc(i[:12]), _esc(a), _esc(b),
+                                                             _date(d).strftime("%d/%m/%Y"))
+                                       for i, a, b, d in downgrades[:STUCK_LIST_MAX]))
+            parts.append("<section><h3>Instalaciones atrasadas</h3>%s</section>" % "".join(items))
+            if adopt_series:
+                parts.append(values(values_table(
+                    "Reparto por día", ["Día"] + [n for n, _c, _s in adopt_series],
+                    [[_date(day).strftime("%d/%m/%Y")] + [_pct(sh[i]) for _n, _c, sh in adopt_series]
+                     for i, day in enumerate(adopt_days)])))
+            return block("Adopción de versiones", span,
+                         "<div class=adopt>%s</div>" % "".join(parts) + csv_link("adopcion"))
+
+        def health_block():
+            conflicts = hl["conflicts"]
+            top_c = max((100 * c / a for _v, a, c in conflicts if a), default=0) or 1
+            c_rows = hbars([(v, (100 * c / a) if a else 0, top_c,
+                             _dec(100 * c / a) if a else "—", "%d / %d" % (c, a))
+                            for v, a, c in conflicts], wide=True) if conflicts else \
+                "<p class=muted>Sin asientos en el periodo.</p>"
+            def fails(rows):
+                top_f = max((f / s for _n, s, f in rows if s), default=0) or 1
+                return hbars([(n, (f / s) if s else 0, top_f, _dec(f / s, 2) if s else "—",
+                               "%d envíos" % s) for n, s, f in rows], wide=True) if rows else \
+                    "<p class=muted>Sin envíos todavía.</p>"
+            lag_total = sum(n for _l, n in hl["lag_buckets"]) or 1
+            lag_rows = hbars([(label, n, lag_total, "%d" % n, _pct(n / lag_total))
+                              for label, n in hl["lag_buckets"]])
+            median = hl["lag_median"]
+            if median is None:
+                med = "sin lotes en el periodo"
+            elif median < 3600:
+                med = "%d min" % (median // 60)
+            elif median < 86400:
+                med = "%s h" % _num(round(median / 3600, 1))
+            else:
+                med = "%s días" % _num(round(median / 86400, 1))
+            body = ("<div class=split><section><h3>Conflictos al guardar</h3>%s<p class=muted>"
+                    "Conflictos (409) por cada 100 asientos creados, por versión, en el "
+                    "periodo. Suelen venir de dos pestañas o dispositivos a la vez.</p>"
+                    "</section><section><h3>Retraso de entrega</h3>%s<p class=muted>Lotes del "
+                    "periodo según el tiempo entre el fin de su hora y su llegada; mediana: "
+                    "%s. Un retraso alto delata colas atascadas en las apps.</p></section></div>"
+                    "<div class=split><section><h3>Fallos de envío por versión</h3>%s</section>"
+                    "<section><h3>Fallos de envío por plataforma</h3>%s</section></div>"
+                    "<p class=muted>Fallos medios por envío, acumulados desde el primer envío "
+                    "de cada instalación (la app solo comunica los totales). En total: %s "
+                    "fallos medios por envío · %d envíos, %d fallos.</p>"
+                    % (c_rows, lag_rows, med, fails(hl["fails_version"]),
+                       fails(hl["fails_platform"]), _dec(mean, 2), sends, fails_total))
+            return block("Salud", span, body)
+
+        def section(title, pairs, key, raw=False):
+            if not pairs:
+                if raw:
+                    return "<p class=muted>Sin datos en el periodo.</p>"
+                return block(title, "sin datos",
+                             "<p class=muted>Sin datos en el periodo.</p>")
             mode, direction = _sort_state(query, key, _RANK_SORTS,
                                           ("count", "desc"))
             ordered = _sorted_pairs(pairs, mode, direction)
@@ -1349,7 +2438,7 @@ class Handler(BaseHTTPRequestHandler):
             colors = {lab: "so" for lab, _ in pairs}
             colors.update({lab: cls for lab, _, cls in pie_slices(pairs)})
             rows = "".join(
-                "<div class=row data-s=%s><span class=name>%s</span>"
+                "<div class=row data-s=%s tabindex=0><span class=name>%s</span>"
                 "<span class=bar><i class=%s style='width:%.1f%%'></i></span>"
                 "<span class=num>%d</span><span class=pct muted>%.1f%%</span></div>"
                 % (colors[lab], _esc(lab), colors[lab], 100 * v / top, v,
@@ -1358,10 +2447,14 @@ class Handler(BaseHTTPRequestHandler):
             nav = sort_nav(key, _RANK_SORTS, title,
                            {"name": "Nombre", "count": "Total",
                             "pct": "Porcentaje"}, ("count", "desc"))
+            inner = ("%s<div class=cols><div>%s</div>"
+                     "<div class=ranking>%s</div></div>"
+                     % (nav, pie_svg(pairs, 200), rows))
+            if raw:
+                return inner
             return block(title, "%d entradas" % len(pairs),
-                         "%s<div class=cols><div>%s</div>"
-                         "<div class=ranking>%s</div></div>"
-                         % (nav, pie_svg(pairs, 200), rows))
+                         inner + csv_link({"sort_version": "versiones",
+                                           "sort_platform": "plataformas"}.get(key, "funciones")))
 
         def ident_section():
             if not ident_total:
@@ -1369,11 +2462,7 @@ class Handler(BaseHTTPRequestHandler):
             mode, direction = _sort_state(query, "sort_install", _INSTALL_SORTS,
                                           ("recent", "desc"))
             def when(ts):
-                if not ts:
-                    return "—"
-                return ("<time datetime='%s'>%s</time>"
-                        % (time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(ts)),
-                           time.strftime("%d/%m/%Y %H:%M", time.localtime(ts))))
+                return _ago(ts, now_ts)
 
             def action(iid, act, label):
                 return ("<form method=post action='/api/sink-identity'>%s"
@@ -1418,9 +2507,10 @@ class Handler(BaseHTTPRequestHandler):
                          "%s%s"
                          "<p class=muted>Solo las aceptadas cuentan en las "
                          "estadísticas. Lo pendiente se queda en la app emisora "
-                         "sin perderse. Fechas en la hora local de este equipo; "
-                         "la plataforma es la del último envío.%s</p>"
-                         % (nav, table, more))
+                         "sin perderse. La fecha exacta, en la hora local de "
+                         "este equipo, aparece al pasar el ratón; la plataforma "
+                         "es la del último envío.%s</p>"
+                         % (nav, table, more), anchor="instalaciones")
 
         def backup_section():
             banner = ""
@@ -1466,6 +2556,9 @@ class Handler(BaseHTTPRequestHandler):
         # Como en la web de documentación: el icono es el del tema actual y el
         # nombre accesible dice a cuál se cambia.
         theme_label = "Cambiar a tema %s" % other
+        pending_chip = ("<a class='chip warn' href='#instalaciones'>%s %d %s</a>\n"
+                        % (icon("bell"), pending,
+                           "pendiente" if pending == 1 else "pendientes")) if pending else ""
         html = ("""<!doctype html><html lang=es data-tema=%s><head><meta charset=utf-8>
 <meta name=viewport content='width=device-width,initial-scale=1'>
 <meta name=color-scheme content='%s'>
@@ -1479,7 +2572,56 @@ font-family:system-ui,-apple-system,sans-serif;margin:0}
 .wrap{max-width:960px;margin:auto;padding:0 1.5em}
 /* Dos bandas a todo el ancho, como la web de documentación: la barra con la
    marca y los enlaces, y la franja con los dos resplandores. */
-header.topbar{border-bottom:1px solid var(--line);background:var(--bg)}
+header.topbar{border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--bg) 90%%,transparent);position:sticky;top:0;z-index:10;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+a.chip.warn{gap:.4em;border-color:var(--red);color:var(--text)}
+a.chip[aria-current=true]{border-color:var(--accent);color:var(--accent);background:var(--panel2)}
+.herohead{display:flex;align-items:center;gap:1em;flex-wrap:wrap;justify-content:space-between;margin:.5em 0 .2em}
+.herohead h1{margin:0!important}
+nav.periods{display:flex;gap:.4em;flex-wrap:wrap}
+p.span{margin:.2em 0 1em;font-size:.85em}
+.card .delta{margin-top:.45em;font-size:.78em}
+.card .delta.up{color:var(--green)}.card .delta.down{color:var(--red)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.7em;margin:1em 0 .6em}
+.tiles>div{background:var(--panel2);border-radius:10px;padding:.7em .8em}
+.tiles p{margin:0;color:var(--muted);font-size:.8em}
+.tiles p.val{color:var(--text);font-size:1.35em;font-weight:bold;margin-bottom:.15em}
+.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.4em;margin-bottom:.8em}
+.split h3,.body section>h3{font-size:.95em;margin:.4em 0 .6em}
+figure.chartfig{margin:0 0 1.2em}
+figure.chartfig figcaption{font-size:.85em;color:var(--muted);margin-bottom:.3em}
+.chartscroll{overflow-x:auto}
+svg.chart{display:block;width:100%%;min-width:540px;height:auto;overflow:visible}
+svg.chart .grid{stroke:var(--line);stroke-width:1}
+svg.chart text.axis{fill:var(--muted);font-size:11px;font-family:inherit}
+svg.chart .line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
+svg.chart .area{fill:var(--accent);opacity:.14}
+svg.chart .barv{fill:var(--accent)}
+svg.chart .band{stroke:var(--panel);stroke-width:1}
+svg.chart .hit{fill:transparent}
+svg.chart .hit:hover{fill:var(--text);opacity:.08}
+svg.chart .band,ul.hlegend li,tr.v{transition:opacity .12s}
+@media (prefers-reduced-motion:reduce){svg.chart .band,ul.hlegend li,tr.v{transition:none}}
+ul.hlegend li{padding:.1em .35em;border-radius:4px}
+tr.v:focus{outline:none}
+tr.v:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+ul.hlegend{display:flex;flex-wrap:wrap;gap:.3em 1em;list-style:none;padding:0;margin:.5em 0 0;font-size:.82em;color:var(--muted)}
+ul.hlegend strong{color:var(--text)}
+.bar i.acc{background:var(--accent)}
+table.cohort{border-collapse:collapse;font-size:.82em;width:100%%}
+table.cohort th,table.cohort td{padding:.35em .45em;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+table.cohort th[scope=row],table.cohort tr:first-child th:first-child{text-align:left}
+table.cohort th{color:var(--muted);font-weight:600}
+table.cohort td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:.35em;vertical-align:-1px}
+table.cohort td.na{color:var(--muted)}
+a.btn.csv{margin-top:.6em;font-size:.8em}
+html[aria-busy=true] main,html[aria-busy=true] section.hero{opacity:.6;transition:opacity .15s .1s}
+@media (prefers-reduced-motion:reduce){html[aria-busy=true] main,html[aria-busy=true] section.hero{transition:none}}
+details.block .body p.muted{font-size:.85em}
+.row.wide{grid-template-columns:170px 1fr 52px 96px}
+.split .row{grid-template-columns:minmax(0,1.1fr) minmax(60px,1fr) 44px 56px}
+.split .row.wide{grid-template-columns:minmax(0,1fr) minmax(60px,1fr) 44px 86px}
+table.cohort tr.small td,table.cohort tr.small th{opacity:.55}
+@media (max-width:560px){.split .row,.split .row.wide,.row.wide{grid-template-columns:minmax(0,1fr) auto auto}}
 header.topbar .wrap{display:flex;align-items:center;gap:.8em 1em;flex-wrap:wrap;min-height:68px;padding-top:.6em;padding-bottom:.6em}
 .brand{display:flex;align-items:center;gap:.7em;font-weight:600;font-size:1.1em}
 .brand img{width:40px;height:40px;display:block;border-radius:10px}
@@ -1533,7 +2675,8 @@ form.importform{display:block;margin-top:1em}
 .importform label{display:block;margin:.6em 0;color:var(--muted);font-size:.85em}
 .importform input[type=file],.importform textarea{display:block;width:100%%;margin-top:.35em;background:var(--panel2);color:var(--text);border:1px solid var(--control);border-radius:8px;padding:.5em;font:inherit}
 .row{display:grid;grid-template-columns:170px 1fr 52px 56px;gap:.6em;align-items:center;padding:.28em .4em;margin:0 -.4em;border-radius:6px;font-size:.88em}
-.row:hover{background:var(--panel2);box-shadow:inset 3px 0 0 var(--accent)}
+.row:hover,.row[tabindex]:focus{background:var(--panel2);box-shadow:inset 3px 0 0 var(--accent);outline:none}
+.row[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 svg.pie path,svg.pie circle,.cols li,.row{transition:opacity .15s}
 @media (prefers-reduced-motion:reduce){svg.pie path,svg.pie circle,.cols li,.row{transition:none}}
 .row .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1585,45 +2728,33 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
 <div class=brand><img src='%s' alt=''><span>NeverRed</span></div>
 <nav aria-label='Enlaces'><a class=chip href='%s' target=_blank rel='noopener noreferrer'>GitHub<span class=sr> (se abre en otra pestaña)</span></a>
 <a class=chip href='%s' target=_blank rel='noopener noreferrer'>Documentación<span class=sr> (se abre en otra pestaña)</span></a>
-<a class='chip icon' href='%s' aria-label='%s' title='%s'>%s</a></nav></div></header>
+%s<a class='chip icon' href='%s' aria-label='%s' title='%s'>%s</a></nav></div></header>
 <section class=hero><div class=wrap>
 <p class=badge><i aria-hidden=true></i>Solo agregados · actualizado %s</p>
-<h1>Telemetría beta</h1>
-<div class=cards>
-<div class=card><span class=ico>@@I_USERS@@</span><p class=val>%d</p><p>instalaciones totales</p></div>
-<div class=card><span class=ico>@@I_DAY@@</span><p class=val>%d</p><p>pico en un día%s</p></div>
-<div class=card><span class=ico>@@I_HOUR@@</span><p class=val>%d</p><p>pico en una hora%s</p></div>
-<div class=card><span class=ico>@@I_FAIL@@</span><p class=val>%.2f</p><p>fallos medios por envío · %d envíos, %d fallos</p></div>
-</div></div></section>
+<div class=herohead><h1>Telemetría beta</h1>%s</div>
+<p class='muted span'>Periodo: %s, %s (UTC)</p>
+<div class=cards>%s</div></div></section>
 <main class=wrap>
-%s%s%s%s%s%s
+%s%s%s%s%s%s%s%s%s%s
 <footer>NeverRed · panel v%s · la telemetría beta solo contiene conteos por (instalación, día, hora, evento). Sin importes, textos ni identificadores.</footer>
-</main></body></html>""" % (
+</main><p class=sr id=nr-live aria-live=polite></p></body></html>""" % (
             theme, "dark" if theme == "oscuro" else "light", APP_ICON_URI,
-            THEME_DARK, THEME_LIGHT, PIE_HOVER_CSS,
-            APP_ICON_URI, REPO_URL, DOCS_URL, _esc(theme_href),
+            THEME_DARK, THEME_LIGHT, PIE_HOVER_CSS + "\n" + ADOPT_HOVER_CSS,
+            APP_ICON_URI, REPO_URL, DOCS_URL, pending_chip, _esc(theme_href),
             theme_label, theme_label, icon("moon" if theme == "oscuro" else "sun"),
-            now_s,
-            users,
-            peak_day[1] if peak_day else 0,
-            " · %s" % _esc(peak_day[0]) if peak_day else "",
-            peak_hour[2] if peak_hour else 0,
-            " · %s %sh" % (_esc(peak_hour[0]), _esc(peak_hour[1])) if peak_hour else "",
-            mean, sends, fails,
-            section("Funciones más empleadas",
-                    [(r[0], r[1]) for r in by_event], "sort_event"),
-            block("Uso por día del mes y por hora (UTC)", "acumulado",
-                  activity_section_body(days, hours)),
+            now_s, period_nav(), _esc(period_label.lower() if period != "todo"
+                                      else "todo el historial"), _esc(span),
+            kpi_cards(),
+            activity_block(), retention_block(), feature_section(),
+            block("Cuándo se usa (UTC)", "todo el historial",
+                  activity_section_body(days, hours, weekdays, peak_day, peak_hour)),
+            versions_block(),
             section("Versiones", [(r[0] or "?", r[1]) for r in by_version],
                     "sort_version"),
             section("Plataformas", [(r[0], r[1]) for r in by_platform],
                     "sort_platform"),
-            ident_section(), backup_section(), PANEL_VERSION))
-        # Los iconos se insertan después del formateo: sus atributos no llevan
-        # %, pero así la plantilla no depende de ello.
-        for mark, name in (("@@I_USERS@@", "users"), ("@@I_DAY@@", "calendar"),
-                           ("@@I_HOUR@@", "clock"), ("@@I_FAIL@@", "alert")):
-            html = html.replace(mark, icon(name), 1)
+            health_block(), ident_section(), backup_section(), PANEL_VERSION))
+        html = html.replace("</body></html>", PANEL_SCRIPT + "</body></html>", 1)
         return html.encode("utf-8")
 
     def _export(self):
@@ -1644,6 +2775,35 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
         self.end_headers()
         self.wfile.write(body)
 
+    def _csv(self):
+        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        table = str((query.get("tabla") or [""])[0])
+        if table not in CSV_TABLES:
+            return self._json(400, {"error": "Tabla desconocida."})
+        period = period_of(query)
+        con = db()
+        try:
+            start, end, _prev = period_bounds(con, period, _today())
+            rows = csv_rows(con, table, start, end)
+        finally:
+            con.close()
+        buf = io.StringIO()
+        writer = csv.writer(buf, lineterminator="\r\n")
+        for row in rows:
+            writer.writerow([csv_safe(c) for c in row])
+        # BOM: así Excel reconoce UTF-8 al abrirlo con doble clic.
+        body = ("\ufeff" + buf.getvalue()).encode("utf-8")
+        name = "neverred-sink-%s-%s-%s.csv" % (table, period, end.isoformat())
+        self.send_response(200)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Disposition", "attachment; filename=\"%s\"" % name)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+        return None
+
     def do_GET(self):
         path = urlparse(self.path).path
         if not self._loopback_host() or not _tc.is_loopback_addr(self.client_address[0]):
@@ -1654,6 +2814,11 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
             if not self._misma_origen():
                 return self._json(403, {"error": "Solicitud cruzada rechazada."})
             return self._export()
+        if path == "/api/sink-csv":
+            # Mismas defensas que la copia: loopback (arriba) y mismo origen.
+            if not self._misma_origen():
+                return self._json(403, {"error": "Solicitud cruzada rechazada."})
+            return self._csv()
         if path == "/api/sink-summary":
             con = db()
             rows = con.execute(

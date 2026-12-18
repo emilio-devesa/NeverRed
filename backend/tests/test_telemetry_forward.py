@@ -147,7 +147,7 @@ class ForwardCase(unittest.TestCase):
         with urllib.request.urlopen(
                 "http://127.0.0.1:%d/" % self.port) as r:
             html = r.read().decode()
-        for needle in ("instalaciones totales", "pico en un día", "pico en una hora",
+        for needle in ("instalaciones activas", "pico en un día", "pico en una hora",
                        "fallos medios por envío", "Funciones más empleadas",
                        "Versiones", "Plataformas", "<svg"):
             self.assertIn(needle, html)
@@ -217,8 +217,11 @@ class ForwardCase(unittest.TestCase):
             con.commit()
 
             def rows_for(query):
+                # Las fechas de prueba (2099) quedan fuera de los 30 días por
+                # defecto: el orden se comprueba con todo el historial.
+                sep = "&" if query else "?"
                 with urllib.request.urlopen(
-                        "http://127.0.0.1:%d/%s" % (self.port, query)) as r:
+                        "http://127.0.0.1:%d/%s%speriodo=todo" % (self.port, query, sep)) as r:
                     html = r.read().decode()
                 block = html[html.index("<h2>Versiones</h2>"):]
                 block = block[:block.index("</details>")]

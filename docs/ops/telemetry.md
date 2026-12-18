@@ -78,20 +78,82 @@ creciente.
 python3 backend/telemetry_sink.py --host 127.0.0.1 --port 8140
 ```
 
-El dashboard muestra totales, picos por día/hora, uso por día del mes y por
-hora, funciones, versiones, plataformas, fallos medios e instalaciones
-pendientes/aprobadas/vetadas.
+Todas las métricas salen de lo que la app ya envía: por instalación, día y hora
+UTC, el recuento de cada evento con la versión y la plataforma, la hora de
+llegada de cada lote y los envíos y fallos acumulados. Nada pide cambios en la
+app ni en el contrato. Las fichas van ordenadas por utilidad:
 
-La ficha «Uso por día del mes y por hora (UTC)» (desde el panel 2.12.0, después
-de «Funciones más empleadas») dibuja cuadros de gris a verde, como el gráfico de
-contribuciones de GitHub. Tiene dos columnas, instalaciones activas y eventos;
-en cada una, el mes en dos filas (del 1 al 15 y del 16 al 31) y debajo las 24
-horas en 12 × 2. Usa solo lo que ya se recibe (fecha y hora UTC de cada agregado),
-así que incluye el historial y la app no envía nada nuevo.
+- **Cabecera**: selector de periodo (7, 30 o 90 días, o todo; 30 por defecto,
+  con enlaces GET `?periodo=`, que conservan el resto de la URL) y cuatro
+  cifras con su variación frente al periodo anterior de la misma longitud:
+  instalaciones activas, nuevas (primer dato en el periodo), fidelidad (media
+  de activas al día ÷ activas del periodo) y eventos por instalación activa.
+  Si hay instalaciones pendientes, la barra superior lo avisa y enlaza a su
+  tabla.
+- **Actividad** (periodo): línea de instalaciones activas por día y barras de
+  altas por semana. Cuenta también las que llevan más de 30 días sin datos;
+  no se distingue si dejaron la app o retiraron el consentimiento.
+- **Retención** (todo el historial): cohortes por semana de alta, con el
+  porcentaje de cada una que siguió enviando datos 0 a 7 semanas después, y
+  el embudo enviar datos → abrir el diario → crear un asiento → asientos en
+  2 días o más → exportar una copia, con la mediana de días hasta el primer
+  asiento. Las cohortes de menos de 5 instalaciones salen atenuadas y con *.
+  La demo no se puede separar: sus asientos cuentan como los demás.
+- **Funciones más empleadas** (periodo): por eventos (la tarta de siempre) o
+  por alcance (`?medida=alcance`: porcentaje de activas que usaron cada
+  función), y cuatro indicadores: aperturas por día activo, vistas por
+  apertura, asientos borrados por cada 100 creados y activas que exportaron
+  una copia.
+- **Cuándo se usa (UTC)** (todo el historial): día del mes, día de la semana y
+  hora, más el pico en un día y en una hora.
+- **Adopción de versiones** (periodo): áreas apiladas con el reparto diario
+  de las activas por versión (siete más recientes y «Otras»; cada instalación
+  cuenta una vez al día, con su versión más alta), días hasta que una versión
+  (o una posterior) llega al 50 % y al 90 % de las activas de un día, las
+  instalaciones activas en los últimos 14 días que siguen en una versión
+  anterior a la más reciente y las que bajaron de versión alguna vez.
+- **Versiones** y **Plataformas** (periodo): las tartas de eventos.
+- **Salud**: conflictos (409) por cada 100 asientos por versión y retraso de
+  entrega de los lotes (del fin de su hora a su llegada) en el periodo, y
+  fallos medios por envío por versión y por plataforma, acumulados porque la
+  app solo comunica los totales. El retraso usa la hora de llegada guardada,
+  que un reenvío actualiza; los lotes importados sin ella no cuentan.
+
+Cada gráfico tiene su tabla en «Ver los valores» y el valor de cada día al
+pasar el ratón. En «Adopción de versiones», pasar el ratón por una franja (o su
+leyenda) resalta su versión en la leyenda y en «Velocidad de adopción» (todas
+las agrupadas, si es «Otras») y oscurece el resto; pasar por una fila de la
+tabla, o enfocarla con Tab, resalta esa fila y su franja. Es CSS (`:has()`),
+como en las tartas.
+
+Los clics en el periodo, el orden, la medida y el tema no recargan la página:
+un pequeño script del propio panel pide la página nueva y sustituye la barra de
+enlaces, la cabecera y el contenido, conservando la posición, las fichas
+plegadas y el foco, y la URL cambia igual (Atrás y Adelante funcionan). Es una
+mejora por encima: los enlaces son normales y, sin JavaScript o si algo falla,
+el clic recarga la página como antes. Las descargas, los enlaces externos y los
+formularios (aceptar, expulsar, importar) no pasan por él. Los de actividad, funciones, versiones,
+plataformas y adopción se descargan en CSV (`/api/sink-csv?tabla=…&periodo=…`,
+solo en loopback y desde el propio panel, como la copia; UTF-8 con BOM y sin
+celdas que una hoja de cálculo ejecute como fórmula). En las tartas, las filas
+de la lista también se recorren con el teclado (Tab) y el foco resalta igual
+que el ratón. Las fechas de la tabla de instalaciones son relativas («hace
+5 min»), con la exacta al pasar el ratón, y la barra superior queda fija al
+desplazarse.
+
+Límite común: en el modo servidor o Docker, todas las cuentas de un servidor
+son una sola instalación.
+
+La ficha «Cuándo se usa (UTC)» dibuja cuadros de gris a verde, como el gráfico
+de contribuciones de GitHub. Tiene dos columnas, instalaciones activas y
+eventos; en cada una, el mes en dos filas (del 1 al 15 y del 16 al 31), la
+semana de lunes a domingo y las 24 horas en 12 × 2. Usa solo lo que ya se
+recibe (fecha y hora UTC de cada agregado), así que incluye el historial y la
+app no envía nada nuevo.
 
 - Es acumulado, desde el primer día con datos hasta el último.
 - Una instalación activa cuenta una vez por día (u hora) en que usó la app.
-- Cada día del mes es la media de las veces que existió en ese periodo: el 31
+- Cada día del mes (y de la semana) es la media de las veces que existió en ese periodo: el 31
   solo está en siete meses y el 29 de febrero, en los bisiestos. Un día que no
   existió en el periodo sale con borde discontinuo, distinto de «sin uso».
 - Niveles: gris sin actividad; cuatro verdes por cuartiles de los valores no

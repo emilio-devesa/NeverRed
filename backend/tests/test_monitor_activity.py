@@ -118,14 +118,16 @@ class FichaTest(unittest.TestCase):
     def body(self, rows):
         con = memdb(rows)
         return sink.activity_section_body(sink.month_day_activity(con),
-                                          sink.hour_activity(con))
+                                          sink.hour_activity(con),
+                                          sink.weekday_activity(con))
 
     def test_cuatro_graficos_con_sus_cuadros(self):
         html = self.body([("a" * 16, "2026-10-01", "10", "app_opened", 1),
                           ("b" * 16, "2026-11-30", "21", "app_opened", 3)])
-        self.assertEqual(html.count("<svg class=heatmap"), 4)
-        self.assertEqual(html.count("<rect"), 31 * 2 + 24 * 2)
+        self.assertEqual(html.count("<svg class=heatmap"), 6)
+        self.assertEqual(html.count("<rect"), 31 * 2 + 7 * 2 + 24 * 2)
         for title in ("Día del mes · instalaciones activas", "Día del mes · eventos",
+                      "Día de la semana · instalaciones activas", "Día de la semana · eventos",
                       "Hora del día (UTC) · instalaciones activas",
                       "Hora del día (UTC) · eventos"):
             self.assertIn(title, html)
@@ -140,8 +142,11 @@ class FichaTest(unittest.TestCase):
                          ["<h3>Instalaciones activas", "<h3>Eventos"])
         for group in groups:
             svgs = re.findall(r"<svg.*?</svg>", group)
-            self.assertEqual(len(svgs), 2)  # el mes y, debajo, las horas
-            month, hours = svgs
+            self.assertEqual(len(svgs), 3)  # el mes, la semana y las horas
+            month, week, hours = svgs
+            # Semana: una fila de lunes a domingo.
+            self.assertEqual(week.count("<rect"), 7)
+            self.assertEqual(re.findall(r">([^<]+)</text>", week), ["lun"])
             # Mes: dos filas, del 1 al 15 y del 16 al 31.
             pos = [(int(float(x)), int(float(y))) for x, y in
                    re.findall(r"<rect x=([\d.]+) y=([\d.]+)", month)]
@@ -229,8 +234,11 @@ class TartaTest(unittest.TestCase):
             self.assertEqual(svg.count("<li data-s=%s>" % cls), 1, cls)
         css = sink.PIE_HOVER_CSS
         # Sobre una porción o la leyenda: se oscurecen las demás porciones.
-        self.assertIn(".cols:has([data-s=s3]:hover) svg.pie [data-s]:not([data-s=s3])"
+        self.assertIn(".cols:has([data-s=s3]:hover) svg.pie [data-s]:not([data-s=s3]),"
+                      ".cols:has(.row[data-s=s3]:focus) svg.pie [data-s]:not([data-s=s3])"
                       "{opacity:.25}", css)
+        # Con el teclado (filas enfocables) se resalta igual que con el ratón.
+        self.assertIn(".cols:has(.row:focus) .row:not(:focus){opacity:.4}", css)
         # Las filas solo se resaltan desde la tarta o la leyenda; la fila bajo el
         # ratón se resalta por sí misma (.row:hover), no sus compañeras de «Otros».
         self.assertIn(".cols:has(svg.pie [data-s=so]:hover,li[data-s=so]:hover)"
@@ -240,6 +248,7 @@ class TartaTest(unittest.TestCase):
         # una porción, las filas de otras porciones; desde una fila, todas las
         # demás filas (también las de «Otros»).
         self.assertIn(".cols:has([data-s=s3]:hover) li[data-s]:not([data-s=s3]),"
+                      ".cols:has(.row[data-s=s3]:focus) li[data-s]:not([data-s=s3]),"
                       ".cols:has(svg.pie [data-s=s3]:hover,li[data-s=s3]:hover)"
                       " .row:not([data-s=s3]){opacity:.4}", css)
         self.assertIn(".cols:has(.row:hover) .row:not(:hover){opacity:.4}", css)
@@ -310,7 +319,8 @@ class PanelTest(unittest.TestCase):
                       " target=_blank rel='noopener noreferrer'>GitHub", head)
         self.assertIn("<a class=chip href='https://emilio-devesa.github.io/NeverRed/'"
                       " target=_blank rel='noopener noreferrer'>Documentación", head)
-        self.assertNotIn("<script", html)
+        # Solo el script de navegación del panel (la cabecera funciona sin él).
+        self.assertNotIn("<script", html.replace(sink.PANEL_SCRIPT, ""))
         self.assertEqual(head.count("(se abre en otra pestaña)"), 2)
         # Los números de las tarjetas no son encabezados (h1 → h2 sin saltos).
         levels = [int(n) for n in re.findall(r"<h([1-6])[ >]", html)]
@@ -331,8 +341,11 @@ class PanelTest(unittest.TestCase):
         self.assertNotIn("@@I_", html)
         cards = re.findall(r"<div class=card><span class=ico>(<svg [^>]*>)", hero)
         self.assertEqual(cards, ["<svg viewBox='0 0 24 24' aria-hidden=true focusable=false>"] * 4)
-        for name in ("users", "calendar", "clock", "alert"):
+        for name in ("users", "userplus", "repeat", "pulse"):
             self.assertIn(sink.icon(name), hero)
+        # Selector de periodo: 30 días por defecto, como enlaces GET.
+        self.assertIn("<a class=chip href='/?periodo=30' aria-current=true>30 días</a>", hero)
+        self.assertIn("<a class=chip href='/?periodo=todo'>Todo</a>", hero)
 
     def test_tema_oscuro_por_defecto_y_boton_al_claro(self):
         _, _, html = self.get("/?sort_event=name:asc")
@@ -357,6 +370,90 @@ class PanelTest(unittest.TestCase):
         # Los dos temas definen los cinco tonos del gráfico de uso.
         for n in range(5):
             self.assertEqual(html.count("--h%d:" % n), 2)
+
+    def test_aviso_de_pendientes_enlaza_a_la_tabla(self):
+        con = sink.db()
+        con.execute("INSERT OR REPLACE INTO sink_identities (install_id, pubkey, status,"
+                    " first_seen, updated_at) VALUES (?,?,?,?,?)",
+                    ("aviso-pend-0001", "ssh-ed25519 " + "A" * 68, "pending", 1, 5))
+        con.commit()
+        try:
+            _, _, html = self.get("/")
+            head = html[html.index("<header class=topbar>"):html.index("</header>")]
+            self.assertRegex(head, r"<a class='chip warn' href='#instalaciones'><svg[^>]*>.*?"
+                                   r"</svg> \d+ pendientes?</a>")
+            self.assertIn("<details class=block open id=instalaciones>", html)
+        finally:
+            con.execute("DELETE FROM sink_identities WHERE install_id = 'aviso-pend-0001'")
+            con.commit()
+            con.close()
+
+    def test_periodo_en_los_enlaces_y_valor_invalido(self):
+        con = sink.db()
+        con.execute("INSERT OR REPLACE INTO sink_batches (install_id, day, hour, event, count,"
+                    " version, platform, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+                    ("periodo-000001", sink._today().isoformat(), "10", "app_opened", 1,
+                     "2.12.0", "macOS", 1))
+        con.commit()
+        self.addCleanup(con.close)
+        self.addCleanup(con.commit)
+        self.addCleanup(con.execute, "DELETE FROM sink_batches WHERE install_id = 'periodo-000001'")
+        _, _, html = self.get("/?sort_event=name:asc&periodo=7")
+        self.assertIn("<a class=chip href='/?sort_event=name%3Aasc&amp;periodo=7'"
+                      " aria-current=true>7 días</a>", html)
+        # El orden de las listas conserva el periodo.
+        self.assertIn("/?sort_event=count%3Adesc&amp;periodo=7", html)
+        _, _, html = self.get("/?periodo=365")
+        self.assertIn("aria-current=true>30 días</a>", html)
+        self.assertNotIn("365", html[html.index("<section class=hero>"):
+                                     html.index("</section>")])
+
+    def test_navegacion_sin_recarga_es_una_mejora(self):
+        _, _, html = self.get("/")
+        # Un solo script, al final, y los enlaces siguen siendo enlaces normales.
+        self.assertEqual(html.count("<script>"), 1)
+        self.assertTrue(html.endswith(sink.PANEL_SCRIPT + "</body></html>"))
+        self.assertIn("<p class=sr id=nr-live aria-live=polite></p>", html)
+        self.assertIn("<a class=chip href='/?periodo=7'>7 días</a>", html)
+        # Solo enlaces del panel: ni descargas ni otras pestañas ni formularios.
+        self.assertIn("u.pathname !== '/'", sink.PANEL_SCRIPT)
+        self.assertIn("a.target", sink.PANEL_SCRIPT)
+        self.assertNotIn("submit", sink.PANEL_SCRIPT)
+
+    def test_descarga_csv(self):
+        con = sink.db()
+        today = sink._today().isoformat()
+        con.execute("INSERT OR REPLACE INTO sink_batches (install_id, day, hour, event, count,"
+                    " version, platform, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+                    ("csv-0000000001", today, "10", "app_opened", 2, "=1+1", "macOS", 1))
+        con.commit()
+        try:
+            import http.client
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            c.request("GET", "/api/sink-csv?tabla=versiones&periodo=7")
+            res = c.getresponse()
+            body = res.read().decode("utf-8")
+            self.assertEqual(res.status, 200)
+            self.assertTrue(res.getheader("Content-Type").startswith("text/csv"))
+            self.assertIn("attachment;", res.getheader("Content-Disposition"))
+            self.assertTrue(body.startswith("\ufeffversion,eventos,instalaciones\r\n"))
+            # Una versión con aspecto de fórmula no se ejecuta en la hoja.
+            self.assertIn("'=1+1,2,1", body)
+            c.request("GET", "/api/sink-csv?tabla=otra")
+            res = c.getresponse()
+            res.read()
+            self.assertEqual(res.status, 400)
+            # Desde otra web: rechazado, como la copia de seguridad.
+            c.request("GET", "/api/sink-csv?tabla=actividad",
+                      headers={"Origin": "https://evil.example"})
+            res = c.getresponse()
+            res.read()
+            self.assertEqual(res.status, 403)
+            c.close()
+        finally:
+            con.execute("DELETE FROM sink_batches WHERE install_id = 'csv-0000000001'")
+            con.commit()
+            con.close()
 
     def installs_row(self, html, iid):
         table = html[html.index("<table class=installs>"):]
@@ -393,13 +490,14 @@ class PanelTest(unittest.TestCase):
                       "<th scope=col>Último envío</th>", html)
 
         def stamp(ts):
-            return ("<time datetime='%s'>%s</time>"
-                    % (time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(ts)),
-                       time.strftime("%d/%m/%Y %H:%M", time.localtime(ts))))
+            # Fecha relativa, con la exacta (hora local) al pasar el ratón. El
+            # texto relativo se quita para no depender del reloj al comparar.
+            return re.sub(r">[^<]*</time>", "></time>", sink._ago(ts, time.time()))
 
         row = self.installs_row(html, approved)
-        self.assertEqual(re.findall(r"<td[^>]*>(.*?)</td>", row)[:4],
-                         ["aceptada", stamp(accepted_at), "macOS", stamp(sent_at)])
+        cells = [re.sub(r">[^<]*</time>", "></time>", c)
+                 for c in re.findall(r"<td[^>]*>(.*?)</td>", row)[:4]]
+        self.assertEqual(cells, ["aceptada", stamp(accepted_at), "macOS", stamp(sent_at)])
         self.assertIn("<button aria-label='Expulsar la instalación %s'>Expulsar</button>"
                       % approved, row)
 
@@ -436,14 +534,18 @@ class PanelTest(unittest.TestCase):
         con.close()
         with urllib.request.urlopen("http://127.0.0.1:%d/" % self.port) as r:
             html = r.read().decode()
-        self.assertIn("<h2>Uso por día del mes y por hora (UTC)</h2>", html)
-        self.assertEqual(html.count("<svg class=heatmap"), 4)
+        self.assertIn("<h2>Cuándo se usa (UTC)</h2>", html)
+        self.assertEqual(html.count("<svg class=heatmap"), 6)
         self.assertIn("Más uso: día 31", html)
         self.assertIn("panel v2.12.0", html)
-        # La ficha va justo después de «Funciones más empleadas».
-        titles = re.findall(r"<h2>([^<]+)</h2>", html)
-        self.assertEqual(titles[:2], ["Funciones más empleadas",
-                                      "Uso por día del mes y por hora (UTC)"])
+        # Orden por utilidad: evolución, retención, qué se usa, cuándo,
+        # versiones, salud y, al final, la gestión.
+        titles = re.findall(r"<h2>([^<(]+)", html)
+        # (Sin identidades en esta base, la ficha de instalaciones no sale.)
+        self.assertEqual([t.strip() for t in titles],
+                         ["Actividad", "Retención", "Funciones más empleadas",
+                          "Cuándo se usa", "Adopción de versiones", "Versiones",
+                          "Plataformas", "Salud", "Copia de seguridad"])
 
 
 if __name__ == "__main__":
