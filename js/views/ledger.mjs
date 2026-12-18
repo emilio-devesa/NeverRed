@@ -77,7 +77,7 @@ export function createLedgerView(ctx) {
     document.getElementById('mayorNext').addEventListener('click', () => { mayorMonth = NR.addMonths(mayorMonth, 1); render(); });
     document.getElementById('mayorToday').addEventListener('click', () => { mayorMonth = NR.currentMonth(); render(); });
     document.getElementById('mayorAccount').addEventListener('change', render);
-    document.getElementById('mayorSearch').addEventListener('input', render);
+    document.getElementById('mayorSearch').addEventListener('input', () => { ctx.trackOnce('filtro_usado'); render(); });
     document.getElementById('mayorTable').addEventListener('click', ev => {
       if (ev.target.id === 'btnMayorMore') { shown += PAGE; render(); }
     });

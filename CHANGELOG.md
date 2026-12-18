@@ -1,5 +1,32 @@
 # NeverRed — Historial de cambios
 
+## v2.13.0 — Telemetría ampliada, con nuevo consentimiento
+No cambia la contabilidad ni el formato de los datos y las exportaciones.
+
+- **Telemetría ampliada:** con tu permiso, además de qué funciones se usan, se
+  registran como recuentos:
+  - los errores al guardar o importar, solo su tipo;
+  - lo que tardan la carga y el guardado, por tramos;
+  - la primera vez que una cuenta crea una cuenta contable o un asiento,
+    exporta una copia o completa la bienvenida;
+  - el uso de los simuladores, el mercado, los filtros, el balance en CSV, el
+    archivo de cuentas y las plantillas recurrentes;
+  - el modo de instalación, la versión principal del sistema, cuántas cuentas
+    abren la app cada día y el tamaño del libro por tramos (hasta 100, hasta
+    1000 o más asientos).
+  Nunca importes, textos, nombres, correos ni mensajes de error. Los asientos
+  de la demo se cuentan también aparte.
+- **Nuevo consentimiento:** el texto cambia (`CONSENT_NOTICE` 2). Quien había
+  aceptado vuelve a ver la pregunta y, hasta que responda, no se registra ni
+  se envía nada suyo.
+- **Receptor:** un monitor anterior rechaza el lote entero si trae un evento
+  que no conoce, así que **hay que actualizar el monitor antes que la app**.
+  El monitor nuevo descarta esos eventos sin rechazar el lote.
+- **API:** `POST /api/telemetry` responde 400 si el navegador envía un evento
+  que solo pone el servidor (modo, sistema, libro, cuentas activas).
+- **Base de datos:** tabla nueva `telemetry_milestones` (se crea sola al
+  arrancar; se borra con la cuenta y al retirar el consentimiento).
+
 ## v2.12.0 — «Borrar todo» con red, copias automáticas y cambio de nombre
 No cambia la contabilidad ni el formato de los datos y las exportaciones.
 Resuelve los hallazgos de la auditoría de la 2.11.0.

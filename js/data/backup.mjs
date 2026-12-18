@@ -71,6 +71,7 @@ export function createBackup(ctx) {
     a.href = URL.createObjectURL(blob); a.download = `neverred-${ctx.todayISO()}.json`; a.click();
     URL.revokeObjectURL(a.href);
     ctx.track('export_json');
+    if (!ctx.isDemo) ctx.track('hito_primera_copia');
     logExport();
   }
 
@@ -162,6 +163,7 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
     let next;
     try { next = readImport(text, notes); }
     catch (e) {
+      ctx.track('import_rechazado');
       await tell('Archivo no válido. ' + e.message + '\n\nTus datos no han cambiado.');
       return;
     }
@@ -182,6 +184,7 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
     // Tras un 401 no hay usuario: no se repone ni se pinta nada (S-18).
     if (ctx.currentUser !== user) { await tell(SESSION_HELP); return; }
     if (res.kind === 'rejected') {
+      ctx.track('import_rechazado');
       await tell('El servidor no ha aceptado la copia: ' + (res.error || `error ${res.status}`) + '\n\nTus datos no han cambiado.');
       return;
     }
@@ -221,6 +224,7 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
       a.download = `neverred-balance-${ctx.todayISO()}.csv`; a.click();
       URL.revokeObjectURL(a.href);
+      ctx.track('informe_exportado_csv');
     });
     document.getElementById('btnWipe').addEventListener('click', async () => {
       if (!await ctx.showConfirm('¿Borrar TODOS los datos de NeverRed? El historial de versiones se vaciará y solo quedará una copia de lo que borras, que podrás restaurar desde «Historial de versiones».', { title: 'Borrar todo', ok: 'Borrar todo' })) return;

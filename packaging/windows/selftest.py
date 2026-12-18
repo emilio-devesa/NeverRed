@@ -60,8 +60,8 @@ class CAs(unittest.TestCase):
 
 class Versiones(unittest.TestCase):
     def test_version_oficial(self):
-        self.assertEqual(launcher.config_version(REPO), "2.12.0")
-        self.assertEqual(update_run.read_installed_version(REPO), "2.12.0")
+        self.assertEqual(launcher.config_version(REPO), "2.13.0")
+        self.assertEqual(update_run.read_installed_version(REPO), "2.13.0")
 
     def test_version_otro_arbol(self):
         with tempfile.TemporaryDirectory() as d:
@@ -702,6 +702,32 @@ class Instalador(unittest.TestCase):
         # renombrar su propio directorio, lo que Program Files no permitiría
         self.assertIn("PrivilegesRequired=lowest", self.iss)
         self.assertIn("DefaultDirName={localappdata}", self.iss)
+
+    def test_el_exe_embebe_lo_que_importa_el_backend(self):
+        # PyInstaller solo mete en el .exe lo que launcher.py importa; el
+        # servidor se carga desde disco. En 2.13.0 faltó `platform` y el
+        # paquete no arrancaba: cada import del backend tiene que estar aquí.
+        import ast
+        import glob
+
+        def imports(path):
+            with open(path, encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        yield alias.name
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    yield node.module
+        backend = os.path.join(REPO, "backend")
+        local = {os.path.basename(p)[:-3] for p in glob.glob(os.path.join(backend, "*.py"))}
+        have = set(imports(os.path.join(HERE, "launcher.py")))
+        tops = {m.split(".")[0] for m in have}
+        missing = sorted({m for p in glob.glob(os.path.join(backend, "*.py"))
+                          for m in imports(p)
+                          if m.split(".")[0] not in local and m not in have
+                          and m.split(".")[0] not in tops})
+        self.assertEqual(missing, [])
 
     def test_app_mutex_coincide_con_launcher(self):
         # el .iss y el launcher deben usar el MISMO nombre de mutex

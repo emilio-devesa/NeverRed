@@ -91,7 +91,10 @@ export function createAccountsView(ctx) {
         if (!isUsed(del) && !await ctx.showConfirm(`¿Eliminar la cuenta «${name}»? No tiene movimientos ni plantillas. También se quitará su presupuesto.`, { title: 'Eliminar cuenta', ok: 'Eliminar' })) return;
         const acc = ctx.accById(del); // el estado pudo cambiar durante la pregunta
         if (!acc) return;
-        if (isUsed(del)) acc.archived = true;
+        if (isUsed(del)) {
+          acc.archived = true;
+          ctx.track('cuenta_archivada');
+        }
         else {
           ctx.state.accounts = ctx.state.accounts.filter(a => a.id !== del);
           if (ctx.state.budgets) delete ctx.state.budgets[del];
@@ -128,7 +131,10 @@ export function createAccountsView(ctx) {
         Object.assign(ctx.accById(editingAccountId), { name, type, code });
         if (type !== 'Gasto' && ctx.state.budgets) delete ctx.state.budgets[editingAccountId];
       }
-      else ctx.state.accounts.push({ id: ctx.uid(), name, type, code, archived: false });
+      else {
+        ctx.state.accounts.push({ id: ctx.uid(), name, type, code, archived: false });
+        if (!ctx.isDemo) ctx.track('hito_primera_cuenta');
+      }
       ctx.save(); ctx.closeModal(accountModal); ctx.renderAll();
     });
 

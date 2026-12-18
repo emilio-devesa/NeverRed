@@ -4,6 +4,7 @@ import { NR } from './core/nr.mjs';
 import { DEMO_EMAIL, KNOWN_KEY, STORAGE_KEY } from './core/constants.mjs';
 import { fingerprint, payloadOf, repairDocument, validateDocument } from './core/document.mjs';
 import { esc, readJson, setFieldError } from './core/util.mjs';
+import { loadBucket } from './core/telemetry.mjs';
 
 export function createAuth(ctx) {
   const authOverlay = ctx.dialogs.authOverlay;
@@ -15,6 +16,7 @@ export function createAuth(ctx) {
   let firstEntry = false; // usuario sin nada guardado: solo entonces hay bienvenida (U-08)
   let repaired = []; // correcciones hechas al cargar, para avisar (D-63)
   let damaged = null; // detalle del 500 `data_unreadable` (D-37)
+  let loadStarted = 0; // inicio de la carga del libro, para su tramo de tiempo
   let resetToken = null;
   // Tras `#` el token no llega al servidor (S-26). `?reset=` es la forma de los
   // correos enviados por la 2.9.2; se acepta mientras puedan seguir vigentes.
@@ -155,11 +157,16 @@ export function createAuth(ctx) {
 
   /** Tres intentos de carga antes de rendirse (cortes breves de red). */
   async function loadWithRetry() {
+    loadStarted = Date.now();
     for (let i = 0; i < 3; i++) {
       const st = await loadUserData();
       if (st === 'ok') return true;
       if (st === 'unauthorized') return false;
-      if (st === 'damaged') return recoverDamaged();
+      if (st === 'damaged') {
+        // Solo la clase del problema, y solo con consentimiento.
+        ctx.telemetry.loadConsent().then(() => { ctx.track('datos_ilegibles'); ctx.telemetry.flush(); });
+        return recoverDamaged();
+      }
       if (i < 2) await new Promise(r => setTimeout(r, 700 * (i + 1)));
     }
     showLoadFailure();
@@ -380,9 +387,13 @@ export function createAuth(ctx) {
     document.getElementById('conflictBar').hidden = true;
     ctx.sync.conflict = null;
     ctx.sync.refreshBadge();
+    let loadMs = null; // desde que empezó la carga hasta el primer pintado
     ctx.telemetry.loadConsent().then(() => {
       ctx.track('app_opened');
       if (ctx.currentUser && ctx.currentUser.email === DEMO_EMAIL) ctx.track('demo_entrada');
+      if (loadMs !== null) ctx.track(loadBucket(loadMs));
+      // Aplicación web instalada (el servidor la ignora en el modo escritorio).
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ctx.track('pwa_instalada');
       // Primer arranque: una sola pregunta, sin bloquear (Esc = decidir luego).
       if (!ctx.telemetry.asked) {
         ctx.openModal(ctx.telemetry.consentModal);
@@ -391,6 +402,8 @@ export function createAuth(ctx) {
       ctx.switchTab('inicio'); // al entrar siempre se muestra la vista general (+vista_inicio)
     });
     ctx.renderAll();
+    if (loadStarted) loadMs = Date.now() - loadStarted;
+    loadStarted = 0;
     const welcome = firstEntry;
     firstEntry = false;
     if (welcome) {

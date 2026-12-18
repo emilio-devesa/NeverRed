@@ -280,29 +280,29 @@ class ForwardCase(unittest.TestCase):
             con.executemany(
                 "INSERT INTO telemetry_events (ts,user_id,event,props)"
                 " VALUES (?,?,?,?)",
-                [(t, 1, "d05_test", "{}"), (t, 1, "d05_test", "{}")])
+                [(t, 1, "simulador_rendimiento", "{}"), (t, 1, "simulador_rendimiento", "{}")])
             con.commit()
             aggs, cursor = telemetry_forward.build_batch(con, base)
             self.assertEqual([a["count"] for a in aggs
-                              if a["event"] == "d05_test"], [2])
+                              if a["event"] == "simulador_rendimiento"], [2])
             self.assertGreater(cursor, base)
             # Mismo segundo que el lote anterior: el antiguo `ts > watermark`
             # lo perdía; el cursor por id lo recoge.
             con.execute("INSERT INTO telemetry_events"
                         " (ts,user_id,event,props) VALUES (?,?,?,?)",
-                        (t, 1, "d05_test", "{}"))
+                        (t, 1, "simulador_rendimiento", "{}"))
             con.commit()
             aggs2, cursor2 = telemetry_forward.build_batch(con, cursor)
             # La hora completa (2 + 1), no solo el delta: el sink reemplaza.
             self.assertEqual([a["count"] for a in aggs2
-                              if a["event"] == "d05_test"], [3])
+                              if a["event"] == "simulador_rendimiento"], [3])
             self.assertEqual(telemetry_forward.build_batch(con, cursor2),
                              ([], cursor2))
             # Extremo a extremo: dos lotes de la misma hora dejan 3, no 1.
             iid = "d05-" + uuid.uuid4().hex
             self.rx.store({"install_id": iid, "aggregates": aggs, "client_stats": {}})
             self.rx.store({"install_id": iid, "aggregates": aggs2, "client_stats": {}})
-            self.assertEqual([n for e, n in self.rx.rows(iid) if e == "d05_test"], [3])
+            self.assertEqual([n for e, n in self.rx.rows(iid) if e == "simulador_rendimiento"], [3])
         finally:
             con.execute("DELETE FROM telemetry_events WHERE id > ?", (base,))
             con.commit()
@@ -450,8 +450,14 @@ class RelayCase(unittest.TestCase):
                                              "date": "2026-09-29", "count": 2}]},
                             token="malo")
         self.assertEqual(st, 401)  # el receptor manda; el relay no abre nada
+        # Un evento que el receptor no conoce (de una app más nueva) no rechaza
+        # el lote ni se guarda; un nombre mal formado sí lo rechaza.
+        st, body = self._relay({"install_id": "r" * 16, "version": "t",
+                                "aggregates": [{"event": "euros",
+                                                "date": "2026-09-29", "count": 1}]})
+        self.assertEqual((st, body.get("stored")), (200, 0))
         st, _ = self._relay({"install_id": "r" * 16, "version": "t",
-                             "aggregates": [{"event": "euros",
+                             "aggregates": [{"event": "Euros €",
                                              "date": "2026-09-29", "count": 1}]})
         self.assertEqual(st, 400)
 

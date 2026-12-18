@@ -7,7 +7,9 @@ from config import DB_PATH
 
 # Versión del texto de consentimiento de telemetría. Subirla vuelve a preguntar
 # a quien aceptó uno anterior: solo si cambia qué se envía, a quién o cómo.
-CONSENT_NOTICE = 1
+# 2 (2.13.0): se añaden errores, tiempos, modo, versión principal del sistema y
+# tamaño del libro por tramos.
+CONSENT_NOTICE = 2
 
 # Tablas con datos de un usuario (columna user_id). Borrar una cuenta y
 # restablecer la demo las recorren desde aquí, para que una tabla nueva no se
@@ -15,7 +17,7 @@ CONSENT_NOTICE = 1
 # test_security falla si aparece una tabla con user_id sin clasificar.
 USER_TABLES = ("user_data", "data_snapshots", "sessions", "password_resets",
                "user_flags", "market_tickers", "market_keys",
-               "telemetry_consent", "telemetry_events")
+               "telemetry_consent", "telemetry_events", "telemetry_milestones")
 # audit_log no se borra: se anonimiza y conserva el recuento de hechos.
 USER_TABLES_KEPT = ("audit_log",)
 
@@ -95,6 +97,14 @@ def init_db():
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             event TEXT NOT NULL,
             props TEXT NOT NULL DEFAULT '{}'
+        );
+        -- Hitos ya registrados de cada cuenta (2.13.0): el primero se envía,
+        -- los siguientes no. Solo el nombre del hito y cuándo.
+        CREATE TABLE IF NOT EXISTS telemetry_milestones (
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            event TEXT NOT NULL,
+            ts INTEGER NOT NULL,
+            PRIMARY KEY (user_id, event)
         );
         CREATE TABLE IF NOT EXISTS telemetry_consent (
             user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -201,9 +211,10 @@ def init_db():
     # cuenta como retirado: sin permiso no se registra, ni se conserva lo
     # pendiente, que saldría si otro usuario de la instalación aceptara. Todo
     # va en una transacción y es idempotente; quien dijo que no, no se toca.
-    con.execute("DELETE FROM telemetry_events WHERE user_id IN (SELECT user_id"
-                " FROM telemetry_consent WHERE enabled = 1 AND notice < ?)",
-                (CONSENT_NOTICE,))
+    for table in ("telemetry_events", "telemetry_milestones"):
+        con.execute("DELETE FROM %s WHERE user_id IN (SELECT user_id"
+                    " FROM telemetry_consent WHERE enabled = 1 AND notice < ?)" % table,
+                    (CONSENT_NOTICE,))
     con.execute("UPDATE telemetry_consent SET enabled = 0, asked = 0"
                 " WHERE enabled = 1 AND notice < ?", (CONSENT_NOTICE,))
     con.commit()

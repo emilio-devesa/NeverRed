@@ -6,7 +6,7 @@
  * el contexto de forma explícita.
  */
 import { NR } from './js/core/nr.mjs';
-import { BASE_ACCOUNTS } from './js/core/constants.mjs';
+import { BASE_ACCOUNTS, DEMO_EMAIL } from './js/core/constants.mjs';
 import { uid, todayISO, esc } from './js/core/util.mjs';
 import { createFormat, fmtNum, round2 } from './js/core/format.mjs';
 import { createDialogs } from './js/ui/dialogs.mjs';
@@ -32,7 +32,7 @@ import { createAuth } from './js/auth.mjs';
 // versión de release. Debe coincidir con SHELL (backend/config.py) y con
 // styles.css?v= (index.html); /api/health lo publica para detectar carcasas
 // mezcladas. Súbelo al cambiar cualquier asset de la carcasa.
-const NEVERRED_BUILD = '2026-12-18.1';
+const NEVERRED_BUILD = '2026-12-18.2';
 
 const store = createStore({ baseAccounts: BASE_ACCOUNTS, newId: uid });
 const api = createApi();
@@ -70,6 +70,9 @@ const ctx = {
   showPrompt: (m, o) => dialogs.showPrompt(m, o),
   save: () => sync.save(),
   track: (e, p) => telemetry.track(e, p),
+  trackOnce: e => telemetry.trackOnce(e),
+  /** La cuenta de demostración: sus hitos no cuentan y sus asientos se marcan. */
+  get isDemo() { return !!store.currentUser && store.currentUser.email === DEMO_EMAIL; },
   renderAll: () => nav.renderAll(),
   switchTab: name => nav.switchTab(name),
   endSession: preserve => ctx.auth.endSession(preserve),

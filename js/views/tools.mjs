@@ -107,6 +107,7 @@ export function createToolsView(ctx) {
       if (mine !== marketSession) return;
       marketTickers = lt.tickers || [];
       marketLoaded = true;
+      ctx.track('mercado_consultado');
     } catch (e) {
       if (mine !== marketSession || e.message === 'sesión') return;
       marketTickers = [];
@@ -504,6 +505,7 @@ export function createToolsView(ctx) {
         q.schedule.map(s => `<tr><td>${s.year}</td><td class="num">${ctx.fmtNum(s.capital)}</td><td class="num">${ctx.fmtNum(s.interest)}</td><td class="num">${ctx.fmtNum(ctx.round2(s.capital + s.interest))}</td></tr>`).join('') +
         `</tbody></table>`;
       show(true);
+      ctx.track('simulador_prestamo');
     });
     document.getElementById('btnYieldCalc').addEventListener('click', () => {
       const err = document.getElementById('yieldError');
@@ -532,6 +534,7 @@ export function createToolsView(ctx) {
         g.yearly.map(y => `<tr><td>${y.year}</td><td class="num">${ctx.fmtNum(y.invested)}</td><td class="num">${ctx.fmtNum(y.value)}</td><td class="num">${ctx.fmtNum(ctx.round2(y.value - y.invested))}</td></tr>`).join('') +
         `</tbody></table>`;
       show(true);
+      ctx.track('simulador_rendimiento');
     });
   }
 

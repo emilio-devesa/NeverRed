@@ -1,11 +1,22 @@
 /* NeverRed — telemetría: opt-in y cola local de eventos (A-04.1).
  * Apagada por defecto: `track()` no hace nada. La cola vive en memoria y se
  * envía por lotes al endpoint con allowlist del servidor. */
+/** Tramo de una carga del libro (descarga + primer pintado): < 1 s, 1-3 s, > 3 s. */
+export function loadBucket(ms) {
+  return ms < 1000 ? 'carga_rapida' : ms <= 3000 ? 'carga_media' : 'carga_lenta';
+}
+
+/** Tramo de un guardado confirmado: < 0,5 s, 0,5-2 s, > 2 s. */
+export function saveBucket(ms) {
+  return ms < 500 ? 'guardado_rapido' : ms <= 2000 ? 'guardado_medio' : 'guardado_lento';
+}
+
 export function createTelemetry({ api, authHeaders, getCurrentUser, dialogs }) {
   let on = false;
   let known = false; // ¿se ha podido leer el consentimiento del servidor?
   let asked = true; // si el servidor no dice lo contrario, no preguntar
   let queue = [];
+  let once = new Set(); // eventos ya registrados en esta sesión (trackOnce)
   const consentModal = document.getElementById('consentModal');
   const telemetryModal = document.getElementById('telemetryModal');
 
@@ -13,6 +24,14 @@ export function createTelemetry({ api, authHeaders, getCurrentUser, dialogs }) {
     if (!on) return;
     queue.push({ event, props: props || {} });
     if (queue.length > 500) queue.splice(0, queue.length - 500);
+  }
+
+  /** Como track, pero una sola vez por sesión: p. ej. «usó un filtro», que
+   *  si no contaría cada pulsación de tecla. */
+  function trackOnce(event) {
+    if (!on || once.has(event)) return;
+    once.add(event);
+    track(event);
   }
 
   async function flush() {
@@ -77,6 +96,7 @@ export function createTelemetry({ api, authHeaders, getCurrentUser, dialogs }) {
 
   function reset() {
     queue = [];
+    once = new Set();
     on = false;
     known = false;
     asked = true;
@@ -132,7 +152,7 @@ export function createTelemetry({ api, authHeaders, getCurrentUser, dialogs }) {
   }
 
   return {
-    track, flush, loadConsent, answer, updateState, reset, bind,
+    track, trackOnce, flush, loadConsent, answer, updateState, reset, bind,
     get on() { return on; },
     get asked() { return asked; },
     consentModal,
