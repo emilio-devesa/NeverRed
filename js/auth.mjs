@@ -1,7 +1,7 @@
 /* NeverRed — autenticación, usuarios conocidos y ciclo de sesión (A-04.1).
  * La cookie HttpOnly manda: el JavaScript nunca guarda ni envía el token. */
 import { NR } from './core/nr.mjs';
-import { DEMO_EMAIL, KNOWN_KEY, STORAGE_KEY } from './core/constants.mjs';
+import { KNOWN_KEY, STORAGE_KEY, isDemoUser } from './core/constants.mjs';
 import { fingerprint, payloadOf, repairDocument, validateDocument } from './core/document.mjs';
 import { esc, readJson, setFieldError } from './core/util.mjs';
 import { loadBucket } from './core/telemetry.mjs';
@@ -18,12 +18,14 @@ export function createAuth(ctx) {
   let damaged = null; // detalle del 500 `data_unreadable` (D-37)
   let loadStarted = 0; // inicio de la carga del libro, para su tramo de tiempo
   let resetToken = null;
+  let verifyToken = null; // enlace para confirmar el correo (S-44)
   // Tras `#` el token no llega al servidor (S-26). `?reset=` es la forma de los
   // correos enviados por la 2.9.2; se acepta mientras puedan seguir vigentes.
   try {
     resetToken = new URLSearchParams(location.hash.slice(1)).get('reset')
       || new URLSearchParams(location.search).get('reset');
   } catch { resetToken = null; }
+  try { verifyToken = new URLSearchParams(location.hash.slice(1)).get('verify'); } catch { verifyToken = null; }
   let demoAllowed = true;
 
   function setAuthTab(which) {
@@ -45,6 +47,7 @@ export function createAuth(ctx) {
 
   function knownUsers() { return readJson(KNOWN_KEY, []); }
   function rememberKnown(user) {
+    if (isDemoUser(user)) return; // la demo es temporal: no se recuerda
     try {
       const list = knownUsers().filter(u => u.email !== user.email);
       list.unshift({ id: user.id, name: user.name, email: user.email });
@@ -66,12 +69,12 @@ export function createAuth(ctx) {
       <div class="acc-row">
         <img class="avatar" src="${avatarSrc('Demo')}" alt="Avatar demo" />
         <button class="btn ghost known-row" data-demo="1" type="button">
-          <span class="who">Demo<small>${esc(maskEmail(DEMO_EMAIL))} · datos públicos de prueba, se restablecen solos</small></span>
+          <span class="who">Probar la demo<small>datos de prueba solo para ti · se borran en unas horas</small></span>
         </button>
       </div>`;
   }
   function renderKnown() {
-    const list = knownUsers().filter(u => u.email !== DEMO_EMAIL);
+    const list = knownUsers().filter(u => !isDemoUser(u));
     const rows = list.map(u => `
       <div class="acc-row">
         <img class="avatar" src="${avatarSrc(u.name)}" alt="Avatar de ${esc(u.name)}" />
@@ -139,7 +142,34 @@ export function createAuth(ctx) {
     let data = {};
     try { data = await res.json(); } catch {}
     if (!res.ok) { setFieldError(errEl, data.error || 'Error inesperado.'); return; }
+    if (res.status === 202 && data.pending) {
+      // Registro con confirmación (S-44): la misma respuesta exista o no la
+      // cuenta (S-45). Sin sesión hasta abrir el enlace.
+      authNote.textContent = 'Te hemos enviado un correo a ' + (payload.email || 'tu dirección') +
+        '. Abre el enlace para confirmar tu cuenta (caduca en 48 horas). Si no llega, mira en spam.';
+      return;
+    }
     startSession(data.user);
+  }
+
+  /** Abre la cuenta con el enlace de confirmación del correo. */
+  async function confirmEmail(token) {
+    authNote.textContent = 'Confirmando tu correo…';
+    try {
+      const res = await fetch(ctx.api('/api/verify'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.user) {
+        authNote.textContent = data.error || 'No se pudo confirmar el correo.';
+        return;
+      }
+      authNote.textContent = '';
+      startSession(data.user);
+    } catch {
+      authNote.textContent = 'Sin conexión con el servidor. Vuelve a abrir el enlace del correo.';
+    }
   }
 
   function startSession(user) {
@@ -382,7 +412,8 @@ export function createAuth(ctx) {
     ctx.views.tools.resetSimulators(); // los simuladores no persisten: empiezan limpios
     ctx.backup.refreshBackupBanner(); // aviso de copia según tu última exportación
     ctx.closeModal(authOverlay);
-    document.getElementById('userEmail').textContent = ctx.currentUser.email;
+    // La demo tiene un correo interno aleatorio: no dice nada al visitante.
+    document.getElementById('userEmail').textContent = isDemoUser(ctx.currentUser) ? 'Demo temporal' : ctx.currentUser.email;
     ctx.state.user.name = ctx.currentUser.name;
     document.getElementById('conflictBar').hidden = true;
     ctx.sync.conflict = null;
@@ -390,7 +421,7 @@ export function createAuth(ctx) {
     let loadMs = null; // desde que empezó la carga hasta el primer pintado
     ctx.telemetry.loadConsent().then(() => {
       ctx.track('app_opened');
-      if (ctx.currentUser && ctx.currentUser.email === DEMO_EMAIL) ctx.track('demo_entrada');
+      if (ctx.isDemo) ctx.track('demo_entrada');
       if (loadMs !== null) ctx.track(loadBucket(loadMs));
       // Aplicación web instalada (el servidor la ignora en el modo escritorio).
       if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ctx.track('pwa_instalada');
@@ -529,6 +560,8 @@ export function createAuth(ctx) {
       if (h.version) document.getElementById('appVersion').textContent = 'v' + h.version;
       demoAllowed = h.demo !== false;
       document.getElementById('tabRegister').hidden = h.registration === false;
+      // Con confirmación del correo no se entra al crear la cuenta (S-44).
+      if (h.verify_email) document.getElementById('btnRegister').textContent = 'Crear cuenta';
       renderKnown();
     } catch {}
     document.getElementById('btnRetryBackend').hidden = true;
@@ -547,6 +580,13 @@ export function createAuth(ctx) {
       // historial del navegador.
       try { history.replaceState(null, '', location.pathname); } catch {}
       openReset(true); return; // viene del enlace del correo
+    }
+    if (verifyToken) {
+      const token = verifyToken;
+      verifyToken = null;
+      try { history.replaceState(null, '', location.pathname); } catch {}
+      await confirmEmail(token);
+      return;
     }
     // La sesión vive en la cookie HttpOnly: se intenta recuperar antes de
     // rendirse al login (p. ej. tras F5). Nunca hay token en JS.
@@ -658,7 +698,7 @@ export function createAuth(ctx) {
 
     // Abrir el enlace en la pestaña que ya está en la app no recarga la página.
     window.addEventListener('hashchange', () => {
-      if (/^#reset=./.test(location.hash)) location.reload();
+      if (/^#(reset|verify)=./.test(location.hash)) location.reload();
     });
     document.getElementById('btnRetryBackend').addEventListener('click', boot);
     ctx.dialogs.registerModal(resetModal);

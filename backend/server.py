@@ -31,7 +31,7 @@ import mail
 from auditlog import AUDIT_DAYS, audit
 from auth import token_hash
 from config import BASE_DIR, DB_PATH, SHELL, VERSION  # BASE_DIR se re-exporta para tests
-from demo import DEMO_EMAIL, DEMO_NAME, DEMO_PASSWORD  # noqa: F401 - para tests
+from demo import DEMO_DOMAIN, DEMO_EMAIL, DEMO_NAME  # noqa: F401 - para tests
 from money import parse_json, parse_json_exact
 from ratelimit import client_key, ping_limited, rate_limited, rate_refund
 from routes_auth import AuthRoutes
@@ -547,6 +547,7 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         ("POST", "/api/password"): "_api_password",
         ("POST", "/api/reset-request"): "_api_reset_request",
         ("POST", "/api/reset-confirm"): "_api_reset_confirm",
+        ("POST", "/api/verify"): "_api_verify",
         ("POST", "/api/sessions/rotate"): "_api_sessions_rotate",
         ("POST", "/api/ping"): "_api_ping",
         ("POST", "/api/telemetry"): "_api_telemetry",
@@ -590,7 +591,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         return self._send_json(
             200, {"ok": True, "version": VERSION, "build": SHELL,
                   "demo": config.DEMO_ENABLED,
-                  "registration": config.REGISTRATION_ENABLED})
+                  "registration": config.REGISTRATION_ENABLED,
+                  "verify_email": config.VERIFY_EMAIL})
 
     def do_GET(self):  # noqa: N802 - firma de la stdlib
         return self._dispatch("GET")
@@ -730,6 +732,7 @@ def main():
             tls.load_cert_chain(cert, key)
         except (OSError, ValueError) as e:
             raise SystemExit("[neverred] TLS: certificado o clave no válidos (%s)." % e)
+    config.check_public_setup()
     init_db()
     for p in (DB_PATH, DB_PATH + "-wal", DB_PATH + "-shm", DB_PATH + "-journal"):
         try:
@@ -757,6 +760,10 @@ def main():
         threading.Thread(target=backup_loop, args=(DB_PATH, backup_dir),
                          daemon=True).start()
         print("[neverred] Copias automáticas diarias activas (se conservan 14).")
+    # Demos y cuentas sin confirmar caducan (S-44, S-48); la primera pasada
+    # borra también la demo compartida de versiones anteriores.
+    from accounts import sweep_loop
+    threading.Thread(target=sweep_loop, daemon=True).start()
     if TELEMETRY_SINK:
         threading.Thread(target=forward_loop, daemon=True).start()
         print("[neverred] Forward de telemetría activo hacia %s." % TELEMETRY_SINK)

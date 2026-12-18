@@ -1,4 +1,4 @@
-"""Correo de recuperación de contraseña (smtplib de la biblioteca estándar)."""
+"""Correos de la cuenta: recuperación y confirmación (smtplib de la biblioteca estándar)."""
 import os
 import ssl
 
@@ -17,28 +17,25 @@ def ttl_text(seconds):
     return "%d %s" % (minutes, "minuto" if minutes == 1 else "minutos")
 
 
-def _send_reset_email(to, link):
-    """Envía el correo de recuperación (stdlib). Sin SMTP, lo muestra por consola (desarrollo)."""
+def _send(to, subject, text, what):
+    """Envía un correo (stdlib). Sin SMTP no envía nada y no escribe el enlace:
+    acabaría en el registro en claro. Solo NEVERRED_DEBUG=1 lo muestra."""
     host = os.environ.get("NEVERRED_SMTP_HOST")
     if not host:
-        # Sin SMTP no se envía nada: el token NUNCA se imprime (acabaría en el
-        # log en claro). Solo en modo depuración explícito se muestra.
         if os.environ.get("NEVERRED_DEBUG") == "1":
-            print("[neverred] (debug) Enlace de recuperación para %s: %s" % (to, link))
+            print("[neverred] (debug) Correo de %s para %s:\n%s" % (what, to, text))
         else:
             # Sin la dirección: el registro no guarda datos personales (S-42).
             print("[neverred] SMTP sin configurar: no se pudo enviar un correo de "
-                  "recuperación (define NEVERRED_SMTP_*; en desarrollo usa NEVERRED_DEBUG=1).")
+                  "%s (define NEVERRED_SMTP_*; en desarrollo usa NEVERRED_DEBUG=1)." % what)
         return
     import smtplib
     from email.message import EmailMessage
     msg = EmailMessage()
-    msg["Subject"] = "NeverRed: recupera tu contraseña"
+    msg["Subject"] = subject
     msg["From"] = os.environ.get("NEVERRED_SMTP_FROM", "neverred@localhost")
     msg["To"] = to
-    msg.set_content(
-        "Hola,\n\nPide cambiar tu contraseña en NeverRed (caduca en %s):\n%s\n\n"
-        "Si no fuiste tú, ignora este correo.\n" % (ttl_text(RESET_TTL), link))
+    msg.set_content(text)
     port = int(os.environ.get("NEVERRED_SMTP_PORT", "587"))
     with smtplib.SMTP(host, port, timeout=15) as s:
         # Sin contexto, smtplib acepta cualquier certificado y entregaría las
@@ -48,6 +45,41 @@ def _send_reset_email(to, link):
         if os.environ.get("NEVERRED_SMTP_USER"):
             s.login(os.environ["NEVERRED_SMTP_USER"], os.environ.get("NEVERRED_SMTP_PASS", ""))
         s.send_message(msg)
+
+
+def _send_reset_email(to, link):
+    """Envía el correo de recuperación de contraseña."""
+    _send(to, "NeverRed: recupera tu contraseña",
+          "Hola,\n\nPide cambiar tu contraseña en NeverRed (caduca en %s):\n%s\n\n"
+          "Si no fuiste tú, ignora este correo.\n" % (ttl_text(RESET_TTL), link),
+          "recuperación")
+
+
+def _send_verify_email(to, link, ttl):
+    """Enlace para confirmar el correo de una cuenta nueva (S-44)."""
+    _send(to, "NeverRed: confirma tu correo",
+          "Hola,\n\nConfirma tu correo para empezar a usar NeverRed (caduca en %s):\n%s\n\n"
+          "Si no te has registrado, ignora este correo: la cuenta se borrará sola.\n"
+          % (ttl_text(ttl), link), "confirmación")
+
+
+def _send_existing_email(to, link):
+    """Alguien intentó registrarse con un correo que ya tiene cuenta. La web
+    responde lo mismo que a una cuenta nueva (S-45); el aviso va por correo."""
+    _send(to, "NeverRed: ya tienes una cuenta",
+          "Hola,\n\nAlguien ha intentado crear una cuenta de NeverRed con este correo, "
+          "pero ya tienes una. Entra en:\n%s\n\nSi no recuerdas la contraseña, "
+          "usa «¿Olvidaste tu contraseña?». Si no fuiste tú, ignora este correo.\n" % link,
+          "aviso de cuenta existente")
+
+
+def deliver(send, *args):
+    """Envía en segundo plano sin propagar errores: esperar el envío delataría
+    si la cuenta existe (S-32), y un fallo de SMTP no debe romper la petición."""
+    try:
+        send(*args)
+    except Exception as e:
+        print("[neverred] No se pudo enviar el correo: %s" % e)
 
 
 def _deliver_reset_email(to, link):

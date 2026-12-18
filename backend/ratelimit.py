@@ -53,8 +53,9 @@ def _rate_evict():
     del _rate[victim]
 
 
-def rate_limited(ip, limit=None):
-    """Anota un intento de `ip` (o de otra clave) y dice si supera su límite."""
+def rate_limited(ip, limit=None, window=None):
+    """Anota un intento de `ip` (o de otra clave) y dice si supera su límite.
+    `window` (segundos) sustituye a RATE_WINDOW para esa clave."""
     global _rate_ops
     now = int(time.time())
     with _rate_lock:
@@ -62,9 +63,10 @@ def rate_limited(ip, limit=None):
         if _rate_ops >= 256:
             _rate_ops = 0
             _rate_prune(now)
-        count, reset = _rate.get(ip, (0, now + RATE_WINDOW))
+        span = RATE_WINDOW if window is None else window
+        count, reset = _rate.get(ip, (0, now + span))
         if now > reset:
-            count, reset = 0, now + RATE_WINDOW
+            count, reset = 0, now + span
         if ip not in _rate and len(_rate) >= RATE_MAX_KEYS:
             _rate_prune(now)
             if len(_rate) >= RATE_MAX_KEYS:

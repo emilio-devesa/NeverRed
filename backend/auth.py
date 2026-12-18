@@ -8,6 +8,8 @@ import os
 import re
 import secrets
 
+from demo import is_demo_email
+
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 MIN_PASSWORD_LEN = 8
@@ -46,7 +48,10 @@ _DUMMY_HASH = hash_password("neverred-usuario-inexistente")
 
 
 def public_user(row):
-    return {"id": row["id"], "name": row["name"], "email": row["email"]}
+    user = {"id": row["id"], "name": row["name"], "email": row["email"]}
+    if is_demo_email(row["email"]):
+        user["demo"] = True  # cuenta temporal de la demo (S-48)
+    return user
 
 
 def password_ok(pw):

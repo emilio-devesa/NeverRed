@@ -6,7 +6,7 @@
  * el contexto de forma explícita.
  */
 import { NR } from './js/core/nr.mjs';
-import { BASE_ACCOUNTS, DEMO_EMAIL } from './js/core/constants.mjs';
+import { BASE_ACCOUNTS, isDemoUser } from './js/core/constants.mjs';
 import { uid, todayISO, esc } from './js/core/util.mjs';
 import { createFormat, fmtNum, round2 } from './js/core/format.mjs';
 import { createDialogs } from './js/ui/dialogs.mjs';
@@ -73,7 +73,7 @@ const ctx = {
   track: (e, p) => telemetry.track(e, p),
   trackOnce: e => telemetry.trackOnce(e),
   /** La cuenta de demostración: sus hitos no cuentan y sus asientos se marcan. */
-  get isDemo() { return !!store.currentUser && store.currentUser.email === DEMO_EMAIL; },
+  get isDemo() { return isDemoUser(store.currentUser); },
   renderAll: () => nav.renderAll(),
   switchTab: name => nav.switchTab(name),
   endSession: preserve => ctx.auth.endSession(preserve),

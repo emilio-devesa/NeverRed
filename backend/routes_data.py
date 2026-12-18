@@ -6,6 +6,8 @@ respuesta JSON, la auditoría y los límites de intentos.
 import json
 import time
 
+import config
+
 from auth import verify_password
 from validation import repair_data, validate_data
 from integrity import analyze_data
@@ -214,6 +216,14 @@ class DataRoutes:
         except AmountError as exc:
             return self._send_json(400, {"error": str(exc)})
         payload = dump_blob(blob)
+        size = len(payload.encode("utf-8"))
+        if size > config.USER_MAX_BYTES:
+            # Cuota por usuario (S-46): se rechaza entero, como cualquier otro
+            # error; lo no guardado sigue en el navegador.
+            return self._send_json(413, {
+                "error": "Tu libro ocupa %d KB y el máximo de este servidor es %d KB. "
+                         "No se ha guardado." % (size // 1024, config.USER_MAX_BYTES // 1024),
+                "code": "quota"})
         new_etag = etag_of(blob)
         want = self.headers.get("If-Match")
         now = int(time.time())

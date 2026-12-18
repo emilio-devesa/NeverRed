@@ -16,7 +16,7 @@ CONSENT_NOTICE = 2
 # quede fuera (S-36: la demo heredaba el consentimiento de telemetría).
 # test_security falla si aparece una tabla con user_id sin clasificar.
 USER_TABLES = ("user_data", "data_snapshots", "sessions", "password_resets",
-               "user_flags", "market_tickers", "market_keys",
+               "email_verifications", "user_flags", "market_tickers", "market_keys",
                "telemetry_consent", "telemetry_events", "telemetry_milestones")
 # audit_log no se borra: se anonimiza y conserva el recuento de hechos.
 USER_TABLES_KEPT = ("audit_log",)
@@ -37,6 +37,19 @@ def delete_user_rows(con, user_id, keep=()):
     for table in USER_TABLES:
         if table not in keep:
             con.execute("DELETE FROM %s WHERE user_id = ?" % table, (user_id,))
+def erase_user(con, user_id, email):
+    """Borra una cuenta y todo lo suyo; el registro de auditoría se anonimiza
+    y conserva el recuento de hechos. Lo usan «Eliminar mi cuenta» y la
+    limpieza de demos y cuentas sin confirmar. No confirma la transacción."""
+    delete_user_rows(con, user_id)
+    con.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    con.execute("UPDATE audit_log SET user_id = NULL, detail = ''"
+                " WHERE user_id = ?", (user_id,))
+    # Los accesos fallidos guardan el correo sin user_id (S-20).
+    con.execute("UPDATE audit_log SET detail = '' WHERE action = 'login_fail'"
+                " AND detail = ?", (email[:200],))
+
+
 def db():
     con = sqlite3.connect(DB_PATH, timeout=10)
     con.row_factory = sqlite3.Row
@@ -79,6 +92,13 @@ def init_db():
             data TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS password_resets (
+            token_hash TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL
+        );
+        -- Enlaces para confirmar el correo al registrarse (S-44).
+        CREATE TABLE IF NOT EXISTS email_verifications (
             token_hash TEXT PRIMARY KEY,
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             created_at INTEGER NOT NULL,
@@ -129,6 +149,7 @@ def init_db():
         -- redundante idx_sessions_token se retiró (migración abajo).
         CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
         CREATE INDEX IF NOT EXISTS idx_resets_user ON password_resets(user_id);
+        CREATE INDEX IF NOT EXISTS idx_verifications_user ON email_verifications(user_id);
         CREATE INDEX IF NOT EXISTS idx_audit_user ON audit_log(user_id);
         CREATE INDEX IF NOT EXISTS idx_snapshots_user ON data_snapshots(user_id, created_at);
         CREATE INDEX IF NOT EXISTS idx_telemetry_user ON telemetry_events(user_id);
@@ -245,6 +266,14 @@ def init_db():
     if "position" not in cols:
         con.execute("ALTER TABLE market_tickers ADD COLUMN position INTEGER NOT NULL DEFAULT 0")
         con.execute("UPDATE market_tickers SET position = added_at")
+        con.commit()
+    # Migración (2.14.0): correo confirmado (S-44). Un solo ALTER con valor por
+    # defecto 1: las cuentas que ya existían quedan confirmadas y nadie se
+    # queda fuera. Las nuevas nacen sin confirmar solo con
+    # NEVERRED_VERIFY_EMAIL=1. Idempotente: si la columna ya está, no se toca.
+    cols = [r[1] for r in con.execute("PRAGMA table_info(users)")]
+    if "email_verified" not in cols:
+        con.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1")
         con.commit()
     # Migración: el índice redundante idx_sessions_token (token_hash ya es
     # PRIMARY KEY de sessions) se quitó del esquema; se limpia de BDs anteriores.

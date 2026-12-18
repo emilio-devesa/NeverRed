@@ -114,7 +114,7 @@ Para verla con datos de ejemplo, entra como **Demo** (último en la lista
 de acceso) —o por terminal—:
 
 ```bash
-python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
+python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo desarrollo)
 ```
 
 > ⚠️ Abre siempre la app desde **http://127.0.0.1:8000**, no con doble clic en
@@ -139,8 +139,23 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
   autoridad propia, indícala con `NEVERRED_SMTP_CA` (fichero PEM).
 - **Demo y registro**: abiertos por defecto. En un servidor expuesto puedes
   desactivar la demo con `NEVERRED_DEMO=0` y, cuando ya hayas creado las cuentas
-  que necesitas, cerrar el registro con `NEVERRED_REGISTRATION=0`. La demo es
-  compartida: cada entrada la restablece y cierra las sesiones anteriores.
+  que necesitas, cerrar el registro con `NEVERRED_REGISTRATION=0`. Cada visitante
+  de la demo tiene su propia cuenta temporal, sin contraseña, con datos de
+  muestra; nadie más la ve y se borra a las 4 horas (como mucho 1000 a la vez).
+  La demo compartida `demo@neverred.local` de versiones anteriores se borra al
+  arrancar.
+- **Confirmar el correo** (`NEVERRED_VERIFY_EMAIL=1`, desactivado por defecto):
+  para un servidor público. El registro responde siempre «te hemos enviado un
+  correo», exista o no la cuenta, y no abre sesión hasta usar el enlace (48 h).
+  Si el correo ya tenía cuenta, el mensaje lo avisa. Las cuentas sin confirmar
+  se borran a las 48 h, y se admiten 5 cuentas nuevas por IP y día (detrás de
+  Caddy hace falta `NEVERRED_TRUST_PROXY=1`, o el tope será para todos los
+  visitantes juntos; el servidor lo avisa al arrancar). Exige SMTP y
+  `NEVERRED_APP_URL`: sin ellos, el servidor no arranca. Las cuentas que ya
+  existían quedan confirmadas.
+- **Cuota por usuario**: el libro de cada cuenta puede ocupar como mucho
+  `NEVERRED_USER_MAX_BYTES` (5 MB por defecto, unos 22 000 asientos). Un
+  guardado mayor se rechaza con `413` y lo no guardado sigue en el navegador.
 - **Sesiones**: listado propio y rotación (`GET /api/sessions`,
   `POST /api/sessions/rotate`). Caducan a los `NEVERRED_SESSION_DAYS` días
   (30 por defecto) o, antes, tras `NEVERRED_SESSION_IDLE_DAYS` días sin uso
@@ -347,7 +362,7 @@ backend/money.py          — importes exactos (céntimos) y formato de datos
 backend/integrity.py      — diagnóstico compartido (duplicados, descuadres…)
 backend/diagnose_data.py  — CLI de diagnóstico de solo lectura
 backend/migrate_data.py   — migración explícita al formato 2 (céntimos)
-backend/seed_demo.py      — usuario demo con 6 meses de movimientos
+backend/seed_demo.py      — usuario de pruebas con 6 meses de movimientos (desarrollo)
 backend/tests/            — suites unittest (server, market, telemetry, integración…)
 backend/neverred.db       — base de datos (se crea al arrancar; no se versiona)
 frontend/tests/           — tests node ESM de la lógica pura, carcasa, SW y accesibilidad
@@ -363,20 +378,21 @@ docs/                     — capturas y notas de operación redactadas (la web 
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/api/register` | `{name, email, password}` → `201 {token, user}` (409 si el correo existe) |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 si falla) |
+| POST | `/api/register` | `{name, email, password}` → `201 {token, user}` (409 si el correo existe). Con `NEVERRED_VERIFY_EMAIL=1`, siempre `202 {pending: true}` y sin sesión: el enlace llega por correo |
+| POST | `/api/verify` | `{token}` del enlace de confirmación → `200 {token, user}` y abre sesión |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 si falla; 403 con `code: "unverified"` si falta confirmar el correo, y se reenvía el enlace) |
 | POST | `/api/logout` | Invalida el token (cabecera `Authorization: Bearer …`) |
 | POST | `/api/password` | `{current, new}` cambia la contraseña y cierra otras sesiones |
 | POST | `/api/reset-request` | `{email}` envía enlace de recuperación (1 h, sin filtrar usuarios) |
 | POST | `/api/reset-confirm` | `{token, new}` completa la recuperación |
-| POST | `/api/demo` | Crea o restablece la demo y abre sesión (sin registro) |
+| POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión; se borra a las 4 h. `503` si hay demasiadas a la vez |
 | DELETE | `/api/account` | Elimina el usuario y todos sus datos |
 | GET | `/api/me` | Usuario de la sesión actual + `last_export` (última copia) |
 | POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
 | GET | `/api/sessions` | Sesiones propias (sin exponer tokens) |
 | POST | `/api/sessions/rotate` | Cierra todas las sesiones salvo la actual |
 | GET | `/api/data` | Datos contables del usuario (importes en decimal). Si lo guardado está dañado, `500` con `code: "data_unreadable"` |
-| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes) |
+| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes). `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` |
 | DELETE | `/api/data` | Borra todos tus datos contables y tu historial de versiones |
 | GET | `/api/data/snapshots` | Metadatos del historial (fecha, motivo, tamaño; sin el blob) |
 | POST | `/api/data/snapshots` | `{reason: "import"}` copia explícita del estado actual antes de importar |

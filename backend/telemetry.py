@@ -14,7 +14,7 @@ import time
 import telemetry_common as _tc
 import telemetry_forward as _fwd
 from config import DB_PATH, VERSION
-from demo import DEMO_EMAIL
+from demo import is_demo_email
 from schema import db
 
 TELEMETRY_DAYS = _tc.TELEMETRY_DAYS
@@ -128,7 +128,7 @@ def enrich_events(con, user, events, now=None, mode=None, system=None):
         sys_event = os_event() if system is None else system
         if sys_event:
             daily.append((sys_event, None))
-    if user["email"] != DEMO_EMAIL:
+    if not is_demo_email(user["email"]):
         daily.append(("cuenta_activa_dia", user["id"]))
         row = con.execute("SELECT data FROM user_data WHERE user_id = ?",
                           (user["id"],)).fetchone()

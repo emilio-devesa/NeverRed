@@ -1,0 +1,100 @@
+// Registro con confirmación del correo (S-44, S-45) y demo temporal por
+// visitante (S-48) en la pantalla de acceso.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { installDom, makeCtx } from './fake-dom.mjs';
+
+const { createAuth } = await import('../../js/auth.mjs');
+const { isDemoUser, KNOWN_KEY } = await import('../../js/core/constants.mjs');
+
+const disk = new Map();
+globalThis.localStorage = {
+  getItem: k => disk.get(k) ?? null, setItem: (k, v) => disk.set(k, String(v)), removeItem: k => disk.delete(k),
+};
+globalThis.sessionStorage = globalThis.localStorage;
+globalThis.history = { replaceState() {} };
+// Los manejadores de envío no devuelven su promesa: se espera a que acabe.
+const settle = () => new Promise(r => setTimeout(r, 10));
+
+function setup(location = { search: '', hash: '', pathname: '/' }) {
+  globalThis.location = location;
+  const { $ } = installDom();
+  const ctx = makeCtx();
+  ctx.dialogs = { registerModal() {}, authOverlay: $('authOverlay') };
+  const auth = createAuth(ctx);
+  return { $, ctx, auth };
+}
+
+test('S-44: el registro pendiente pide abrir el correo y no entra', async () => {
+  const { $, ctx, auth } = setup();
+  const before = ctx.currentUser;
+  auth.bind();
+  const calls = [];
+  globalThis.fetch = async (url, opts) => {
+    calls.push([url, JSON.parse(opts.body)]);
+    return { ok: true, status: 202, json: async () => ({ pending: true }) };
+  };
+  $('regEmail').value = 'ana@t.local';
+  $('regPassword').value = 'secreta123';
+  $('formRegister').handlers.submit({ preventDefault() {} });
+  await settle();
+  assert.equal(calls.length, 1);
+  assert.match(calls[0][0], /\/api\/register$/);
+  assert.match($('authBackendNote').textContent, /Te hemos enviado un correo a ana@t\.local/);
+  assert.equal(ctx.currentUser, before, 'abrió sesión sin confirmar');
+  assert.equal($('regError').textContent, '');
+});
+
+test('S-44: una cuenta sin confirmar ve el motivo al entrar', async () => {
+  const { $, auth } = setup();
+  auth.bind();
+  globalThis.fetch = async () => ({ ok: false, status: 403, json: async () => ({
+    error: 'Confirma tu correo para entrar: te hemos enviado el enlace otra vez.', code: 'unverified' }) });
+  $('loginEmail').value = 'ana@t.local';
+  $('loginPassword').value = 'secreta123';
+  $('formLogin').handlers.submit({ preventDefault() {} });
+  await settle();
+  assert.match($('loginError').textContent, /Confirma tu correo/);
+});
+
+test('S-44: el enlace #verify= confirma la cuenta al arrancar y sale de la URL', async () => {
+  let cleaned = 0;
+  globalThis.history = { replaceState() { cleaned++; } };
+  const { $, auth } = setup({ search: '', hash: '#verify=tok123', pathname: '/' });
+  const calls = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    calls.push([String(url), opts.body]);
+    if (/health/.test(url)) return { ok: true, status: 200, json: async () => ({ version: '2.14.0', build: 'x', verify_email: true }) };
+    if (/verify/.test(url)) return { ok: false, status: 400, json: async () => ({ error: 'Enlace inválido o caducado.' }) };
+    return { ok: false, status: 401, json: async () => ({}) };
+  };
+  await auth.boot();
+  const verify = calls.find(c => /\/api\/verify$/.test(c[0]));
+  assert.ok(verify, 'no llamó a /api/verify');
+  assert.deepEqual(JSON.parse(verify[1]), { token: 'tok123' });
+  assert.ok(cleaned >= 1, 'el token se quedó en la URL');
+  assert.match($('authBackendNote').textContent, /Enlace inválido o caducado/);
+  assert.equal($('btnRegister').textContent, 'Crear cuenta', 'promete entrar sin confirmar');
+  globalThis.history = { replaceState() {} };
+});
+
+test('S-48: la demo se reconoce por su marca y no se recuerda en el navegador', () => {
+  assert.equal(isDemoUser({ email: 'demo-ab12@demo.neverred.invalid' }), true);
+  assert.equal(isDemoUser({ email: 'x@y.es', demo: true }), true);
+  assert.equal(isDemoUser({ email: 'demo@neverred.local' }), true, 'la compartida de antes');
+  assert.equal(isDemoUser({ email: 'ana@t.local' }), false);
+  assert.equal(isDemoUser(null), false);
+  disk.clear();
+  const { $, auth } = setup();
+  auth.rememberKnown({ id: 1, name: 'Demo', email: 'demo-ab12@demo.neverred.invalid', demo: true });
+  auth.rememberKnown({ id: 2, name: 'Ana', email: 'ana@t.local' });
+  const known = JSON.parse(disk.get(KNOWN_KEY));
+  assert.deepEqual(known.map(u => u.email), ['ana@t.local']);
+  // Una demo recordada por una versión anterior tampoco aparece.
+  disk.set(KNOWN_KEY, JSON.stringify([...known, { id: 3, name: 'Demo', email: 'demo@neverred.local' }]));
+  auth.renderKnown();
+  assert.doesNotMatch($('knownList').innerHTML, /data-known="demo@neverred\.local"/);
+  assert.match($('knownList').innerHTML, /data-demo="1"/);
+  assert.match($('knownList').innerHTML, /solo para ti/);
+  assert.doesNotMatch($('knownList').innerHTML, /datos públicos/);
+});
