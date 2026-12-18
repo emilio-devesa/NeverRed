@@ -120,6 +120,12 @@ Colores y accesibilidad del panel:
   lectores de pantalla: la leyenda y la lista tienen todos los nombres y
   valores. Las barras de la lista usan el color de su porción, o el gris si
   esa categoría entra en «Otros».
+- Al pasar el ratón por una porción o por su elemento de la leyenda, las
+  demás porciones se oscurecen y se resaltan sus filas de la lista (todas
+  las que suman en «Otros», si es esa porción). Al pasarlo por una fila, se
+  resalta esa fila y su porción, y se oscurecen las demás porciones. Va solo
+  con CSS (`:has()`, Safari 15.4, Chrome 105 y Firefox 121 en adelante); sin
+  ese soporte, el panel se ve igual, sin resaltado.
 - Todo el texto tiene un contraste de al menos 4,5:1 y los bordes de botones y
   campos, de al menos 3:1, en los dos temas. La prueba
   `test_monitor_activity.py` lo comprueba.

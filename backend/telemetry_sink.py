@@ -253,6 +253,31 @@ _IMPORT_TS_MAX = 4 * 10 ** 9   # epoch con holgura (año ~2096)
 _IMPORT_HOUR_RE = re.compile(r"\A([01][0-9]|2[0-3])\Z")
 
 
+def _pie_hover_css():
+    """Resaltado al pasar el ratón por la tarta, su leyenda o la lista, sin JS.
+
+    Con :has() la ficha (.cols) sabe qué porción o fila está bajo el ratón:
+    - sobre una porción o un elemento de la leyenda: se oscurecen las demás
+      porciones y se resaltan sus filas de la lista (todas las de «Otros»);
+    - sobre una fila: se resalta su porción, se oscurecen las demás y se
+      resalta esa fila (no las otras que también suman en «Otros»).
+    Los navegadores sin :has() muestran el panel igual, sin resaltado.
+    """
+    rules = []
+    for cls in ["s%d" % n for n in range(1, PIE_SLOTS + 1)] + ["so"]:
+        rules.append(".cols:has([data-s=%s]:hover) svg.pie [data-s]:not([data-s=%s])"
+                     "{opacity:.25}" % (cls, cls))
+        rules.append(".cols:has([data-s=%s]:hover) li[data-s=%s],"
+                     ".cols:has(svg.pie [data-s=%s]:hover,li[data-s=%s]:hover)"
+                     " .row[data-s=%s]{background:var(--panel2);color:var(--text);"
+                     "box-shadow:inset 3px 0 0 var(--accent)}"
+                     % (cls, cls, cls, cls, cls))
+    return "\n".join(rules)
+
+
+PIE_HOVER_CSS = _pie_hover_css()
+
+
 def pie_slices(pairs):
     """[(etiqueta, valor, clase de color)] de la tarta, en orden descendente.
 
@@ -285,19 +310,20 @@ def pie_svg(pairs, size=180):
         x1, y1 = cx + r * math.cos(a1), cy + r * math.sin(a1)
         large = 1 if frac > 0.5 else 0
         if frac >= 1:
-            out.append("<circle cx=%d cy=%d r=%d class=%s><title>%s: %d (%.1f%%)</title></circle>"
-                       % (cx, cy, r - 1, cls, _esc(label), v, frac * 100))
+            out.append("<circle cx=%d cy=%d r=%d class=%s data-s=%s>"
+                       "<title>%s: %d (%.1f%%)</title></circle>"
+                       % (cx, cy, r - 1, cls, cls, _esc(label), v, frac * 100))
         elif frac > 0:
-            out.append("<path d='M%d,%d L%.1f,%.1f A%d,%d 0 %d 1 %.1f,%.1f Z' class=%s>"
-                       "<title>%s: %d (%.1f%%)</title></path>"
-                       % (cx, cy, x0, y0, r, r, large, x1, y1, cls,
+            out.append("<path d='M%d,%d L%.1f,%.1f A%d,%d 0 %d 1 %.1f,%.1f Z' class=%s"
+                       " data-s=%s><title>%s: %d (%.1f%%)</title></path>"
+                       % (cx, cy, x0, y0, r, r, large, x1, y1, cls, cls,
                           _esc(label), v, frac * 100))
         angle += frac * 360
     out.append("</svg>")
     legend = "".join(
-        "<li><span class='sw %s' aria-hidden=true></span> "
+        "<li data-s=%s><span class='sw %s' aria-hidden=true></span> "
         "%s: <strong>%d</strong> (%.1f%%)</li>"
-        % (cls, _esc(lab), v, 100 * v / total)
+        % (cls, cls, _esc(lab), v, 100 * v / total)
         for lab, v, cls in slices)
     return "\n".join(out) + "<ul>%s</ul>" % legend
 
@@ -1299,10 +1325,11 @@ class Handler(BaseHTTPRequestHandler):
             colors = {lab: "so" for lab, _ in pairs}
             colors.update({lab: cls for lab, _, cls in pie_slices(pairs)})
             rows = "".join(
-                "<div class=row><span class=name>%s</span>"
+                "<div class=row data-s=%s><span class=name>%s</span>"
                 "<span class=bar><i class=%s style='width:%.1f%%'></i></span>"
                 "<span class=num>%d</span><span class=pct muted>%.1f%%</span></div>"
-                % (_esc(lab), colors[lab], 100 * v / top, v, 100 * v / total)
+                % (colors[lab], _esc(lab), colors[lab], 100 * v / top, v,
+                   100 * v / total)
                 for lab, v in ordered)
             nav = sort_nav(key, _RANK_SORTS, title,
                            {"name": "Nombre", "count": "Total",
@@ -1454,6 +1481,7 @@ details.block>.body{padding:0 1.2em 1.2em}
 .cols{display:flex;gap:2em;flex-wrap:wrap;align-items:flex-start}
 .cols ul{list-style:none;padding:0;margin:.6em 0;font-size:.85em}
 .cols li{margin:.25em 0;color:var(--muted)}.cols li strong{color:var(--text)}
+.cols li{padding:.1em .4em;margin-left:-.4em;border-radius:6px}
 .ranking{flex:1;min-width:260px}
 .sortbar{display:flex;gap:.9em;flex-wrap:wrap;margin:0 0 .9em;font-size:.8em}
 .sortbar a{color:var(--muted);text-decoration:none;border-bottom:1px dotted var(--line);padding-bottom:1px}
@@ -1462,7 +1490,10 @@ details.block>.body{padding:0 1.2em 1.2em}
 form.importform{display:block;margin-top:1em}
 .importform label{display:block;margin:.6em 0;color:var(--muted);font-size:.85em}
 .importform input[type=file],.importform textarea{display:block;width:100%%;margin-top:.35em;background:var(--panel2);color:var(--text);border:1px solid var(--control);border-radius:8px;padding:.5em;font:inherit}
-.row{display:grid;grid-template-columns:170px 1fr 52px 56px;gap:.6em;align-items:center;padding:.28em 0;font-size:.88em}
+.row{display:grid;grid-template-columns:170px 1fr 52px 56px;gap:.6em;align-items:center;padding:.28em .4em;margin:0 -.4em;border-radius:6px;font-size:.88em}
+.row:hover{background:var(--panel2);box-shadow:inset 3px 0 0 var(--accent)}
+svg.pie path,svg.pie circle{transition:opacity .15s}
+@media (prefers-reduced-motion:reduce){svg.pie path,svg.pie circle{transition:none}}
 .row .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .num{text-align:right;font-variant-numeric:tabular-nums}
 .row .pct{text-align:right;color:var(--muted)}
@@ -1506,6 +1537,7 @@ table.installs td{white-space:nowrap}
 table.installs code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
 table.installs td.acts form+form{margin-left:.4em}
 footer{margin-top:2em;color:var(--muted);font-size:.8em}
+%s
 </style></head><body>
 <header><div class=brand><img src='%s' alt=''>
 <div><h1>NeverRed · Telemetría beta</h1>
@@ -1523,7 +1555,7 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
 <footer>NeverRed · panel v%s · la telemetría beta solo contiene conteos por (instalación, día, hora, evento). Sin importes, textos ni identificadores.</footer>
 </body></html>""" % (
             theme, "dark" if theme == "oscuro" else "light", APP_ICON_URI,
-            THEME_DARK, THEME_LIGHT,
+            THEME_DARK, THEME_LIGHT, PIE_HOVER_CSS,
             APP_ICON_URI, now_s, REPO_URL, DOCS_URL, _esc(theme_href),
             "☀ Tema claro" if theme == "oscuro" else "☾ Tema oscuro",
             users,

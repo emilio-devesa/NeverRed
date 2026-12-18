@@ -220,6 +220,23 @@ class TartaTest(unittest.TestCase):
         self.assertIn("a: <strong>3</strong> (75.0%)", svg)
         self.assertNotIn("fill=", svg)  # el color sale del tema (CSS)
 
+    def test_porciones_leyenda_y_filas_enlazadas(self):
+        """La misma clave data-s une porción, leyenda y filas (resaltado CSS)."""
+        pairs = [("e%d" % i, 20 - i) for i in range(10)]
+        svg = sink.pie_svg(pairs)
+        for cls in ["s%d" % n for n in range(1, 8)] + ["so"]:
+            self.assertEqual(svg.count("class=%s data-s=%s>" % (cls, cls)), 1, cls)
+            self.assertEqual(svg.count("<li data-s=%s>" % cls), 1, cls)
+        css = sink.PIE_HOVER_CSS
+        # Sobre una porción o la leyenda: se oscurecen las demás porciones.
+        self.assertIn(".cols:has([data-s=s3]:hover) svg.pie [data-s]:not([data-s=s3])"
+                      "{opacity:.25}", css)
+        # Las filas solo se resaltan desde la tarta o la leyenda; la fila bajo el
+        # ratón se resalta por sí misma (.row:hover), no sus compañeras de «Otros».
+        self.assertIn(".cols:has(svg.pie [data-s=so]:hover,li[data-s=so]:hover)"
+                      " .row[data-s=so]", css)
+        self.assertNotIn(".row[data-s=so]:hover", css)
+
     def test_paletas_de_ocho_mas_otros(self):
         self.assertEqual(len(sink.PIE_COLORS), sink.PIE_SLOTS + 1)
         self.assertEqual(len(sink.PIE_COLORS_LIGHT), sink.PIE_SLOTS + 1)
@@ -291,6 +308,7 @@ class PanelTest(unittest.TestCase):
         # Los números de las tarjetas no son encabezados (h1 → h2 sin saltos).
         levels = [int(n) for n in re.findall(r"<h([1-6])[ >]", html)]
         self.assertEqual(levels[:2], [1, 2])
+        self.assertIn(sink.PIE_HOVER_CSS, html)
         import base64
         icon = base64.b64decode(head.split("base64,")[1].split("'")[0]).decode()
         self.assertTrue(icon.startswith("<svg") and icon.endswith("</svg>"))
