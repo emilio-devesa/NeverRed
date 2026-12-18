@@ -371,14 +371,14 @@ def _num(v):
     return ("%.1f" % v).replace(".", ",")
 
 
-def heat_svg(cells, label, cols, row_labels):
+def heat_svg(cells, label, row_sizes, row_labels):
     """Cuadrícula de cuadros, fila a fila, con la etiqueta de cada fila a la
-    izquierda. `cells` = [(texto, valor o None, título)]; la última fila
-    puede quedar incompleta (el mes: 7 × 5 con tres cuadros en la última)."""
+    izquierda. `cells` = [(texto, valor o None, título)]; `row_sizes` dice
+    cuántos cuadros lleva cada fila (el mes: 15 y 16, con el 31 al final)."""
     size, gap, gutter = 16, 4, 26
-    rows = -(-len(cells) // cols)
-    width = gutter + cols * (size + gap) - gap
-    height = rows * (size + gap) - gap
+    places = [(r, c) for r, n in enumerate(row_sizes) for c in range(n)]
+    width = gutter + max(row_sizes) * (size + gap) - gap
+    height = len(row_sizes) * (size + gap) - gap
     levels = heat_levels([v for _, v, _ in cells])
     out = ["<svg class=heatmap width=%d height=%d viewBox='0 0 %d %d' role=img"
            " aria-label='%s'>" % (width, height, width, height, _esc(label))]
@@ -386,8 +386,9 @@ def heat_svg(cells, label, cols, row_labels):
         out.append("<text x=%d y=%.1f text-anchor=end>%s</text>"
                    % (gutter - 6, r * (size + gap) + size / 2 + 3.5, _esc(text)))
     for i, ((_axis, _value, title), level) in enumerate(zip(cells, levels)):
-        x = gutter + (i % cols) * (size + gap)
-        y = (i // cols) * (size + gap)
+        row, col = places[i]
+        x = gutter + col * (size + gap)
+        y = row * (size + gap)
         if level is None:
             out.append("<rect x=%.1f y=%.1f width=%d height=%d rx=3 fill='none'"
                        " stroke='%s' stroke-dasharray='2 2'><title>%s</title></rect>"
@@ -402,7 +403,7 @@ def heat_svg(cells, label, cols, row_labels):
 
 def activity_section_body(days, hours):
     """Cuerpo de la ficha de uso: por instalaciones activas y por eventos,
-    cada uno con el mes (7 × 5) y las horas (12 × 2); leyenda y tabla."""
+    cada uno con el mes (15 + 16) y las horas (12 × 2); leyenda y tabla."""
     if not any(c["installs"] for c in hours):
         return "<p class=muted>Sin datos todavía.</p>"
 
@@ -427,8 +428,8 @@ def activity_section_body(days, hours):
         best = peak(cells, key)
         summary = ("Más uso: día %s, con %s de media." % (best[0], _num(round(best[1], 1)))
                    if best else "Sin actividad.")
-        return ("Día del mes", "Día del mes · %s" % noun, cells, 7,
-                ("1", "8", "15", "22", "29"), summary)
+        return ("Día del mes", "Día del mes · %s" % noun, cells, (15, 16),
+                ("1", "16"), summary)
 
     def hour_figure(key, noun):
         cells = [("%d" % c["hour"], c[key],
@@ -437,19 +438,19 @@ def activity_section_body(days, hours):
         best = peak(cells, key)
         summary = ("Más uso: de %02d:00 a %02d:59 UTC, con %s."
                    % (int(best[0]), int(best[0]), _num(best[1])) if best else "Sin actividad.")
-        return ("Hora del día (UTC)", "Hora del día (UTC) · %s" % noun, cells, 12,
+        return ("Hora del día (UTC)", "Hora del día (UTC) · %s" % noun, cells, (12, 12),
                 ("0 h", "12 h"), summary)
 
     groups = []
     for heading, key, noun in (("Instalaciones activas", "installs", "instalaciones activas"),
                                ("Eventos", "events", "eventos")):
         figs = []
-        for caption, label, cells, cols, row_labels, summary in (
+        for caption, label, cells, row_sizes, row_labels, summary in (
                 month_figure(key, noun), hour_figure(key, noun)):
             figs.append("<figure class=heat><figcaption>%s</figcaption>%s"
                         "<p class='muted peak'>%s</p></figure>"
                         % (_esc(caption),
-                           heat_svg(cells, "%s. %s" % (label, summary), cols, row_labels),
+                           heat_svg(cells, "%s. %s" % (label, summary), row_sizes, row_labels),
                            _esc(summary)))
         groups.append("<section class=heatgroup><h3>%s</h3>%s</section>"
                       % (_esc(heading), "".join(figs)))

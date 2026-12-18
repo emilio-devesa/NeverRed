@@ -141,16 +141,17 @@ class FichaTest(unittest.TestCase):
             svgs = re.findall(r"<svg.*?</svg>", group)
             self.assertEqual(len(svgs), 2)  # el mes y, debajo, las horas
             month, hours = svgs
-            # Mes: 7 columnas × 5 filas; el 29, el 30 y el 31 en la última.
+            # Mes: dos filas, del 1 al 15 y del 16 al 31.
             pos = [(int(float(x)), int(float(y))) for x, y in
                    re.findall(r"<rect x=([\d.]+) y=([\d.]+)", month)]
             xs, ys = [p[0] for p in pos], [p[1] for p in pos]
             self.assertEqual(len(xs), 31)
-            self.assertEqual(len(set(xs)), 7)
-            self.assertEqual(len(set(ys)), 5)
-            self.assertEqual(xs[28:], xs[:3])  # 29, 30 y 31 bajo el 1, 2 y 3
-            self.assertEqual(re.findall(r">(\d+)</text>", month),
-                             ["1", "8", "15", "22", "29"])
+            self.assertEqual(len(set(xs)), 16)
+            self.assertEqual(len(set(ys)), 2)
+            self.assertEqual(len(set(ys[:15])), 1)  # del 1 al 15, en la primera
+            self.assertEqual(xs[15:30], xs[:15])  # del 16 al 30, bajo el 1–15
+            self.assertGreater(xs[30], max(xs[:15]))  # el 31, solo al final
+            self.assertEqual(re.findall(r">(\d+)</text>", month), ["1", "16"])
             # Horas: 12 columnas × 2 filas.
             pos = [(int(float(x)), int(float(y))) for x, y in
                    re.findall(r"<rect x=([\d.]+) y=([\d.]+)", hours)]
