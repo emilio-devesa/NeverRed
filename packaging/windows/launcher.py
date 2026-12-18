@@ -24,24 +24,29 @@ import urllib.request
 # ── Imports para el hijo --serve en el exe congelado ──────────────────
 # PyInstaller solo embebe en el .exe lo que ESTE módulo importa estáticamente.
 # En modo --serve el hijo carga server.py (y los otros módulos backend) desde
-# disco; sus imports (esta unión, calculada sobre los 11 módulos backend)
-# tienen que venir embebidos en el exe o fallarán con ModuleNotFoundError
-# (p. ej. "No module named 'json'" observado en Windows 11).
+# disco; sus imports (esta unión de todos los módulos de backend/, que
+# comprueba selftest.py) tienen que venir embebidos en el exe o fallarán
+# con ModuleNotFoundError (p. ej. "No module named 'json'" observado en
+# Windows 11).
 # Los módulos ya importados arriba no se repiten; socket/socketserver entren
 # solos por ser dependencias de http.server.
 import argparse  # noqa: F401
 import calendar  # noqa: F401
+import copy  # noqa: F401
 import datetime  # noqa: F401
+import decimal  # noqa: F401
 import email.message  # noqa: F401
 import email.utils  # noqa: F401
 import gzip  # noqa: F401
 import hashlib  # noqa: F401
 import hmac  # noqa: F401
 import http.server  # noqa: F401
+import ipaddress  # noqa: F401
 import json  # noqa: F401
 import logging  # noqa: F401
 import logging.handlers  # noqa: F401
 import math  # noqa: F401
+import platform  # noqa: F401
 import random  # noqa: F401
 import secrets  # noqa: F401
 import shutil  # noqa: F401
