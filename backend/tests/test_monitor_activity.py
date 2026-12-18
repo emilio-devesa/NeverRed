@@ -132,6 +132,32 @@ class FichaTest(unittest.TestCase):
         self.assertIn("Más", html)
         self.assertIn("Ver los valores", html)
 
+    def test_cuadriculas_compactas_agrupadas_por_medida(self):
+        html = self.body([("a" * 16, "2026-10-01", "10", "app_opened", 1)])
+        groups = html.split("<section class=heatgroup>")[1:]
+        self.assertEqual([g[:g.index("</h3>")] for g in groups],
+                         ["<h3>Instalaciones activas", "<h3>Eventos"])
+        for group in groups:
+            svgs = re.findall(r"<svg.*?</svg>", group)
+            self.assertEqual(len(svgs), 2)  # el mes y, debajo, las horas
+            month, hours = svgs
+            # Mes: 7 columnas × 5 filas; el 29, el 30 y el 31 en la última.
+            pos = [(int(float(x)), int(float(y))) for x, y in
+                   re.findall(r"<rect x=([\d.]+) y=([\d.]+)", month)]
+            xs, ys = [p[0] for p in pos], [p[1] for p in pos]
+            self.assertEqual(len(xs), 31)
+            self.assertEqual(len(set(xs)), 7)
+            self.assertEqual(len(set(ys)), 5)
+            self.assertEqual(xs[28:], xs[:3])  # 29, 30 y 31 bajo el 1, 2 y 3
+            self.assertEqual(re.findall(r">(\d+)</text>", month),
+                             ["1", "8", "15", "22", "29"])
+            # Horas: 12 columnas × 2 filas.
+            pos = [(int(float(x)), int(float(y))) for x, y in
+                   re.findall(r"<rect x=([\d.]+) y=([\d.]+)", hours)]
+            xs, ys = [p[0] for p in pos], [p[1] for p in pos]
+            self.assertEqual((len(xs), len(set(xs)), len(set(ys))), (24, 12, 2))
+            self.assertEqual(re.findall(r">([^<]+)</text>", hours), ["0 h", "12 h"])
+
     def test_el_uso_de_fin_de_mes_se_concentra_al_final(self):
         rows = [(c * 16, "2026-%02d-%02d" % (m, d), "21", "app_opened", 1)
                 for m, d in ((9, 30), (10, 31), (11, 30)) for c in "abc"]
@@ -194,6 +220,10 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(html.count("<svg class=heatmap"), 4)
         self.assertIn("Más uso: día 31", html)
         self.assertIn("panel v2.12.0", html)
+        # La ficha va justo después de «Funciones más empleadas».
+        titles = re.findall(r"<h2>([^<]+)</h2>", html)
+        self.assertEqual(titles[:2], ["Funciones más empleadas",
+                                      "Uso por día del mes y por hora (UTC)"])
 
 
 if __name__ == "__main__":

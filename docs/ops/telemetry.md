@@ -82,10 +82,11 @@ El dashboard muestra totales, picos por día/hora, uso por día del mes y por
 hora, funciones, versiones, plataformas, fallos medios e instalaciones
 pendientes/aprobadas/vetadas.
 
-La ficha «Uso por día del mes y por hora (UTC)» (desde el panel 2.12.0) dibuja
-cuadros de gris a verde, como el gráfico de contribuciones de GitHub: 31 por día
-del mes y 24 por hora, cada uno dos veces, por instalaciones activas y por suma
-de eventos. Usa solo lo que ya se recibe (fecha y hora UTC de cada agregado),
+La ficha «Uso por día del mes y por hora (UTC)» (desde el panel 2.12.0, después
+de «Funciones más empleadas») dibuja cuadros de gris a verde, como el gráfico de
+contribuciones de GitHub. Tiene dos columnas, instalaciones activas y eventos;
+en cada una, el mes en una cuadrícula de 7 × 5 (la última fila, del 29 al 31) y
+debajo las 24 horas en 12 × 2. Usa solo lo que ya se recibe (fecha y hora UTC de cada agregado),
 así que incluye el historial y la app no envía nada nuevo.
 
 - Es acumulado, desde el primer día con datos hasta el último.

@@ -371,32 +371,38 @@ def _num(v):
     return ("%.1f" % v).replace(".", ",")
 
 
-def heat_svg(cells, label, labeled):
-    """Fila de cuadros. `cells` = [(texto del eje, valor o None, título)]."""
-    size, gap, top = 16, 4, 0
-    width = len(cells) * (size + gap) - gap
+def heat_svg(cells, label, cols, row_labels):
+    """Cuadrícula de cuadros, fila a fila, con la etiqueta de cada fila a la
+    izquierda. `cells` = [(texto, valor o None, título)]; la última fila
+    puede quedar incompleta (el mes: 7 × 5 con tres cuadros en la última)."""
+    size, gap, gutter = 16, 4, 26
+    rows = -(-len(cells) // cols)
+    width = gutter + cols * (size + gap) - gap
+    height = rows * (size + gap) - gap
     levels = heat_levels([v for _, v, _ in cells])
     out = ["<svg class=heatmap width=%d height=%d viewBox='0 0 %d %d' role=img"
-           " aria-label='%s'>" % (width, size + 16, width, size + 16, _esc(label))]
-    for i, ((axis, _value, title), level) in enumerate(zip(cells, levels)):
-        x = i * (size + gap)
+           " aria-label='%s'>" % (width, height, width, height, _esc(label))]
+    for r, text in enumerate(row_labels):
+        out.append("<text x=%d y=%.1f text-anchor=end>%s</text>"
+                   % (gutter - 6, r * (size + gap) + size / 2 + 3.5, _esc(text)))
+    for i, ((_axis, _value, title), level) in enumerate(zip(cells, levels)):
+        x = gutter + (i % cols) * (size + gap)
+        y = (i // cols) * (size + gap)
         if level is None:
             out.append("<rect x=%.1f y=%.1f width=%d height=%d rx=3 fill='none'"
                        " stroke='%s' stroke-dasharray='2 2'><title>%s</title></rect>"
-                       % (x + .5, top + .5, size - 1, size - 1, HEAT_EMPTY, _esc(title)))
+                       % (x + .5, y + .5, size - 1, size - 1, HEAT_EMPTY, _esc(title)))
         else:
             out.append("<rect x=%d y=%d width=%d height=%d rx=3 fill='%s'"
                        " data-level=%d><title>%s</title></rect>"
-                       % (x, top, size, size, HEAT_COLORS[level], level, _esc(title)))
-        if axis in labeled:
-            out.append("<text x=%.1f y=%d text-anchor=middle>%s</text>"
-                       % (x + size / 2, top + size + 13, _esc(axis)))
+                       % (x, y, size, size, HEAT_COLORS[level], level, _esc(title)))
     out.append("</svg>")
     return "".join(out)
 
 
 def activity_section_body(days, hours):
-    """Cuerpo de la ficha de uso: cuatro filas de cuadros, leyenda y tabla."""
+    """Cuerpo de la ficha de uso: por instalaciones activas y por eventos,
+    cada uno con el mes (7 × 5) y las horas (12 × 2); leyenda y tabla."""
     if not any(c["installs"] for c in hours):
         return "<p class=muted>Sin datos todavía.</p>"
 
@@ -407,12 +413,7 @@ def activity_section_body(days, hours):
         best = max(cells, key=lambda c: (c[1] or 0))
         return best if best[1] else None
 
-    figures = []
-    specs = (
-        ("Día del mes · instalaciones activas", "installs", "instalaciones activas"),
-        ("Día del mes · eventos", "events", "eventos"),
-    )
-    for title, key, noun in specs:
+    def month_figure(key, noun):
         cells = []
         for c in days:
             v = avg(c, key)
@@ -426,26 +427,33 @@ def activity_section_body(days, hours):
         best = peak(cells, key)
         summary = ("Más uso: día %s, con %s de media." % (best[0], _num(round(best[1], 1)))
                    if best else "Sin actividad.")
-        figures.append((title, cells, {"1", "5", "10", "15", "20", "25", "31"}, summary))
-    specs = (
-        ("Hora del día (UTC) · instalaciones activas", "installs", "instalaciones activas"),
-        ("Hora del día (UTC) · eventos", "events", "eventos"),
-    )
-    for title, key, noun in specs:
+        return ("Día del mes", "Día del mes · %s" % noun, cells, 7,
+                ("1", "8", "15", "22", "29"), summary)
+
+    def hour_figure(key, noun):
         cells = [("%d" % c["hour"], c[key],
                   "%02d:00–%02d:59 UTC: %s %s" % (c["hour"], c["hour"], _num(c[key]), noun))
                  for c in hours]
         best = peak(cells, key)
         summary = ("Más uso: de %02d:00 a %02d:59 UTC, con %s."
                    % (int(best[0]), int(best[0]), _num(best[1])) if best else "Sin actividad.")
-        figures.append((title, cells, {"0", "6", "12", "18", "23"}, summary))
+        return ("Hora del día (UTC)", "Hora del día (UTC) · %s" % noun, cells, 12,
+                ("0 h", "12 h"), summary)
 
-    parts = []
-    for title, cells, labeled, summary in figures:
-        parts.append("<figure class=heat><figcaption>%s</figcaption>%s"
-                     "<p class='muted peak'>%s</p></figure>"
-                     % (_esc(title), heat_svg(cells, "%s. %s" % (title, summary), labeled),
-                        _esc(summary)))
+    groups = []
+    for heading, key, noun in (("Instalaciones activas", "installs", "instalaciones activas"),
+                               ("Eventos", "events", "eventos")):
+        figs = []
+        for caption, label, cells, cols, row_labels, summary in (
+                month_figure(key, noun), hour_figure(key, noun)):
+            figs.append("<figure class=heat><figcaption>%s</figcaption>%s"
+                        "<p class='muted peak'>%s</p></figure>"
+                        % (_esc(caption),
+                           heat_svg(cells, "%s. %s" % (label, summary), cols, row_labels),
+                           _esc(summary)))
+        groups.append("<section class=heatgroup><h3>%s</h3>%s</section>"
+                      % (_esc(heading), "".join(figs)))
+    parts = ["<div class=heatgroups>%s</div>" % "".join(groups)]
     legend = ("<p class='legend muted'>Menos %s Más%s</p>"
               % ("".join("<i style='background:%s'></i>" % c for c in HEAT_COLORS),
                  " · <i class=none></i> ese día no existió en el periodo"
@@ -1270,8 +1278,10 @@ form.importform{display:block;margin-top:1em}
 .row .pct{text-align:right;color:var(--muted)}
 .bar{display:block;height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}
 .bar i{display:block;height:100%%;border-radius:4px}
-figure.heat{margin:0 0 1.1em}
-figure.heat figcaption{font-size:.88em;margin-bottom:.45em}
+.heatgroups{display:flex;flex-wrap:wrap;gap:1em 3em}
+.heatgroup h3{margin:0 0 .6em;font-size:.95em}
+figure.heat{margin:0 0 1em}
+figure.heat figcaption{font-size:.8em;color:var(--muted);margin-bottom:.4em}
 svg.heatmap{display:block;max-width:100%%;height:auto}
 svg.heatmap text{fill:var(--muted);font-size:10px;font-family:inherit}
 figure.heat .peak{margin:.2em 0 0;font-size:.8em}
@@ -1302,10 +1312,10 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
             peak_hour[2] if peak_hour else 0,
             " · %s %sh" % (_esc(peak_hour[0]), _esc(peak_hour[1])) if peak_hour else "",
             mean, sends, fails,
-            block("Uso por día del mes y por hora (UTC)", "acumulado",
-                  activity_section_body(days, hours)),
             section("Funciones más empleadas",
                     [(r[0], r[1]) for r in by_event], "sort_event"),
+            block("Uso por día del mes y por hora (UTC)", "acumulado",
+                  activity_section_body(days, hours)),
             section("Versiones", [(r[0] or "?", r[1]) for r in by_version],
                     "sort_version"),
             section("Plataformas", [(r[0], r[1]) for r in by_platform],
