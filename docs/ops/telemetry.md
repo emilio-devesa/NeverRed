@@ -220,8 +220,11 @@ app no envía nada nuevo.
 totales se agregan en SQL y el listado de instalaciones se limita a las 100
 más recientes (el encabezado muestra el total real). Las fichas de datos son
 `<details>` nativos: se pliegan con ratón o teclado y no necesitan JavaScript.
-El pie muestra la versión del panel (`PANEL_VERSION`, también publicada como
-`panel_version` en `/api/sink-summary`), que se sube junto con la release.
+La cabecera muestra la versión instalada del monitor (la etiqueta
+`monitor-vX.Y.Z`, leída de `monitor-version.json`), también publicada como
+`monitor_version` en `/api/sink-summary` y en la copia de seguridad (`null` si
+el actualizador no está instalado). Hasta `monitor-v1.1.1` se mostraba además
+una versión del panel, `PANEL_VERSION`, que ya no se mantenía y se retiró.
 La cabecera sigue el estilo de la web de documentación, con dos bandas a
 todo el ancho de la ventana. La primera es una barra con el icono de la app
 (copia de `icon.svg` de `main`, incrustada en `telemetry_sink.py`), los chips
@@ -293,7 +296,7 @@ loopback y `Origin`/`Referer` propio si el navegador los envía.
 {
   "format": "neverred-sink",
   "format_version": 1,
-  "panel_version": "2.12.0",
+  "monitor_version": "1.1.2",
   "exported_at": "2026-12-14T18:30:00Z",
   "counts": {"batches": 1, "identities": 1, "stats": 1},
   "batches": [{"install_id": "...", "day": "2026-12-13", "hour": "10",
@@ -470,8 +473,8 @@ cambio es legítimo, se borra `repo/`. La versión instalada está en
 `monitor-version.json`. `backups/` contiene datos reales: no se comparte.
 
 La cabecera del panel lo resume en una píldora, bajo la de «Solo agregados»:
-versiones del monitor y del panel, hora de la última comprobación y de la
-última instalación. El punto es verde si la última
+versión del monitor, hora de la última comprobación y de la última
+instalación. El punto es verde si la última
 comprobación fue bien y hace menos de 13 h; ámbar, con el motivo en el texto, si
 falló o es más antigua; gris si el actualizador no está instalado.
 

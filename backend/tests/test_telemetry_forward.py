@@ -164,7 +164,7 @@ class ForwardCase(unittest.TestCase):
             self.assertIn(needle, html)
 
     def test_dashboard_fichas_colapsables_y_version(self):
-        """Fase 1 de 2.9.1: fichas nativas abiertas y versión (ahora en la cabecera)."""
+        """Fase 1 de 2.9.1: fichas nativas abiertas y versión del monitor en la cabecera."""
         import urllib.request
         with urllib.request.urlopen(
                 "http://127.0.0.1:%d/" % self.port) as r:
@@ -174,7 +174,7 @@ class ForwardCase(unittest.TestCase):
                           "<h2>%s</h2>" % title, html)
         self.assertGreaterEqual(html.count("<details class=block open>"), 3)
         hero = html[html.index("<section class=hero>"):html.index("</section>")]
-        self.assertIn("anel v" + sink.PANEL_VERSION, hero)
+        self.assertIn("<p class='badge upd", hero)
         # Un único campo oculto por formulario (el token va una sola vez).
         form = html[html.index("<form class=importform"):]
         form = form[:form.index("</form>")]
@@ -274,7 +274,7 @@ class ForwardCase(unittest.TestCase):
         return {
             "format": sink.EXPORT_FORMAT,
             "format_version": sink.EXPORT_FORMAT_VERSION,
-            "panel_version": sink.PANEL_VERSION,
+            "monitor_version": "1.1.2",
             "exported_at": "2026-12-14T00:00:00Z",
             "counts": {"batches": 1, "identities": 1, "stats": 1},
             "batches": [{"install_id": iid, "day": "2099-03-01", "hour": "09",
@@ -615,6 +615,10 @@ class ForwardCase(unittest.TestCase):
             con.close()
         self.assertEqual(payload["format"], sink.EXPORT_FORMAT)
         self.assertEqual(payload["format_version"], 1)
+        # Sin actualizador instalado junto al módulo, la versión va a null.
+        self.assertIn("monitor_version", payload)
+        self.assertIsNone(payload["monitor_version"])
+        self.assertNotIn("panel_version", payload)
         self.assertEqual(payload["counts"],
                          {"batches": 0, "identities": 0, "stats": 0})
         self.assertEqual((payload["batches"], payload["identities"],

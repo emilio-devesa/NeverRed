@@ -239,10 +239,6 @@ PENDING_MAX = 500
 PENDING_DAYS = 30
 # El panel es local y de consulta: no necesita cargar todas las instalaciones.
 DASHBOARD_MAX_IDENTITIES = 100
-# Versión del panel local. Se sube con la release (VERSION en config.py), pero
-# vive aquí porque el monitor se despliega copiando solo este módulo y
-# telemetry_common.py, sin config.py.
-PANEL_VERSION = "2.12.0"
 # Actualizador automático (monitor_update.py): deja junto a los módulos la
 # versión instalada y la última comprobación. Sin esos ficheros, no está
 # instalado. Verde si la última comprobación fue bien y hace menos de dos
@@ -658,17 +654,23 @@ def _fmt_local(iso):
         return None
 
 
+def monitor_version():
+    """Versión instalada ("1.1.2"), de monitor-version.json; None sin actualizador."""
+    m = re.match(r"^monitor-v(\d+\.\d+\.\d+)$",
+                 str(_read_update_file("monitor-version.json").get("tag") or ""))
+    return m.group(1) if m else None
+
+
 def update_badge(now=None):
     """Píldora de la cabecera: versiones, última comprobación e instalación."""
     ver = _read_update_file("monitor-version.json")
     check = _read_update_file("monitor-update-state.json").get("last_check")
     check = check if isinstance(check, dict) else {}
     if not ver and not check:
-        return ("<p class='badge upd upd-off'><i aria-hidden=true></i>Panel v%s ·"
-                " actualización automática no instalada</p>" % _esc(PANEL_VERSION))
-    tag = str(ver.get("tag") or "")
-    parts = ["Monitor " + (_esc(tag[len("monitor-"):]) if tag.startswith("monitor-v")
-                           else "sin versión"), "panel v" + _esc(PANEL_VERSION)]
+        return ("<p class='badge upd upd-off'><i aria-hidden=true></i>"
+                "Actualización automática no instalada</p>")
+    version = monitor_version()
+    parts = ["Monitor " + ("v" + version if version else "sin versión")]
     state = "ok"
     when = _fmt_local(check.get("at")) if check.get("at") else None
     if when:
@@ -998,7 +1000,7 @@ def export_payload(con):
     return {
         "format": EXPORT_FORMAT,
         "format_version": EXPORT_FORMAT_VERSION,
-        "panel_version": PANEL_VERSION,
+        "monitor_version": monitor_version(),
         "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "counts": {"batches": len(batches),
                    "identities": len(identities),
@@ -3188,7 +3190,7 @@ table.installs td.acts form+form{margin-left:.4em}
             con.close()
             return self._json(200, {"batches": [dict(r) for r in rows],
                                     "stats": [dict(r) for r in stats],
-                                    "panel_version": PANEL_VERSION,
+                                    "monitor_version": monitor_version(),
                                     "csrf": csrf_issue()})
         if path != "/":
             return self._json(404, {"error": "Ruta no encontrada."})
