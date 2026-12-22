@@ -6,7 +6,7 @@ title: Inicio
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.13.1 · publicada y firmada</p>
+      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.14.0 · publicada y firmada</p>
       <h1>Contabilidad personal por partida doble.<br><span class="accent">Nunca en rojo.</span></h1>
       <p class="lead">Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.</p>
       <div class="hero-actions">
@@ -148,7 +148,7 @@ title: Inicio
     <div class="shot-grid">
       <figure class="shot">
         <img src="{{ '/assets/screenshots/NeverRed-Login.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="Pantalla de acceso de NeverRed con usuarios recordados, registro y demo">
-        <figcaption><strong>Acceso</strong> — usuarios recordados, registro y demo con datos de ejemplo.</figcaption>
+        <figcaption><strong>Acceso</strong> — usuarios recordados, registro, demo con datos de ejemplo y botón de tema.</figcaption>
       </figure>
       <figure class="shot">
         <img src="{{ '/assets/screenshots/NeverRed-Diario.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="Libro diario con asientos, filtros por fecha y asientos recurrentes">
@@ -324,6 +324,11 @@ python3 backend/server.py</code></pre>
     </header>
 
     <div class="doc-grid">
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.14.0">
+        <h3>v2.14.0</h3>
+        <p>Botón para elegir tema claro u oscuro, una demo propia para cada visitante, la app instalable con iconos nuevos y mejor manejo con teclado en Safari. Prepara también un servidor público: correo confirmado, condiciones y claves de mercado cifradas. Sin cambios en tus datos.</p>
+        <span aria-hidden="true">Ver la release →</span>
+      </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.13.1">
         <h3>v2.13.1</h3>
         <p>Revisión visual: gráficos con escalas redondas, miles separados siempre, Debe y Haber alineados, un menú «Datos» en la cabecera y pestañas en una sola fila en el móvil. Sin cambios en tus datos.</p>
