@@ -764,19 +764,20 @@ async function run() {
     await cdp.waitFor('document.getElementById("authOverlay").hidden', 'entrada en la app');
     cdp.errors = []; // el 401 del sondeo inicial ya no interesa
 
-    // Primer arranque: consentimiento y bienvenida, en orden variable y uno
-    // puede abrirse justo después de cerrar el otro. Se cierra el que esté
-    // abierto hasta que no quede ninguno.
-    await cdp.waitFor(`(() => {
+    // Primer arranque: la bienvenida se abre al entrar y el consentimiento
+    // cuando responde /api/telemetry-consent, así que el orden varía. Se
+    // cierra el que esté abierto hasta que ninguno lo esté durante 1,5 s.
+    const closeFirstRun = `(() => {
       const open = id => !document.getElementById(id).hidden;
       if (open('consentModal')) document.getElementById('btnConsentNo').click();
       else if (open('welcomeModal')) document.getElementById('btnSkipWelcome').click();
       return !open('consentModal') && !open('welcomeModal');
-    })()`, 'modales de primer arranque cerrados');
-    await sleep(500);
-    assert(await cdp.evaluate(
-      'document.getElementById("consentModal").hidden && document.getElementById("welcomeModal").hidden'),
-      'un modal de primer arranque reaparece');
+    })()`;
+    for (let quiet = 0; quiet < 15;) {
+      await cdp.waitFor(closeFirstRun, 'modales de primer arranque cerrados');
+      quiet = await cdp.evaluate(closeFirstRun) ? quiet + 1 : 0;
+      await sleep(100);
+    }
     // Con un diálogo abierto el fondo es inerte (U-27); cerrados, ya no.
     assert(!await cdp.evaluate('document.querySelector("main").hasAttribute("inert")'),
       'main sigue inerte tras entrar');
