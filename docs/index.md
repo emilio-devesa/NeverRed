@@ -23,7 +23,10 @@ title: Inicio
       </dl>
     </div>
     <figure class="hero-shot">
-      <img src="{{ '/assets/screenshots/NeverRed-Inicio.jpeg' | relative_url }}" width="1066" height="1200" alt="Pantalla de inicio de NeverRed con saldos, evolución y accesos rápidos" loading="eager">
+      <picture>
+        <source srcset="{{ '/assets/screenshots/NeverRed-Inicio-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+        <img src="{{ '/assets/screenshots/NeverRed-Inicio.jpeg' | relative_url }}" width="1066" height="1200" alt="Pantalla de inicio de NeverRed con saldos, evolución y accesos rápidos" loading="eager">
+      </picture>
       <figcaption>Inicio: saldos, evolución y acceso rápido a todo.</figcaption>
     </figure>
   </div>
@@ -147,19 +150,31 @@ title: Inicio
 
     <div class="shot-grid">
       <figure class="shot">
-        <img src="{{ '/assets/screenshots/NeverRed-Login.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="Pantalla de acceso de NeverRed con usuarios recordados, registro y demo">
+        <picture>
+          <source srcset="{{ '/assets/screenshots/NeverRed-Login-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+          <img src="{{ '/assets/screenshots/NeverRed-Login.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="Pantalla de acceso de NeverRed con usuarios recordados, registro y demo">
+        </picture>
         <figcaption><strong>Acceso</strong> — usuarios recordados, registro, demo con datos de ejemplo y botón de tema.</figcaption>
       </figure>
       <figure class="shot">
-        <img src="{{ '/assets/screenshots/NeverRed-Diario.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="Libro diario con asientos, filtros por fecha y asientos recurrentes">
+        <picture>
+          <source srcset="{{ '/assets/screenshots/NeverRed-Diario-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+          <img src="{{ '/assets/screenshots/NeverRed-Diario.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="Libro diario con asientos, filtros por fecha y asientos recurrentes">
+        </picture>
         <figcaption><strong>Libro diario</strong> — asientos, filtros por fecha, recurrentes e importación CSV.</figcaption>
       </figure>
       <figure class="shot">
-        <img src="{{ '/assets/screenshots/NeverRed-Informes.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="Informes con balance, cuenta de resultados, evoluciones y presupuestos">
+        <picture>
+          <source srcset="{{ '/assets/screenshots/NeverRed-Informes-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+          <img src="{{ '/assets/screenshots/NeverRed-Informes.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="Informes con balance, cuenta de resultados, evoluciones y presupuestos">
+        </picture>
         <figcaption><strong>Informes</strong> — balance, PyG, evoluciones, comprobación y presupuestos.</figcaption>
       </figure>
       <figure class="shot">
-        <img src="{{ '/assets/screenshots/NeverRed-Herramientas.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="Herramientas con mercado, simulador de préstamos y simulador de rendimientos">
+        <picture>
+          <source srcset="{{ '/assets/screenshots/NeverRed-Herramientas-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+          <img src="{{ '/assets/screenshots/NeverRed-Herramientas.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="Herramientas con mercado, simulador de préstamos y simulador de rendimientos">
+        </picture>
         <figcaption><strong>Herramientas</strong> — mercado, simulador de préstamos y de rendimientos.</figcaption>
       </figure>
     </div>

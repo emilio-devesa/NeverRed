@@ -17,6 +17,13 @@
       toggle.setAttribute("aria-label", "Cambiar a tema " + next);
       toggle.setAttribute("title", "Cambiar a tema " + next);
     }
+    // Capturas: el <source> claro sigue al sistema por defecto; aquí se ajusta
+    // al tema activo, para que el botón y la preferencia guardada cambien la
+    // imagen. Si coinciden con el sistema, no se descarga nada de más.
+    var sources = document.querySelectorAll("source[data-theme-source]");
+    for (var i = 0; i < sources.length; i++) {
+      sources[i].media = sources[i].getAttribute("data-theme-source") === theme ? "all" : "not all";
+    }
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       meta.setAttribute("content", theme === "dark" ? "#0b1020" : "#f6f7fb");

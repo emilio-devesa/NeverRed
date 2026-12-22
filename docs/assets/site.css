@@ -736,6 +736,12 @@ html[data-theme="light"] .icon-moon {
 }
 
 /* Screenshots */
+/* Cada captura existe en los dos temas (<picture>, ver site.js). */
+.hero-shot picture,
+.shot picture {
+  display: block;
+}
+
 
 .shot-grid {
   display: grid;
