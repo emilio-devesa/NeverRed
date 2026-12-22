@@ -73,3 +73,17 @@ test('D-91: el nombre de la bienvenida se guarda en la cuenta', async () => {
   await $('btnStartWelcome').click();
   assert.deepEqual(names, ['Ana']);
 });
+
+test('U-27: Escape en la bienvenida equivale a «Empezar vacío»', async () => {
+  const { createWelcome } = await import('../../js/data/welcome.mjs');
+  const { $, ctx } = open(() => answer(200, {}));
+  ctx.state.user.name = '';
+  let closed = 0;
+  ctx.closeModal = () => { closed++; };
+  createWelcome(ctx).bind();
+  $('welcomeModal').handlers.keydown({ key: 'Enter' });
+  assert.equal(closed, 0);
+  $('welcomeModal').handlers.keydown({ key: 'Escape' });
+  assert.equal(closed, 1);
+  assert.equal(ctx.state.user.name, 'contable');
+});

@@ -30,7 +30,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$RES/backend" "$RES/li
 cp index.html privacidad.html condiciones.html styles.css app.js icon.svg manifest.webmanifest sw.js "$RES/"
 cp -R assets "$RES/assets"
 cp -R js "$RES/js"
-cp lib/contabilidad.js lib/served.js "$RES/lib/"
+cp lib/contabilidad.js lib/served.js lib/theme.js "$RES/lib/"
 cp backend/server.py backend/auth.py backend/config.py backend/market.py \
   backend/demo.py backend/routes_data.py backend/routes_market.py backend/routes_telemetry.py \
   backend/schema.py backend/static.py backend/telemetry.py \

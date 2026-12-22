@@ -63,6 +63,7 @@ try {
     New-Item -ItemType Directory -Force (Join-Path $ExeDir "lib") | Out-Null
     Copy-Item (Join-Path $Root "lib\contabilidad.js") (Join-Path $ExeDir "lib")
     Copy-Item (Join-Path $Root "lib\served.js") (Join-Path $ExeDir "lib")
+    Copy-Item (Join-Path $Root "lib\theme.js") (Join-Path $ExeDir "lib")
     # El directorio backend hay que crearlo: Copy-Item con destino inexistente
     # escribiría los módulos como UN FICHERO llamado "backend" (tipo file, no
     # dir) y el exe leería versión 0.0.0. (Pillado probando en Windows real.)

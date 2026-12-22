@@ -763,8 +763,6 @@ async function run() {
 
     await cdp.waitFor('document.getElementById("authOverlay").hidden', 'entrada en la app');
     cdp.errors = []; // el 401 del sondeo inicial ya no interesa
-    assert(!await cdp.evaluate('document.querySelector("main").hasAttribute("inert")'),
-      'main sigue inerte tras entrar');
 
     // Primer arranque: consentimiento y bienvenida (orden variable).
     if (await cdp.evaluate('!document.getElementById("consentModal").hidden')) {
@@ -776,6 +774,9 @@ async function run() {
     await cdp.waitFor(
       'document.getElementById("consentModal").hidden && document.getElementById("welcomeModal").hidden',
       'modales de primer arranque cerrados');
+    // Con un diálogo abierto el fondo es inerte (U-27); cerrados, ya no.
+    assert(!await cdp.evaluate('document.querySelector("main").hasAttribute("inert")'),
+      'main sigue inerte tras entrar');
 
     // U-08: saltarse la bienvenida es definitivo, aunque no haya asientos.
     await cdp.send('Page.reload');

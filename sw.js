@@ -12,7 +12,7 @@ const ASSETS = [
   'js/ui/dialogs.mjs', 'js/ui/nav.mjs', 'js/ui/pwa.mjs', 'js/ui/settings.mjs',
   'js/views/accounts.mjs', 'js/views/dashboard.mjs', 'js/views/journal.mjs',
   'js/views/ledger.mjs', 'js/views/reports.mjs', 'js/views/tools.mjs',
-  'lib/contabilidad.js', 'lib/served.js', 'icon.svg', 'manifest.webmanifest',
+  'lib/contabilidad.js', 'lib/served.js', 'lib/theme.js', 'icon.svg', 'manifest.webmanifest',
   'privacidad.html', 'condiciones.html'];
 const SHELL = new Set([
   '/', '/index.html', '/styles.css', '/app.js', '/js/auth.mjs',
@@ -24,7 +24,7 @@ const SHELL = new Set([
   '/js/ui/dialogs.mjs', '/js/ui/nav.mjs', '/js/ui/pwa.mjs', '/js/ui/settings.mjs',
   '/js/views/accounts.mjs', '/js/views/dashboard.mjs',
   '/js/views/journal.mjs', '/js/views/ledger.mjs', '/js/views/reports.mjs',
-  '/js/views/tools.mjs', '/lib/contabilidad.js', '/lib/served.js',
+  '/js/views/tools.mjs', '/lib/contabilidad.js', '/lib/served.js', '/lib/theme.js',
   '/icon.svg', '/manifest.webmanifest', '/privacidad.html', '/condiciones.html']);
 const NET_FIRST = /(\.html|\.m?js|\.css|\.webmanifest|\/)$/;
 

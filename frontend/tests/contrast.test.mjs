@@ -1,5 +1,6 @@
 // Contraste AAA de los dos temas (U-06, AD-08).
-// Parsea los dos bloques :root de styles.css y comprueba los pares reales
+// Parsea los dos bloques de variables de styles.css (`:root` y
+// `:root[data-theme="light"]`) y comprueba los pares reales
 // de texto sobre fondo. No sustituye la revisión visual ni Lighthouse.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,7 +26,7 @@ function blockAt(src, open) {
 
 function rootBlocks() {
   const blocks = [];
-  for (const match of CSS.matchAll(/:root\s*\{/g)) {
+  for (const match of CSS.matchAll(/:root(?:\[data-theme="light"\])?\s*\{/g)) {
     blocks.push(blockAt(CSS, CSS.indexOf('{', match.index)));
   }
   return blocks;
@@ -120,10 +121,8 @@ test('los textos usan tokens semánticos, no colores fijos', () => {
     '.btn.primary { background: var(--green); border-color: var(--green); color: var(--on-green);',
     '.btn.danger { background: var(--danger-bg); border-color: var(--danger-bg); color: var(--on-red);',
     '.entry-lines td { padding: 3px 4px; border-top: 1px solid var(--line); color: var(--text); }',
-    '.amount-pos { color: var(--green-text); }',
-    '.amount-neg { color: var(--red-text); }',
-    '.trend-up { color: var(--green-text); }',
-    '.trend-down { color: var(--red-text); }',
+    '.amount-pos, .trend-up { color: var(--green-text); }',
+    '.amount-neg, .trend-down { color: var(--red-text); }',
     '.trend-flat { color: var(--muted); }',
     '.file-warn a { color: var(--red-text);',
   ]) {

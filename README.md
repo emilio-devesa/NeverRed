@@ -326,12 +326,14 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 La interfaz se revisa contra **WCAG 2.1 AA/AAA** con comprobaciones estáticas y
 manuales:
 
-- **Contraste**: `frontend/tests/contrast.test.mjs` lee los dos bloques `:root`
-  (tema oscuro y claro) y exige 7:1 en texto y estados, además de 3:1 en los
-  bordes que delimitan controles.
+- **Contraste**: `frontend/tests/contrast.test.mjs` lee las variables de los dos
+  temas (`:root` y `:root[data-theme="light"]`) y exige 7:1 en texto y estados.
+- **Tema**: sigue al del sistema; el botón del sol o la luna (cabecera, acceso
+  y páginas legales) cambia al otro y lo recuerda en ese navegador. Volver a
+  elegir el del sistema deja de fijarlo (`lib/theme.js`).
 - **Teclado y foco**: las pestañas siguen el patrón ARIA, los diálogos atrapan
   `Tab`, `Escape` los cierra, el foco vuelve al disparador y el contenido de
-  fondo queda `inert` mientras el acceso está abierto. Hay enlace «Saltar al
+  fondo queda `inert` mientras hay un diálogo o el acceso abierto. Hay enlace «Saltar al
   contenido».
 - **Formularios**: etiquetas asociadas, errores con `role="alert"`,
   `aria-describedby` y `aria-invalid` en los campos afectados.
@@ -359,6 +361,7 @@ js/ui/                    — modales y foco, navegación, sesiones y contraseñ
 js/auth.mjs               — acceso, usuarios conocidos y ciclo de sesión
 lib/contabilidad.js       — lógica contable pura (navegador y tests node)
 lib/served.js             — marca la carcasa servida por HTTP (aviso de file://)
+lib/theme.js              — tema claro u oscuro: el del sistema o el elegido
 icon.svg                  — icono pixelado estilo panel de bolsa
 manifest.webmanifest, sw.js — PWA instalable con carcasa offline
 backend/server.py         — arranque, conexiones, sesión y tabla de rutas (solo stdlib)
@@ -601,5 +604,6 @@ La configuración del envío y el procedimiento de release están en
 [`docs/ops/telemetry.md`](docs/ops/telemetry.md) y
 [`docs/ops/releases.md`](docs/ops/releases.md) (copias redactadas, sin
 secretos). Para abrir NeverRed al público en un servidor propio, sigue
-[`docs/ops/produccion.md`](docs/ops/produccion.md). El receptor (monitor y relay) se desarrolla aparte, en la rama
+[`docs/ops/produccion.md`](docs/ops/produccion.md); las comprobaciones en navegadores y
+dispositivos están en [`docs/ops/navegadores.md`](docs/ops/navegadores.md). El receptor (monitor y relay) se desarrolla aparte, en la rama
 [`telemetry-monitor`](https://github.com/emilio-devesa/NeverRed/tree/telemetry-monitor).

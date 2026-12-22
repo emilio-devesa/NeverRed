@@ -88,8 +88,20 @@ describe('carcasa ESM', () => {
     for (const file of ['packaging/macos/build.sh', 'packaging/linux/build.sh',
       'packaging/windows/build.ps1']) {
       assert.match(read(file), /served\.js/, 'falta lib/served.js en ' + file);
+      assert.match(read(file), /theme\.js/, 'falta lib/theme.js en ' + file);
     }
     assert.match(read('Dockerfile'), /^COPY js\/ js\/$/m);
+  });
+
+  it('el tema se fija en <head>, antes del primer pintado, en todas las páginas', () => {
+    for (const page of ['index.html', 'privacidad.html', 'condiciones.html']) {
+      const html = read(page);
+      const head = html.slice(0, html.indexOf('</head>'));
+      assert.match(head, /<script src="lib\/theme\.js"><\/script>/, 'falta lib/theme.js en ' + page);
+      assert.match(html, /data-theme-toggle/, 'falta el botón de tema en ' + page);
+    }
+    assert.match(read('styles.css'), /:root\[data-theme="light"\] \{/);
+    assert.doesNotMatch(read('styles.css'), /prefers-color-scheme/, 'el tema lo decide lib/theme.js');
   });
 
   it('el aviso de file:// solo se oculta cuando la carcasa llega por HTTP', () => {

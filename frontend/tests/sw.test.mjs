@@ -117,7 +117,7 @@ describe('service worker', () => {
   it('precarga los módulos ESM y las utilidades clásicas', async () => {
     const env = makeEnv();
     await install(env);
-    for (const s of ['/js/main.mjs', '/lib/served.js', '/lib/contabilidad.js', '/app.js']) {
+    for (const s of ['/js/main.mjs', '/lib/served.js', '/lib/theme.js', '/lib/contabilidad.js', '/app.js']) {
       assert.ok(env.store.has(env.abs(s)), 'la instalación no precargó ' + s);
     }
   });

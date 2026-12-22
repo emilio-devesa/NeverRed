@@ -7,6 +7,7 @@ Servidor local y BD temporal; ningún correo sale: los envíos se capturan.
 import http.client
 import json
 import os
+import re
 import sqlite3
 import stat
 import sys
@@ -208,7 +209,11 @@ class PaginasLegalesTest(Base):
             csp = res.headers["Content-Security-Policy"]
             self.assertIn("script-src 'self'", csp)
             self.assertNotIn("unsafe-inline", csp)
-            self.assertNotIn("<script", body, "sin JS: solo texto")
+            # Solo el tema claro u oscuro (lib/theme.js); nada en línea.
+            scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", body, re.S)
+            self.assertEqual(re.findall(r"<script\b[^>]*>", body),
+                             ['<script src="lib/theme.js">'], "solo lib/theme.js")
+            self.assertEqual(scripts, [""], "sin JS en línea")
             self.assertNotIn("style=", body, "la CSP no admite estilos en línea")
 
 

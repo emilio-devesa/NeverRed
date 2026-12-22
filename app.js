@@ -138,13 +138,12 @@ ctx.welcome.bind();
 ctx.auth.bind();
 ctx.auth.boot();
 
-// Los gráficos en lienzo llevan el color del tema con el que se pintaron (U-17).
-if (globalThis.matchMedia) {
-  matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
-    nav.renderAll();
-    ctx.views.tools.repaintCharts();
-  });
-}
+// Los gráficos en lienzo llevan el color del tema con el que se pintaron (U-17):
+// lib/theme.js avisa al cambiar el sistema o al pulsar el botón de tema.
+document.addEventListener('neverred-theme', () => {
+  nav.renderAll();
+  ctx.views.tools.repaintCharts();
+});
 
 // PWA: carcasa offline (la API siempre necesita red)
 if ('serviceWorker' in navigator) {
