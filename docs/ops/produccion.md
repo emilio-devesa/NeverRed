@@ -39,7 +39,7 @@ NEVERRED_SMTP_FROM=<remitente@dominio>
 NEVERRED_INACTIVE_DAYS=730       # 24 meses, como dice privacidad.html
 NEVERRED_SECRET_KEY_FILE=/claves/secret.key   # fuera del volumen de datos
 NEVERRED_BACKUP_DIR=/copias      # copia diaria local (14); además, la externa
-NEVERRED_USER_MAX_BYTES=5242880  # 5 MB por libro (valor por defecto)
+NEVERRED_USER_MAX_BYTES=5242880  # 5 MB por libro (por defecto con VERIFY_EMAIL)
 ```
 
 `/claves` y `/copias` son volúmenes aparte de `/data`, que hay que añadir al

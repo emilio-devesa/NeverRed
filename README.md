@@ -165,9 +165,12 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   el servicio público se recomiendan 730 días (24 meses, como dice
   `privacidad.html`). Exige SMTP y `NEVERRED_APP_URL`. Las cuentas que ya
   existían cuentan desde que se actualiza el servidor.
-- **Cuota por usuario**: el libro de cada cuenta puede ocupar como mucho
-  `NEVERRED_USER_MAX_BYTES` (5 MB por defecto, unos 22 000 asientos). Un
-  guardado mayor se rechaza con `413` y lo no guardado sigue en el navegador.
+- **Cuota por usuario** (`NEVERRED_USER_MAX_BYTES`, en bytes; `0` = sin
+  cuota): por defecto, 5 MB (unos 22 000 asientos) en el servicio público
+  (`NEVERRED_VERIFY_EMAIL=1`) y sin cuota en la app de escritorio y en los
+  servidores propios. Un guardado que supera la cuota y hace crecer el libro
+  se rechaza con `413` y lo no guardado sigue en el navegador; si no lo hace
+  crecer, se acepta, para que quien ya la supera pueda seguir corrigiendo.
 - **Sesiones**: listado propio y rotación (`GET /api/sessions`,
   `POST /api/sessions/rotate`). Caducan a los `NEVERRED_SESSION_DAYS` días
   (30 por defecto) o, antes, tras `NEVERRED_SESSION_IDLE_DAYS` días sin uso
@@ -414,7 +417,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | GET | `/api/sessions` | Sesiones propias (sin exponer tokens) |
 | POST | `/api/sessions/rotate` | Cierra todas las sesiones salvo la actual |
 | GET | `/api/data` | Datos contables del usuario (importes en decimal). Si lo guardado está dañado, `500` con `code: "data_unreadable"` |
-| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes). `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` |
+| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes). `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` y hace crecer el libro |
 | DELETE | `/api/data` | Borra todos tus datos contables y tu historial de versiones |
 | GET | `/api/data/snapshots` | Metadatos del historial (fecha, motivo, tamaño; sin el blob) |
 | POST | `/api/data/snapshots` | `{reason: "import"}` copia explícita del estado actual antes de importar |

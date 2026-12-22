@@ -217,13 +217,6 @@ class DataRoutes:
             return self._send_json(400, {"error": str(exc)})
         payload = dump_blob(blob)
         size = len(payload.encode("utf-8"))
-        if size > config.USER_MAX_BYTES:
-            # Cuota por usuario (S-46): se rechaza entero, como cualquier otro
-            # error; lo no guardado sigue en el navegador.
-            return self._send_json(413, {
-                "error": "Tu libro ocupa %d KB y el máximo de este servidor es %d KB. "
-                         "No se ha guardado." % (size // 1024, config.USER_MAX_BYTES // 1024),
-                "code": "quota"})
         new_etag = etag_of(blob)
         want = self.headers.get("If-Match")
         now = int(time.time())
@@ -231,6 +224,17 @@ class DataRoutes:
         previous = con.execute(
             "SELECT data, etag FROM user_data WHERE user_id = ?",
             (user["id"],)).fetchone()
+        limit = config.USER_MAX_BYTES
+        if limit and size > limit and (
+                previous is None or size > len(previous["data"].encode("utf-8"))):
+            # Cuota por usuario (S-46): se rechaza entero, como cualquier otro
+            # error; lo no guardado sigue en el navegador. Solo si el libro
+            # crece: quien ya la supera puede seguir corrigiendo y borrando.
+            con.close()
+            return self._send_json(413, {
+                "error": "Tu libro ocupa %d KB y el máximo de este servidor es %d KB. "
+                         "No se ha guardado." % (size // 1024, limit // 1024),
+                "code": "quota"})
         if previous is not None:
             try:
                 _read_blob(previous["data"])

@@ -7,12 +7,12 @@ DB_PATH = os.environ.get(
     "NEVERRED_DB",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "neverred.db"),
 )
-VERSION = os.environ.get("NEVERRED_VERSION", "2.13.1")
+VERSION = os.environ.get("NEVERRED_VERSION", "2.14.0")
 # Identificador de la carcasa (assets del frontal), independiente de VERSION.
 # Debe coincidir con NEVERRED_BUILD en app.js y con styles.css?v= en
 # index.html; /api/health lo publica para detectar carcasas mezcladas (RC-05).
 # Súbelo al cambiar cualquier asset de la carcasa (ver docs/ops/releases.md).
-SHELL = "2026-12-18.3"
+SHELL = "2026-12-22.1"
 
 # Ambas puertas están abiertas por defecto; en un servidor expuesto se pueden
 # cerrar. Cerrar el registro no afecta a las cuentas que ya existen.
@@ -25,8 +25,13 @@ VERIFY_EMAIL = os.environ.get("NEVERRED_VERIFY_EMAIL", "0") == "1"
 VERIFY_TTL = 48 * 3600          # el enlace caduca y la cuenta sin confirmar se borra
 REGISTER_PER_IP_DAY = 5         # cuentas nuevas por IP y día, solo con VERIFY_EMAIL
 # Tamaño máximo del libro de cada usuario, en bytes del JSON guardado (S-46).
-# 5 MB son unos 22 000 asientos de la demo (~220 bytes cada uno).
-USER_MAX_BYTES = int(os.environ.get("NEVERRED_USER_MAX_BYTES", str(5 * 1024 * 1024)))
+# 5 MB son unos 22 000 asientos de la demo (~220 bytes cada uno). Por defecto
+# solo se aplica en el servicio público (VERIFY_EMAIL); en la app de escritorio
+# y en un servidor propio no hay cuota (0), como en la 2.13.1. Un guardado que
+# no hace crecer el libro nunca se rechaza: quien ya supera la cuota puede
+# seguir editando y borrando.
+USER_MAX_BYTES = int(os.environ.get(
+    "NEVERRED_USER_MAX_BYTES", str(5 * 1024 * 1024) if VERIFY_EMAIL else "0"))
 # Demo: una cuenta temporal por visitante (S-48), borrada a las 4 horas.
 DEMO_TTL = 4 * 3600
 DEMO_MAX = 1000                 # demos vivas a la vez; por encima, 503

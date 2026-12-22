@@ -265,8 +265,41 @@ class CuotaTest(Base):
         self.assertEqual(got["user"]["name"], "Ana")
         self.assertIsNotNone(etag)
 
-    def test_valor_por_defecto(self):
-        self.assertEqual(config.USER_MAX_BYTES, 5 * 1024 * 1024)
+    def test_por_encima_de_la_cuota_se_puede_editar_si_no_crece(self):
+        # Quien ya supera la cuota (libro anterior a ella) no queda bloqueado:
+        # puede guardar cambios del mismo tamaño o menores, pero no crecer.
+        token = self.make_user("grande@t.local")
+        doc = {"schema_version": 2, "amount_unit": "decimal",
+               "user": {"name": "Anas", "currency": "EUR"},
+               "accounts": [{"id": "a1", "code": "570", "name": "Caja", "type": "Activo"}],
+               "entries": [], "budgets": {}, "recurring": [], "seq": 1}
+        self.assertEqual(self.call("PUT", "/api/data", doc, token)[0], 200)
+        with mock.patch.object(config, "USER_MAX_BYTES", 10):
+            doc["user"]["name"] = "Luis"   # mismo tamaño
+            self.assertEqual(self.call("PUT", "/api/data", doc, token)[0], 200)
+            doc["user"]["name"] = "Eva"    # más pequeño
+            self.assertEqual(self.call("PUT", "/api/data", doc, token)[0], 200)
+            doc["user"]["name"] = "Eva M"  # crece
+            st, _, body = self.call("PUT", "/api/data", doc, token)
+        self.assertEqual((st, body.get("code")), (413, "quota"))
+        self.assertEqual(self.call("GET", "/api/data", token=token)[2]["data"]["user"]["name"], "Eva")
+
+    def test_sin_cuota_por_defecto_salvo_en_el_servicio_publico(self):
+        # Escritorio y servidores propios: sin cuota, como en la 2.13.1.
+        # Servicio público (VERIFY_EMAIL): 5 MB. La variable manda si se define.
+        import subprocess
+        code = "import config; print(config.USER_MAX_BYTES)"
+        def valor(**env):
+            e = {k: v for k, v in os.environ.items()
+                 if k not in ("NEVERRED_VERIFY_EMAIL", "NEVERRED_USER_MAX_BYTES")}
+            e.update(env)
+            out = subprocess.run([sys.executable, "-c", code], cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), env=e,
+                                 capture_output=True, text=True, check=True)
+            return int(out.stdout.strip())
+        self.assertEqual(valor(), 0)
+        self.assertEqual(valor(NEVERRED_VERIFY_EMAIL="1"), 5 * 1024 * 1024)
+        self.assertEqual(valor(NEVERRED_USER_MAX_BYTES="1000"), 1000)
+        self.assertEqual(valor(NEVERRED_VERIFY_EMAIL="1", NEVERRED_USER_MAX_BYTES="0"), 0)
 
 
 class DemoTemporalTest(Base):
