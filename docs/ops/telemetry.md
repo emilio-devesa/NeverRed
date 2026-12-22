@@ -374,11 +374,9 @@ Además ambos servicios (app y monitor) mandan `Referrer-Policy:
 no-referrer` y `Permissions-Policy`
 `camera=(), microphone=(), geolocation=()` en toda respuesta.
 
-Al actualizar la copia desplegada en
-`~/Library/Application Support/NeverRed-monitor/`, re-copiar los cuatro
-módulos (`telemetry_common.py`, `telemetry_forward.py`,
-`telemetry_sink.py`, `telemetry_relay.py`) y `launchctl bootout` +
-`bootstrap` de los dos agentes (la capa incluye este hardening).
+La copia desplegada en `~/Library/Application Support/NeverRed-monitor/` se
+pone al día sola con cada etiqueta `monitor-vX.Y.Z` publicada (ver
+[Actualización automática](#actualización-automática)).
 
 ## Despliegue permanente (monitor + relay + funnel)
 
@@ -390,8 +388,9 @@ instalación de la app esté abierta:
   `~/Library/Application Support/NeverRed-monitor/` — los LaunchAgents
   no pueden leer `~/Documents` (TCC), así que allí se copian los módulos
   (`telemetry_common.py`, `telemetry_forward.py`, `telemetry_sink.py`,
-  `telemetry_relay.py`) y la BD; el repo queda como fuente. Poner al día:
-  re-copiar módulos + BD y `launchctl bootout`/`bootstrap`.
+  `telemetry_relay.py`, `monitor_update.py`) y la BD; el repo queda como
+  fuente. Se pone al día solo (ver
+  [Actualización automática](#actualización-automática)).
 - **Relay público** (`telemetry_relay.py`, loopback 127.0.0.1:8082):
   servicio independiente, pequeño, que SOLO retransmite
   `POST /api/telemetry-ingest` y `/api/telemetry-enroll` al monitor
@@ -410,7 +409,8 @@ instalación de la app esté abierta:
     evadir el límite aunque el relay se exponga por error.
 - **LaunchAgents** (`~/Library/LaunchAgents/io.github.emilio-devesa.
   neverred.telemetry-{sink,relay}.plist`): RunAtLoad + KeepAlive, logs
-  en `~/Library/Logs/NeverRed/`.
+  en `~/Library/Logs/NeverRed/`. Un tercero, `telemetry-update`, ejecuta el
+  actualizador.
 - **Funnel** (Tailscale): publicado en la raíz del host público sin que
   la app esté abierta. Servir/revisión:
 
@@ -433,6 +433,59 @@ verificar.
 > tal cual** — la barrera real es la aprobación manual y no cambia nada el
 > que haya pendientes de más. El «pendiente de protocolo» (ventanas/
 > límites) queda como opción futura si la superficie del funnel crece.
+
+### Actualización automática
+
+`backend/monitor_update.py` comprueba si hay una versión nueva del monitor y
+la instala. Lo lanza el LaunchAgent
+`io.github.emilio-devesa.neverred.telemetry-update` al iniciar sesión y cada
+6 horas; registra en `~/Library/Logs/NeverRed/telemetry-update.log`.
+
+Solo cuenta como publicada una **etiqueta anotada `monitor-vX.Y.Z` firmada con
+la clave de release** de NeverRed, sobre un commit de la rama
+`telemetry-monitor`. Un commit sin etiqueta no llega al Mac. Las etiquetas no
+empiezan por `v`, así que no lanzan el workflow de release de la app.
+
+En cada pasada:
+
+1. Trae la rama y las etiquetas `monitor-v*` a `repo/` (repositorio propio,
+   junto a los módulos). Sin red, termina sin cambios.
+2. Toma la etiqueta más alta. Si no es más nueva que la instalada, termina; no
+   instala nunca una versión anterior.
+3. Verifica la firma con `git verify-tag` contra la clave pública de release,
+   que va dentro del propio actualizador, y que el commit esté en la rama.
+4. Extrae `backend/` en una carpeta temporal y pasa todas sus pruebas.
+5. Si los módulos no cambian, solo anota la versión. Si cambian, guarda los
+   módulos y una copia en caliente de la BD en `backups/` (las 5 últimas),
+   instala los nuevos y reinicia monitor y relay con `launchctl kickstart -k`.
+6. Si en 30 s el monitor (`127.0.0.1:8140/`) o el relay
+   (`127.0.0.1:8082/health`) no responden, vuelve a los módulos anteriores y
+   los reinicia. La BD no se restaura sola: la copia queda en `backups/`.
+
+Cada éxito o fallo se notifica en macOS. Una etiqueta que falla (firma,
+pruebas o arranque) se anota en `monitor-update-state.json` y no se vuelve a
+intentar: se corrige y se publica la siguiente. Si una etiqueta ya descargada
+cambia en GitHub, las actualizaciones se **bloquean** hasta revisarlo; si el
+cambio es legítimo, se borra `repo/`. La versión instalada está en
+`monitor-version.json`. `backups/` contiene datos reales: no se comparte.
+
+Publicar una versión (con las pruebas de la rama en verde):
+
+```bash
+git switch telemetry-monitor
+git -c gpg.format=ssh -c user.signingkey=<ruta-a-la-clave-de-release> \
+    tag -s monitor-vX.Y.Z -m "Monitor vX.Y.Z: resumen"
+git push origin monitor-vX.Y.Z
+```
+
+Instalar, consultar y desinstalar el actualizador:
+
+```bash
+python3 backend/monitor_update.py --install-agent   # lo copia y crea el agente
+python3 "$HOME/Library/Application Support/NeverRed-monitor/monitor_update.py" --check
+launchctl kickstart gui/$(id -u)/io.github.emilio-devesa.neverred.telemetry-update
+python3 "$HOME/Library/Application Support/NeverRed-monitor/monitor_update.py" --uninstall-agent
+```
 
 ## Relay
 

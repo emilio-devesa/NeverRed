@@ -8,10 +8,13 @@ estos ficheros, con los autores, fechas y mensajes originales.
 - `backend/telemetry_relay.py`: relay independiente para el funnel público.
 - `backend/telemetry_common.py` y `backend/telemetry_forward.py`: contrato
   compartido con la app. Cualquier cambio debe aplicarse igual en `main`.
+- `backend/monitor_update.py`: actualizador automático del monitor en macOS.
+  Instala cada etiqueta `monitor-vX.Y.Z` firmada con la clave de release (ver
+  «Actualización automática» en `docs/ops/telemetry.md`).
 - `docs/ops/telemetry.md`: procedimiento, en su copia pública sin datos reales.
 
-Solo usa la biblioteca estándar de Python; el emparejamiento necesita
-`ssh-keygen`.
+Solo usa la biblioteca estándar de Python; el emparejamiento y la firma de
+las actualizaciones necesitan `ssh-keygen`, y el actualizador, `git`.
 
 ## Tests
 
