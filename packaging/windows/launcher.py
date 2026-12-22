@@ -31,6 +31,7 @@ import urllib.request
 # Los módulos ya importados arriba no se repiten; socket/socketserver entren
 # solos por ser dependencias de http.server.
 import argparse  # noqa: F401
+import base64  # noqa: F401
 import calendar  # noqa: F401
 import copy  # noqa: F401
 import datetime  # noqa: F401

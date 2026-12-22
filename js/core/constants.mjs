@@ -26,8 +26,16 @@ export const BASE_ACCOUNTS = [
   { code: '604', name: 'Salud', type: 'Gasto' },
 ];
 
-/** Usuario de demostración (datos públicos que se restablecen solos). */
+/** Demo: desde la 2.14 cada visitante tiene una cuenta temporal propia en
+ *  este dominio reservado (S-48). `demo@neverred.local` era la cuenta
+ *  compartida de versiones anteriores. */
 export const DEMO_EMAIL = 'demo@neverred.local';
+export const DEMO_DOMAIN = 'demo.neverred.invalid';
+export function isDemoUser(user) {
+  if (!user) return false;
+  const email = String(user.email || '').toLowerCase();
+  return user.demo === true || email === DEMO_EMAIL || email.endsWith('@' + DEMO_DOMAIN);
+}
 
 /** Usuarios recordados en este navegador (estilo login de macOS). */
 export const KNOWN_KEY = 'neverred_known_users';

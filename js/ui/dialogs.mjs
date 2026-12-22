@@ -17,13 +17,13 @@ export function createDialogs() {
       if (active && active !== document.body) modalReturnFocus.set(modal, active);
       modal.hidden = false;
     }
-    if (modal === authOverlay) setBackgroundInert(true);
+    syncInert();
   }
 
   function closeModal(modal) {
     if (!modal || modal.hidden) return;
     modal.hidden = true;
-    if (modal === authOverlay) setBackgroundInert(false);
+    syncInert();
     let back = modalReturnFocus.get(modal);
     modalReturnFocus.delete(modal);
     // Quien abrió el diálogo puede estar dentro de un menú ya cerrado (Datos):
@@ -49,6 +49,13 @@ export function createDialogs() {
       else el.removeAttribute('inert');
     }
   }
+
+  // Con cualquier diálogo abierto (o el acceso), el fondo queda inerte: ni el
+  // Tab ni VoiceOver llegan a lo que hay detrás (U-27, U-13).
+  function openDialogs() {
+    return [...document.querySelectorAll('.modal-backdrop, .auth-overlay')].filter(m => !m.hidden);
+  }
+  function syncInert() { setBackgroundInert(openDialogs().length > 0); }
 
   /** Registra un modal para que Escape lo cierre (además de los diálogos). */
   function registerModal(...modals) {
@@ -158,19 +165,24 @@ export function createDialogs() {
     }).then(ok => { if (ok === true) closeModal(top); });
   });
 
-  // Trampa de foco: el Tab no sale del modal abierto (accesibilidad)
+  // Trampa de foco: el Tab recorre solo el diálogo de encima y, si está a la
+  // vista, el aviso de actualización (U-27). Se mueve a mano porque Safari, por
+  // defecto, salta botones y enlaces: nunca llegaba al último y el foco se iba.
+  const TABBABLE = 'button, input, select, textarea, a[href], summary, [tabindex]';
   document.addEventListener('keydown', e => {
-    if (e.key !== 'Tab') return;
+    if (e.key !== 'Tab' || e.ctrlKey || e.metaKey) return;
     // El último visible en el DOM es el que está encima (el acceso va primero).
-    const open = [...document.querySelectorAll('.modal-backdrop, .auth-overlay')]
-      .filter(m => !m.hidden).pop();
+    const open = openDialogs().pop();
     if (!open) return;
-    const f = [...open.querySelectorAll('button, input, select, a[href]')]
-      .filter(el => !el.disabled && el.offsetParent !== null);
+    const notice = document.getElementById('updateNotice');
+    const scopes = notice && !notice.hidden ? [open, notice] : [open];
+    const f = scopes.flatMap(s => [...s.querySelectorAll(TABBABLE)])
+      .filter(el => !el.disabled && el.tabIndex >= 0 && el.offsetParent !== null);
     if (!f.length) return;
-    const first = f[0], last = f[f.length - 1];
-    if (e.shiftKey && document.activeElement === first) { last.focus(); e.preventDefault(); }
-    else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault(); }
+    e.preventDefault();
+    const i = f.indexOf(document.activeElement);
+    const step = e.shiftKey ? -1 : 1;
+    f[i < 0 ? (e.shiftKey ? f.length - 1 : 0) : (i + step + f.length) % f.length].focus();
   });
 
   return {

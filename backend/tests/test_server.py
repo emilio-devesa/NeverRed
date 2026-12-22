@@ -930,16 +930,19 @@ class ServerCase(unittest.TestCase):
     def test_demo_sin_registro(self):
         st, _, d1 = call(self.port, "/api/demo", "POST")
         self.assertEqual(st, 200)
-        self.assertEqual(d1["user"]["email"], "demo@neverred.local")
+        self.assertTrue(d1["user"]["email"].endswith("@demo.neverred.invalid"))
+        self.assertIs(d1["user"]["demo"], True)
         st, _, got = call(self.port, "/api/data", token=d1["token"])
         self.assertGreater(len(got["data"]["entries"]), 20)
-        # idempotente: segunda llamada restablece y sigue entrando
+        # S-48: cada entrada es una cuenta nueva, y a la demo no se entra con
+        # contraseña (ni a la compartida de antes ni a las nuevas).
         st, _, d2 = call(self.port, "/api/demo", "POST")
         self.assertEqual(st, 200)
-        self.assertEqual(d2["user"]["id"], d1["user"]["id"])
-        st, _, _ = call(self.port, "/api/login", "POST",
-                        {"email": "demo@neverred.local", "password": "DemoNeverRed2026"})
-        self.assertEqual(st, 200)
+        self.assertNotEqual(d2["user"]["id"], d1["user"]["id"])
+        for email in ("demo@neverred.local", d1["user"]["email"]):
+            st, _, _ = call(self.port, "/api/login", "POST",
+                            {"email": email, "password": "DemoNeverRed2026"})
+            self.assertEqual(st, 403)
 
     def test_remember_me(self):
         st, h, _ = call(self.port, "/api/register", "POST",

@@ -1,8 +1,9 @@
 """Mercado (Herramientas): proxy Alpha Vantage y caché por símbolo.
 
 La clave API nunca viaja al frontal ni al export: vive solo en este servidor
-(variable de entorno o fichero 600 junto a la BD). Cuota gratuita: 25 req/día,
-5/min → caché de 24 h por símbolo y separación mínima de 12 s entre llamadas.
+(variable de entorno, o la de cada usuario cifrada en la BD con secretbox,
+S-47). Cuota gratuita: 25 req/día, 5/min → caché de 24 h por símbolo y
+separación mínima de 12 s entre llamadas.
 """
 import hashlib
 import json
@@ -12,6 +13,7 @@ import re
 import threading
 import time
 
+import secretbox
 from config import VERSION
 from schema import db
 
@@ -35,7 +37,11 @@ def user_market_key(user_id):
     finally:
         con.close()
     if row and row["api_key"]:
-        return row["api_key"]
+        # Si no se puede descifrar (otra secret.key, BD copiada sin ella), cuenta
+        # como «sin clave propia»: se vuelve a escribir y el libro no se toca.
+        key = secretbox.decrypt(row["api_key"])
+        if key:
+            return key
     return (os.environ.get("NEVERRED_ALPHA_VANTAGE_KEY") or "").strip()
 
 
@@ -48,7 +54,7 @@ def set_user_market_key(user_id, key):
     try:
         con.execute("INSERT INTO market_keys (user_id, api_key) VALUES (?,?) "
                     "ON CONFLICT(user_id) DO UPDATE SET api_key=excluded.api_key",
-                    (user_id, key))
+                    (user_id, secretbox.encrypt(key)))
         con.commit()
     finally:
         con.close()

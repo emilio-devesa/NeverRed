@@ -18,6 +18,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sqlite3  # re-export histórico para tests
 import ssl
 import threading
@@ -29,9 +30,9 @@ from urllib.parse import urlparse
 import config
 import mail
 from auditlog import AUDIT_DAYS, audit
-from auth import token_hash
+from auth import ServerBusy, token_hash
 from config import BASE_DIR, DB_PATH, SHELL, VERSION  # BASE_DIR se re-exporta para tests
-from demo import DEMO_EMAIL, DEMO_NAME, DEMO_PASSWORD  # noqa: F401 - para tests
+from demo import DEMO_DOMAIN, DEMO_EMAIL, DEMO_NAME  # noqa: F401 - para tests
 from money import parse_json, parse_json_exact
 from ratelimit import client_key, ping_limited, rate_limited, rate_refund
 from routes_auth import AuthRoutes
@@ -471,6 +472,11 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
                 con.execute("UPDATE sessions SET last_seen = ? WHERE token_hash = ?",
                             (now, token_hash(token)))
                 changed = True
+            if now - row["last_active"] >= 86400:
+                # Actividad de la cuenta para la caducidad por inactividad
+                # (D-94): basta con un día de precisión.
+                con.execute("UPDATE users SET last_active = ? WHERE id = ?", (now, row["id"]))
+                changed = True
             if cleanup_sessions(con, now):
                 changed = True
             if changed:
@@ -488,6 +494,7 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
             " VALUES (?,?,?,?,?)",
             (token_hash(token), user_id, now, now + days * 86400, now),
         )
+        con.execute("UPDATE users SET last_active = ? WHERE id = ?", (now, user_id))
         # Limpieza oportunista de sesiones caducadas
         con.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
         # Tope de sesiones por usuario: expulsa las más antiguas (rowid = orden real)
@@ -547,6 +554,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         ("POST", "/api/password"): "_api_password",
         ("POST", "/api/reset-request"): "_api_reset_request",
         ("POST", "/api/reset-confirm"): "_api_reset_confirm",
+        ("POST", "/api/verify"): "_api_verify",
+        ("POST", "/api/terms"): "_api_terms",
         ("POST", "/api/sessions/rotate"): "_api_sessions_rotate",
         ("POST", "/api/ping"): "_api_ping",
         ("POST", "/api/telemetry"): "_api_telemetry",
@@ -574,6 +583,16 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
     )
 
     def _dispatch(self, method):
+        try:
+            return self._route(method)
+        except ServerBusy:
+            # Demasiadas contraseñas a la vez (D-95): mejor un 503 claro que
+            # dejar sin CPU al resto. Nada se ha escrito todavía.
+            self._discard_body()
+            return self._send_json(503, {"error": "El servidor está ocupado. "
+                                                  "Inténtalo de nuevo en unos segundos."})
+
+    def _route(self, method):
         path = urlparse(self.path).path
         name = self.ROUTES.get((method, path))
         if name:
@@ -587,10 +606,20 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         return self._send_json(404, {"error": "Ruta no encontrada."})
 
     def _api_health(self):
+        try:
+            low = shutil.disk_usage(os.path.dirname(os.path.abspath(DB_PATH))).free \
+                < config.DISK_MIN_BYTES
+        except OSError:
+            low = False  # sin dato no se da por averiado
+        down = low and config.VERIFY_EMAIL
         return self._send_json(
-            200, {"ok": True, "version": VERSION, "build": SHELL,
-                  "demo": config.DEMO_ENABLED,
-                  "registration": config.REGISTRATION_ENABLED})
+            503 if down else 200,
+            {"ok": not down, "disk": "low" if low else "ok",
+             "version": VERSION, "build": SHELL,
+             "demo": config.DEMO_ENABLED,
+             "registration": config.REGISTRATION_ENABLED,
+             "verify_email": config.VERIFY_EMAIL,
+             "terms": config.TERMS_VERSION if config.TERMS_REQUIRED else 0})
 
     def do_GET(self):  # noqa: N802 - firma de la stdlib
         return self._dispatch("GET")
@@ -730,6 +759,7 @@ def main():
             tls.load_cert_chain(cert, key)
         except (OSError, ValueError) as e:
             raise SystemExit("[neverred] TLS: certificado o clave no válidos (%s)." % e)
+    config.check_public_setup()
     init_db()
     for p in (DB_PATH, DB_PATH + "-wal", DB_PATH + "-shm", DB_PATH + "-journal"):
         try:
@@ -757,6 +787,10 @@ def main():
         threading.Thread(target=backup_loop, args=(DB_PATH, backup_dir),
                          daemon=True).start()
         print("[neverred] Copias automáticas diarias activas (se conservan 14).")
+    # Demos y cuentas sin confirmar caducan (S-44, S-48); la primera pasada
+    # borra también la demo compartida de versiones anteriores.
+    from accounts import sweep_loop
+    threading.Thread(target=sweep_loop, daemon=True).start()
     if TELEMETRY_SINK:
         threading.Thread(target=forward_loop, daemon=True).start()
         print("[neverred] Forward de telemetría activo hacia %s." % TELEMETRY_SINK)

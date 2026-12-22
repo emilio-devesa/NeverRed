@@ -1,9 +1,29 @@
-"""Usuario de demostración: credenciales públicas y datos de muestra."""
+"""Demo: una cuenta temporal por visitante y sus datos de muestra (S-48).
+
+Hasta la 2.13 había una sola cuenta con contraseña pública que compartían
+todos los visitantes: se expulsaban unos a otros y veían lo que escribía el
+anterior. Ahora cada visitante tiene la suya, sin contraseña utilizable, y se
+borra a las DEMO_TTL horas (accounts.sweep_accounts).
+"""
+import secrets
+
 from validation import validate_data
 
+# Cuenta compartida de 2.13 y anteriores: se borra al arrancar y ya no admite
+# entrar con contraseña.
 DEMO_EMAIL = "demo@neverred.local"
-DEMO_PASSWORD = "DemoNeverRed2026"
 DEMO_NAME = "Demo"
+# Dominio reservado (RFC 2606): nadie puede registrarse con él.
+DEMO_DOMAIN = "demo.neverred.invalid"
+
+
+def new_demo_email():
+    return "demo-%s@%s" % (secrets.token_hex(8), DEMO_DOMAIN)
+
+
+def is_demo_email(email):
+    email = str(email or "").lower()
+    return email == DEMO_EMAIL or email.endswith("@" + DEMO_DOMAIN)
 
 
 def demo_data():

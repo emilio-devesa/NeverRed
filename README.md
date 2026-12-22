@@ -114,7 +114,7 @@ Para verla con datos de ejemplo, entra como **Demo** (último en la lista
 de acceso) —o por terminal—:
 
 ```bash
-python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
+python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo desarrollo)
 ```
 
 > ⚠️ Abre siempre la app desde **http://127.0.0.1:8000**, no con doble clic en
@@ -139,8 +139,38 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
   autoridad propia, indícala con `NEVERRED_SMTP_CA` (fichero PEM).
 - **Demo y registro**: abiertos por defecto. En un servidor expuesto puedes
   desactivar la demo con `NEVERRED_DEMO=0` y, cuando ya hayas creado las cuentas
-  que necesitas, cerrar el registro con `NEVERRED_REGISTRATION=0`. La demo es
-  compartida: cada entrada la restablece y cierra las sesiones anteriores.
+  que necesitas, cerrar el registro con `NEVERRED_REGISTRATION=0`. Cada visitante
+  de la demo tiene su propia cuenta temporal, sin contraseña, con datos de
+  muestra; nadie más la ve y se borra a las 4 horas (como mucho 1000 a la vez).
+  La demo compartida `demo@neverred.local` de versiones anteriores se borra al
+  arrancar.
+- **Confirmar el correo** (`NEVERRED_VERIFY_EMAIL=1`, desactivado por defecto):
+  para un servidor público. El registro responde siempre «te hemos enviado un
+  correo», exista o no la cuenta, y no abre sesión hasta usar el enlace (48 h).
+  Si el correo ya tenía cuenta, el mensaje lo avisa. Las cuentas sin confirmar
+  se borran a las 48 h, y se admiten 5 cuentas nuevas por IP y día (detrás de
+  Caddy hace falta `NEVERRED_TRUST_PROXY=1`, o el tope será para todos los
+  visitantes juntos; el servidor lo avisa al arrancar). Exige SMTP y
+  `NEVERRED_APP_URL`: sin ellos, el servidor no arranca. Las cuentas que ya
+  existían quedan confirmadas.
+- **Condiciones y privacidad** (con `NEVERRED_VERIFY_EMAIL=1`): `condiciones.html`
+  y `privacidad.html` se enlazan desde el acceso y el pie, y registrarse exige
+  aceptarlas. Se guardan la versión aceptada y la fecha; si sube
+  `TERMS_VERSION` (`backend/config.py`), se piden de nuevo al entrar. Son un
+  borrador: rellena los datos marcados y haz que los revise un profesional
+  antes de abrir el servicio.
+- **Cuentas inactivas** (`NEVERRED_INACTIVE_DAYS`, `0` = nunca, por defecto):
+  tras esos días sin entrar se avisa por correo y, si nadie entra en los 30
+  días siguientes, la cuenta se borra. Sin aviso enviado no se borra nada. Para
+  el servicio público se recomiendan 730 días (24 meses, como dice
+  `privacidad.html`). Exige SMTP y `NEVERRED_APP_URL`. Las cuentas que ya
+  existían cuentan desde que se actualiza el servidor.
+- **Cuota por usuario** (`NEVERRED_USER_MAX_BYTES`, en bytes; `0` = sin
+  cuota): por defecto, 5 MB (unos 22 000 asientos) en el servicio público
+  (`NEVERRED_VERIFY_EMAIL=1`) y sin cuota en la app de escritorio y en los
+  servidores propios. Un guardado que supera la cuota y hace crecer el libro
+  se rechaza con `413` y lo no guardado sigue en el navegador; si no lo hace
+  crecer, se acepta, para que quien ya la supera pueda seguir corrigiendo.
 - **Sesiones**: listado propio y rotación (`GET /api/sessions`,
   `POST /api/sessions/rotate`). Caducan a los `NEVERRED_SESSION_DAYS` días
   (30 por defecto) o, antes, tras `NEVERRED_SESSION_IDLE_DAYS` días sin uso
@@ -163,6 +193,9 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
 - **CORS restringido** al mismo origen, y las escrituras que lanza otra web se
   rechazan con `403`. Los programas que no son un navegador no se ven afectados.
 - **Conexiones**: 256 simultáneas como máximo; las siguientes reciben `503`.
+  Las contraseñas se comprueban como mucho de una en una por núcleo (PBKDF2
+  ocupa un núcleo entero); quien espera más de 5 s recibe `503` y los
+  guardados no pasan por ese tope. Cifras medidas en `docs/ops/produccion.md`.
 - **HTTP/1.1 con keep-alive**: los estáticos van comprimidos con gzip, con
   `ETag`/`Last-Modified` y `304`; `HEAD` responde con las mismas cabeceras y
   sin cuerpo. Los estáticos usan `Cache-Control: no-cache` (revalidan siempre)
@@ -181,9 +214,12 @@ python3 backend/seed_demo.py   # demo@neverred.local / DemoNeverRed2026
   `budgets` y `recurring` completos (con 800 ms de debounce). Es adecuado para
   miles de asientos; con decenas de miles y conexiones lentas conviene una
   sincronización incremental (mejora futura, no incluida).
-- **Clave de Alpha Vantage**: se guarda en `market_keys` en claro dentro de la
-  BD (creada con permisos `0600`). Protege las copias de seguridad: quien lea
-  un backup puede leer la clave. Si defines `NEVERRED_ALPHA_VANTAGE_KEY`, el
+- **Clave de Alpha Vantage**: se guarda cifrada en `market_keys`, con una clave
+  del servidor que vive fuera de la BD: `NEVERRED_SECRET_KEY` (32 caracteres o
+  más) o, si no existe, el fichero `secret.key` (`0600`) junto a la BD, o donde
+  diga `NEVERRED_SECRET_KEY_FILE`, que se crea la primera vez que hace falta. Quien tenga solo la BD o una copia de seguridad no puede
+  leerla. Guarda `secret.key` aparte de las copias: si se pierde, cada usuario
+  tiene que volver a escribir su clave (el libro no se ve afectado). Si defines `NEVERRED_ALPHA_VANTAGE_KEY`, el
   servidor la usa como respaldo para los usuarios que no han guardado la suya:
   esa clave es compartida y la cuota diaria (25 peticiones/día) también, así
   que el contador que ve cada usuario incluye el consumo de los demás.
@@ -250,7 +286,10 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 - **Importar CSV** del banco como asientos cuadrados: reconoce separador,
   codificación y columnas, y antes de guardar enseña los totales, las filas que
   no entiende y los posibles duplicados (sin marcar).
-- **PWA**: instalable y carcasa offline (la API necesita red).
+- **PWA**: instalable (iconos para Android e iOS, capturas en el manifiesto) y
+  carcasa offline (la API necesita red). Una versión nueva se aplica sola solo
+  si no hay nada abierto ni sin guardar; si no, avisa para recargar. Instalada,
+  pide al navegador que no borre la copia local.
 - **Tus datos**: viven en la base de datos del servidor y se sincronizan con
   una caché local por usuario. Exporta/importa JSON para copia o traslado
   (la app te avisa si llevas más de 30 días sin exportar). Importar muestra un
@@ -290,12 +329,14 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 La interfaz se revisa contra **WCAG 2.1 AA/AAA** con comprobaciones estáticas y
 manuales:
 
-- **Contraste**: `frontend/tests/contrast.test.mjs` lee los dos bloques `:root`
-  (tema oscuro y claro) y exige 7:1 en texto y estados, además de 3:1 en los
-  bordes que delimitan controles.
+- **Contraste**: `frontend/tests/contrast.test.mjs` lee las variables de los dos
+  temas (`:root` y `:root[data-theme="light"]`) y exige 7:1 en texto y estados.
+- **Tema**: sigue al del sistema; el botón del sol o la luna (cabecera, acceso
+  y páginas legales) cambia al otro y lo recuerda en ese navegador. Volver a
+  elegir el del sistema deja de fijarlo (`lib/theme.js`).
 - **Teclado y foco**: las pestañas siguen el patrón ARIA, los diálogos atrapan
   `Tab`, `Escape` los cierra, el foco vuelve al disparador y el contenido de
-  fondo queda `inert` mientras el acceso está abierto. Hay enlace «Saltar al
+  fondo queda `inert` mientras hay un diálogo o el acceso abierto. Hay enlace «Saltar al
   contenido».
 - **Formularios**: etiquetas asociadas, errores con `role="alert"`,
   `aria-describedby` y `aria-invalid` en los campos afectados.
@@ -323,6 +364,7 @@ js/ui/                    — modales y foco, navegación, sesiones y contraseñ
 js/auth.mjs               — acceso, usuarios conocidos y ciclo de sesión
 lib/contabilidad.js       — lógica contable pura (navegador y tests node)
 lib/served.js             — marca la carcasa servida por HTTP (aviso de file://)
+lib/theme.js              — tema claro u oscuro: el del sistema o el elegido
 icon.svg                  — icono pixelado estilo panel de bolsa
 manifest.webmanifest, sw.js — PWA instalable con carcasa offline
 backend/server.py         — arranque, conexiones, sesión y tabla de rutas (solo stdlib)
@@ -344,7 +386,7 @@ backend/money.py          — importes exactos (céntimos) y formato de datos
 backend/integrity.py      — diagnóstico compartido (duplicados, descuadres…)
 backend/diagnose_data.py  — CLI de diagnóstico de solo lectura
 backend/migrate_data.py   — migración explícita al formato 2 (céntimos)
-backend/seed_demo.py      — usuario demo con 6 meses de movimientos
+backend/seed_demo.py      — usuario de pruebas con 6 meses de movimientos (desarrollo)
 backend/tests/            — suites unittest (server, market, telemetry, integración…)
 backend/neverred.db       — base de datos (se crea al arrancar; no se versiona)
 frontend/tests/           — tests node ESM de la lógica pura, carcasa, SW y accesibilidad
@@ -360,20 +402,22 @@ docs/                     — capturas y notas de operación redactadas (la web 
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/api/register` | `{name, email, password}` → `201 {token, user}` (409 si el correo existe) |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 si falla) |
+| POST | `/api/register` | `{name, email, password}` → `201 {token, user}` (409 si el correo existe). Con `NEVERRED_VERIFY_EMAIL=1`, siempre `202 {pending: true}` y sin sesión: el enlace llega por correo; además exige `terms` con la versión de `/api/health` (400 con `code: "terms"` si falta) |
+| POST | `/api/terms` | `{version}` acepta las condiciones vigentes; se piden cuando `user.terms_required` trae su versión (409 si ya no es la vigente) |
+| POST | `/api/verify` | `{token}` del enlace de confirmación → `200 {token, user}` y abre sesión |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 si falla; 403 con `code: "unverified"` si falta confirmar el correo, y se reenvía el enlace) |
 | POST | `/api/logout` | Invalida el token (cabecera `Authorization: Bearer …`) |
 | POST | `/api/password` | `{current, new}` cambia la contraseña y cierra otras sesiones |
 | POST | `/api/reset-request` | `{email}` envía enlace de recuperación (1 h, sin filtrar usuarios) |
 | POST | `/api/reset-confirm` | `{token, new}` completa la recuperación |
-| POST | `/api/demo` | Crea o restablece la demo y abre sesión (sin registro) |
+| POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión; se borra a las 4 h. `503` si hay demasiadas a la vez |
 | DELETE | `/api/account` | Elimina el usuario y todos sus datos |
 | GET | `/api/me` | Usuario de la sesión actual + `last_export` (última copia) |
 | POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
 | GET | `/api/sessions` | Sesiones propias (sin exponer tokens) |
 | POST | `/api/sessions/rotate` | Cierra todas las sesiones salvo la actual |
 | GET | `/api/data` | Datos contables del usuario (importes en decimal). Si lo guardado está dañado, `500` con `code: "data_unreadable"` |
-| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes) |
+| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes). `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` y hace crecer el libro |
 | DELETE | `/api/data` | Borra todos tus datos contables y tu historial de versiones |
 | GET | `/api/data/snapshots` | Metadatos del historial (fecha, motivo, tamaño; sin el blob) |
 | POST | `/api/data/snapshots` | `{reason: "import"}` copia explícita del estado actual antes de importar |
@@ -389,7 +433,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | DELETE | `/api/market/tickers?symbol=X` | Quita un ticker (la serie en caché se conserva) |
 | GET | `/api/market/history?symbol=X` | Serie diaria de cierre (~100 sesiones; sin ajustar, la ajustada es premium) + mín/máx/variación + dividendos/splits (`&refresh=1` fuerza descarga) |
 | POST | `/api/ping` | `{tab}` latido de pestaña para el autoapagado (sin auth) |
-| GET | `/api/health` | Salud del servicio → `200 {ok: true, version, build}` (usado por Docker) |
+| GET | `/api/health` | Salud del servicio → `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}` (usado por Docker; `terms` es la versión de las condiciones que exige el registro, o `0`). `disk` es `"low"` con menos de 500 MB libres junto a la BD; en el servicio público (`NEVERRED_VERIFY_EMAIL=1`) responde entonces `503` con `ok: false` |
 | POST | `/api/telemetry` | Telemetría opt-in (solo conteos; 403 sin consentimiento) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |
 | PUT | `/api/telemetry-consent` | Activa o desactiva (desactivar borra lo acumulado) |
@@ -438,7 +482,9 @@ docker compose up -d --build
   Con Compose el contenedor no se llama `neverred`: usa
   `docker compose exec neverred python3 backend/backup.py …` y
   `docker compose cp neverred:/data/backups/. /ruta/de/copias/` desde la
-  carpeta del proyecto.
+  carpeta del proyecto. Para comprobar una copia sin modificarla:
+  `python3 backend/backup.py --verify <copia>.db` (integridad y que cada
+  libro se lea; sale con error si no vale).
 
 <details><summary>Más variables de configuración (todas opcionales)</summary>
 
@@ -446,6 +492,8 @@ docker compose up -d --build
 |---|---|---|
 | `NEVERRED_SMTP_PORT`, `NEVERRED_SMTP_USER`, `NEVERRED_SMTP_PASS`, `NEVERRED_SMTP_FROM` | `587`, —, —, `neverred@localhost` | Correo de recuperación, junto con `NEVERRED_SMTP_HOST` |
 | `NEVERRED_RESET_TTL` | `3600` | Segundos que vale el enlace de recuperación |
+| `NEVERRED_SECRET_KEY` | — | Clave para cifrar las claves de Alpha Vantage en la BD (32 caracteres o más). Sin ella se usa el fichero de `NEVERRED_SECRET_KEY_FILE` |
+| `NEVERRED_SECRET_KEY_FILE` | `secret.key` junto a la BD | Fichero de esa clave (se crea con `0600` si no existe; su carpeta debe existir). Úsalo para guardarla fuera del repositorio o del volumen de las copias |
 | `NEVERRED_BACKUP_DIR` | — | Carpeta donde el servidor hace una copia de la BD al día y conserva las 14 últimas. Mejor fuera del volumen o el disco de la BD |
 | `NEVERRED_RATE_WINDOW` | `600` | Segundos de la ventana de `NEVERRED_RATE_MAX` |
 | `NEVERRED_RATE_MAX_KEYS` | `10000` | Direcciones que se recuerdan a la vez |
@@ -558,5 +606,7 @@ cuenta. Lo ya enviado **no** se borra del receptor.
 La configuración del envío y el procedimiento de release están en
 [`docs/ops/telemetry.md`](docs/ops/telemetry.md) y
 [`docs/ops/releases.md`](docs/ops/releases.md) (copias redactadas, sin
-secretos). El receptor (monitor y relay) se desarrolla aparte, en la rama
+secretos). Para abrir NeverRed al público en un servidor propio, sigue
+[`docs/ops/produccion.md`](docs/ops/produccion.md); las comprobaciones en navegadores y
+dispositivos están en [`docs/ops/navegadores.md`](docs/ops/navegadores.md). El receptor (monitor y relay) se desarrolla aparte, en la rama
 [`telemetry-monitor`](https://github.com/emilio-devesa/NeverRed/tree/telemetry-monitor).

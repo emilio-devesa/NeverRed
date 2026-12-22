@@ -20,6 +20,8 @@ import urllib.error
 _tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 _tmp.close()
 os.environ["NEVERRED_DB"] = _tmp.name
+# Clave de secretbox fija: sin ella crearía secret.key en la carpeta temporal.
+os.environ["NEVERRED_SECRET_KEY"] = "clave-de-pruebas-de-neverred-0123456789"
 os.environ["NEVERRED_RATE_MAX"] = "1000"
 KEY = "TESTKEY123456789"
 os.environ["NEVERRED_ALPHA_VANTAGE_KEY"] = KEY

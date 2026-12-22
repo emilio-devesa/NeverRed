@@ -6,7 +6,7 @@
  * el contexto de forma explícita.
  */
 import { NR } from './js/core/nr.mjs';
-import { BASE_ACCOUNTS, DEMO_EMAIL } from './js/core/constants.mjs';
+import { BASE_ACCOUNTS, isDemoUser } from './js/core/constants.mjs';
 import { uid, todayISO, esc } from './js/core/util.mjs';
 import { createFormat, fmtNum, round2 } from './js/core/format.mjs';
 import { createDialogs } from './js/ui/dialogs.mjs';
@@ -15,6 +15,7 @@ import { createApi } from './js/core/api.mjs';
 import { createTelemetry } from './js/core/telemetry.mjs';
 import { createSync } from './js/core/sync.mjs';
 import { createNav } from './js/ui/nav.mjs';
+import { createUpdateNotice, requestPersistence } from './js/ui/pwa.mjs';
 import { createDashboardView } from './js/views/dashboard.mjs';
 import { createJournalView } from './js/views/journal.mjs';
 import { createLedgerView } from './js/views/ledger.mjs';
@@ -32,7 +33,7 @@ import { createAuth } from './js/auth.mjs';
 // versión de release. Debe coincidir con SHELL (backend/config.py) y con
 // styles.css?v= (index.html); /api/health lo publica para detectar carcasas
 // mezcladas. Súbelo al cambiar cualquier asset de la carcasa.
-const NEVERRED_BUILD = '2026-12-18.3';
+const NEVERRED_BUILD = '2026-12-22.1';
 
 const store = createStore({ baseAccounts: BASE_ACCOUNTS, newId: uid });
 const api = createApi();
@@ -72,7 +73,7 @@ const ctx = {
   track: (e, p) => telemetry.track(e, p),
   trackOnce: e => telemetry.trackOnce(e),
   /** La cuenta de demostración: sus hitos no cuentan y sus asientos se marcan. */
-  get isDemo() { return !!store.currentUser && store.currentUser.email === DEMO_EMAIL; },
+  get isDemo() { return isDemoUser(store.currentUser); },
   renderAll: () => nav.renderAll(),
   switchTab: name => nav.switchTab(name),
   endSession: preserve => ctx.auth.endSession(preserve),
@@ -137,24 +138,25 @@ ctx.welcome.bind();
 ctx.auth.bind();
 ctx.auth.boot();
 
-// Los gráficos en lienzo llevan el color del tema con el que se pintaron (U-17).
-if (globalThis.matchMedia) {
-  matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
-    nav.renderAll();
-    ctx.views.tools.repaintCharts();
-  });
-}
+// Los gráficos en lienzo llevan el color del tema con el que se pintaron (U-17):
+// lib/theme.js avisa al cambiar el sistema o al pulsar el botón de tema.
+document.addEventListener('neverred-theme', () => {
+  nav.renderAll();
+  ctx.views.tools.repaintCharts();
+});
 
 // PWA: carcasa offline (la API siempre necesita red)
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').catch(() => {});
   // Si el SW instala una versión nueva habiendo ya una activa, recarga solo
-  let refreshed = false;
+  // cuando no se pierde nada; si no, lo avisa (D-92).
+  const update = createUpdateNotice({ hasUnsaved: () => sync.hasUnsaved() });
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hadController && !refreshed) { refreshed = true; location.reload(); }
+    if (hadController) update.onControllerChange();
   });
 }
+requestPersistence();
 
 // Latido de pestaña: el servidor apaga todo al cerrar la última (modo .app).
 // Cada pestaña tiene id propio (sessionStorage); las demás pestañas del

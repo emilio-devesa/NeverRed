@@ -7,16 +7,73 @@ DB_PATH = os.environ.get(
     "NEVERRED_DB",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "neverred.db"),
 )
-VERSION = os.environ.get("NEVERRED_VERSION", "2.13.1")
+VERSION = os.environ.get("NEVERRED_VERSION", "2.14.0")
 # Identificador de la carcasa (assets del frontal), independiente de VERSION.
 # Debe coincidir con NEVERRED_BUILD en app.js y con styles.css?v= en
 # index.html; /api/health lo publica para detectar carcasas mezcladas (RC-05).
 # Súbelo al cambiar cualquier asset de la carcasa (ver docs/ops/releases.md).
-SHELL = "2026-12-18.3"
+SHELL = "2026-12-22.1"
 
 # Ambas puertas están abiertas por defecto; en un servidor expuesto se pueden
 # cerrar. Cerrar el registro no afecta a las cuentas que ya existen.
 DEMO_ENABLED = os.environ.get("NEVERRED_DEMO", "1") != "0"
 REGISTRATION_ENABLED = os.environ.get("NEVERRED_REGISTRATION", "1") != "0"
+# Confirmar el correo al registrarse (S-44). Desactivado por defecto: la app
+# de escritorio y los servidores propios siguen igual. En un servicio público
+# se activa, y entonces exige SMTP y NEVERRED_APP_URL (check_public_setup).
+VERIFY_EMAIL = os.environ.get("NEVERRED_VERIFY_EMAIL", "0") == "1"
+VERIFY_TTL = 48 * 3600          # el enlace caduca y la cuenta sin confirmar se borra
+REGISTER_PER_IP_DAY = 5         # cuentas nuevas por IP y día, solo con VERIFY_EMAIL
+# Tamaño máximo del libro de cada usuario, en bytes del JSON guardado (S-46).
+# 5 MB son unos 22 000 asientos de la demo (~220 bytes cada uno). Por defecto
+# solo se aplica en el servicio público (VERIFY_EMAIL); en la app de escritorio
+# y en un servidor propio no hay cuota (0), como en la 2.13.1. Un guardado que
+# no hace crecer el libro nunca se rechaza: quien ya supera la cuota puede
+# seguir editando y borrando.
+USER_MAX_BYTES = int(os.environ.get(
+    "NEVERRED_USER_MAX_BYTES", str(5 * 1024 * 1024) if VERIFY_EMAIL else "0"))
+# Demo: una cuenta temporal por visitante (S-48), borrada a las 4 horas.
+DEMO_TTL = 4 * 3600
+DEMO_MAX = 1000                 # demos vivas a la vez; por encima, 503
+# Condiciones de uso y política de privacidad (S-49): versión vigente de
+# condiciones.html y privacidad.html. Subirla pide aceptarlas de nuevo al
+# entrar. Solo se exigen en el servicio público (con VERIFY_EMAIL): en la app
+# de escritorio y en un servidor propio no hay un tercero que trate los datos.
+TERMS_VERSION = 1
+TERMS_REQUIRED = VERIFY_EMAIL
+# Cuentas inactivas (D-94): tras estos días sin entrar se avisa por correo y,
+# si siguen sin entrar INACTIVE_GRACE días más, se borran. 0 = nunca (por
+# defecto: la app de escritorio y los servidores propios no borran nada).
+INACTIVE_DAYS = int(os.environ.get("NEVERRED_INACTIVE_DAYS", "0"))
+INACTIVE_GRACE = 30
+# Espacio libre mínimo en el disco de la BD (W-18). Por debajo, /api/health
+# lo dice ("disk": "low") y, en el servicio público, responde 503 para que lo
+# vean Docker y los monitores. En el escritorio sigue con 200: los lanzadores
+# usan /api/health para saber si el servidor está en marcha.
+DISK_MIN_BYTES = 500 * 1024 * 1024
 # Días que dura una sesión con «recordarme».
 SESSION_DAYS = int(os.environ.get("NEVERRED_SESSION_DAYS", "30"))
+
+
+def check_public_setup():
+    """Con VERIFY_EMAIL o INACTIVE_DAYS, el arranque falla si no se pueden
+    enviar correos: abrir el registro sin confirmación (S-44) o borrar cuentas
+    sin avisar (D-94) sería peor que no arrancar."""
+    if INACTIVE_DAYS < 0:
+        raise SystemExit("[neverred] NEVERRED_INACTIVE_DAYS no puede ser negativo.")
+    needs = [name for name, on in (("NEVERRED_VERIFY_EMAIL=1", VERIFY_EMAIL),
+                                   ("NEVERRED_INACTIVE_DAYS", INACTIVE_DAYS > 0)) if on]
+    if not needs:
+        return
+    missing = [name for name in ("NEVERRED_SMTP_HOST", "NEVERRED_APP_URL")
+               if not os.environ.get(name, "").strip()]
+    if missing:
+        raise SystemExit("[neverred] %s necesita %s." % (" y ".join(needs), " y ".join(missing)))
+    if not VERIFY_EMAIL:
+        return
+    if os.environ.get("NEVERRED_TRUST_PROXY") != "1":
+        # No se activa solo (es una decisión de despliegue, S-04), pero tras un
+        # proxy todos los visitantes compartirían el tope diario de registros.
+        print("[neverred] Aviso: si el servidor está detrás de un proxy (Caddy), activa "
+              "NEVERRED_TRUST_PROXY=1; si no, el tope de %d cuentas nuevas al día será "
+              "para todos los visitantes juntos." % REGISTER_PER_IP_DAY)

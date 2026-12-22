@@ -1,5 +1,5 @@
 """Rutas de cuenta y sesión: registro, acceso, contraseña, recuperación,
-nombre, sesiones abiertas, demo y borrado de la cuenta.
+nombre, condiciones aceptadas, sesiones abiertas, demo y borrado de la cuenta.
 
 Mixin del `Handler` de server.py, como los demás `routes_*.py`. Usa del
 Handler: `_auth_user`, `_new_session`, `_set_session_cookie`,
@@ -26,9 +26,15 @@ from auth import (
     token_hash,
     verify_password,
 )
-from demo import DEMO_EMAIL, DEMO_NAME, DEMO_PASSWORD, demo_data
+from accounts import sweep_accounts
+from demo import DEMO_DOMAIN, DEMO_NAME, demo_data, is_demo_email, new_demo_email
 from money import api_data_to_blob, dump_blob
-from schema import db, delete_user_rows, etag_of
+from schema import db, erase_user, etag_of
+
+
+def _is_terms_version(value):
+    """La versión vigente, como número: `true` no vale (en Python, True == 1)."""
+    return type(value) is int and value == config.TERMS_VERSION
 
 
 class AuthRoutes:
@@ -43,20 +49,29 @@ class AuthRoutes:
         name = str(body.get("name") or "").strip()[:40] or "contable"
         email = str(body.get("email") or "").strip().lower()
         password = str(body.get("password") or "")
-        if not EMAIL_RE.match(email):
+        if not EMAIL_RE.match(email) or is_demo_email(email):
             return self._send_json(400, {"error": "Correo electrónico no válido."})
         if not password_ok(password):
             return self._send_json(
                 400, {"error": "La contraseña debe tener entre 8 y 256 caracteres."}
             )
+        accepted = _is_terms_version(body.get("terms"))
+        if config.TERMS_REQUIRED and not accepted:
+            return self._send_json(400, {
+                "error": "Para crear la cuenta, acepta las condiciones de uso y la "
+                         "política de privacidad.", "code": "terms"})
+        terms = (config.TERMS_VERSION, int(time.time())) if accepted else (0, 0)
+        if config.VERIFY_EMAIL:
+            return self._register_pending(name, email, password, terms)
         con = db()
         if con.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
             con.close()
             return self._send_json(409, {"error": "Ese correo ya está registrado. Inicia sesión."})
         try:
             cur = con.execute(
-                "INSERT INTO users (name, email, password_hash, created_at) VALUES (?,?,?,?)",
-                (name, email, hash_password(password), int(time.time())),
+                "INSERT INTO users (name, email, password_hash, created_at,"
+                " terms_version, terms_at) VALUES (?,?,?,?,?,?)",
+                (name, email, hash_password(password), int(time.time())) + terms,
             )
             user_id = cur.lastrowid
             con.execute(
@@ -79,6 +94,86 @@ class AuthRoutes:
         self._set_session_cookie(token, config.SESSION_DAYS if remember else 0)
         self._send_json(201, {"token": token, "user": public_user(user)})
 
+    def _register_pending(self, name, email, password, terms):
+        """Registro con confirmación del correo (S-44, S-45). La respuesta es
+        la misma exista o no la cuenta: lo distinto va por correo. No abre
+        sesión: sin confirmar no se guarda nada."""
+        if ratelimit.rate_limited("registro:" + self.client_ip(),
+                                  config.REGISTER_PER_IP_DAY, 86400):
+            return self._send_json(429, {"error": "Demasiadas cuentas nuevas desde esta red. "
+                                                  "Vuelve a intentarlo mañana."})
+        # El hash se calcula siempre: si solo se hiciera con correos nuevos,
+        # el tiempo de respuesta diría cuáles ya existen.
+        password_hash = hash_password(password)
+        now = int(time.time())
+        con = db()
+        try:
+            user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+            if user is None:
+                try:
+                    cur = con.execute(
+                        "INSERT INTO users (name, email, password_hash, created_at, email_verified,"
+                        " terms_version, terms_at) VALUES (?,?,?,?,0,?,?)",
+                        (name, email, password_hash, now) + terms)
+                    con.execute("INSERT INTO user_data (user_id, data, updated_at, etag)"
+                                " VALUES (?, '{}', ?, ?)", (cur.lastrowid, now, etag_of({})))
+                    con.commit()
+                    user = con.execute("SELECT * FROM users WHERE id = ?",
+                                       (cur.lastrowid,)).fetchone()
+                    audit("register", user["id"], email)
+                except sqlite3.IntegrityError:
+                    con.rollback()  # carrera: la otra petición ya la creó
+                    user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+            if user is not None:
+                self._send_verification(con, user, now)
+        finally:
+            con.close()
+        self._send_json(202, {"pending": True})
+
+    def _send_verification(self, con, user, now):
+        """Manda el enlace de confirmación, o el aviso de «ya tienes cuenta» si
+        está confirmada. Como la recuperación, con tope por cuenta (S-38)."""
+        if ratelimit.rate_limited(ratelimit.account_key("verify:" + user["email"]),
+                                  ratelimit.RESET_ACCOUNT_MAX):
+            return
+        if user["email_verified"]:
+            threading.Thread(target=mail.deliver, daemon=True, args=(
+                mail._send_existing_email, user["email"], mail.APP_URL + "/")).start()
+            return
+        token = secrets.token_urlsafe(32)
+        con.execute("DELETE FROM email_verifications WHERE user_id = ?", (user["id"],))
+        con.execute("INSERT INTO email_verifications (token_hash, user_id, created_at, expires_at)"
+                    " VALUES (?,?,?,?)", (hashlib.sha256(token.encode()).hexdigest(),
+                                          user["id"], now, now + config.VERIFY_TTL))
+        con.commit()
+        # Tras `#`: el token no llega al servidor ni a los registros del proxy (S-26).
+        threading.Thread(target=mail.deliver, daemon=True, args=(
+            mail._send_verify_email, user["email"], "%s/#verify=%s" % (mail.APP_URL, token),
+            config.VERIFY_TTL)).start()
+
+    def _api_verify(self):
+        """Confirma el correo con el enlace y abre la sesión."""
+        if ratelimit.rate_limited(self.client_ip()):
+            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
+        body = self._read_json() or {}
+        th = hashlib.sha256(str(body.get("token") or "").encode()).hexdigest()
+        con = db()
+        row = con.execute("SELECT user_id FROM email_verifications WHERE token_hash = ?"
+                          " AND expires_at > ?", (th, int(time.time()))).fetchone()
+        if row is None:
+            con.close()
+            return self._send_json(400, {"error": "Enlace inválido o caducado. Regístrate de "
+                                                  "nuevo para recibir otro."})
+        con.execute("UPDATE users SET email_verified = 1 WHERE id = ?", (row["user_id"],))
+        con.execute("DELETE FROM email_verifications WHERE user_id = ?", (row["user_id"],))
+        con.commit()
+        user = con.execute("SELECT * FROM users WHERE id = ?", (row["user_id"],)).fetchone()
+        con.close()
+        audit("email_verified", user["id"])
+        token = self._new_session(user["id"], config.SESSION_DAYS)
+        self._set_session_cookie(token, config.SESSION_DAYS)
+        self._send_json(200, {"token": token, "user": public_user(user)})
+
     def _api_login(self):
         if ratelimit.rate_limited(self.client_ip()):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
@@ -87,8 +182,9 @@ class AuthRoutes:
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
         email = str(body.get("email") or "").strip().lower()
         password = str(body.get("password") or "")
-        if email == DEMO_EMAIL and not config.DEMO_ENABLED:
-            return self._send_json(403, {"error": "La demo está desactivada en este servidor."})
+        if is_demo_email(email):
+            # Las demos no tienen contraseña: se entra con «Probar la demo» (S-48).
+            return self._send_json(403, {"error": "La demo se abre con el botón «Probar la demo»."})
         if ratelimit.rate_limited(ratelimit.account_key(email), ratelimit.RATE_MAX * ratelimit.ACCOUNT_FACTOR):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         con = db()
@@ -110,6 +206,17 @@ class AuthRoutes:
                         (hash_password(password), user["id"]))
             con.commit()
             con.close()
+        if not user["email_verified"]:
+            # Contraseña correcta pero correo sin confirmar: se reenvía el
+            # enlace (con tope) y no se abre sesión (S-44).
+            con = db()
+            try:
+                self._send_verification(con, user, int(time.time()))
+            finally:
+                con.close()
+            return self._send_json(403, {
+                "error": "Confirma tu correo para entrar: te hemos enviado el enlace otra vez.",
+                "code": "unverified"})
         audit("login", user["id"])
         ratelimit.rate_refund(self.client_ip())
         ratelimit.rate_refund(ratelimit.account_key(email))
@@ -148,6 +255,25 @@ class AuthRoutes:
         con.close()
         audit("password_change", user["id"])
         self._send_json(200, {"ok": True})
+
+    def _api_terms(self):
+        """Acepta la versión vigente de las condiciones y la privacidad (S-49).
+        Se guarda la versión y cuándo; el frontal la pide si cambia."""
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        body = self._read_json() or {}
+        if not _is_terms_version(body.get("version")):
+            return self._send_json(409, {"error": "Las condiciones han cambiado. Recarga la "
+                                                  "página para leer las vigentes."})
+        con = db()
+        con.execute("UPDATE users SET terms_version = ?, terms_at = ? WHERE id = ?",
+                    (config.TERMS_VERSION, int(time.time()), user["id"]))
+        con.commit()
+        row = con.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        con.close()
+        audit("terms_accept", user["id"], str(config.TERMS_VERSION))
+        self._send_json(200, {"user": public_user(row)})
 
     def _api_logout(self):
         token = self._current_token()
@@ -266,17 +392,10 @@ class AuthRoutes:
             return self._send_json(403, {"error": "La contraseña no es correcta."})
         ratelimit.rate_refund("clave:%d" % user["id"])
         con = db()
-        delete_user_rows(con, user["id"])
-        con.execute("DELETE FROM users WHERE id = ?", (user["id"],))
         # "Eliminar mi cuenta" debe borrar su estela también del registro de
-        # auditoría (dura 90 días): se anonimiza (user_id a NULL, detalle
-        # vacío — p. ej. el email del "register") conservando el contador de
-        # hechos para la métrica global.
-        con.execute("UPDATE audit_log SET user_id = NULL, detail = ''"
-                    " WHERE user_id = ?", (user["id"],))
-        # Los accesos fallidos guardan el correo sin user_id (S-20).
-        con.execute("UPDATE audit_log SET detail = '' WHERE action = 'login_fail'"
-                    " AND detail = ?", (user["email"][:200],))
+        # auditoría (dura 90 días): se anonimiza conservando el contador de
+        # hechos para la métrica global (schema.erase_user).
+        erase_user(con, user["id"], user["email"])
         con.commit()
         con.close()
         audit("account_delete")
@@ -311,51 +430,38 @@ class AuthRoutes:
         self._send_json(200, {"ok": True, "closed": cur.rowcount})
 
     def _api_demo(self):
-        # Entrar a probar sin registrarse: crea o restablece el usuario demo
-        # (credenciales públicas) con datos de muestra e inicia sesión.
+        """Entrar a probar sin registrarse: una cuenta temporal propia de este
+        visitante, con datos de muestra, que se borra a las DEMO_TTL horas.
+        Nadie más la ve ni puede entrar en ella (S-48)."""
         if not config.DEMO_ENABLED:
             return self._send_json(403, {"error": "La demo está desactivada en este servidor."})
         if ratelimit.rate_limited(self.client_ip()):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
-        data = demo_data()
+        now = int(time.time())
         con = db()
-        user = con.execute("SELECT * FROM users WHERE email = ?", (DEMO_EMAIL,)).fetchone()
-        if user is None:
-            try:
-                cur = con.execute(
-                    "INSERT INTO users (name, email, password_hash, created_at) VALUES (?,?,?,?)",
-                    (DEMO_NAME, DEMO_EMAIL, hash_password(DEMO_PASSWORD), int(time.time())))
-                user_id = cur.lastrowid
-            except sqlite3.IntegrityError:
-                # Carrera: otro hilo creó el demo a la vez; se reutiliza el suyo.
-                con.rollback()
-                user = con.execute("SELECT * FROM users WHERE email = ?",
-                                   (DEMO_EMAIL,)).fetchone()
-                if user is None:
-                    con.close()
-                    raise
-                user_id = user["id"]
-                con.execute("UPDATE users SET password_hash = ?, name = ? WHERE id = ?",
-                            (hash_password(DEMO_PASSWORD), DEMO_NAME, user_id))
-        else:
-            user_id = user["id"]
-            # El nombre también: un visitante puede cambiarlo (N-9).
-            con.execute("UPDATE users SET password_hash = ?, name = ? WHERE id = ?",
-                        (hash_password(DEMO_PASSWORD), DEMO_NAME, user_id))
-        blob = api_data_to_blob(data)
-        con.execute(
-            "INSERT INTO user_data (user_id, data, updated_at, etag) VALUES (?,?,?,?) "
-            "ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,"
-            " updated_at=excluded.updated_at, etag=excluded.etag",
-            (user_id, dump_blob(blob), int(time.time()), etag_of(blob)))
-        # La demo es efímera y compartida: nada de quien la usó antes puede
-        # llegar al siguiente: ni su historial, ni su sesión abierta (S-24), ni
-        # su consentimiento de telemetría ni sus eventos (S-36).
-        delete_user_rows(con, user_id, keep=("user_data",))
-        con.commit()
-        user = con.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-        con.close()
+        try:
+            sweep_accounts(con, now)
+            con.commit()
+            live = con.execute("SELECT COUNT(*) FROM users WHERE email LIKE ?",
+                               ("%@" + DEMO_DOMAIN,)).fetchone()[0]
+            if live >= config.DEMO_MAX:
+                return self._send_json(503, {"error": "La demo está muy solicitada. "
+                                                      "Prueba de nuevo en un rato."})
+            # Contraseña aleatoria que no se guarda en ningún sitio: la cuenta
+            # solo se abre con esta sesión.
+            cur = con.execute(
+                "INSERT INTO users (name, email, password_hash, created_at) VALUES (?,?,?,?)",
+                (DEMO_NAME, new_demo_email(), hash_password(secrets.token_urlsafe(24)), now))
+            user_id = cur.lastrowid
+            blob = api_data_to_blob(demo_data())
+            con.execute("INSERT INTO user_data (user_id, data, updated_at, etag) VALUES (?,?,?,?)",
+                        (user_id, dump_blob(blob), now, etag_of(blob)))
+            con.commit()
+            user = con.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        finally:
+            con.close()
         audit("demo", user_id)
-        token = self._new_session(user_id)
-        self._set_session_cookie(token, config.SESSION_DAYS)
+        # Sesión de navegador: se cierra con él, y la cuenta caduca igualmente.
+        token = self._new_session(user_id, 1)
+        self._set_session_cookie(token, 0)
         self._send_json(200, {"token": token, "user": public_user(user)})

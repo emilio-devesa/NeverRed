@@ -136,3 +136,66 @@ test('D-70: Mercado no da por hecho lo que el servidor rechaza', async () => {
     assert.equal($('marketKeySet').hidden, false, 'dice que ya no hay clave');
   }
 });
+
+// U-27: Safari salta botones con Tab, así que la trampa de foco no puede
+// esperar a que el foco llegue al último. Se mueve a mano y el fondo es inerte.
+function trapDom() {
+  const { $ } = installDom();
+  const keys = [];
+  document.addEventListener = (type, fn) => { if (type === 'keydown') keys.push(fn); };
+  const control = (id, extra = {}) => Object.assign($(id), {
+    tabIndex: 0, offsetParent: {}, focus() { document.activeElement = this; }, ...extra,
+  });
+  const inside = [control('entryDesc'), control('oculto', { offsetParent: null }),
+    control('roving', { tabIndex: -1 }), control('btnSaveEntry')];
+  const entry = $('entryModal'); entry.hidden = true;
+  entry.querySelectorAll = () => inside;
+  const notice = $('updateNotice'); notice.hidden = true;
+  notice.querySelectorAll = () => [control('btnUpdateReload')];
+  const background = [$('topbar'), $('main')];
+  document.querySelectorAll = sel => (sel.startsWith('body >') ? background
+    : sel.includes('.modal-backdrop') ? [entry] : []);
+  document.activeElement = document.body = { isConnected: false };
+  const dialogs = createDialogs();
+  const tab = (shiftKey = false) => {
+    let prevented = false;
+    keys.forEach(fn => fn({ key: 'Tab', shiftKey, preventDefault() { prevented = true; } }));
+    return prevented;
+  };
+  return { $, dialogs, tab, entry, notice, background };
+}
+
+test('U-27: con un diálogo abierto el fondo es inerte y vuelve al cerrarlo', () => {
+  const { dialogs, entry, background } = trapDom();
+  dialogs.openModal(entry);
+  assert.ok(background.every(el => 'inert' in el.attributes));
+  dialogs.closeModal(entry);
+  assert.ok(background.every(el => !('inert' in el.attributes)));
+});
+
+test('U-27: Tab da la vuelta dentro del diálogo aunque el navegador salte botones', () => {
+  const { $, dialogs, tab, entry } = trapDom();
+  assert.equal(tab(), false, 'sin diálogo, el Tab es del navegador');
+  dialogs.openModal(entry);
+  $('entryDesc').focus();
+  assert.ok(tab());
+  assert.equal(document.activeElement.id, 'btnSaveEntry', 'no salta ocultos ni tabindex=-1');
+  tab();
+  assert.equal(document.activeElement.id, 'entryDesc', 'no da la vuelta');
+  tab(true);
+  assert.equal(document.activeElement.id, 'btnSaveEntry', 'Mayúsculas+Tab no da la vuelta');
+  document.activeElement = $('fuera');
+  tab();
+  assert.equal(document.activeElement.id, 'entryDesc', 'el foco perdido no vuelve al diálogo');
+});
+
+test('U-27: el aviso de actualización entra en el recorrido mientras se ve', () => {
+  const { $, dialogs, tab, entry, notice } = trapDom();
+  dialogs.openModal(entry);
+  notice.hidden = false;
+  $('btnSaveEntry').focus();
+  tab();
+  assert.equal(document.activeElement.id, 'btnUpdateReload');
+  tab();
+  assert.equal(document.activeElement.id, 'entryDesc');
+});

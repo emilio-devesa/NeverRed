@@ -21,6 +21,10 @@ export function createWelcome(ctx) {
   const welcomeModal = document.getElementById('welcomeModal');
 
   function bind() {
+    // Escape equivale a «Empezar vacío» (U-27): cerrar sin más dejaba el nombre en blanco.
+    welcomeModal.addEventListener('keydown', e => {
+      if (e.key === 'Escape') document.getElementById('btnSkipWelcome').click();
+    });
     document.getElementById('btnSkipWelcome').addEventListener('click', () => {
       if (!ctx.state.user.name) ctx.state.user.name = 'contable';
       ctx.save(); ctx.closeModal(welcomeModal); ctx.renderAll();

@@ -8,7 +8,7 @@ WORKDIR /app
 # ejecución. Nunca `COPY . .`: el contexto puede contener la BD, backups,
 # claves de mercado o configuración privada.
 COPY backend/*.py backend/
-COPY index.html styles.css app.js sw.js manifest.webmanifest icon.svg ./
+COPY index.html privacidad.html condiciones.html styles.css app.js sw.js manifest.webmanifest icon.svg ./
 COPY lib/ lib/
 COPY js/ js/
 COPY assets/ assets/

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Crea el usuario de demostración de NeverRed con 6 meses de contabilidad.
+"""Crea un usuario de pruebas para desarrollo con 6 meses de contabilidad.
+
+No es la demo de la pantalla de acceso: esa crea una cuenta temporal por
+visitante (S-48). Este usuario es normal y permanente; `demo@neverred.local`
+ya no sirve, porque es la demo compartida de 2.13 y el servidor la borra.
 
 Los meses son relativos a hoy (siempre "últimos seis meses"), con nóminas,
 alquiler, compra, presupuestos y una plantilla recurrente de muestra.
@@ -11,7 +15,7 @@ import random
 import urllib.request
 
 BASE = 'http://127.0.0.1:8000'
-EMAIL, PASSWORD, NAME = 'demo@neverred.local', 'DemoNeverRed2026', 'Demo'
+EMAIL, PASSWORD, NAME = 'prueba@neverred.local', 'DemoNeverRed2026', 'Prueba'
 random.seed(7)
 TODAY = datetime.date.today()
 

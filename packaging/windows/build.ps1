@@ -56,18 +56,19 @@ try {
     }
 
     # ── Ficheros de la app (misma estructura que los builds de macOS/Linux) ──
-    $AppFiles = @("index.html","styles.css","app.js","icon.svg","manifest.webmanifest","sw.js")
+    $AppFiles = @("index.html","privacidad.html","condiciones.html","styles.css","app.js","icon.svg","manifest.webmanifest","sw.js")
     foreach ($f in $AppFiles) { Copy-Item (Join-Path $Root $f) $ExeDir }
     Copy-Item (Join-Path $Root "assets") $ExeDir -Recurse
     Copy-Item (Join-Path $Root "js") $ExeDir -Recurse
     New-Item -ItemType Directory -Force (Join-Path $ExeDir "lib") | Out-Null
     Copy-Item (Join-Path $Root "lib\contabilidad.js") (Join-Path $ExeDir "lib")
     Copy-Item (Join-Path $Root "lib\served.js") (Join-Path $ExeDir "lib")
+    Copy-Item (Join-Path $Root "lib\theme.js") (Join-Path $ExeDir "lib")
     # El directorio backend hay que crearlo: Copy-Item con destino inexistente
     # escribiría los módulos como UN FICHERO llamado "backend" (tipo file, no
     # dir) y el exe leería versión 0.0.0. (Pillado probando en Windows real.)
     New-Item -ItemType Directory -Force (Join-Path $ExeDir "backend") | Out-Null
-    $BackMods = "server.py","auth.py","config.py","market.py","schema.py","static.py","telemetry.py","telemetry_common.py","telemetry_forward.py","integrity.py","money.py","validation.py","backup.py","routes_auth.py","ratelimit.py","auditlog.py","mail.py","demo.py","routes_data.py","routes_market.py","routes_telemetry.py"
+    $BackMods = "server.py","auth.py","config.py","market.py","schema.py","static.py","telemetry.py","telemetry_common.py","telemetry_forward.py","integrity.py","money.py","validation.py","backup.py","routes_auth.py","ratelimit.py","auditlog.py","mail.py","accounts.py","secretbox.py","demo.py","routes_data.py","routes_market.py","routes_telemetry.py"
     foreach ($m in $BackMods) { Copy-Item (Join-Path $Root ("backend\" + $m)) (Join-Path $ExeDir "backend") }
     # Bundle de CAs para el actualizador: en Windows sin roots TLS modernos
     # (p. ej. XP) verifica contra este fichero junto al exe; en 10/11 el

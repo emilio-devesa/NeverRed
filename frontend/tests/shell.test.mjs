@@ -46,6 +46,11 @@ describe('carcasa ESM', () => {
     assert.ok(shell && build && bust);
     assert.equal(build, shell, 'app.js y backend/config.py usan build ids distintos');
     assert.equal(bust, shell, 'styles.css?v= y backend/config.py usan build ids distintos');
+    // Las páginas legales (S-49) cargan la misma hoja: mismo identificador.
+    for (const page of ['privacidad.html', 'condiciones.html']) {
+      assert.equal(match1(/styles\.css\?v=([^"'&]+)/, read(page), page), shell,
+        page + ' usa otro styles.css?v=');
+    }
     assert.notEqual(shell, match1(/VERSION = os\.environ\.get\("NEVERRED_VERSION", "([^"]+)"\)/,
       CONFIG, 'VERSION'), 'el build id no debe ser la versión de release');
   });
@@ -83,8 +88,20 @@ describe('carcasa ESM', () => {
     for (const file of ['packaging/macos/build.sh', 'packaging/linux/build.sh',
       'packaging/windows/build.ps1']) {
       assert.match(read(file), /served\.js/, 'falta lib/served.js en ' + file);
+      assert.match(read(file), /theme\.js/, 'falta lib/theme.js en ' + file);
     }
     assert.match(read('Dockerfile'), /^COPY js\/ js\/$/m);
+  });
+
+  it('el tema se fija en <head>, antes del primer pintado, en todas las páginas', () => {
+    for (const page of ['index.html', 'privacidad.html', 'condiciones.html']) {
+      const html = read(page);
+      const head = html.slice(0, html.indexOf('</head>'));
+      assert.match(head, /<script src="lib\/theme\.js"><\/script>/, 'falta lib/theme.js en ' + page);
+      assert.match(html, /data-theme-toggle/, 'falta el botón de tema en ' + page);
+    }
+    assert.match(read('styles.css'), /:root\[data-theme="light"\] \{/);
+    assert.doesNotMatch(read('styles.css'), /prefers-color-scheme/, 'el tema lo decide lib/theme.js');
   });
 
   it('el aviso de file:// solo se oculta cuando la carcasa llega por HTTP', () => {

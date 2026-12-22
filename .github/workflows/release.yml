@@ -66,7 +66,7 @@ jobs:
                 'Abrir **http://127.0.0.1:8000** y registrarse. La BD persiste en el volumen.\n'
                 'Para acceder desde otro equipo, publica el puerto solo detrás de un\n'
                 'proxy con TLS (Caddy): no expongas HTTP en claro a la red.\n'
-                'Demo: `python3 backend/seed_demo.py` → demo@neverred.local / DemoNeverRed2026.'
+                'Demo: botón «Probar la demo» en la pantalla de acceso (cuenta temporal propia, se borra a las 4 horas).'
                 % (tag, image, tag.lstrip('v')))  # la imagen no lleva la «v»
           print(notes + '\n\n' + dl)
           PYEOF

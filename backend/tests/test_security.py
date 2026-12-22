@@ -22,6 +22,8 @@ from unittest import mock
 _tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 _tmp.close()
 os.environ["NEVERRED_DB"] = _tmp.name
+# Clave de secretbox fija: sin ella crearía secret.key en la carpeta temporal.
+os.environ["NEVERRED_SECRET_KEY"] = "clave-de-pruebas-de-neverred-0123456789"
 os.environ["NEVERRED_FAST_HASH"] = "1"
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -167,9 +169,15 @@ class DemoYRegistroTest(Base):
         self.assertEqual(self.call("POST", "/api/data/snapshots", {}, first)[0], 200)
         second = self.call("POST", "/api/demo")[2]["token"]
         self.assertEqual(self.call("GET", "/api/data/snapshots", token=second)[2]["snapshots"], [])
-        self.assertEqual(self.call("GET", "/api/me", token=first)[0], 401)
         self.assertNotIn("Dato privado", json.dumps(
             self.call("GET", "/api/data", token=second)[2]))
+        # S-48: cada visitante tiene su cuenta; el anterior sigue dentro y con
+        # lo suyo, en lugar de ser expulsado.
+        me1 = self.call("GET", "/api/me", token=first)
+        me2 = self.call("GET", "/api/me", token=second)[2]["user"]
+        self.assertEqual(me1[0], 200)
+        self.assertNotEqual(me1[2]["user"]["id"], me2["id"])
+        self.assertIn("Dato privado", json.dumps(self.call("GET", "/api/data", token=first)[2]))
 
     def test_la_demo_no_hereda_la_telemetria(self):
         """S-36: el siguiente visitante heredaba el consentimiento y los eventos."""
@@ -185,10 +193,9 @@ class DemoYRegistroTest(Base):
                                    token=second)[2]["summary"], [])
         self.call("POST", "/api/telemetry", {
             "events": [{"event": "vista_diario", "props": {}}]}, second)
+        demo = self.call("GET", "/api/me", token=second)[2]["user"]["id"]
         con = server.db()
         try:
-            demo = con.execute("SELECT id FROM users WHERE email = ?",
-                               (server.DEMO_EMAIL,)).fetchone()["id"]
             self.assertEqual(con.execute("SELECT COUNT(*) FROM telemetry_events"
                                          " WHERE user_id = ?", (demo,)).fetchone()[0], 0)
         finally:
@@ -213,7 +220,7 @@ class DemoYRegistroTest(Base):
                 mock.patch.object(config, "REGISTRATION_ENABLED", False):
             self.assertEqual(self.call("POST", "/api/demo")[0], 403)
             self.assertEqual(self.call("POST", "/api/login", {
-                "email": server.DEMO_EMAIL, "password": server.DEMO_PASSWORD})[0], 403)
+                "email": server.DEMO_EMAIL, "password": "DemoNeverRed2026"})[0], 403)
             self.assertEqual(self.call("POST", "/api/register", {
                 "name": "x", "email": "cerrado@t.local", "password": "secreta123"})[0], 403)
             health = self.call("GET", "/api/health")[2]

@@ -2,7 +2,9 @@
 import hashlib
 import json
 import sqlite3
+import time
 
+import secretbox
 from config import DB_PATH
 
 # Versión del texto de consentimiento de telemetría. Subirla vuelve a preguntar
@@ -16,7 +18,7 @@ CONSENT_NOTICE = 2
 # quede fuera (S-36: la demo heredaba el consentimiento de telemetría).
 # test_security falla si aparece una tabla con user_id sin clasificar.
 USER_TABLES = ("user_data", "data_snapshots", "sessions", "password_resets",
-               "user_flags", "market_tickers", "market_keys",
+               "email_verifications", "user_flags", "market_tickers", "market_keys",
                "telemetry_consent", "telemetry_events", "telemetry_milestones")
 # audit_log no se borra: se anonimiza y conserva el recuento de hechos.
 USER_TABLES_KEPT = ("audit_log",)
@@ -37,10 +39,29 @@ def delete_user_rows(con, user_id, keep=()):
     for table in USER_TABLES:
         if table not in keep:
             con.execute("DELETE FROM %s WHERE user_id = ?" % table, (user_id,))
+def erase_user(con, user_id, email):
+    """Borra una cuenta y todo lo suyo; el registro de auditoría se anonimiza
+    y conserva el recuento de hechos. Lo usan «Eliminar mi cuenta» y la
+    limpieza de demos y cuentas sin confirmar. No confirma la transacción."""
+    delete_user_rows(con, user_id)
+    con.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    con.execute("UPDATE audit_log SET user_id = NULL, detail = ''"
+                " WHERE user_id = ?", (user_id,))
+    # Los accesos fallidos guardan el correo sin user_id (S-20).
+    con.execute("UPDATE audit_log SET detail = '' WHERE action = 'login_fail'"
+                " AND detail = ?", (email[:200],))
+
+
+DB_BUSY_SECONDS = 30
+
+
 def db():
-    con = sqlite3.connect(DB_PATH, timeout=10)
+    # SQLite admite una escritura a la vez y su espera no es equitativa: con
+    # 5 s, una ráfaga de guardados e inicios de sesión acababa en 500 «database
+    # is locked» (D-96, medido con e2e/carga.py). Mejor lento que fallido.
+    con = sqlite3.connect(DB_PATH, timeout=DB_BUSY_SECONDS)
     con.row_factory = sqlite3.Row
-    con.execute("PRAGMA busy_timeout=5000")
+    con.execute("PRAGMA busy_timeout=%d" % (DB_BUSY_SECONDS * 1000))
     # Las FK del esquema (CASCADE) solo se aplican si se activan por conexión.
     con.execute("PRAGMA foreign_keys=ON")
     return con
@@ -79,6 +100,13 @@ def init_db():
             data TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS password_resets (
+            token_hash TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL
+        );
+        -- Enlaces para confirmar el correo al registrarse (S-44).
+        CREATE TABLE IF NOT EXISTS email_verifications (
             token_hash TEXT PRIMARY KEY,
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             created_at INTEGER NOT NULL,
@@ -129,6 +157,7 @@ def init_db():
         -- redundante idx_sessions_token se retiró (migración abajo).
         CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
         CREATE INDEX IF NOT EXISTS idx_resets_user ON password_resets(user_id);
+        CREATE INDEX IF NOT EXISTS idx_verifications_user ON email_verifications(user_id);
         CREATE INDEX IF NOT EXISTS idx_audit_user ON audit_log(user_id);
         CREATE INDEX IF NOT EXISTS idx_snapshots_user ON data_snapshots(user_id, created_at);
         CREATE INDEX IF NOT EXISTS idx_telemetry_user ON telemetry_events(user_id);
@@ -246,6 +275,38 @@ def init_db():
         con.execute("ALTER TABLE market_tickers ADD COLUMN position INTEGER NOT NULL DEFAULT 0")
         con.execute("UPDATE market_tickers SET position = added_at")
         con.commit()
+    # Migración (2.14.0): correo confirmado (S-44). Un solo ALTER con valor por
+    # defecto 1: las cuentas que ya existían quedan confirmadas y nadie se
+    # queda fuera. Las nuevas nacen sin confirmar solo con
+    # NEVERRED_VERIFY_EMAIL=1. Idempotente: si la columna ya está, no se toca.
+    cols = [r[1] for r in con.execute("PRAGMA table_info(users)")]
+    if "email_verified" not in cols:
+        con.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1")
+        con.commit()
+    # Migración (2.14.0): condiciones aceptadas (S-49) y actividad de la cuenta
+    # (D-94). Cada ALTER es su propio paso: si se interrumpe, el siguiente
+    # arranque añade las que falten.
+    for col, ddl in (("terms_version", "INTEGER NOT NULL DEFAULT 0"),
+                     ("terms_at", "INTEGER NOT NULL DEFAULT 0"),
+                     ("last_active", "INTEGER NOT NULL DEFAULT 0"),
+                     ("inactive_warned", "INTEGER NOT NULL DEFAULT 0")):
+        if col not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
+            con.execute("ALTER TABLE users ADD COLUMN %s %s" % (col, ddl))
+            con.commit()
+    # Sin actividad conocida (cuentas anteriores a 2.14.0, o una migración
+    # interrumpida) cuenta desde ahora: nadie recibe el aviso de inactividad
+    # por haber actualizado. Las cuentas sin confirmar tienen su propia limpieza.
+    con.execute("UPDATE users SET last_active = ? WHERE last_active = 0 AND email_verified = 1",
+                (int(time.time()),))
+    con.commit()
+    # Migración (2.14.0): las claves de Mercado se cifran con la clave del
+    # servidor (S-47). Solo las que siguen en claro; es idempotente.
+    rows = con.execute("SELECT user_id, api_key FROM market_keys WHERE api_key != ''").fetchall()
+    for row in rows:
+        if not secretbox.is_encrypted(row["api_key"]):
+            con.execute("UPDATE market_keys SET api_key = ? WHERE user_id = ?",
+                        (secretbox.encrypt(row["api_key"]), row["user_id"]))
+    con.commit()
     # Migración: el índice redundante idx_sessions_token (token_hash ya es
     # PRIMARY KEY de sessions) se quitó del esquema; se limpia de BDs anteriores.
     con.execute("DROP INDEX IF EXISTS idx_sessions_token")

@@ -1,13 +1,25 @@
 {
+  "id": "./",
   "name": "NeverRed — contabilidad personal",
   "short_name": "NeverRed",
   "description": "Contabilidad personal por partida doble. Nunca en rojo.",
+  "lang": "es",
+  "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0e1116",
   "theme_color": "#0e1116",
+  "categories": ["finance", "productivity"],
   "icons": [
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "assets/screenshots/inicio-ancha.jpeg", "sizes": "1280x800", "type": "image/jpeg", "form_factor": "wide", "label": "Inicio: patrimonio, presupuestos e ingresos frente a gastos" },
+    { "src": "assets/screenshots/diario-ancha.jpeg", "sizes": "1280x800", "type": "image/jpeg", "form_factor": "wide", "label": "Libro diario con debe y haber" },
+    { "src": "assets/screenshots/inicio-estrecha.jpeg", "sizes": "780x1688", "type": "image/jpeg", "form_factor": "narrow", "label": "Inicio en el móvil" }
   ]
 }

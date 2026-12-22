@@ -47,6 +47,7 @@ function makeServer() {
     s.active--;
     if (mode === '401') return reply(401, {});
     if (mode === '400') return reply(400, { error: 'Motivo del servidor.' });
+    if (mode === '413') return reply(413, { error: 'Tu libro ocupa 6000 KB y el máximo de este servidor es 5120 KB. No se ha guardado.', code: 'quota' });
     if (mode === '500') return reply(500, {});
     if ((opts.headers['If-Match'] || s.etag) !== s.etag) return reply(409, { server: s.data, etag: s.etag });
     s.commit(body);
@@ -184,6 +185,18 @@ test('un rechazo nombra al culpable, avisa una vez y no da nada por guardado', a
   tab.edit('b');
   await sleep(40);
   assert.equal(tab.alerts.length, 1);
+  assert.equal(await tab.sync.flush(), false);
+  assert.ok(tab.store.hasOfflinePending());
+  assert.notEqual(badge(), '✓ sincronizado');
+});
+
+test('S-46: superar la cuota lo explica y conserva los cambios en el navegador', async () => {
+  const tab = makeTab(server);
+  server.mode = '413';
+  tab.edit('a');
+  await until(() => tab.alerts.length === 1, 'aviso');
+  assert.match(tab.alerts[0], /máximo de este servidor es 5120 KB/);
+  assert.match(tab.alerts[0], /siguen guardados en este navegador/);
   assert.equal(await tab.sync.flush(), false);
   assert.ok(tab.store.hasOfflinePending());
   assert.notEqual(badge(), '✓ sincronizado');
