@@ -764,16 +764,19 @@ async function run() {
     await cdp.waitFor('document.getElementById("authOverlay").hidden', 'entrada en la app');
     cdp.errors = []; // el 401 del sondeo inicial ya no interesa
 
-    // Primer arranque: consentimiento y bienvenida (orden variable).
-    if (await cdp.evaluate('!document.getElementById("consentModal").hidden')) {
-      await cdp.evaluate('document.getElementById("btnConsentNo").click()');
-    }
-    if (await cdp.evaluate('!document.getElementById("welcomeModal").hidden')) {
-      await cdp.evaluate('document.getElementById("btnSkipWelcome").click()');
-    }
-    await cdp.waitFor(
-      'document.getElementById("consentModal").hidden && document.getElementById("welcomeModal").hidden',
-      'modales de primer arranque cerrados');
+    // Primer arranque: consentimiento y bienvenida, en orden variable y uno
+    // puede abrirse justo después de cerrar el otro. Se cierra el que esté
+    // abierto hasta que no quede ninguno.
+    await cdp.waitFor(`(() => {
+      const open = id => !document.getElementById(id).hidden;
+      if (open('consentModal')) document.getElementById('btnConsentNo').click();
+      else if (open('welcomeModal')) document.getElementById('btnSkipWelcome').click();
+      return !open('consentModal') && !open('welcomeModal');
+    })()`, 'modales de primer arranque cerrados');
+    await sleep(500);
+    assert(await cdp.evaluate(
+      'document.getElementById("consentModal").hidden && document.getElementById("welcomeModal").hidden'),
+      'un modal de primer arranque reaparece');
     // Con un diálogo abierto el fondo es inerte (U-27); cerrados, ya no.
     assert(!await cdp.evaluate('document.querySelector("main").hasAttribute("inert")'),
       'main sigue inerte tras entrar');
