@@ -22,7 +22,7 @@ NeverRed is a lightweight personal accounting application with a web frontend, a
 This version is in active development. Version 2.14.1, published on 2026-12-22, is the last published one. The native Apple app of the `swift` branch is paused since 2026-12-16 and is no longer the planned successor of this code:
 
 - No version is in progress. The next one needs an approved scope and its own `vX.Y.Z-development` branch, created from `main`. The planned next one is 3.0.0: end-to-end encryption of the ledger (phase 6 of the latest audit, decisions `DP-15` to `DP-18`), which needs an approved design before any code. The public service opens only after it.
-- The latest audit report is `~/Desktop/NeverRed/neverred_audit_v2.13.1-development.md` (offering NeverRed as a public PWA service). 2.14.0 implemented its phases 1 to 5 and 2.14.1 the minor items of a proposed phase 8 (mobile ledger, footer, no color emoji); phase 6 is pending. The previous one, `~/Desktop/NeverRed/NeverRed-v2.11.0-audit.md`, was resolved in 2.12.0. 2.13.0 extended the telemetry catalog (see `docs/ops/telemetry.md`) and asked for consent again (`CONSENT_NOTICE` 2), and 2.13.1 applied a visual review of the interface (`U-20` to `U-24`, see `CHANGELOG.md`). Three manual checks remain open: a VoiceOver review (`U-13`), opening the exported CSV in Excel (`D-54`; Numbers is already verified) and the update-failure warning in real macOS and Linux windows (`U-19`). The release notes part of `W-08` is done since 2.10.1; the rest is deferred while `main` contains this version.
+- The latest audit report is `~/Desktop/NeverRed/NeverRed-v3.0.0-audit.md` (audit of 2.13.1 for offering NeverRed as a public PWA service; its plan ends in 3.0.0). 2.14.0 implemented its phases 1 to 5 and 2.14.1 the minor items of a proposed phase 8 (mobile ledger, footer, no color emoji); phase 6 is pending. The previous one, `~/Desktop/NeverRed/archivo/NeverRed-v2.11.0-audit.md`, was resolved in 2.12.0; older reports are in the same `archivo/` folder. 2.13.0 extended the telemetry catalog (see `docs/ops/telemetry.md`) and asked for consent again (`CONSENT_NOTICE` 2), and 2.13.1 applied a visual review of the interface (`U-20` to `U-24`, see `CHANGELOG.md`). Three manual checks remain open: a VoiceOver review (`U-13`), opening the exported CSV in Excel (`D-54`; Numbers is already verified) and the update-failure warning in real macOS and Linux windows (`U-19`). The release notes part of `W-08` is done since 2.10.1; the rest is deferred while `main` contains this version.
 - Do not postpone a fix because the native app already has it.
 - Any work outside the approved scope needs a new approval.
 
@@ -184,9 +184,9 @@ Distinguish between:
 
 Save the complete report outside the repository, on the user's Desktop:
 
-`~/Desktop/neverred/neverred_audit_vX.Y.Z-development.md`
+`~/Desktop/NeverRed/NeverRed-vX.Y.Z-audit.md`
 
-Use the actual current version and proposed development version where appropriate. Do not overwrite an existing report without permission.
+`X.Y.Z` is the version that would be reached once every improvement in the report is applied, not the audited version or the development branch. For example, an audit of 2.13.1 whose plan ends in 3.0.0 is `NeverRed-v3.0.0-audit.md`. Record the audited version, branch and commit inside the report (audit context). If the plan changes the target version, rename the file and update the references to it. Move superseded reports to `~/Desktop/NeverRed/archivo/`. Do not overwrite an existing report without permission.
 
 If the execution environment does not provide access to the user's Desktop, report the limitation and ask for an appropriate alternative location. Do not silently save the report elsewhere.
 
