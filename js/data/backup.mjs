@@ -132,7 +132,7 @@ export function createBackup(ctx) {
 • Divisa: ${next.user.currency}${notes.length ? '\n\nAl leerlo se han corregido datos incompletos:\n• ' + notes.join('\n• ') : ''}
 
 Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardará una copia de lo que hay en el servidor, que podrás restaurar desde el historial.` +
-      (unsaved ? '\n\n⚠️ Tienes cambios que no se han guardado en el servidor: se perderán y esa copia no los incluye.' : '');
+      (unsaved ? '\n\n⚠︎ Tienes cambios que no se han guardado en el servidor: se perderán y esa copia no los incluye.' : '');
   }
 
   /** Guarda en el historial el estado del servidor (RC-19). Devuelve null si la

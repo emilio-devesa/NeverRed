@@ -145,7 +145,7 @@ export function createReportsView(ctx) {
       <tr><td>Total gastos</td><td class="num">${ctx.fmt(t.Gasto)}</td></tr>
       <tr><td><strong>Resultado</strong></td><td class="num"><strong class="${res < 0 ? 'amount-neg' : 'amount-pos'}">${ctx.fmt(res)}</strong></td></tr>
       </tbody></table>
-      <p class="muted small">${res >= 0 ? '🟢 Ganas más de lo que gastas. Sigue así.' : '🔴 Gastas más de lo que ingresas: revisa tus gastos.'}</p>`;
+      <p class="muted small"><span class="dot ${res >= 0 ? 'ok' : 'bad'}" aria-hidden="true"></span> ${res >= 0 ? 'Ganas más de lo que gastas. Sigue así.' : 'Gastas más de lo que ingresas: revisa tus gastos.'}</p>`;
   }
 
   function setPnlMonth(ym) { pnlMonth = ym; render(); }

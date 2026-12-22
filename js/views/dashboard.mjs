@@ -76,8 +76,8 @@ export function createDashboardView(ctx) {
     const card = document.getElementById('budgetAlertsCard');
     card.hidden = !hits.length;
     document.getElementById('budgetAlerts').innerHTML = hits.map(x =>
-      `<div class="alert-row"><span>${x.level === 'over' ? '🔴' : '🟡'}</span>
-       <span>${ctx.esc(x.a.name)}: ${ctx.fmt(x.s)} de ${ctx.fmt(x.b)}</span>
+      `<div class="alert-row"><span class="dot ${x.level === 'over' ? 'bad' : 'warn'}" aria-hidden="true"></span>
+       <span><span class="sr-only">${x.level === 'over' ? 'Superado. ' : 'Cerca del límite. '}</span>${ctx.esc(x.a.name)}: ${ctx.fmt(x.s)} de ${ctx.fmt(x.b)}</span>
        <button class="btn ghost small" data-goto="informes">Ver</button></div>`).join('');
   }
 
