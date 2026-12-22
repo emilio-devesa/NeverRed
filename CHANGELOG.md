@@ -1,5 +1,63 @@
 # NeverRed — Historial de cambios
 
+## v2.14.0 — Preparación para el servicio público
+No cambia la contabilidad ni el formato de los datos y las exportaciones. La
+app de escritorio y los servidores propios funcionan como antes: lo nuevo del
+servicio público solo se activa con `NEVERRED_VERIFY_EMAIL=1`. El servicio no
+se abrirá al público hasta la 3.0.0, que cifrará los datos de extremo a extremo.
+
+- **PWA instalable** (`U-25`, `U-26`): icono opaco para iPhone, iconos de 192 y
+  512 px (también adaptable) y capturas en el manifiesto.
+- **Actualizaciones seguras** (`D-92`): una versión nueva solo recarga la
+  página si no hay un diálogo abierto ni cambios sin guardar; si los hay, un
+  aviso ofrece recargar. Instalada como app, pide almacenamiento persistente
+  (`D-93`).
+- **Cuentas** (`S-44`, `S-45`): con `NEVERRED_VERIFY_EMAIL=1`, el registro
+  envía un enlace de confirmación que caduca a las 48 horas, responde igual
+  exista o no el correo y admite 5 cuentas por IP y día. Exige SMTP y
+  `NEVERRED_APP_URL` para arrancar. **API nueva:** `POST /api/verify`; el
+  registro responde `202 {pending: true}` y el acceso, `403` con
+  `code: "unverified"` mientras falte confirmar.
+- **Cuota por libro** (`S-46`): `NEVERRED_USER_MAX_BYTES`. Por defecto, 5 MB en
+  el servicio público y sin cuota en el resto. Un guardado mayor se rechaza
+  con `413` (`code: "quota"`) solo si hace crecer el libro.
+- **Demo por visitante** (`S-48`): cada visitante tiene su propia demo
+  temporal, sin contraseña, que se borra a las 4 horas (`POST /api/demo`). La
+  demo compartida desaparece.
+- **Privacidad y condiciones** (`S-49`): `privacidad.html` y
+  `condiciones.html` (borradores con datos por completar). En el servicio
+  público, el registro exige aceptarlas y `POST /api/terms` acepta una versión
+  nueva.
+- **Cuentas inactivas** (`D-94`): `NEVERRED_INACTIVE_DAYS` (desactivado por
+  defecto) avisa por correo y borra la cuenta 30 días después si nadie entra.
+- **Claves de Alpha Vantage cifradas** en la base de datos (`S-47`), con una
+  clave fuera de ella (`NEVERRED_SECRET_KEY` o `NEVERRED_SECRET_KEY_FILE`). Las
+  claves guardadas se cifran solas al arrancar. **Si vuelves a la 2.13.1**,
+  tendrás que introducir la clave de nuevo.
+- **Operación** (`W-18`, `D-95`): como mucho un cálculo de contraseña por
+  núcleo (503 si la espera pasa de 5 s); `/api/health` avisa con poco disco
+  (`disk: "low"`, y 503 en el servicio público); `backup.py --verify`
+  comprueba una copia; la espera de SQLite pasa de 5 a 30 s, porque ráfagas
+  de guardados daban «database is locked». Guía nueva en
+  `docs/ops/produccion.md`.
+- **Navegadores y accesibilidad** (`U-27`, `U-13`): en Safari, Tab ya no se sale
+  de los diálogos; con un diálogo abierto, el fondo queda inerte; Escape
+  cierra la bienvenida; zonas táctiles de 24 px como mínimo. Lista de
+  comprobación en `docs/ops/navegadores.md`.
+- **Tema claro u oscuro:** sigue al del sistema y un botón de sol o luna
+  (cabecera, acceso y páginas legales) cambia al otro y lo recuerda.
+- **Revisión visual:** en el móvil, las cuentas del diario y del asiento ya no
+  se parten letra a letra y el aviso de versión nueva usa todo el ancho; la
+  casilla de telemetría va junto a su texto; la subpestaña activa se distingue
+  en los dos temas; bordes más visibles en el tema claro. El CSS se reorganiza
+  sin cambiar ningún estilo calculado.
+- **Base de datos:** columnas nuevas en `users` (`email_verified`,
+  `terms_version`, `terms_at`, `last_active`, `inactive_warned`) y tabla
+  `email_verifications`. Se crean solas al arrancar; las cuentas existentes
+  cuentan como confirmadas.
+- **Pruebas:** 324 del backend, 230 del frontal, 44 del empaquetado de Windows
+  y el recorrido e2e, en verde.
+
 ## v2.13.1 — Revisión visual
 No cambia la contabilidad, el formato de los datos ni las exportaciones.
 
