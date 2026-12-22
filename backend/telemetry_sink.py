@@ -243,6 +243,20 @@ DASHBOARD_MAX_IDENTITIES = 100
 # vive aquí porque el monitor se despliega copiando solo este módulo y
 # telemetry_common.py, sin config.py.
 PANEL_VERSION = "2.12.0"
+# Actualizador automático (monitor_update.py): deja junto a los módulos la
+# versión instalada y la última comprobación. Sin esos ficheros, no está
+# instalado. Verde si la última comprobación fue bien y hace menos de dos
+# intervalos (6 h) con margen.
+UPDATE_DIR = os.path.dirname(os.path.abspath(__file__))
+UPDATE_STALE_SECONDS = 13 * 3600
+UPDATE_OK = ("up-to-date", "recorded", "updated", "available")
+UPDATE_PROBLEMS = {
+    "fetch-failed": "sin conexión con GitHub",
+    "rejected": "versión rechazada",
+    "skipped-failed": "hay una versión que no se pudo instalar",
+    "rolled-back": "la última versión no arrancó",
+    "tag-moved": "bloqueado: una etiqueta cambió",
+}
 # Copia de seguridad del monitor (fase 3 de 2.9.1). El número de formato se
 # sube solo si cambia el contrato del JSON de forma incompatible.
 EXPORT_FORMAT = "neverred-sink"
@@ -621,11 +635,62 @@ def _theme_vars(heat, pie, base):
 THEME_DARK = _theme_vars(HEAT_COLORS, PIE_COLORS, (
     "--bg:#0e1116;--panel:#171c24;--panel2:#1f2631;--text:#eef2f7;"
     "--muted:#9aa5b4;--line:#2a3340;--control:#6b7686;--green:#22c55e;--red:#ef4444;"
-    "--accent:#38bdf8;"))
+    "--amber:#f59e0b;--accent:#38bdf8;"))
 THEME_LIGHT = _theme_vars(HEAT_COLORS_LIGHT, PIE_COLORS_LIGHT, (
     "--bg:#f6f8fa;--panel:#ffffff;--panel2:#eef1f5;--text:#1f2328;"
     "--muted:#59636e;--line:#d1d9e0;--control:#7a8491;--green:#187733;--red:#cf222e;"
-    "--accent:#0969da;"))
+    "--amber:#9a6700;--accent:#0969da;"))
+
+
+def _read_update_file(name):
+    try:
+        with open(os.path.join(UPDATE_DIR, name), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _fmt_local(iso):
+    try:
+        return datetime.datetime.fromisoformat(str(iso)).strftime("%d/%m/%Y %H:%M")
+    except ValueError:
+        return None
+
+
+def update_badge(now=None):
+    """Píldora del pie: versión del monitor, última comprobación e instalación."""
+    ver = _read_update_file("monitor-version.json")
+    check = _read_update_file("monitor-update-state.json").get("last_check")
+    check = check if isinstance(check, dict) else {}
+    if not ver and not check:
+        return ("<p class='badge upd upd-off'><i aria-hidden=true></i>"
+                "Actualización automática no instalada</p>")
+    tag = str(ver.get("tag") or "")
+    parts = ["Monitor " + (_esc(tag[len("monitor-"):]) if tag.startswith("monitor-v")
+                           else "sin versión")]
+    state = "ok"
+    when = _fmt_local(check.get("at")) if check.get("at") else None
+    if when:
+        result = str(check.get("result") or "")
+        parts.append("comprobado " + when)
+        if result not in UPDATE_OK:
+            state = "warn"
+            parts[-1] += " (%s)" % _esc(UPDATE_PROBLEMS.get(result, "con error"))
+        else:
+            age = ((now or datetime.datetime.now())
+                   - datetime.datetime.fromisoformat(str(check["at"]))).total_seconds()
+            if age > UPDATE_STALE_SECONDS:
+                state = "warn"
+                parts[-1] += " (hace más de 13 h)"
+    else:
+        state = "warn"
+        parts.append("sin comprobar aún")
+    installed = _fmt_local(ver.get("installed_at")) if ver.get("installed_at") else None
+    if installed:
+        parts.append("instalado " + installed)
+    return "<p class='badge upd upd-%s'><i aria-hidden=true></i>%s</p>" % (
+        state, " · ".join(parts))
 
 
 def theme_of(cookie_header):
@@ -3012,6 +3077,10 @@ table.installs td{white-space:nowrap}
 table.installs code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
 table.installs td.acts form+form{margin-left:.4em}
 footer{margin-top:2em;color:var(--muted);font-size:.8em}
+footer .badge{margin:0 0 .8em;font-size:1em}
+footer p:last-child{margin:0}
+.badge.upd-warn i{background:var(--amber);box-shadow:0 0 0 4px color-mix(in srgb,var(--amber) 22%%,transparent)}
+.badge.upd-off i{background:var(--control);box-shadow:none}
 %s
 </style></head><body>
 <header class=topbar><div class=wrap>
@@ -3026,7 +3095,7 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
 <div class=cards>%s</div></div></section>
 <main class=wrap>
 %s%s%s%s%s%s%s%s%s%s
-<footer>NeverRed · panel v%s · la telemetría beta solo contiene conteos por (instalación, día, hora, evento). Sin importes, textos ni identificadores.</footer>
+<footer>%s<p>NeverRed · panel v%s · la telemetría beta solo contiene conteos por (instalación, día, hora, evento). Sin importes, textos ni identificadores.</p></footer>
 </main><p class=sr id=nr-live aria-live=polite></p></body></html>""" % (
             theme, "dark" if theme == "oscuro" else "light", APP_ICON_URI,
             THEME_DARK, THEME_LIGHT, PIE_HOVER_CSS + "\n" + ADOPT_HOVER_CSS,
@@ -3044,7 +3113,8 @@ footer{margin-top:2em;color:var(--muted);font-size:.8em}
                     "sort_version"),
             section("Plataformas", [(r[0], r[1]) for r in by_platform],
                     "sort_platform"),
-            health_block(), ident_section(), backup_section(), PANEL_VERSION))
+            health_block(), ident_section(), backup_section(), update_badge(),
+            PANEL_VERSION))
         html = html.replace("</body></html>", PANEL_SCRIPT + "</body></html>", 1)
         return html.encode("utf-8")
 

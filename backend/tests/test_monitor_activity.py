@@ -3,6 +3,7 @@
 
 BD en memoria o temporal y monitor local: nada sale del equipo.
 """
+import json
 import os
 import re
 import sqlite3
@@ -282,8 +283,75 @@ class ContrasteTest(unittest.TestCase):
                 for fg in ("text", "muted", "accent", "green"):
                     self.assertGreaterEqual(self.ratio(v[fg], v[bg]), 4.5, (fg, bg))
                 self.assertGreaterEqual(self.ratio(v["control"], v[bg]), 3, bg)
+            # El ámbar del aviso de actualización es un punto con texto al lado.
+            self.assertGreaterEqual(self.ratio(v["amber"], v["panel"]), 3)
             # El rojo solo se usa en números grandes (≥ 3:1 basta).
             self.assertGreaterEqual(self.ratio(v["red"], v["panel"]), 4.5)
+
+
+class ActualizadorTest(unittest.TestCase):
+    """Píldora del pie con el estado del actualizador automático."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.old = sink.UPDATE_DIR
+        sink.UPDATE_DIR = self.dir
+        self.now = __import__("datetime").datetime(2026, 12, 22, 23, 0, 0)
+
+    def tearDown(self):
+        sink.UPDATE_DIR = self.old
+        import shutil
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def write(self, name, data):
+        with open(os.path.join(self.dir, name), "w") as f:
+            f.write(data if isinstance(data, str) else json.dumps(data))
+
+    def version(self):
+        self.write("monitor-version.json", {"tag": "monitor-v1.0.0", "commit": "c" * 40,
+                                            "installed_at": "2026-12-22T21:02:51"})
+
+    def check(self, at, result):
+        self.write("monitor-update-state.json", {"last_check": {"at": at, "result": result}})
+
+    def test_sin_actualizador(self):
+        html = sink.update_badge(self.now)
+        self.assertIn("badge upd upd-off", html)
+        self.assertIn("Actualización automática no instalada", html)
+
+    def test_al_dia_en_verde(self):
+        self.version()
+        self.check("2026-12-22T22:30:00", "up-to-date")
+        html = sink.update_badge(self.now)
+        self.assertIn("badge upd upd-ok", html)
+        self.assertIn("Monitor v1.0.0 · comprobado 22/12/2026 22:30"
+                      " · instalado 22/12/2026 21:02", html)
+
+    def test_fallo_en_ambar_con_motivo(self):
+        self.version()
+        self.check("2026-12-22T22:30:00", "fetch-failed")
+        html = sink.update_badge(self.now)
+        self.assertIn("badge upd upd-warn", html)
+        self.assertIn("(sin conexión con GitHub)", html)
+
+    def test_comprobacion_antigua_en_ambar(self):
+        self.version()
+        self.check("2026-12-22T09:00:00", "up-to-date")
+        html = sink.update_badge(self.now)
+        self.assertIn("badge upd upd-warn", html)
+        self.assertIn("(hace más de 13 h)", html)
+
+    def test_sin_comprobacion_y_ficheros_rotos(self):
+        self.version()
+        self.write("monitor-update-state.json", "{no es json")
+        self.assertIn("sin comprobar aún", sink.update_badge(self.now))
+        self.write("monitor-version.json", {"tag": "<b>", "installed_at": "x"})
+        self.check("2026-12-22T22:30:00", "<script>")
+        html = sink.update_badge(self.now)
+        self.assertIn("Monitor sin versión", html)
+        self.assertIn("(con error)", html)
+        self.assertNotIn("<b>", html)
+        self.assertNotIn("<script>", html)
 
 
 class PanelTest(unittest.TestCase):
@@ -538,6 +606,8 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(html.count("<svg class=heatmap"), 6)
         self.assertIn("Más uso: día 31", html)
         self.assertIn("panel v2.12.0", html)
+        foot = html[html.index("<footer>"):html.index("</footer>")]
+        self.assertIn("<p class='badge upd", foot)
         # Orden por utilidad: evolución, retención, qué se usa, cuándo,
         # versiones, salud y, al final, la gestión.
         titles = re.findall(r"<h2>([^<(]+)", html)

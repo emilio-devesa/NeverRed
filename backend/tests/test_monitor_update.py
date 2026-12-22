@@ -277,6 +277,16 @@ class UpdaterTest(unittest.TestCase):
                            stdout=subprocess.PIPE, check=True)
         self.assertIn(b"SHA256:GkqjtpnEwQtbiySZdm1/evlfDV5om4sWkTqDWLuX2BQ", r.stdout)
 
+    def test_every_pass_records_last_check(self):
+        self.assertEqual(mu.run(self.cfg), "up-to-date")
+        state = json.load(open(os.path.join(self.install, mu.STATE_FILE)))
+        self.assertEqual(state["last_check"]["result"], "up-to-date")
+        self.cfg.repo_url = os.path.join(self.tmp, "no-existe")
+        mu.run(self.cfg)
+        state = json.load(open(os.path.join(self.install, mu.STATE_FILE)))
+        self.assertEqual(state["last_check"]["result"], "fetch-failed")
+        self.assertEqual(len(state["last_check"]["at"]), 19)
+
     def test_state_files_are_json(self):
         self.tag("monitor-v1.0.0")
         mu.run(self.cfg)

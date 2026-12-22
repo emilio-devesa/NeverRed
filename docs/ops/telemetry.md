@@ -469,6 +469,11 @@ cambia en GitHub, las actualizaciones se **bloquean** hasta revisarlo; si el
 cambio es legítimo, se borra `repo/`. La versión instalada está en
 `monitor-version.json`. `backups/` contiene datos reales: no se comparte.
 
+El pie del panel lo resume en una píldora: versión del monitor, hora de la
+última comprobación y de la última instalación. El punto es verde si la última
+comprobación fue bien y hace menos de 13 h; ámbar, con el motivo en el texto, si
+falló o es más antigua; gris si el actualizador no está instalado.
+
 Publicar una versión (con las pruebas de la rama en verde):
 
 ```bash

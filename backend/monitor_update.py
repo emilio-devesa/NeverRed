@@ -324,7 +324,14 @@ def run(cfg, check_only=False):
         lock.close()
         return "locked"
     try:
-        return _run_locked(cfg, check_only)
+        result = _run_locked(cfg, check_only)
+        # El panel del monitor muestra cuándo se comprobó y con qué resultado.
+        state_path = os.path.join(cfg.install_dir, STATE_FILE)
+        state = _read_json(state_path)
+        state["last_check"] = {"at": datetime.datetime.now().isoformat(timespec="seconds"),
+                               "result": result}
+        _write_json(state_path, state)
+        return result
     finally:
         lock.close()
 
