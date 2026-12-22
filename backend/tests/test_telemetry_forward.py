@@ -164,7 +164,7 @@ class ForwardCase(unittest.TestCase):
             self.assertIn(needle, html)
 
     def test_dashboard_fichas_colapsables_y_version(self):
-        """Fase 1 de 2.9.1: fichas nativas abiertas y versión en el pie."""
+        """Fase 1 de 2.9.1: fichas nativas abiertas y versión (ahora en la cabecera)."""
         import urllib.request
         with urllib.request.urlopen(
                 "http://127.0.0.1:%d/" % self.port) as r:
@@ -173,8 +173,8 @@ class ForwardCase(unittest.TestCase):
             self.assertIn("<summary><span class=chev aria-hidden=true>▸</span>"
                           "<h2>%s</h2>" % title, html)
         self.assertGreaterEqual(html.count("<details class=block open>"), 3)
-        self.assertIn("panel v" + sink.PANEL_VERSION, html)
-        self.assertIn("</footer>", html)
+        hero = html[html.index("<section class=hero>"):html.index("</section>")]
+        self.assertIn("anel v" + sink.PANEL_VERSION, hero)
         # Un único campo oculto por formulario (el token va una sola vez).
         form = html[html.index("<form class=importform"):]
         form = form[:form.index("</form>")]

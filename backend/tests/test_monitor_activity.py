@@ -317,14 +317,16 @@ class ActualizadorTest(unittest.TestCase):
     def test_sin_actualizador(self):
         html = sink.update_badge(self.now)
         self.assertIn("badge upd upd-off", html)
-        self.assertIn("Actualización automática no instalada", html)
+        self.assertIn("Panel v%s · actualización automática no instalada"
+                      % sink.PANEL_VERSION, html)
 
     def test_al_dia_en_verde(self):
         self.version()
         self.check("2026-12-22T22:30:00", "up-to-date")
         html = sink.update_badge(self.now)
         self.assertIn("badge upd upd-ok", html)
-        self.assertIn("Monitor v1.0.0 · comprobado 22/12/2026 22:30"
+        self.assertIn("Monitor v1.0.0 · panel v%s · comprobado 22/12/2026 22:30"
+                      % sink.PANEL_VERSION +
                       " · instalado 22/12/2026 21:02", html)
 
     def test_fallo_en_ambar_con_motivo(self):
@@ -605,9 +607,11 @@ class PanelTest(unittest.TestCase):
         self.assertIn("<h2>Cuándo se usa (UTC)</h2>", html)
         self.assertEqual(html.count("<svg class=heatmap"), 6)
         self.assertIn("Más uso: día 31", html)
-        self.assertIn("panel v2.12.0", html)
-        foot = html[html.index("<footer>"):html.index("</footer>")]
-        self.assertIn("<p class='badge upd", foot)
+        hero = html[html.index("<section class=hero>"):html.index("</section>")]
+        self.assertIn("<div class=badges><p class=badge>", hero)
+        self.assertIn("<p class='badge upd", hero)
+        self.assertIn("panel v2.12.0", hero.lower())
+        self.assertNotIn("<footer", html)
         # Orden por utilidad: evolución, retención, qué se usa, cuándo,
         # versiones, salud y, al final, la gestión.
         titles = re.findall(r"<h2>([^<(]+)", html)

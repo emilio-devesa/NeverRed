@@ -659,16 +659,16 @@ def _fmt_local(iso):
 
 
 def update_badge(now=None):
-    """Píldora del pie: versión del monitor, última comprobación e instalación."""
+    """Píldora de la cabecera: versiones, última comprobación e instalación."""
     ver = _read_update_file("monitor-version.json")
     check = _read_update_file("monitor-update-state.json").get("last_check")
     check = check if isinstance(check, dict) else {}
     if not ver and not check:
-        return ("<p class='badge upd upd-off'><i aria-hidden=true></i>"
-                "Actualización automática no instalada</p>")
+        return ("<p class='badge upd upd-off'><i aria-hidden=true></i>Panel v%s ·"
+                " actualización automática no instalada</p>" % _esc(PANEL_VERSION))
     tag = str(ver.get("tag") or "")
     parts = ["Monitor " + (_esc(tag[len("monitor-"):]) if tag.startswith("monitor-v")
-                           else "sin versión")]
+                           else "sin versión"), "panel v" + _esc(PANEL_VERSION)]
     state = "ok"
     when = _fmt_local(check.get("at")) if check.get("at") else None
     if when:
@@ -3076,9 +3076,9 @@ table.installs th,table.installs td{padding:.45em .6em;border-bottom:1px solid v
 table.installs td{white-space:nowrap}
 table.installs code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
 table.installs td.acts form+form{margin-left:.4em}
-footer{margin-top:2em;color:var(--muted);font-size:.8em}
-footer .badge{margin:0 0 .8em;font-size:1em}
-footer p:last-child{margin:0}
+.badges{display:flex;flex-direction:column;align-items:flex-start;gap:.5em;margin:1em 0}
+.badges .badge{margin:0}
+.badge i{flex:none}
 .badge.upd-warn i{background:var(--amber);box-shadow:0 0 0 4px color-mix(in srgb,var(--amber) 22%%,transparent)}
 .badge.upd-off i{background:var(--control);box-shadow:none}
 %s
@@ -3089,19 +3089,19 @@ footer p:last-child{margin:0}
 <a class=chip href='%s' target=_blank rel='noopener noreferrer'>Documentación<span class=sr> (se abre en otra pestaña)</span></a>
 %s<a class='chip icon' href='%s' aria-label='%s' title='%s'>%s</a></nav></div></header>
 <section class=hero><div class=wrap>
-<p class=badge><i aria-hidden=true></i>Solo agregados · actualizado %s</p>
+<div class=badges><p class=badge><i aria-hidden=true></i>Solo agregados · actualizado %s</p>
+%s</div>
 <div class=herohead><h1>Telemetría beta</h1>%s</div>
 <p class='muted span'>Periodo: %s, %s (UTC)</p>
 <div class=cards>%s</div></div></section>
 <main class=wrap>
 %s%s%s%s%s%s%s%s%s%s
-<footer>%s<p>NeverRed · panel v%s · la telemetría beta solo contiene conteos por (instalación, día, hora, evento). Sin importes, textos ni identificadores.</p></footer>
 </main><p class=sr id=nr-live aria-live=polite></p></body></html>""" % (
             theme, "dark" if theme == "oscuro" else "light", APP_ICON_URI,
             THEME_DARK, THEME_LIGHT, PIE_HOVER_CSS + "\n" + ADOPT_HOVER_CSS,
             APP_ICON_URI, REPO_URL, DOCS_URL, pending_chip, _esc(theme_href),
             theme_label, theme_label, icon("moon" if theme == "oscuro" else "sun"),
-            now_s, period_nav(), _esc(period_label.lower() if period != "todo"
+            now_s, update_badge(), period_nav(), _esc(period_label.lower() if period != "todo"
                                       else "todo el historial"), _esc(span),
             kpi_cards(),
             activity_block(), retention_block(),
@@ -3113,8 +3113,7 @@ footer p:last-child{margin:0}
                     "sort_version"),
             section("Plataformas", [(r[0], r[1]) for r in by_platform],
                     "sort_platform"),
-            health_block(), ident_section(), backup_section(), update_badge(),
-            PANEL_VERSION))
+            health_block(), ident_section(), backup_section()))
         html = html.replace("</body></html>", PANEL_SCRIPT + "</body></html>", 1)
         return html.encode("utf-8")
 
