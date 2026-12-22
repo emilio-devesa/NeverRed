@@ -4,6 +4,15 @@ import { isAmountText } from '../core/document.mjs';
 import { applyDynamicStyles, setFieldError } from '../core/util.mjs';
 import { BASE_ACCOUNTS } from '../core/constants.mjs';
 
+// Iconos de trazo (como el botón de tema): siguen el color del texto y del
+// tema, a diferencia de los emojis, y los lectores de pantalla no los leen.
+const svg = d => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const ICON = {
+  edit: svg('M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4'),
+  archive: svg('M3 4h18v4H3zM5 8v12h14V8M10 12h4'),
+  trash: svg('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'),
+};
+
 export function createAccountsView(ctx) {
   let editingAccountId = null;
   const accountModal = document.getElementById('accountModal');
@@ -24,8 +33,8 @@ export function createAccountsView(ctx) {
         const used = isUsed(a.id);
         return `<div class="acc-row"><span class="code">${ctx.esc(a.code)}</span><span class="name">${ctx.esc(a.name)}</span>
           <span class="bal">${ctx.fmt(ctx.balanceOf(a, t))}</span>
-          <span class="acc-actions"><button class="btn ghost small icon" type="button" data-acc-edit="${ctx.esc(a.id)}" title="Editar" aria-label="Editar ${ctx.esc(a.name)}">✏️</button>
-          <button class="btn ghost small icon" type="button" data-acc-del="${ctx.esc(a.id)}" title="${used ? 'Tiene movimientos o plantillas: se archivará' : 'Eliminar'}" aria-label="${used ? 'Archivar' : 'Eliminar'} ${ctx.esc(a.name)}">${used ? '📦' : '🗑️'}</button></span></div>`;
+          <span class="acc-actions"><button class="btn ghost small icon" type="button" data-acc-edit="${ctx.esc(a.id)}" title="Editar" aria-label="Editar ${ctx.esc(a.name)}">${ICON.edit}</button>
+          <button class="btn ghost small icon" type="button" data-acc-del="${ctx.esc(a.id)}" title="${used ? 'Tiene movimientos o plantillas: se archivará' : 'Eliminar'}" aria-label="${used ? 'Archivar' : 'Eliminar'} ${ctx.esc(a.name)}">${used ? ICON.archive : ICON.trash}</button></span></div>`;
       }).join('') || '<p class="muted small">Sin cuentas.</p>';
       return `<div class="acc-group"><h3>${type}</h3>${rows}</div>`;
     }).join('') + archivedGroup(t);
@@ -54,8 +63,8 @@ export function createAccountsView(ctx) {
       const msg = {
         none: '<span class="muted small">sin límite</span>',
         ok: `${pct} % usado`,
-        warn: `⚠️ ${pct} % usado`,
-        over: `⚠️ superado por ${ctx.fmt(ctx.round2(s - b))}`,
+        warn: `⚠︎ ${pct} % usado`,
+        over: `⚠︎ superado por ${ctx.fmt(ctx.round2(s - b))}`,
       }[level];
       return `<div class="budget-row">
         <span class="budget-name">${ctx.esc(a.name)}<br /><span class="muted small">${ctx.fmt(s)}${b ? ' de ' + ctx.fmt(b) : ''} · ${msg}</span></span>

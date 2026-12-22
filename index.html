@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NeverRed — Contabilidad personal por partida doble</title>
   <meta name="description" content="NeverRed: empieza y mantén tu contabilidad personal con el sistema de doble partida. Sin números rojos." />
-  <link rel="stylesheet" href="styles.css?v=2026-12-22.1" />
+  <link rel="stylesheet" href="styles.css?v=2026-12-22.2" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#0e1116" />
@@ -74,7 +74,7 @@
       </div>
       <p class="muted small" id="authBackendNote">Conectando con la base de datos…</p>
       <div id="authFileWarn" class="file-warn">
-        ⚠️ Los módulos ES exigen HTTP: abre
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"/></svg> Los módulos ES exigen HTTP: abre
         <a href="http://127.0.0.1:8000">http://127.0.0.1:8000</a> con el servidor arrancado
         (<code>python3 backend/server.py</code>). El modo archivo (<code>file://</code>) ya no es
         compatible.
@@ -121,19 +121,19 @@
 
   <main id="main" tabindex="-1">
     <div id="conflictBar" class="conflict-bar" hidden>
-      <span id="conflictText">⚠️ Tus datos cambiaron en otro dispositivo o pestaña.</span>
+      <span id="conflictText">⚠︎ Tus datos cambiaron en otro dispositivo o pestaña.</span>
       <button class="btn small" id="btnConflictReload">Recargar esos datos</button>
       <button class="btn small primary" id="btnConflictKeep">Mantener los míos</button>
     </div>
     <div id="offlineBar" class="conflict-bar" hidden>
-      <span id="offlineText">⚠️ Sin conexión con el servidor: los cambios se guardan solo en este navegador.</span>
+      <span id="offlineText">⚠︎ Sin conexión con el servidor: los cambios se guardan solo en este navegador.</span>
       <button class="btn small" id="btnOfflineRetry">Reintentar conexión</button>
     </div>
     <!-- INICIO / DASHBOARD -->
     <section id="view-inicio" class="view active" role="tabpanel" aria-labelledby="tab-inicio">
       <div class="hero">
         <div>
-          <h2>Hola, <span id="userName">contable</span> 👋</h2>
+          <h2>Hola, <span id="userName">contable</span></h2>
           <p class="muted">Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, tus cuentas nunca estarán en rojo sin que lo sepas.</p>
           <div class="quick-actions">
             <button class="btn primary" id="btnNewEntry">+ Nuevo asiento</button>
@@ -158,11 +158,11 @@
 
       <div class="grid-2">
         <div class="card" id="budgetAlertsCard" hidden>
-          <h3>⚠️ Presupuestos al límite</h3>
+          <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"/></svg> Presupuestos al límite</h3>
           <div id="budgetAlerts"></div>
         </div>
         <div class="card" id="backupCard" hidden>
-          <h3>💾 Copia de seguridad</h3>
+          <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7"/></svg> Copia de seguridad</h3>
           <p class="muted small" id="backupText"></p>
           <button class="btn primary small" id="btnBackupNow" type="button">Exportar ahora</button>
         </div>
@@ -405,16 +405,18 @@
     <button class="btn small" id="btnUpdateReload" type="button">Recargar</button>
   </div>
   <footer class="footer">
-    <span>NeverRed · tus datos viven en tu servidor; el navegador guarda una copia para trabajar sin conexión. Exporta copia de seguridad cuando quieras.</span>
-    <span><span class="muted small" id="appVersion" title="Versión de la aplicación"></span>
-    <span class="legal-links" hidden><a href="condiciones.html" target="_blank" rel="noopener">Condiciones</a> · <a href="privacidad.html" target="_blank" rel="noopener">Privacidad</a></span>
-    <button class="btn ghost small" id="btnRename">Cambiar nombre</button>
-    <button class="btn ghost small" id="btnPassword">Cambiar contraseña</button>
-    <button class="btn ghost small" id="btnSessions">Sesiones</button>
-    <button class="btn ghost small" id="btnTelemetry">Telemetría</button>
-    <span class="footer-danger" role="group" aria-label="Acciones que borran datos">
-    <button class="btn ghost small risky" id="btnDeleteAccount">Eliminar mi cuenta</button>
-    <button class="btn ghost small risky" id="btnWipe">Borrar todo</button></span></span>
+    <p class="footer-note">NeverRed · tus datos viven en tu servidor; el navegador guarda una copia para trabajar sin conexión. Exporta copia de seguridad cuando quieras.</p>
+    <div class="footer-account" role="group" aria-labelledby="footerAccountLabel">
+      <span class="footer-label" id="footerAccountLabel">Tu cuenta</span>
+      <button class="btn ghost small" id="btnRename">Cambiar nombre</button>
+      <button class="btn ghost small" id="btnPassword">Cambiar contraseña</button>
+      <button class="btn ghost small" id="btnSessions">Sesiones</button>
+      <button class="btn ghost small" id="btnTelemetry">Telemetría</button>
+      <span class="footer-danger" role="group" aria-label="Acciones que borran datos">
+      <button class="btn ghost small risky" id="btnDeleteAccount">Eliminar mi cuenta</button>
+      <button class="btn ghost small risky" id="btnWipe">Borrar todo</button></span>
+    </div>
+    <p class="footer-meta"><span id="appVersion" title="Versión de la aplicación"></span><span class="legal-links" hidden> · <a href="condiciones.html" target="_blank" rel="noopener">Condiciones</a> · <a href="privacidad.html" target="_blank" rel="noopener">Privacidad</a></span></p>
   </footer>
 
   <!-- MODAL ASIENTO -->
@@ -470,7 +472,7 @@
   <!-- MODAL BIENVENIDA -->
   <div class="modal-backdrop" id="welcomeModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle" aria-describedby="welcomeHelp">
-      <h3 id="welcomeTitle">Bienvenido a NeverRed 🟢</h3>
+      <h3 id="welcomeTitle">Bienvenido a NeverRed</h3>
       <p class="muted" id="welcomeHelp">En 1 minuto dejamos tu contabilidad lista con un <strong>asiento de apertura</strong> (partida doble desde el minuto cero).</p>
       <div class="form-grid">
         <label class="span2">Tu nombre<input type="text" id="wName" placeholder="Ej. Emilio" maxlength="40" /></label>

@@ -250,6 +250,13 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color:
 .acc-row .bal { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .acc-actions { display: inline-flex; gap: 6px; flex-shrink: 0; }
 .btn.icon { padding: 4px 8px; line-height: 1.2; }
+/* Iconos de trazo en lugar de emojis: siguen el color del texto y el tema. */
+.ico { width: 1em; height: 1em; vertical-align: -0.125em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Punto de estado: acompaña siempre a un texto que dice lo mismo. */
+.dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; vertical-align: baseline; flex: none; }
+.dot.ok { background: var(--green); }
+.dot.warn { background: var(--warn); }
+.dot.bad { background: var(--red); }
 .acc-row button { font-size: 12px; padding: 4px 8px; }
 .acc-row a.btn { text-decoration: none; white-space: nowrap; }
 
@@ -339,12 +346,17 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 html.served #authFileWarn { display: none; }
 
 /* ---------------- Pie ---------------- */
+/* Tres filas: el aviso, las acciones de tu cuenta (las que borran datos,
+   aparte y en rojo) y, en pequeño, la versión y los enlaces legales. */
 .footer {
   max-width: 1100px; margin: 10px auto 30px; padding: 0 20px;
-  display: flex; gap: 10px; align-items: center; justify-content: space-between;
-  color: var(--muted); font-size: 13px; flex-wrap: wrap;
+  display: grid; gap: 10px; color: var(--muted); font-size: 13px;
 }
-.footer-danger { display: inline-flex; gap: 6px; margin-left: 6px; padding-left: 10px; border-left: 1px solid var(--line); }
+.footer p { margin: 0; }
+.footer-account { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.footer-label { font-weight: 600; margin-right: 4px; }
+.footer-danger { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 6px; padding-left: 10px; border-left: 1px solid var(--line); }
+.footer-meta { font-size: 12px; }
 /* Enlaces a las condiciones y la privacidad (S-49): solo en el servicio
    público. Zona táctil de al menos 24 px (WCAG 2.5.8, U-27). */
 .legal-links a { display: inline-block; padding: 4px 0; }
@@ -424,6 +436,18 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
   .entry-lines td { border-top: 0; }
   .entry-lines tbody tr { border-top: 1px solid var(--line); }
   .entry-lines td:first-child { overflow-wrap: break-word; }
+  /* Mayor: seis columnas no caben y había que desplazar la tabla para ver el
+     saldo. Cada movimiento es una tarjeta (fecha y asiento; descripción;
+     debe, haber y saldo) y la cabecera sigue la misma rejilla como leyenda. */
+  #mayorTable, #mayorTable thead, #mayorTable tbody { display: block; }
+  #mayorTable tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #mayorTable tr > :nth-child(2) { grid-column: span 2; text-align: right; }
+  #mayorTable tr > :nth-child(3):not(.num), #mayorTable td[colspan="6"] { grid-column: 1 / -1; }
+  #mayorTable th, #mayorTable td { border: 0; overflow-wrap: break-word; }
+  #mayorTable thead tr { border-bottom: 2px solid var(--line); }
+  #mayorTable tbody tr { border-bottom: 1px solid var(--line); padding: 4px 0; }
+  /* Al partirse la fila, el separador quedaba como una barra suelta. */
+  .footer-danger { margin-left: 0; padding-left: 0; border-left: 0; }
   .table th, .table td { padding: 6px 4px; }
 }
 /* Móvil estrecho: el mes va arriba y los botones debajo (U-11). */

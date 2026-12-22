@@ -41,8 +41,8 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     b.className = 'badge ' + (s === 'ok' ? 'ok' : 'bad');
     b.textContent = s === 'ok' ? '✓ sincronizado'
       : (s === 'dirty' ? '● guardando…'
-      : (s === 'retry' ? '⚠ sin guardar · reintentando'
-      : (s === 'offline' ? '⚠ sin conexión' : '⚠ revisa sincronización')));
+      : (s === 'retry' ? '⚠︎ sin guardar · reintentando'
+      : (s === 'offline' ? '⚠︎ sin conexión' : '⚠︎ revisa sincronización')));
     b.title = s === 'ok' ? 'Datos sincronizados con la base de datos'
       : (s === 'dirty' ? 'Subiendo cambios…'
       : (!persisted ? 'Tus cambios no caben en este navegador y aún no están en el servidor: no cierres esta página'
@@ -182,7 +182,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     markPending(); // si recarga antes de decidir, no se pisa lo local
     conflictData = data;
     track('conflicto_409');
-    showConflict(text || '⚠️ Tus datos cambiaron en otro dispositivo o pestaña.');
+    showConflict(text || '⚠︎ Tus datos cambiaron en otro dispositivo o pestaña.');
     setSync('conflict');
   }
 
@@ -346,7 +346,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   function showOfflineBar() {
     const bar = document.getElementById('offlineBar');
     const txt = document.getElementById('offlineText');
-    if (txt) txt.textContent = '⚠️ Sin conexión con el servidor: los cambios se guardan solo en este navegador.';
+    if (txt) txt.textContent = '⚠︎ Sin conexión con el servidor: los cambios se guardan solo en este navegador.';
     if (bar) bar.hidden = false;
   }
   function hideOfflineBar() {

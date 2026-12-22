@@ -137,7 +137,7 @@ export function createToolsView(ctx) {
     const cards = marketTickers.filter(t => t.last != null);
     const pending = marketTickers.filter(t => t.last == null);
     const note = t => (marketNotes[t.symbol]
-      ? `<p class="muted small ticker-note" role="status">⚠️ ${ctx.esc(marketNotes[t.symbol])}</p>` : '');
+      ? `<p class="muted small ticker-note" role="status">⚠︎ ${ctx.esc(marketNotes[t.symbol])}</p>` : '');
     list.innerHTML = (marketError
       ? `<p class="error">No se ha podido cargar Mercado. ${ctx.esc(marketError)}</p><button class="btn ghost small" data-market-retry="1" type="button">Reintentar</button>`
       : (!marketLoaded ? '<p class="muted">Cargando…</p>'

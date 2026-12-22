@@ -63,7 +63,7 @@ for (const [spent, limit, warns, text] of [
     ctx.views.accounts.renderBudgets();
     ctx.views.dashboard.renderBudgetAlerts();
     const box = $('budgetsBox').innerHTML;
-    assert.equal(box.includes('⚠️'), warns);
+    assert.equal(box.includes('\u26a0\ufe0e'), warns);
     assert.ok(box.includes(text), box);
     assert.equal($('budgetAlertsCard').hidden, !warns);
   });
@@ -192,4 +192,14 @@ test('D-76: el mayor pinta los últimos movimientos y conserva los saldos', () =
   assert.match($('mayorBalance').textContent, /1\.?000,00/);
   $('mayorTable').handlers.click({ target: { id: 'btnMayorMore' } });
   assert.equal(rows(), 401);
+});
+
+test('Inicio: el aviso de presupuesto dice con palabras si está superado o cerca del límite', () => {
+  for (const [spent, word] of [[100.01, 'Superado. '], [90, 'Cerca del límite. ']]) {
+    const { $, ctx } = open({ entries: [spend('e1', '2026-12-02', spent)], budgets: { casa: 100 } });
+    ctx.views.dashboard.renderBudgetAlerts();
+    const html = $('budgetAlerts').innerHTML;
+    assert.ok(html.includes(`<span class="sr-only">${word}</span>`), html);
+    assert.match(html, /<span class="dot (bad|warn)" aria-hidden="true"><\/span>/);
+  }
 });

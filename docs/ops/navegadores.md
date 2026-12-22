@@ -34,6 +34,11 @@
 9. Botón de tema (sol o luna): cambia al otro tema en la cabecera, el acceso y
    las páginas legales; se mantiene al recargar y en las páginas legales; si se
    vuelve al del sistema, deja de fijarse.
+10. Mayor en el móvil: cada movimiento se lee como una tarjeta (fecha y asiento;
+    descripción; debe, haber y saldo) sin desplazar la tabla. Con VoiceOver o
+    TalkBack, cada importe se anuncia con su columna.
+11. Pie: «Tu cuenta» agrupa sus botones; «Eliminar mi cuenta» y «Borrar todo»
+    van aparte y en rojo; la versión y los enlaces legales, debajo.
 
 ## 3. Por plataforma
 
