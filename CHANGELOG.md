@@ -1,5 +1,20 @@
 # NeverRed — Historial de cambios
 
+## v2.14.1 — Mayor en el móvil, pie ordenado y sin emojis
+No cambia la contabilidad, el formato de los datos, la API ni la telemetría.
+
+- **Mayor en el móvil:** cada movimiento se ve como una tarjeta (fecha y
+  asiento; descripción; debe, haber y saldo). Ya no hay que desplazar la
+  tabla para ver el saldo.
+- **Pie:** tres filas. Arriba el aviso; en medio «Tu cuenta», con las acciones
+  que borran datos aparte y en rojo; abajo, la versión y los enlaces legales.
+- **Iconos:** los emojis de color pasan a ser iconos de trazo que siguen el
+  tema, y puntos de color en los estados. El aviso de presupuesto dice además
+  con palabras, para los lectores de pantalla, si está superado o cerca del
+  límite: antes solo lo distinguía el color.
+- **Pruebas:** 324 del backend, 234 del frontal, 44 del empaquetado de Windows
+  y el recorrido e2e, en verde.
+
 ## v2.14.0 — Preparación para el servicio público
 No cambia la contabilidad ni el formato de los datos y las exportaciones. La
 app de escritorio y los servidores propios funcionan como antes: lo nuevo del
