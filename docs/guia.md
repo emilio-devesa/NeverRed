@@ -126,7 +126,7 @@ Todo se calcula en tu navegador: nada se guarda ni se envía.
 
 ## Tu cuenta {#tu-cuenta}
 
-En el pie: cambiar tu nombre o tu contraseña, ver sesiones activas (y cerrar las demás) o eliminar tu cuenta con todos sus datos. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no lo trae configurado: guarda bien tu contraseña y exporta copias.
+En el pie, bajo **Tu cuenta**: cambiar tu nombre o tu contraseña, ver sesiones activas (y cerrar las demás) y la telemetría. Aparte y en rojo, eliminar tu cuenta con todos sus datos o borrar todo. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no lo trae configurado: guarda bien tu contraseña y exporta copias.
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 

@@ -6,7 +6,7 @@ title: Inicio
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.14.0 · publicada y firmada</p>
+      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.14.1 · publicada y firmada</p>
       <h1>Contabilidad personal por partida doble.<br><span class="accent">Nunca en rojo.</span></h1>
       <p class="lead">Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.</p>
       <div class="hero-actions">
@@ -324,6 +324,11 @@ python3 backend/server.py</code></pre>
     </header>
 
     <div class="doc-grid">
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.14.1">
+        <h3>v2.14.1</h3>
+        <p>El libro mayor se lee bien en el móvil, sin desplazar la tabla; el pie agrupa las opciones de tu cuenta y los emojis dan paso a iconos que siguen el tema. Sin cambios en tus datos.</p>
+        <span aria-hidden="true">Ver la release →</span>
+      </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.14.0">
         <h3>v2.14.0</h3>
         <p>Botón para elegir tema claro u oscuro, una demo propia para cada visitante, la app instalable con iconos nuevos y mejor manejo con teclado en Safari. Prepara también un servidor público: correo confirmado, condiciones y claves de mercado cifradas. Sin cambios en tus datos.</p>
