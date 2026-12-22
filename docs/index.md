@@ -339,51 +339,6 @@ python3 backend/server.py</code></pre>
         <p>Revisión visual: gráficos con escalas redondas, miles separados siempre, Debe y Haber alineados, un menú «Datos» en la cabecera y pestañas en una sola fila en el móvil. Sin cambios en tus datos.</p>
         <span aria-hidden="true">Ver la release →</span>
       </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.13.0">
-        <h3>v2.13.0</h3>
-        <p>La telemetría opcional cuenta también errores al guardar, tiempos de carga, primeros pasos y el tipo de instalación, siempre como recuentos. Por eso se vuelve a pedir tu consentimiento. Sin cambios en tus datos.</p>
-        <span aria-hidden="true">Ver la release →</span>
-      </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.12.0">
-        <h3>v2.12.0</h3>
-        <p>«Borrar todo» pide tu contraseña y deja una copia que puedes restaurar. Ya puedes cambiar tu nombre, el servidor puede hacer una copia al día y macOS y Linux avisan si falla una actualización. Sin cambios en tus datos.</p>
-        <span aria-hidden="true">Ver la release →</span>
-      </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.11.0">
-        <h3>v2.11.0</h3>
-        <p>El monitor de telemetría se desarrolla en su propia rama y sale de la imagen Docker. La app envía exactamente lo mismo, solo con tu consentimiento. Sin cambios en tus datos ni en la interfaz.</p>
-        <span aria-hidden="true">Ver la release →</span>
-      </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.10.2">
-        <h3>v2.10.2</h3>
-        <p>El aviso de actualización se ve bien en macOS, Linux y Windows, con las novedades en texto limpio. Iconos nuevos en macOS y Windows. Sin cambios en tus datos ni en la interfaz.</p>
-        <span aria-hidden="true">Ver la release →</span>
-      </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.10.1">
-        <h3>v2.10.1</h3>
-        <p>Las actualizaciones en Windows ya no dejan restos de la versión anterior y el comando de Docker de las notas es el correcto. Sin cambios en tus datos ni en la interfaz.</p>
-        <span aria-hidden="true">Ver la release →</span>
-      </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.10.0">
-        <h3>v2.10.0</h3>
-        <p>Importaciones que piden confirmación, saldos e informes exactos y causas claras cuando falla el mercado. Si usas la 2.9 en Windows o Linux, instala esta versión a mano una vez: tus datos se conservan.</p>
-        <span aria-hidden="true">Ver la release →</span>
-      </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.9.2">
-        <h3>v2.9.2</h3>
-        <p>Guardado fiable ante cortes y recargas, telemetría que no contacta con nadie sin tu permiso y cuentas archivadas que se conservan al editar. Si habías aceptado la telemetría, se te vuelve a preguntar.</p>
-        <span aria-hidden="true">Ver la release →</span>
-      </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.9.1">
-        <h3>v2.9.1</h3>
-        <p>Mejoras del panel local de telemetría: fichas plegables, listados ordenables y copias de seguridad. Sin cambios en la app.</p>
-        <span aria-hidden="true">Ver la release →</span>
-      </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.9.0">
-        <h3>v2.9.0</h3>
-        <p>Importes exactos en céntimos, historial de versiones en el servidor y contraste y teclado revisados para accesibilidad.</p>
-        <span aria-hidden="true">Ver la release →</span>
-      </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/blob/main/CHANGELOG.md">
         <h3>Todas las novedades</h3>
         <p>El historial completo, desde la primera versión hasta la última, con cada detalle.</p>
