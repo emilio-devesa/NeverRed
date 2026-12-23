@@ -298,11 +298,10 @@ export function createJournalView(ctx) {
         ctx.track('asiento_eliminado');
       }
     });
+    // Inicio: cada fila de «Últimos asientos» abre su asiento (A2).
     document.getElementById('recentList').addEventListener('click', ev => {
-      const ed = ev.target.dataset.edit, dupe = ev.target.dataset.dupe, mon = ev.target.dataset.monthly;
-      if (ed) { ctx.switchTab('diario'); openEntryModal(null, ed); }
-      if (dupe) dupeEntry(dupe);
-      if (mon) makeMonthly(mon);
+      const row = ev.target.closest('[data-edit]');
+      if (row) { ctx.switchTab('diario'); openEntryModal(null, row.dataset.edit); }
     });
     ['searchDiario', 'filterFrom', 'filterTo'].forEach(id => document.getElementById(id).addEventListener('input', () => {
       ctx.trackOnce('filtro_usado');
@@ -384,7 +383,7 @@ export function createJournalView(ctx) {
 
   return {
     reset,
-    render, bind, entryCard, setMonth, jumpToMonth, clearFilters: clearDiarioFilters,
+    render, bind, setMonth, jumpToMonth, clearFilters: clearDiarioFilters,
     firstOf, findAccByName,
     get month() { return diarioMonth; },
   };

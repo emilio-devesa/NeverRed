@@ -92,14 +92,31 @@ export function setFieldError(errEl, message) {
   }
 }
 
-/** Aplica por CSSOM el ancho de las barras dinámicas de presupuesto: la CSP
- *  (style-src 'self') prohíbe los atributos style inline. */
+/** Aplica por CSSOM el ancho (data-w) y la posición (data-l) de las barras
+ *  dinámicas, en %, y la opacidad (data-o): la CSP (style-src 'self')
+ *  prohíbe los atributos style inline. */
 export function applyDynamicStyles(root) {
   if (!root) return;
   root.querySelectorAll('[data-w]').forEach(el => {
     el.style.width = el.dataset.w + '%';
     el.removeAttribute('data-w');
   });
+  root.querySelectorAll('[data-l]').forEach(el => {
+    el.style.left = el.dataset.l + '%';
+    el.removeAttribute('data-l');
+  });
+  root.querySelectorAll('[data-o]').forEach(el => {
+    el.style.opacity = el.dataset.o;
+    el.removeAttribute('data-o');
+  });
+}
+
+/** Ancho lógico de un gráfico: el del hueco que lo contiene, entre `min` y
+ *  `max`. Así la letra no encoge en el móvil (un gráfico de 640 unidades en
+ *  340 px dejaba los rótulos en 5 px). Sin medida (vista oculta), `max`. */
+export function chartWidth(el, max = 640, min = 300) {
+  const w = Math.round((el && el.clientWidth) || 0);
+  return w ? Math.max(min, Math.min(max, w)) : max;
 }
 
 /** Valor actual de una variable de color de `styles.css`: un lienzo no

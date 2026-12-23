@@ -169,16 +169,21 @@ test('U-23: la pantalla de acceso no pide registrarse en la pestaña de entrar',
   assert.match(src, /crea una cuenta en «Registrarse»/);
 });
 
-test('Inicio: avisos de presupuesto junto al saludo y la ecuación dentro de la explicación de la doble partida', () => {
+test('Inicio: avisos de copia y de presupuesto junto al saludo y la ecuación dentro de la explicación de la doble partida', () => {
   const view = HTML.slice(HTML.indexOf('<section id="view-inicio"'), HTML.indexOf('<!-- CONTABILIDAD'));
   assert.doesNotMatch(view, /Cada euro tiene dos caras/);
-  const hero = view.slice(view.indexOf('<div class="hero">'), view.indexOf('<div class="kpis">'));
-  assert.match(hero, /<div class="card" id="budgetAlertsCard" hidden>[\s\S]*Presupuestos al límite[\s\S]*id="budgetAlerts"/);
+  const hero = view.slice(view.indexOf('<div class="hero">'), view.indexOf('<div class="grid-2 top">'));
+  // A la derecha, en una columna: la copia de seguridad encima de los presupuestos.
+  const side = hero.slice(hero.indexOf('<div class="hero-side">'));
+  assert.ok(hero.indexOf('<div class="hero-side">') > hero.indexOf('quick-actions'), 'los avisos van después del saludo');
+  assert.match(side, /^<div class="hero-side">\s*<div class="card" id="backupCard" hidden>[\s\S]*Copia de seguridad[\s\S]*id="btnBackupNow"[\s\S]*<\/div>\s*<div class="card" id="budgetAlertsCard" hidden>[\s\S]*Presupuestos al límite[\s\S]*id="budgetAlerts"/);
+  assert.equal(HTML.split('id="backupCard"').length, 2, 'la copia de seguridad está una sola vez');
   assert.doesNotMatch(view, /class="equation card"/);
   const explainer = view.slice(view.indexOf('<div class="card explainer">'));
   assert.match(explainer, /<h3>Ecuación fundamental y doble partida<\/h3>\s*<p class="formula">Activo = Pasivo \+ Patrimonio \+ \(Ingresos − Gastos\)<\/p>\s*<p id="equationStatus" class="muted">—<\/p>/);
   assert.match(explainer, /<ol>[\s\S]*Regla de oro/);
-  // Sin avisos, el saludo ocupa todo el ancho en vez de dejar un hueco.
-  assert.match(CSS, /\.hero:has\(> #budgetAlertsCard\[hidden\]\) \{ grid-template-columns: 1fr; \}/);
+  // Sin ningún aviso visible, el saludo ocupa todo el ancho en vez de dejar un hueco.
+  assert.match(CSS, /\.hero:not\(:has\(> \.hero-side > \.card:not\(\[hidden\]\)\)\) \{ grid-template-columns: 1fr; \}/);
+  assert.match(CSS, /\.hero-side \{ display: flex; flex-direction: column;/);
   assert.equal(HTML.split('id="equationStatus"').length, 2);
 });

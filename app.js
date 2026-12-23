@@ -33,7 +33,7 @@ import { createAuth } from './js/auth.mjs';
 // versión de release. Debe coincidir con SHELL (backend/config.py) y con
 // styles.css?v= (index.html); /api/health lo publica para detectar carcasas
 // mezcladas. Súbelo al cambiar cualquier asset de la carcasa.
-const NEVERRED_BUILD = '2026-12-23.1';
+const NEVERRED_BUILD = '2026-12-23.2';
 
 const store = createStore({ baseAccounts: BASE_ACCOUNTS, newId: uid });
 const api = createApi();
@@ -145,6 +145,26 @@ document.addEventListener('neverred-theme', () => {
   nav.renderAll();
   ctx.views.tools.repaintCharts();
 });
+// Los gráficos se dibujan al ancho de su hueco (A7): al cambiar el de la
+// ventana se repintan. Solo el ancho: en el móvil el teclado cambia el alto.
+// Con un diálogo abierto o escribiendo en un campo de la vista, repintar
+// borraría lo escrito: se aplaza hasta que el foco vuelve a la página.
+let lastWidth = window.innerWidth, resizeTimer = null, repaintPending = false;
+const busy = () => !!document.querySelector('.modal-backdrop:not([hidden])') ||
+  !!(document.activeElement && document.activeElement.matches('main input, main select, main textarea'));
+function repaint() {
+  if (busy()) { repaintPending = true; return; }
+  repaintPending = false;
+  nav.renderAll();
+  ctx.views.tools.repaintCharts();
+}
+window.addEventListener('resize', () => {
+  if (window.innerWidth === lastWidth) return;
+  lastWidth = window.innerWidth;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(repaint, 200);
+});
+document.addEventListener('focusin', () => { if (repaintPending) setTimeout(repaint, 0); });
 
 // PWA: carcasa offline (la API siempre necesita red)
 if ('serviceWorker' in navigator) {

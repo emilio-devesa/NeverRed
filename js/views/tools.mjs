@@ -1,6 +1,6 @@
 /* NeverRed — herramientas: mercado (Alpha Vantage) y simuladores locales. */
 import { NR } from '../core/nr.mjs';
-import { monthStarts, niceTicks, prepareCanvas, setFieldError, themeColor } from '../core/util.mjs';
+import { chartWidth, monthStarts, niceTicks, prepareCanvas, setFieldError, themeColor } from '../core/util.mjs';
 import { fmtTick } from '../core/format.mjs';
 import { selectTab, tabKeys } from '../ui/nav.mjs';
 import { EXPENSE_COLOR, GAIN_COLOR, INCOME_COLOR, SIM_DEFAULTS } from '../core/constants.mjs';
@@ -9,7 +9,6 @@ const TREND_COLOR = { up: 'var(--green-text)', down: 'var(--red-text)', flat: 'v
 const TREND_CLASS = { up: 'trend-up', down: 'trend-down', flat: 'trend-flat' };
 const TREND_ARROW = { up: '▲', down: '▼', flat: '●' };
 const TREND_WORD = { up: 'al alza', down: 'a la baja', flat: 'plana' };
-const MES_S = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 // Pausa mínima del servidor entre consultas (MARKET_MIN_GAP), con un margen.
 const GAP_SECONDS = 12;
@@ -46,8 +45,9 @@ export function createToolsView(ctx) {
     renewTimer = null;
   }
 
-  function marketSVG(dates, closes, color, symbol) {
-    const W = 640, H = 140, padL = 56, padR = 10, padT = 8, padB = 20;
+  function marketSVG(dates, closes, color, symbol, W) {
+    W = W || 640;
+    const H = 140, padL = 56, padR = 10, padT = 8, padB = 20;
     const n = dates.length;
     const scale = niceTicks(Math.min(...closes), Math.max(...closes), 3);
     const { lo, hi } = scale;
@@ -62,7 +62,7 @@ export function createToolsView(ctx) {
       s += `<text x="${padL - 6}" y="${f1(y + 3)}" text-anchor="end" font-size="9" fill="var(--muted)">${ctx.esc(fmtTick(v, scale.decimals))}</text>`;
     }
     for (const i of monthStarts(dates)) {
-      s += `<text x="${f1(X(i))}" y="${H - 5}" text-anchor="middle" font-size="9" fill="var(--muted)">${MES_S[Number(dates[i].slice(5, 7)) - 1]}</text>`;
+      s += `<text x="${f1(X(i))}" y="${H - 5}" text-anchor="middle" font-size="9" fill="var(--muted)">${NR.monthShort(dates[i])}</text>`;
     }
     const line = closes.map((v, i) => `${i ? 'L' : 'M'}${f1(X(i))},${f1(Y(v))}`).join('');
     // El área bajo la línea, del color de la tendencia, hasta el pie del gráfico.
@@ -210,7 +210,8 @@ export function createToolsView(ctx) {
     const slot = document.querySelector(`[data-chart="${symbol}"]`);
     if (!slot || !h) return;
     const c = TREND_COLOR[h.trend] || TREND_COLOR.flat;
-    slot.innerHTML = marketSVG(h.dates, h.closes, c, symbol);
+    // A7: al ancho del hueco, para que la letra no encoja en el móvil.
+    slot.innerHTML = marketSVG(h.dates, h.closes, c, symbol, chartWidth(slot));
     const readout = document.querySelector(`[data-readout="${symbol}"]`);
     const last = h.dates.length - 1;
     const showLast = () => { if (readout) readout.textContent = `${NR.fmtDateES(h.dates[last])} · cierre: ${ctx.fmtNum(h.closes[last])}`; };
@@ -469,7 +470,8 @@ export function createToolsView(ctx) {
     const ink = themeColor('--muted');
     const max = Math.max(1, ...buckets.map(r => r.a + r.b));
     const n = buckets.length, slot = W / n, bw = Math.min(26, slot * 0.55);
-    const base = H - 20, step = Math.max(1, Math.ceil(n / 12));
+    // A7: un rótulo de año ocupa unos 48 px; en el móvil caben menos.
+    const base = H - 20, step = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(W / 48))));
     buckets.forEach((r, i) => {
       const x = i * slot + (slot - bw) / 2;
       const ha = (r.a / max) * (H - 60), hb = (r.b / max) * (H - 60);
@@ -477,7 +479,9 @@ export function createToolsView(ctx) {
       g.fillStyle = cA; g.fillRect(x, base - ha, bw, Math.max(0, ha));
       if (i % step === 0) {
         g.fillStyle = ink; g.font = '11px system-ui'; g.textAlign = 'center';
-        g.fillText(r.label, x + bw / 2, H - 6);
+        // El primer y el último rótulo no se salen del lienzo (A7).
+        const half = g.measureText(r.label).width / 2 + 2;
+        g.fillText(r.label, Math.min(W - half, Math.max(half, x + bw / 2)), H - 6);
       }
     });
     g.font = '11px system-ui'; g.textAlign = 'left';

@@ -3,6 +3,7 @@ import { NR } from '../core/nr.mjs';
 import { isAmountText } from '../core/document.mjs';
 import { applyDynamicStyles, setFieldError } from '../core/util.mjs';
 import { BASE_ACCOUNTS } from '../core/constants.mjs';
+import { fmtPct } from '../core/format.mjs';
 
 // Iconos de trazo (como el botón de tema): siguen el color del texto y del
 // tema, a diferencia de los emojis, y los lectores de pantalla no los leen.
@@ -55,20 +56,30 @@ export function createAccountsView(ctx) {
     const spent = NR.monthlySpend(ctx.state.accounts, ctx.state.entries, NR.currentMonth());
     const currency = ctx.esc((ctx.state.user && ctx.state.user.currency) || 'EUR');
     const gastos = ctx.state.accounts.filter(a => a.type === 'Gasto' && !a.archived);
-    document.getElementById('budgetsBox').innerHTML = gastos.length ? gastos.map(a => {
+    // B2: parte del mes ya pasada, como raya en cada barra (ritmo lineal).
+    const pace = Math.round(NR.monthPace(NR.currentMonth(), ctx.todayISO()) * 1000) / 10;
+    const anyLimit = gastos.some(a => NR.budgetStatus(spent[a.id], ctx.state.budgets[a.id]).level !== 'none');
+    const note = anyLimit
+      ? `<p class="muted small budget-note">La raya vertical marca la parte del mes que ya ha pasado (${fmtPct(pace)}). Supone un gasto repartido por igual: un pago grande a principio de mes, como el alquiler, adelanta la barra sin que vayas mal.</p>` : '';
+    document.getElementById('budgetsBox').innerHTML = gastos.length ? note + gastos.map(a => {
       const s = spent[a.id];
       const b = Number(ctx.state.budgets[a.id]) || 0;
       const { pct, level } = NR.budgetStatus(s, b);
       const cls = level === 'none' ? '' : level;
+      const ahead = level === 'ok' && pct > pace ? ' · por delante del ritmo del mes' : '';
       const msg = {
         none: '<span class="muted small">sin límite</span>',
-        ok: `${pct} % usado`,
+        ok: `${pct} % usado${ahead}`,
         warn: `⚠︎ ${pct} % usado`,
         over: `⚠︎ superado por ${ctx.fmt(ctx.round2(s - b))}`,
       }[level];
+      // A3: sin límite no hay nada que llenar; la barra vacía parecía un 0 %.
+      const bar = level === 'none'
+        ? '<span class="budget-bar none" aria-hidden="true"></span>'
+        : `<span class="budget-bar" aria-hidden="true"><span class="fill ${cls}" data-w="${Math.min(100, pct)}"></span><span class="budget-pace" data-l="${pace}"></span></span>`;
       return `<div class="budget-row">
         <span class="budget-name">${ctx.esc(a.name)}<br /><span class="muted small">${ctx.fmt(s)}${b ? ' de ' + ctx.fmt(b) : ''} · ${msg}</span></span>
-        <span class="budget-bar"><span class="fill ${cls}" data-w="${Math.min(100, pct)}"></span></span>
+        ${bar}
         <input type="number" min="0" step="0.01" placeholder="Límite (${currency})" value="${b || ''}" data-budget="${ctx.esc(a.id)}" title="Límite mensual en ${currency}" aria-label="Límite mensual de ${ctx.esc(a.name)} en ${currency}" />
       </div>`;
     }).join('') : '<p class="muted">No hay cuentas de gasto.</p>';

@@ -32,6 +32,10 @@ export function fmtTick(n, decimals = 0) {
   return tickFormats.get(decimals).format(n || 0);
 }
 
+const pctFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1, useGrouping: 'always' });
+/** Porcentaje con un decimal como mucho: «41,5 %». */
+export function fmtPct(n) { return pctFormat.format(n || 0) + ' %'; }
+
 /** Crea los formateadores de la sesión. `getCurrency` se evalúa en cada
  *  llamada para que un cambio de divisa no deje el formateador cacheado. */
 export function createFormat(getCurrency) {
