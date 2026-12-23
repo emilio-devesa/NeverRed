@@ -6,7 +6,7 @@ title: Inicio
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.14.2 · publicada y firmada</p>
+      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.14.3 · publicada y firmada</p>
       <h1>Contabilidad personal por partida doble.<br><span class="accent">Nunca en rojo.</span></h1>
       <p class="lead">Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.</p>
       <div class="hero-actions">
@@ -62,7 +62,7 @@ title: Inicio
           <svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg>
         </span>
         <h3>Mayor y plan de cuentas</h3>
-        <p>Saldo acumulado por cuenta, naturaleza deudora o acreedora, cinco familias contables y cuentas archivables que siguen contando en los informes.</p>
+        <p>Saldo acumulado por cuenta con su gráfica de evolución, naturaleza deudora o acreedora, cinco familias contables y cuentas archivables que siguen contando en los informes.</p>
       </article>
 
       <article class="feature">
@@ -70,7 +70,7 @@ title: Inicio
           <svg viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="m7 14 4-4 3 3 5-6"/></svg>
         </span>
         <h3>Informes que cuadran</h3>
-        <p>Balance general, cuenta de resultados, evolución de activos y pasivos y balance de comprobación exportable. Los presupuestos, con avisos al 80 %, tienen su propia pestaña.</p>
+        <p>Balance general, cuenta de resultados, cascada del ingreso al ahorro, tasa de ahorro mensual, calendario del gasto diario, evolución de activos y pasivos y balance de comprobación exportable. Los presupuestos, con avisos al 80 % y el ritmo del mes, tienen su propia pestaña.</p>
       </article>
 
       <article class="feature">
@@ -78,7 +78,7 @@ title: Inicio
           <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
         </span>
         <h3>Panel de un vistazo</h3>
-        <p>Accesos rápidos a sueldo, gasto y transferencia con los avisos de presupuesto al lado, patrimonio neto, gráfico de ingresos y gastos de seis meses y la ecuación fundamental en vivo.</p>
+        <p>Accesos rápidos a sueldo, gasto y transferencia, indicadores con su cambio frente al mes anterior, avisos de copia y de presupuesto al lado, ingresos y gastos de seis meses, en qué se va el dinero este mes y la ecuación fundamental en vivo.</p>
       </article>
 
       <article class="feature">
@@ -166,9 +166,9 @@ title: Inicio
       <figure class="shot">
         <picture>
           <source srcset="{{ '/assets/screenshots/NeverRed-Informes-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
-          <img src="{{ '/assets/screenshots/NeverRed-Informes.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="Informes con balance, cuenta de resultados y evoluciones, dentro de la pestaña Contabilidad">
+          <img src="{{ '/assets/screenshots/NeverRed-Informes.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="Informes con balance, cuenta de resultados y la cascada del ingreso al ahorro, dentro de la pestaña Contabilidad">
         </picture>
-        <figcaption><strong>Informes</strong> — balance, PyG, evoluciones y comprobación, en Contabilidad.</figcaption>
+        <figcaption><strong>Informes</strong> — balance, PyG, del ingreso al ahorro, tasa de ahorro, gasto diario y evoluciones, en Contabilidad.</figcaption>
       </figure>
       <figure class="shot">
         <picture>
@@ -339,6 +339,11 @@ python3 backend/server.py</code></pre>
     </header>
 
     <div class="doc-grid">
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.14.3">
+        <h3>v2.14.3</h3>
+        <p>Gráficos nuevos: en qué se va el dinero, tasa de ahorro, del ingreso al ahorro, calendario del gasto diario y evolución del saldo en el Mayor, con su tabla al lado. Cambios frente al mes anterior en Inicio y repaso de accesibilidad en el móvil. Sin cambios en tus datos.</p>
+        <span aria-hidden="true">Ver la release →</span>
+      </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.14.2">
         <h3>v2.14.2</h3>
         <p>Cuatro pestañas (Inicio, Contabilidad, Presupuestos y Herramientas) y un menú con tu nombre para la cuenta, los datos y salir. Simuladores con capitalización, comisiones, amortizaciones e inflación que se recalculan solos. Sin cambios en tus datos.</p>
@@ -347,11 +352,6 @@ python3 backend/server.py</code></pre>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.14.1">
         <h3>v2.14.1</h3>
         <p>El libro mayor se lee bien en el móvil, sin desplazar la tabla; el pie agrupa las opciones de tu cuenta y los emojis dan paso a iconos que siguen el tema. Sin cambios en tus datos.</p>
-        <span aria-hidden="true">Ver la release →</span>
-      </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.14.0">
-        <h3>v2.14.0</h3>
-        <p>Botón para elegir tema claro u oscuro, una demo propia para cada visitante, la app instalable con iconos nuevos y mejor manejo con teclado en Safari. Prepara también un servidor público: correo confirmado, condiciones y claves de mercado cifradas. Sin cambios en tus datos.</p>
         <span aria-hidden="true">Ver la release →</span>
       </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/blob/main/CHANGELOG.md">

@@ -96,7 +96,7 @@ Arriba hay cuatro pestañas: **Inicio**, **Contabilidad**, **Presupuestos** y **
 
 ## Inicio {#inicio}
 
-Vista general: accesos rápidos (sueldo, gasto, transferencia) con los avisos de presupuesto al lado, patrimonio neto, gráfico de ingresos vs gastos (6 meses), últimos asientos y, al final, la ecuación fundamental en vivo con la explicación de la doble partida. Si llevas más de 30 días sin exportar copia, verás un recordatorio con botón directo (Exportar cuenta como hecha).
+Vista general: accesos rápidos (sueldo, gasto, transferencia) e indicadores (patrimonio neto, activo, pasivo y resultado del mes) con su cambio frente al mes anterior; el resultado se compara con el mes anterior hasta el mismo día. Al lado, los avisos de copia y de presupuesto. Debajo, el gráfico de ingresos vs gastos (6 meses) con la tasa de ahorro del mes, **¿En qué se va el dinero?** (el gasto del mes por categoría, con una raya en la media de los tres meses anteriores hasta el mismo día), los últimos asientos (una fila cada uno; púlsala para abrirlo) y, al final, la ecuación fundamental en vivo con la explicación de la doble partida. Si llevas más de 30 días sin exportar copia, verás un recordatorio con botón directo (Exportar cuenta como hecha).
 
 ## Diario {#diario}
 
@@ -106,7 +106,7 @@ Debajo vive **Asientos recurrentes**: plantillas mensuales (nómina, alquiler) y
 
 ## Mayor {#mayor}
 
-Movimientos y saldo acumulado de cada cuenta, con su naturaleza (**deudora**: Activo/Gasto; **acreedora**: Pasivo/Patrimonio/Ingreso) y filtro por texto. El enlace **Vista mensual** muestra un mes con su navegación (‹ Mes anterior / Mes siguiente ›) y fila de **saldo inicial**; **Vista global** devuelve la lista completa.
+Movimientos y saldo acumulado de cada cuenta, con su naturaleza (**deudora**: Activo/Gasto; **acreedora**: Pasivo/Patrimonio/Ingreso) y filtro por texto. Al entrar se abre la cuenta con más movimientos. En activos y pasivos, una gráfica muestra la evolución del saldo; toca o señala un punto para ver su valor. El enlace **Vista mensual** muestra un mes con su navegación (‹ Mes anterior / Mes siguiente ›) y fila de **saldo inicial**; **Vista global** devuelve la lista completa.
 
 ## Cuentas {#cuentas}
 
@@ -114,11 +114,11 @@ Tu plan de cuentas en 5 familias. Crea, edita o archiva cuentas: archivar oculta
 
 ## Informes {#informes}
 
-Balance general y PyG lado a lado arriba; debajo, **Evolución de los activos** y **Evolución de los pasivos** (saldo diario en ~180 días más su total, con valor al pasar el puntero y tabla de fines de mes) y el **Balance de comprobación** (descargable en CSV): las tres tarjetas van plegables para una página más recogida. El enlace **Vista mensual** del resultado muestra un mes con su navegación (‹ Mes anterior / Mes siguiente ›); **Volver a la vista acumulada** devuelve el total.
+Balance general y PyG lado a lado arriba. Debajo, **Del ingreso al ahorro** (cada gasto del mes restado a los ingresos hasta lo que queda, con su propio selector de mes), la **tasa de ahorro** de los últimos 12 meses y el **gasto de cada día** de las últimas 26 semanas (toca un día para ver su importe; también en tabla, por días y por semanas). Después, **Evolución de los activos** y **Evolución de los pasivos** (saldo diario en ~180 días más su total, con valor al pasar el puntero y tabla de fines de mes) y el **Balance de comprobación** (descargable en CSV): las tres tarjetas van plegables para una página más recogida. El enlace **Vista mensual** del resultado muestra un mes con su navegación (‹ Mes anterior / Mes siguiente ›); **Volver a la vista acumulada** devuelve el total.
 
 ## Presupuestos {#presupuestos}
 
-Pestaña propia con los **presupuestos del mes**: pon un límite a cada cuenta de gasto y te avisamos al 80 % y al superarlo. Los avisos aparecen también en Inicio, con las palabras «Cerca del límite» o «Superado»; la barra de un presupuesto superado lleva rayas.
+Pestaña propia con los **presupuestos del mes**: pon un límite a cada cuenta de gasto y te avisamos al 80 % y al superarlo. Una raya en cada barra marca la parte del mes que ya ha pasado: si la barra la supera vas por delante del ritmo, suponiendo un gasto repartido por igual (un alquiler a principio de mes la adelanta). Los avisos aparecen también en Inicio, con las palabras «Cerca del límite» o «Superado»; la barra de un presupuesto superado lleva rayas.
 
 ## Herramientas {#herramientas}
 
