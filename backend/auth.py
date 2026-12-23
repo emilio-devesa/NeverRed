@@ -75,6 +75,9 @@ _DUMMY_HASH = hash_password("neverred-usuario-inexistente")
 
 def public_user(row):
     user = {"id": row["id"], "name": row["name"], "email": row["email"]}
+    lang = row["lang"] if "lang" in row.keys() else ""
+    if lang in config.LANGS:
+        user["lang"] = lang  # idioma elegido (2.15.0); sin él, el del navegador
     if is_demo_email(row["email"]):
         user["demo"] = True  # cuenta temporal de la demo (S-48)
     elif config.TERMS_REQUIRED and row["terms_version"] < config.TERMS_VERSION:

@@ -3,6 +3,7 @@
  * decidir explícitamente qué copia se conserva. */
 import { fingerprint, payloadOf, repairDocument, validateDocument } from './document.mjs';
 import { saveBucket } from './telemetry.mjs';
+import { t } from '../i18n/i18n.mjs';
 
 const DEFAULT_DELAYS = { debounce: 800, retry: 2000, retryMax: 60000, request: 60000 };
 
@@ -39,16 +40,16 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     const b = document.getElementById('syncBadge');
     if (!b) return;
     b.className = 'badge ' + (s === 'ok' ? 'ok' : 'bad');
-    b.textContent = s === 'ok' ? '✓ sincronizado'
-      : (s === 'dirty' ? '● guardando…'
-      : (s === 'retry' ? '⚠︎ sin guardar · reintentando'
-      : (s === 'offline' ? '⚠︎ sin conexión' : '⚠︎ revisa sincronización')));
-    b.title = s === 'ok' ? 'Datos sincronizados con la base de datos'
-      : (s === 'dirty' ? 'Subiendo cambios…'
-      : (!persisted ? 'Tus cambios no caben en este navegador y aún no están en el servidor: no cierres esta página'
-      : (s === 'retry' ? 'El servidor no responde: los cambios están en este navegador y se reintenta solo'
-      : (s === 'offline' ? 'Sin conexión: los cambios están solo en este navegador'
-      : (detail || 'Sin conexión o conflicto: tus cambios están a salvo en este navegador')))));
+    b.textContent = s === 'ok' ? t('✓ sincronizado')
+      : (s === 'dirty' ? t('● guardando…')
+      : (s === 'retry' ? t('⚠︎ sin guardar · reintentando')
+      : (s === 'offline' ? t('⚠︎ sin conexión') : t('⚠︎ revisa sincronización'))));
+    b.title = s === 'ok' ? t('Datos sincronizados con la base de datos')
+      : (s === 'dirty' ? t('Subiendo cambios…')
+      : (!persisted ? t('Tus cambios no caben en este navegador y aún no están en el servidor: no cierres esta página')
+      : (s === 'retry' ? t('El servidor no responde: los cambios están en este navegador y se reintenta solo')
+      : (s === 'offline' ? t('Sin conexión: los cambios están solo en este navegador')
+      : (detail || t('Sin conexión o conflicto: tus cambios están a salvo en este navegador'))))));
   }
 
   /** Anota lo pendiente junto a la versión del servidor de la que parte. Sin
@@ -65,9 +66,9 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   function keepCopy() {
     persisted = store.persist();
     if (persisted || !store.currentUser || !store.firstMisfit()) return;
-    dialogs.showAlert('Tu contabilidad ya no cabe en el almacenamiento de este navegador (o no permite usarlo).\n\n' +
-      'Se sigue guardando en el servidor, pero aquí no podrás trabajar sin conexión. Antes de cerrar o recargar, ' +
-      'espera a ver «✓ sincronizado» en la cabecera.', 'Sin copia en este navegador');
+    dialogs.showAlert(t('Tu contabilidad ya no cabe en el almacenamiento de este navegador (o no permite usarlo).\n\n') +
+      t('Se sigue guardando en el servidor, pero aquí no podrás trabajar sin conexión. Antes de cerrar o recargar, ') +
+      t('espera a ver «✓ sincronizado» en la cabecera.'), t('Sin copia en este navegador'));
   }
 
   function save() {
@@ -182,19 +183,19 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     markPending(); // si recarga antes de decidir, no se pisa lo local
     conflictData = data;
     track('conflicto_409');
-    showConflict(text || '⚠︎ Tus datos cambiaron en otro dispositivo o pestaña.');
+    showConflict(text || t('⚠︎ Tus datos cambiaron en otro dispositivo o pestaña.'));
     setSync('conflict');
   }
 
   function explainRejection(payload, res) {
-    const reason = validateDocument(payload) || res.error || 'formato inválido';
-    setSync('conflict', 'Sin guardar en el servidor. ' + reason);
+    const reason = validateDocument(payload) || t(res.error) || t('formato inválido');
+    setSync('conflict', t('Sin guardar en el servidor. ') + reason);
     if (quiet || reason === lastRejection) return reason;
     lastRejection = reason;
-    dialogs.showAlert('El servidor rechazó los datos: ' + reason +
-      '\n\nMientras no se corrija, no se guardará ningún cambio en el servidor. ' +
-      (persisted ? 'Tus cambios siguen guardados en este navegador.'
-        : 'Tus cambios solo están en esta página: no la cierres. Puedes exportar una copia.'), 'No se pudo sincronizar');
+    dialogs.showAlert(t('El servidor rechazó los datos: ') + reason +
+      t('\n\nMientras no se corrija, no se guardará ningún cambio en el servidor. ') +
+      (persisted ? t('Tus cambios siguen guardados en este navegador.')
+        : t('Tus cambios solo están en esta página: no la cierres. Puedes exportar una copia.')), t('No se pudo sincronizar'));
     return reason;
   }
 
@@ -221,7 +222,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
         const lost = !persisted;
         onUnauthorized(true);
         if (lost) {
-          dialogs.showAlert('Tu sesión ha caducado y el último cambio no se pudo guardar, porque tu contabilidad no cabe en este navegador. Vuelve a entrar y repítelo.', 'Cambio sin guardar');
+          dialogs.showAlert(t('Tu sesión ha caducado y el último cambio no se pudo guardar, porque tu contabilidad no cabe en este navegador. Vuelve a entrar y repítelo.'), t('Cambio sin guardar'));
         }
         return false;
       }
@@ -287,7 +288,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
         if (revision !== editing) {
           // Se editó mientras se importaba: ninguna de las dos copias se descarta sola.
           enterConflict({ server: doc, etag: res.etag || serverEtag },
-            'Has hecho cambios mientras se importaba el archivo. Elige qué copia conservar.');
+            t('Has hecho cambios mientras se importaba el archivo. Elige qué copia conservar.'));
           return { kind: 'conflict' };
         }
         serverEtag = res.etag || serverEtag;
@@ -346,7 +347,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   function showOfflineBar() {
     const bar = document.getElementById('offlineBar');
     const txt = document.getElementById('offlineText');
-    if (txt) txt.textContent = '⚠︎ Sin conexión con el servidor: los cambios se guardan solo en este navegador.';
+    if (txt) txt.textContent = t('⚠︎ Sin conexión con el servidor: los cambios se guardan solo en este navegador.');
     if (bar) bar.hidden = false;
   }
   function hideOfflineBar() {
@@ -393,7 +394,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     }
     markPending();
     conflictData = { server: info.data, etag: info.etag };
-    showConflict('Hay conexión, pero tu copia local se hizo sin conexión. Elige qué copia conservar.');
+    showConflict(t('Hay conexión, pero tu copia local se hizo sin conexión. Elige qué copia conservar.'));
     setSync('conflict');
   }
 
@@ -432,7 +433,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       await maybeReconnect();
       if (offlineMode) {
         const txt = document.getElementById('offlineText');
-        if (txt) txt.textContent = 'Sin conexión con el servidor. Los cambios siguen guardándose solo en este navegador.';
+        if (txt) txt.textContent = t('Sin conexión con el servidor. Los cambios siguen guardándose solo en este navegador.');
       }
     });
     window.addEventListener('online', () => {

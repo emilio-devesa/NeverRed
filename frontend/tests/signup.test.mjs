@@ -154,6 +154,7 @@ test('S-49: condiciones pendientes se aceptan antes de entrar', async () => {
   Object.assign(ctx, {
     views: { tools: { resetMarket() { entered++; }, resetSimulators() {} } },
     backup: { refreshBackupBanner() {} },
+    language: { onEnter() {} },
     sync: { refreshBadge() {}, hasUnsaved: () => false, pendingConflict: null },
     telemetry: { loadConsent: () => new Promise(() => {}), asked: true },
   });

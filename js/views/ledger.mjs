@@ -1,6 +1,7 @@
 /* NeverRed — mayor: movimientos y saldo por cuenta. */
 import { NR } from '../core/nr.mjs';
 import { byCode, chartWidth, todayISO } from '../core/util.mjs';
+import { t } from '../i18n/i18n.mjs';
 
 // Un libro de años son decenas de miles de filas: se pintan las últimas (D-76).
 const PAGE = 200;
@@ -32,26 +33,26 @@ export function createLedgerView(ctx) {
     const r = NR.mayorMovements(ctx.state.entries, acc.id, acc.type, mayorMonthly ? mayorMonth : null);
     let head = '';
     if (mayorMonthly && r.inicial !== 0) {
-      head = `<tr><td>—</td><td colspan="2">Saldo inicial</td><td class="num"></td><td class="num"></td><td class="num"><strong>${ctx.fmt(r.inicial)}</strong></td></tr>`;
+      head = `<tr><td>—</td><td colspan="2">${t('Saldo inicial')}</td><td class="num"></td><td class="num"></td><td class="num"><strong>${ctx.fmt(r.inicial)}</strong></td></tr>`;
     }
     const movs = q ? r.movs.filter(m => String(m.desc ?? '').toLowerCase().includes(q) || m.date.includes(q)) : r.movs;
     const now = [acc.id, mayorMonthly ? mayorMonth : '', q].join('|');
     if (now !== sig) { sig = now; shown = PAGE; }
     const older = Math.max(0, movs.length - shown);
     if (older) {
-      head += `<tr><td colspan="6"><button class="btn ghost small" id="btnMayorMore" type="button">Mostrar anteriores (${older} más)</button></td></tr>`;
+      head += `<tr><td colspan="6"><button class="btn ghost small" id="btnMayorMore" type="button">${t('Mostrar anteriores ({n} más)', { n: older })}</button></td></tr>`;
     }
     const rows = movs.slice(older).map(m =>
       `<tr><td>${ctx.esc(m.date)}</td><td>${ctx.esc(m.entry.n ?? '—')}</td><td>${ctx.esc(m.desc)}<br /><span class="muted small">${ctx.esc(counterpart(m.entry, acc.id))}</span></td>
         <td class="num">${m.d ? ctx.fmtNum(m.d) : ''}</td><td class="num">${m.h ? ctx.fmtNum(m.h) : ''}</td><td class="num"><strong>${ctx.fmt(m.run)}</strong></td></tr>`);
     document.getElementById('mayorName').textContent = `${acc.code} · ${acc.name}`;
     document.getElementById('mayorBalance').textContent = ctx.fmt(r.final);
-    document.getElementById('mayorNature').textContent = `${acc.type} · ${NR.DEBIT_NATURE.has(acc.type) ? 'deudora' : 'acreedora'}`;
+    document.getElementById('mayorNature').textContent = `${t(acc.type)} · ${NR.DEBIT_NATURE.has(acc.type) ? t('deudora') : t('acreedora')}`;
     document.getElementById('mayorTable').querySelector('tbody').innerHTML =
-      head + rows.join('') || '<tr><td colspan="6" class="muted">Sin movimientos en esta cuenta.</td></tr>';
+      head + rows.join('') || `<tr><td colspan="6" class="muted">${t('Sin movimientos en esta cuenta.')}</td></tr>`;
     renderChart(acc, r.movs.length || r.inicial);
     document.getElementById('mayorMonthNav').hidden = !mayorMonthly;
-    document.getElementById('mayorViewToggle').textContent = mayorMonthly ? 'Vista global' : 'Vista mensual';
+    document.getElementById('mayorViewToggle').textContent = mayorMonthly ? t('Vista global') : t('Vista mensual');
     if (mayorMonthly) {
       document.getElementById('mayorMonthLabel').textContent = NR.monthLabel(mayorMonth);
       const minM = NR.minMonth(ctx.state.entries);
@@ -85,17 +86,17 @@ export function createLedgerView(ctx) {
       days = Math.max(1, Number(end.slice(8, 10)));
     }
     const sr = NR.accountSeries(ctx.state.entries, acc.id, acc.type, days, end);
-    const name = `Saldo de ${acc.name}`;
+    const name = t('Saldo de {name}', { name: acc.name });
     const data = { dates: sr.dates, series: [{ name: acc.name, points: sr.points }], total: null };
     box.innerHTML = ctx.views.reports.lineSVG(data, 120, name, chartWidth(box)) +
       '<div class="muted small assets-readout" id="mayorReadout"></div>';
-    ctx.views.reports.bindReadout(box, document.getElementById('mayorReadout'), data, 'Saldo', sr.points[sr.points.length - 1]);
+    ctx.views.reports.bindReadout(box, document.getElementById('mayorReadout'), data, t('Saldo'), sr.points[sr.points.length - 1]);
   }
 
   /** Las otras cuentas del asiento: de dónde viene o a dónde va el dinero. */
   function counterpart(entry, accountId) {
     const names = new Set(entry.lines.filter(l => l.accountId !== accountId)
-      .map(l => ctx.accById(l.accountId)?.name || 'Cuenta eliminada'));
+      .map(l => ctx.accById(l.accountId)?.name || t('Cuenta eliminada')));
     return [...names].join(', ');
   }
 

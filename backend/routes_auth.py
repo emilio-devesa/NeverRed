@@ -32,6 +32,15 @@ from money import api_data_to_blob, dump_blob
 from schema import db, erase_user, etag_of
 
 
+def _lang(value):
+    """Idioma válido de la interfaz, o '' si no lo es (2.15.0)."""
+    return value if isinstance(value, str) and value in config.LANGS else ""
+
+
+def _row_lang(row):
+    return row["lang"] if "lang" in row.keys() else ""
+
+
 def _is_terms_version(value):
     """La versión vigente, como número: `true` no vale (en Python, True == 1)."""
     return type(value) is int and value == config.TERMS_VERSION
@@ -61,8 +70,9 @@ class AuthRoutes:
                 "error": "Para crear la cuenta, acepta las condiciones de uso y la "
                          "política de privacidad.", "code": "terms"})
         terms = (config.TERMS_VERSION, int(time.time())) if accepted else (0, 0)
+        lang = _lang(body.get("lang"))
         if config.VERIFY_EMAIL:
-            return self._register_pending(name, email, password, terms)
+            return self._register_pending(name, email, password, terms, lang)
         con = db()
         if con.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
             con.close()
@@ -70,8 +80,8 @@ class AuthRoutes:
         try:
             cur = con.execute(
                 "INSERT INTO users (name, email, password_hash, created_at,"
-                " terms_version, terms_at) VALUES (?,?,?,?,?,?)",
-                (name, email, hash_password(password), int(time.time())) + terms,
+                " terms_version, terms_at, lang) VALUES (?,?,?,?,?,?,?)",
+                (name, email, hash_password(password), int(time.time())) + terms + (lang,),
             )
             user_id = cur.lastrowid
             con.execute(
@@ -94,7 +104,7 @@ class AuthRoutes:
         self._set_session_cookie(token, config.SESSION_DAYS if remember else 0)
         self._send_json(201, {"token": token, "user": public_user(user)})
 
-    def _register_pending(self, name, email, password, terms):
+    def _register_pending(self, name, email, password, terms, lang=""):
         """Registro con confirmación del correo (S-44, S-45). La respuesta es
         la misma exista o no la cuenta: lo distinto va por correo. No abre
         sesión: sin confirmar no se guarda nada."""
@@ -113,8 +123,8 @@ class AuthRoutes:
                 try:
                     cur = con.execute(
                         "INSERT INTO users (name, email, password_hash, created_at, email_verified,"
-                        " terms_version, terms_at) VALUES (?,?,?,?,0,?,?)",
-                        (name, email, password_hash, now) + terms)
+                        " terms_version, terms_at, lang) VALUES (?,?,?,?,0,?,?,?)",
+                        (name, email, password_hash, now) + terms + (lang,))
                     con.execute("INSERT INTO user_data (user_id, data, updated_at, etag)"
                                 " VALUES (?, '{}', ?, ?)", (cur.lastrowid, now, etag_of({})))
                     con.commit()
@@ -138,7 +148,8 @@ class AuthRoutes:
             return
         if user["email_verified"]:
             threading.Thread(target=mail.deliver, daemon=True, args=(
-                mail._send_existing_email, user["email"], mail.APP_URL + "/")).start()
+                mail._send_existing_email, user["email"], mail.APP_URL + "/",
+                *mail.lang_args(_row_lang(user)))).start()
             return
         token = secrets.token_urlsafe(32)
         con.execute("DELETE FROM email_verifications WHERE user_id = ?", (user["id"],))
@@ -149,7 +160,7 @@ class AuthRoutes:
         # Tras `#`: el token no llega al servidor ni a los registros del proxy (S-26).
         threading.Thread(target=mail.deliver, daemon=True, args=(
             mail._send_verify_email, user["email"], "%s/#verify=%s" % (mail.APP_URL, token),
-            config.VERIFY_TTL)).start()
+            config.VERIFY_TTL, *mail.lang_args(_row_lang(user)))).start()
 
     def _api_verify(self):
         """Confirma el correo con el enlace y abre la sesión."""
@@ -297,23 +308,32 @@ class AuthRoutes:
                               "last_export": row["last_export"] if row else 0})
 
     def _api_rename(self):
-        """Cambia el nombre de la cuenta (N-9). El correo no se cambia aquí."""
+        """Cambia el nombre de la cuenta (N-9) o su idioma (2.15.0). El correo
+        no se cambia aquí. Sin `name`, solo cambia el idioma."""
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
         body = self._read_json()
         if not body:
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
+        lang = body.get("lang")
+        if lang is not None and not _lang(lang):
+            return self._send_json(400, {"error": "Idioma no disponible."})
         name = body.get("name")
-        name = name.strip() if isinstance(name, str) else ""
-        if not name or len(name) > 40:
-            return self._send_json(400, {"error": "El nombre debe tener entre 1 y 40 caracteres."})
+        if name is not None or lang is None:
+            name = name.strip() if isinstance(name, str) else ""
+            if not name or len(name) > 40:
+                return self._send_json(400, {"error": "El nombre debe tener entre 1 y 40 caracteres."})
         con = db()
-        con.execute("UPDATE users SET name = ? WHERE id = ?", (name, user["id"]))
+        if name is not None:
+            con.execute("UPDATE users SET name = ? WHERE id = ?", (name, user["id"]))
+        if lang is not None:
+            con.execute("UPDATE users SET lang = ? WHERE id = ?", (lang, user["id"]))
         con.commit()
         row = con.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
         con.close()
-        audit("rename", user["id"])
+        if name is not None:
+            audit("rename", user["id"])
         self._send_json(200, {"user": public_user(row)})
 
     def _api_reset_request(self):
@@ -342,7 +362,7 @@ class AuthRoutes:
             # proxy, así que no queda en sus registros (S-26). El correo sale
             # en otro hilo: esperarlo delataría que la cuenta existe (S-32).
             threading.Thread(target=mail._deliver_reset_email, daemon=True, args=(
-                email, "%s/#reset=%s" % (mail.APP_URL, token))).start()
+                email, "%s/#reset=%s" % (mail.APP_URL, token), *mail.lang_args(_row_lang(user)))).start()
         con.close()
         if user is not None:
             audit("reset_request", user["id"])

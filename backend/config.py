@@ -40,6 +40,10 @@ DEMO_MAX = 1000                 # demos vivas a la vez; por encima, 503
 # entrar. Solo se exigen en el servicio público (con VERIFY_EMAIL): en la app
 # de escritorio y en un servidor propio no hay un tercero que trate los datos.
 TERMS_VERSION = 1
+
+# Idiomas de la interfaz (2.15.0): los de js/i18n/i18n.mjs y backend/mail_i18n.py.
+# Se guarda el de cada cuenta para los demás dispositivos y para los correos.
+LANGS = ("es", "gl", "en", "pt", "de", "fr", "it", "ja", "zh", "ru")
 TERMS_REQUIRED = VERIFY_EMAIL
 # Cuentas inactivas (D-94): tras estos días sin entrar se avisa por correo y,
 # si siguen sin entrar INACTIVE_GRACE días más, se borran. 0 = nunca (por

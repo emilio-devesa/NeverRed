@@ -8,7 +8,10 @@
 import { NR } from './js/core/nr.mjs';
 import { BASE_ACCOUNTS, isDemoUser } from './js/core/constants.mjs';
 import { uid, todayISO, esc } from './js/core/util.mjs';
-import { createFormat, fmtNum, round2 } from './js/core/format.mjs';
+import { createFormat, fmtNum, localeText, round2 } from './js/core/format.mjs';
+import { currentLang, currentLocale, detectLang, isLang, LANG_KEY, loadLang, t, tn } from './js/i18n/i18n.mjs';
+import { createDomTranslator } from './js/i18n/dom.mjs';
+import { createLanguage } from './js/ui/language.mjs';
 import { createDialogs } from './js/ui/dialogs.mjs';
 import { createStore } from './js/core/store.mjs';
 import { createApi } from './js/core/api.mjs';
@@ -35,7 +38,22 @@ import { createAuth } from './js/auth.mjs';
 // mezcladas. Súbelo al cambiar cualquier asset de la carcasa.
 const NEVERRED_BUILD = '2026-12-23.2';
 
-const store = createStore({ baseAccounts: BASE_ACCOUNTS, newId: uid });
+// Idioma (2.15.0): antes de pintar nada. El HTML estático se traduce una vez
+// aquí; las vistas traducen lo suyo con `t()` al pintarse. Primero, lo elegido
+// en este navegador; si no, el idioma del navegador. Al entrar manda el de la cuenta.
+const domText = createDomTranslator(document, t);
+function applyLanguage() {
+  document.documentElement.lang = currentLang();
+  NR.setLocaleText(currentLang() === 'es' ? null : localeText(currentLocale(), t('Desde {d}'), t('Hasta {d}')));
+  domText.apply();
+}
+let startLang = null;
+try { startLang = localStorage.getItem(LANG_KEY); } catch { startLang = null; }
+if (!isLang(startLang)) startLang = detectLang(navigator.languages || [navigator.language]);
+await loadLang(startLang);
+applyLanguage();
+
+const store = createStore({ baseAccounts: () => BASE_ACCOUNTS.map(a => ({ ...a, name: t(a.name) })), newId: uid });
 const api = createApi();
 const format = createFormat(() => (store.state.user && store.state.user.currency) || 'EUR');
 const dialogs = createDialogs();
@@ -53,6 +71,9 @@ const ctx = {
   get currentUser() { return store.currentUser; },
   set currentUser(v) { store.currentUser = v; },
   fmt: n => format.fmt(n),
+  t,
+  tn,
+  get lang() { return currentLang(); },
   fmtNum,
   esc,
   round2,
@@ -111,6 +132,7 @@ ctx.welcome = createWelcome(ctx);
 ctx.settings = createSettings(ctx);
 ctx.auth = createAuth(ctx);
 ctx.history = createHistory(ctx);
+ctx.language = createLanguage(ctx, { applyLanguage });
 
 // Registro de vistas: el orden no importa; solo se pinta la activa.
 nav.register('inicio', () => ctx.views.dashboard.render());
@@ -136,6 +158,7 @@ ctx.csv.bind();
 ctx.backup.bind();
 ctx.history.bind();
 ctx.welcome.bind();
+ctx.language.bind();
 ctx.auth.bind();
 ctx.auth.boot();
 

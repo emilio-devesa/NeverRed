@@ -4,11 +4,12 @@ import { chartWidth, monthStarts, niceTicks, prepareCanvas, setFieldError, theme
 import { fmtTick } from '../core/format.mjs';
 import { selectTab, tabKeys } from '../ui/nav.mjs';
 import { EXPENSE_COLOR, GAIN_COLOR, INCOME_COLOR, SIM_DEFAULTS } from '../core/constants.mjs';
+import { N_, t, tn } from '../i18n/i18n.mjs';
 
 const TREND_COLOR = { up: 'var(--green-text)', down: 'var(--red-text)', flat: 'var(--muted)' };
 const TREND_CLASS = { up: 'trend-up', down: 'trend-down', flat: 'trend-flat' };
 const TREND_ARROW = { up: '▲', down: '▼', flat: '●' };
-const TREND_WORD = { up: 'al alza', down: 'a la baja', flat: 'plana' };
+const TREND_WORD = { up: N_('al alza'), down: N_('a la baja'), flat: N_('plana') };
 
 // Pausa mínima del servidor entre consultas (MARKET_MIN_GAP), con un margen.
 const GAP_SECONDS = 12;
@@ -54,7 +55,7 @@ export function createToolsView(ctx) {
     const X = i => n < 2 ? padL : padL + (i * (W - padL - padR)) / (n - 1);
     const Y = v => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
     const f1 = x => Math.round(x * 10) / 10;
-    const label = `Evolución de ${symbol || 'la cotización'}`;
+    const label = symbol ? t('Evolución de {symbol}', { symbol }) : t('Evolución de la cotización');
     let s = `<svg class="assets-chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${ctx.esc(label)}">`;
     for (const v of scale.ticks) {
       const y = Y(v);
@@ -75,7 +76,7 @@ export function createToolsView(ctx) {
   }
 
   function marketWhen(ts) {
-    if (!ts) return 'sin datos';
+    if (!ts) return t('sin datos');
     try {
       return 'actualizado: ' + ctx.format.fmtDateTime(new Date(ts * 1000));
     } catch { return ''; }
@@ -84,13 +85,13 @@ export function createToolsView(ctx) {
   async function marketFetch(path, opts) {
     const res = await fetch(ctx.api(path), { headers: ctx.authHeaders(), ...(opts || {}) });
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401) { ctx.endSession(true); throw new Error('sesión'); }
-    if (!res.ok) throw Object.assign(new Error(data.error || `Error ${res.status} del servidor.`), { retryAfter: data.retry_after });
+    if (res.status === 401) { ctx.endSession(true); throw new Error(t('sesión')); }
+    if (!res.ok) throw Object.assign(new Error(t(data.error) || t('Error {code} del servidor.', { code: res.status })), { retryAfter: data.retry_after });
     return data;
   }
 
   /** Un corte de red llega como `TypeError`, con un texto en inglés. */
-  const why = e => (e instanceof TypeError ? 'Sin conexión con el servidor.' : e.message);
+  const why = e => (e instanceof TypeError ? t('Sin conexión con el servidor.') : e.message);
 
   async function loadMarket() {
     if (!ctx.currentUser) return;
@@ -120,7 +121,7 @@ export function createToolsView(ctx) {
     if (!el) return;
     if (!quota) { el.textContent = ''; return; }
     const left = Math.max(0, quota.limit - quota.used);
-    el.textContent = `Cuota Alpha Vantage: ${left} de ${quota.limit} peticiones disponibles hoy (conteo aproximado de esta instalación; se renueva a diario).`;
+    el.textContent = t('Cuota Alpha Vantage: {left} de {limit} peticiones disponibles hoy (conteo aproximado de esta instalación; se renueva a diario).', { left, limit: quota.limit });
   }
 
   async function updateQuota() {
@@ -137,41 +138,41 @@ export function createToolsView(ctx) {
     setBox.hidden = !marketConfigured;
     formBox.hidden = marketConfigured;
     const list = document.getElementById('marketList');
-    const cards = marketTickers.filter(t => t.last != null);
-    const pending = marketTickers.filter(t => t.last == null);
-    const note = t => (marketNotes[t.symbol]
-      ? `<p class="muted small ticker-note" role="status">⚠︎ ${ctx.esc(marketNotes[t.symbol])}</p>` : '');
+    const cards = marketTickers.filter(tk => tk.last != null);
+    const pending = marketTickers.filter(tk => tk.last == null);
+    const note = tk => (marketNotes[tk.symbol]
+      ? `<p class="muted small ticker-note" role="status">⚠︎ ${ctx.esc(marketNotes[tk.symbol])}</p>` : '');
     list.innerHTML = (marketError
-      ? `<p class="error">No se ha podido cargar Mercado. ${ctx.esc(marketError)}</p><button class="btn ghost small" data-market-retry="1" type="button">Reintentar</button>`
-      : (!marketLoaded ? '<p class="muted">Cargando…</p>'
-        : (!marketTickers.length ? '<p class="muted">Sin valores. Añade tu primer ticker arriba (p. ej. AAPL).</p>' : ''))) +
-      pending.map(t => `<div class="card ticker-card"><div class="ticker-head"><strong>${ctx.esc(t.symbol)}</strong>${marketNotes[t.symbol]
+      ? `<p class="error">No se ha podido cargar Mercado. ${ctx.esc(marketError)}</p><button class="btn ghost small" data-market-retry="1" type="button">${t('Reintentar')}</button>`
+      : (!marketLoaded ? `<p class="muted">${t('Cargando…')}</p>`
+        : (!marketTickers.length ? `<p class="muted">${t('Sin valores. Añade tu primer ticker arriba (p. ej. AAPL).')}</p>` : ''))) +
+      pending.map(tk => `<div class="card ticker-card"><div class="ticker-head"><strong>${ctx.esc(tk.symbol)}</strong>${marketNotes[tk.symbol]
         ? `<span class="spacer"></span>
-            <button class="btn ghost small" data-refresh="${ctx.esc(t.symbol)}" type="button">Reintentar</button>
-            <button class="btn ghost small" data-del="${ctx.esc(t.symbol)}" type="button">Quitar</button>`
-        : '<span class="muted small">cargando serie…</span>'}</div>${note(t)}<div class="ticker-chart" data-chart="${ctx.esc(t.symbol)}"></div></div>`).join('') +
-      cards.map(t => {
-        const tcls = TREND_CLASS[t.trend] || TREND_CLASS.flat;
-        const pct = (t.change_pct >= 0 ? '+' : '') + ctx.fmtNum(t.change_pct) + ' %';
-        const idx = marketTickers.findIndex(x => x.symbol === t.symbol);
-        return `<div class="card ticker-card" draggable="true" data-ticker="${ctx.esc(t.symbol)}">
-          <div class="ticker-head"><span class="drag-handle" title="Arrastrar para reordenar">⠿</span><strong><a href="https://es.finance.yahoo.com/quote/${encodeURIComponent(t.symbol)}/" target="_blank" rel="noopener" title="Ver ${ctx.esc(t.symbol)} en Yahoo Finanzas">${ctx.esc(t.symbol)} ↗</a></strong>
-            <span class="${tcls}">${TREND_ARROW[t.trend] || ''} ${pct} (${TREND_WORD[t.trend] || ''})</span>
-            <span class="muted small">cierre: ${ctx.esc(ctx.fmtNum(t.last))} · ${ctx.esc(marketWhen(t.cached_at))}${t.stale ? (isQueued(t.symbol) ? ' · se renueva en breve' : ' · desactualizado') : ''}</span>
+            <button class="btn ghost small" data-refresh="${ctx.esc(tk.symbol)}" type="button">${t('Reintentar')}</button>
+            <button class="btn ghost small" data-del="${ctx.esc(tk.symbol)}" type="button">${t('Quitar')}</button>`
+        : `<span class="muted small">${t('cargando serie…')}</span>`}</div>${note(tk)}<div class="ticker-chart" data-chart="${ctx.esc(tk.symbol)}"></div></div>`).join('') +
+      cards.map(tk => {
+        const tcls = TREND_CLASS[tk.trend] || TREND_CLASS.flat;
+        const pct = (tk.change_pct >= 0 ? '+' : '') + ctx.fmtNum(tk.change_pct) + ' %';
+        const idx = marketTickers.findIndex(x => x.symbol === tk.symbol);
+        return `<div class="card ticker-card" draggable="true" data-ticker="${ctx.esc(tk.symbol)}">
+          <div class="ticker-head"><span class="drag-handle" title="${t('Arrastrar para reordenar')}">⠿</span><strong><a href="https://es.finance.yahoo.com/quote/${encodeURIComponent(tk.symbol)}/" target="_blank" rel="noopener" title="${ctx.esc(t('Ver {symbol} en Yahoo Finanzas', { symbol: tk.symbol }))}">${ctx.esc(tk.symbol)} ↗</a></strong>
+            <span class="${tcls}">${TREND_ARROW[tk.trend] || ''} ${pct} (${t(TREND_WORD[tk.trend] || '')})</span>
+            <span class="muted small">${ctx.esc(t('cierre: {value}', { value: ctx.fmtNum(tk.last) }))} · ${ctx.esc(marketWhen(tk.cached_at))}${tk.stale ? (isQueued(tk.symbol) ? t(' · se renueva en breve') : t(' · desactualizado')) : ''}</span>
             <span class="spacer"></span>
-            <button class="btn ghost small" data-move="up" data-sym="${ctx.esc(t.symbol)}" type="button" title="Subir" aria-label="Subir ${ctx.esc(t.symbol)}" ${idx <= 0 ? 'disabled' : ''}>↑</button>
-            <button class="btn ghost small" data-move="down" data-sym="${ctx.esc(t.symbol)}" type="button" title="Bajar" aria-label="Bajar ${ctx.esc(t.symbol)}" ${idx >= marketTickers.length - 1 ? 'disabled' : ''}>↓</button>
-            <button class="btn ghost small" data-refresh="${ctx.esc(t.symbol)}" type="button">Actualizar</button>
-            <button class="btn ghost small" data-del="${ctx.esc(t.symbol)}" type="button">Quitar</button>
-          </div>${note(t)}
-          <div class="ticker-chart" data-chart="${ctx.esc(t.symbol)}"></div>
-          <div class="muted small ticker-readout" data-readout="${ctx.esc(t.symbol)}"></div>
-          <details class="small muted"><summary>Máximos y mínimos del periodo</summary>
-            <table class="table" aria-label="Resumen del valor"><tbody>
-              <tr><td>Precio máximo</td><td class="num">${ctx.esc(ctx.fmtNum(t.max))}</td></tr>
-              <tr><td>Precio mínimo</td><td class="num">${ctx.esc(ctx.fmtNum(t.min))}</td></tr>
-              <tr><td>Variación del periodo</td><td class="num ${tcls}"><strong>${pct}</strong></td></tr>
-              <tr><td>Puntos de cotización</td><td class="num">${t.points}</td></tr>
+            <button class="btn ghost small" data-move="up" data-sym="${ctx.esc(tk.symbol)}" type="button" title="${t('Subir')}" aria-label="${ctx.esc(t('Subir {symbol}', { symbol: tk.symbol }))}" ${idx <= 0 ? 'disabled' : ''}>↑</button>
+            <button class="btn ghost small" data-move="down" data-sym="${ctx.esc(tk.symbol)}" type="button" title="${t('Bajar')}" aria-label="${ctx.esc(t('Bajar {symbol}', { symbol: tk.symbol }))}" ${idx >= marketTickers.length - 1 ? 'disabled' : ''}>↓</button>
+            <button class="btn ghost small" data-refresh="${ctx.esc(tk.symbol)}" type="button">${t('Actualizar')}</button>
+            <button class="btn ghost small" data-del="${ctx.esc(tk.symbol)}" type="button">${t('Quitar')}</button>
+          </div>${note(tk)}
+          <div class="ticker-chart" data-chart="${ctx.esc(tk.symbol)}"></div>
+          <div class="muted small ticker-readout" data-readout="${ctx.esc(tk.symbol)}"></div>
+          <details class="small muted"><summary>${t('Máximos y mínimos del periodo')}</summary>
+            <table class="table" aria-label="${t('Resumen del valor')}"><tbody>
+              <tr><td>${t('Precio máximo')}</td><td class="num">${ctx.esc(ctx.fmtNum(tk.max))}</td></tr>
+              <tr><td>${t('Precio mínimo')}</td><td class="num">${ctx.esc(ctx.fmtNum(tk.min))}</td></tr>
+              <tr><td>${t('Variación del periodo')}</td><td class="num ${tcls}"><strong>${pct}</strong></td></tr>
+              <tr><td>${t('Puntos de cotización')}</td><td class="num">${tk.points}</td></tr>
             </tbody></table>
           </details>
         </div>`;
@@ -180,11 +181,11 @@ export function createToolsView(ctx) {
     // no gasta cuota si todo está en caché, y editar asientos no repinta.
     // Las ya descargadas se repintan desde memoria (sin red).
     const toolsVisible = document.getElementById('view-herramientas').classList.contains('active');
-    marketTickers.forEach(t => {
-      const h = marketSeries[t.symbol];
-      if (h && marketDrawn[t.symbol]) paintTickerChart(t.symbol, h);
+    marketTickers.forEach(tk => {
+      const h = marketSeries[tk.symbol];
+      if (h && marketDrawn[tk.symbol]) paintTickerChart(tk.symbol, h);
       // Lo que ya ha fallado espera a «Reintentar»: cada intento gasta cuota.
-      else if (toolsVisible && !marketDrawn[t.symbol] && !marketNotes[t.symbol] && !isQueued(t.symbol)) loadTickerChart(t.symbol);
+      else if (toolsVisible && !marketDrawn[tk.symbol] && !marketNotes[tk.symbol] && !isQueued(tk.symbol)) loadTickerChart(tk.symbol);
     });
   }
 
@@ -272,13 +273,15 @@ export function createToolsView(ctx) {
       if (mine !== marketSession || e.message === 'sesión') return;
       sortBy(before); // lo que se ve es lo que hay guardado
       renderMarket();
-      setFieldError(err, 'No se ha guardado el orden. ' + why(e));
+      setFieldError(err, t('No se ha guardado el orden. ') + why(e));
     }
   }
 
   // --- Simuladores ---
   const SIM_MAX_ROWS = 20;
-  const PER_WORD = { 12: 'mensual', 4: 'trimestral', 2: 'semestral', 1: 'anual' };
+  /** Error de un simulador en el idioma de la interfaz (los de NR vienen en español). */
+  const simErrorText = r => (r.key ? t(r.key, r.params) : t(r.error));
+  const PER_LABEL = { 12: N_('Cuota mensual'), 4: N_('Cuota trimestral'), 2: N_('Cuota semestral'), 1: N_('Cuota anual') };
   /** Filas de amortizaciones y retiradas: viven aquí y nunca se guardan. */
   const simRows = { loanExtras: [], yieldWithdrawals: [] };
   const val = id => document.getElementById(id).value;
@@ -286,20 +289,22 @@ export function createToolsView(ctx) {
   function monthsText(m) {
     const y = Math.floor(m / 12), r = m % 12;
     const parts = [];
-    if (y) parts.push(y === 1 ? '1 año' : `${y} años`);
-    if (r) parts.push(r === 1 ? '1 mes' : `${r} meses`);
-    return parts.join(' y ') || '0 meses';
+    if (y) parts.push(tn(y, '{n} año', '{n} años'));
+    if (r) parts.push(tn(r, '{n} mes', '{n} meses'));
+    return parts.length === 2 ? t('{a} y {b}', { a: parts[0], b: parts[1] }) : (parts[0] || tn(0, '{n} mes', '{n} meses'));
   }
   function renderSimRows(listId) {
     const loan = listId === 'loanExtras';
-    const what = loan ? 'amortización' : 'retirada';
+    const lbl = (loan
+      ? { month: N_('Mes de la amortización {n}'), amount: N_('Importe de la amortización {n}'), remove: N_('Quitar la amortización {n}') }
+      : { month: N_('Mes de la retirada {n}'), amount: N_('Importe de la retirada {n}'), remove: N_('Quitar la retirada {n}') });
     document.getElementById(listId).innerHTML = simRows[listId].map((r, i) => `<div class="sim-row${loan ? ' sim-row-3' : ''}">
-        <label>Mes<input type="number" min="1" step="1" value="${ctx.esc(r.month)}" data-i="${i}" data-f="month" aria-label="Mes de la ${what} ${i + 1}" /></label>
-        <label>Importe<input type="number" min="0.01" step="100" value="${ctx.esc(r.amount)}" data-i="${i}" data-f="amount" aria-label="Importe de la ${what} ${i + 1}" /></label>
-        ${loan ? `<label>Reduce<select data-i="${i}" data-f="mode" aria-label="Qué reduce la amortización ${i + 1}">
-          <option value="cuota"${r.mode === 'cuota' ? ' selected' : ''}>la cuota</option>
-          <option value="plazo"${r.mode === 'plazo' ? ' selected' : ''}>el plazo</option></select></label>` : ''}
-        <button class="btn ghost small" type="button" data-remove="${i}" aria-label="Quitar la ${what} ${i + 1}">Quitar</button>
+        <label>${t('Mes')}<input type="number" min="1" step="1" value="${ctx.esc(r.month)}" data-i="${i}" data-f="month" aria-label="${t(lbl.month, { n: i + 1 })}" /></label>
+        <label>${t('Importe')}<input type="number" min="0.01" step="100" value="${ctx.esc(r.amount)}" data-i="${i}" data-f="amount" aria-label="${t(lbl.amount, { n: i + 1 })}" /></label>
+        ${loan ? `<label>${t('Reduce')}<select data-i="${i}" data-f="mode" aria-label="${t('Qué reduce la amortización {n}', { n: i + 1 })}">
+          <option value="cuota"${r.mode === 'cuota' ? ' selected' : ''}>${t('la cuota')}</option>
+          <option value="plazo"${r.mode === 'plazo' ? ' selected' : ''}>${t('el plazo')}</option></select></label>` : ''}
+        <button class="btn ghost small" type="button" data-remove="${i}" aria-label="${t(lbl.remove, { n: i + 1 })}">${t('Quitar')}</button>
       </div>`).join('');
   }
 
@@ -315,11 +320,13 @@ export function createToolsView(ctx) {
     });
     return { list, half };
   }
-  function halfNote(half, what) {
+  function halfNote(half, loan) {
     if (!half.length) return '';
-    return half.length === 1
-      ? `<p class="muted small">La ${what} ${half[0]} está a medio rellenar y no se tiene en cuenta.</p>`
-      : `<p class="muted small">Las ${what}es ${half.join(', ')} están a medio rellenar y no se tienen en cuenta.</p>`;
+    const list = half.join(', ');
+    const text = half.length === 1
+      ? (loan ? t('La amortización {list} está a medio rellenar y no se tiene en cuenta.', { list }) : t('La retirada {list} está a medio rellenar y no se tiene en cuenta.', { list }))
+      : (loan ? t('Las amortizaciones {list} están a medio rellenar y no se tienen en cuenta.', { list }) : t('Las retiradas {list} están a medio rellenar y no se tienen en cuenta.', { list }));
+    return `<p class="muted small">${ctx.esc(text)}</p>`;
   }
 
   function showSim(prefix, ok) {
@@ -339,29 +346,30 @@ export function createToolsView(ctx) {
       extras: extras.list,
     });
     const box = document.getElementById('loanResults');
-    if (q.error) { setFieldError(err, q.error); box.innerHTML = ''; showSim('loan', false); return; }
-    const word = PER_WORD[q.periodsPerYear];
-    let rows = row(`Cuota ${word}`, `<strong>${ctx.fmt(q.payment)}</strong>`);
-    if (q.gracePayment !== null) rows += row(`Cuota durante la carencia (${monthsText(Number(val('loanGrace')))})`, ctx.fmt(q.gracePayment));
-    if (q.lastPayment !== q.payment) rows += row('Cuota tras las amortizaciones', ctx.fmt(q.lastPayment));
-    rows += row('Total pagado', ctx.fmt(q.total));
-    rows += row('Intereses totales', ctx.fmt(q.interest), 'amount-neg');
-    if (q.openFee) rows += row('Comisión de apertura', ctx.fmt(q.openFee));
-    if (q.prepayFees) rows += row('Comisiones por amortizar antes', ctx.fmt(q.prepayFees));
-    rows += row('TAE (con comisiones)', pct(q.tae));
-    if (q.months !== q.plannedMonths) rows += row('Duración real', monthsText(q.months));
-    if (q.cancel) rows += row(`Pago para cancelar en el mes ${q.cancel.month}`, `${ctx.fmt(q.cancel.amount)}${q.cancel.fee ? ` <span class="muted small">(comisión incluida: ${ctx.fmt(q.cancel.fee)})</span>` : ''}`);
+    if (q.error) { setFieldError(err, simErrorText(q)); box.innerHTML = ''; showSim('loan', false); return; }
+    let rows = row(t(PER_LABEL[q.periodsPerYear]), `<strong>${ctx.fmt(q.payment)}</strong>`);
+    if (q.gracePayment !== null) rows += row(t('Cuota durante la carencia ({time})', { time: monthsText(Number(val('loanGrace'))) }), ctx.fmt(q.gracePayment));
+    if (q.lastPayment !== q.payment) rows += row(t('Cuota tras las amortizaciones'), ctx.fmt(q.lastPayment));
+    rows += row(t('Total pagado'), ctx.fmt(q.total));
+    rows += row(t('Intereses totales'), ctx.fmt(q.interest), 'amount-neg');
+    if (q.openFee) rows += row(t('Comisión de apertura'), ctx.fmt(q.openFee));
+    if (q.prepayFees) rows += row(t('Comisiones por amortizar antes'), ctx.fmt(q.prepayFees));
+    rows += row(t('TAE (con comisiones)'), pct(q.tae));
+    if (q.months !== q.plannedMonths) rows += row(t('Duración real'), monthsText(q.months));
+    if (q.cancel) rows += row(t('Pago para cancelar en el mes {n}', { n: q.cancel.month }), `${ctx.fmt(q.cancel.amount)}${q.cancel.fee ? ` <span class="muted small">${ctx.esc(t('(comisión incluida: {fee})', { fee: ctx.fmt(q.cancel.fee) }))}</span>` : ''}`);
     if (q.savings) {
-      rows += row('Intereses que te ahorras', ctx.fmt(q.savings.interest), 'amount-pos');
-      if (q.savings.months) rows += row('Plazo que te ahorras', monthsText(q.savings.months));
+      rows += row(t('Intereses que te ahorras'), ctx.fmt(q.savings.interest), 'amount-pos');
+      if (q.savings.months) rows += row(t('Plazo que te ahorras'), monthsText(q.savings.months));
     }
-    const notes = halfNote(extras.half, 'amortización') + (q.ignored.length
-      ? `<p class="muted small">${q.ignored.length === 1 ? 'La amortización' : 'Las amortizaciones'} ${q.ignored.join(', ')} ${q.ignored.length === 1 ? 'llega' : 'llegan'} con el préstamo ya pagado y no se ${q.ignored.length === 1 ? 'aplica' : 'aplican'}.</p>` : '');
-    box.innerHTML = `<table class="table" aria-label="Resumen del préstamo"><tbody>${rows}</tbody></table>${notes}`;
+    const notes = halfNote(extras.half, true) + (q.ignored.length
+      ? `<p class="muted small">${ctx.esc(q.ignored.length === 1
+        ? t('La amortización {list} llega con el préstamo ya pagado y no se aplica.', { list: q.ignored.join(', ') })
+        : t('Las amortizaciones {list} llegan con el préstamo ya pagado y no se aplican.', { list: q.ignored.join(', ') }))}</p>` : '');
+    box.innerHTML = `<table class="table" aria-label="${t('Resumen del préstamo')}"><tbody>${rows}</tbody></table>${notes}`;
     drawStackedBars('loanChart', q.schedule.map(s => ({ year: s.year, a: s.capital, b: s.interest })),
-      INCOME_COLOR, EXPENSE_COLOR, 'Capital', 'Intereses');
+      INCOME_COLOR, EXPENSE_COLOR, t('Capital'), t('Intereses'));
     const withFees = q.schedule.some(s => s.fees);
-    document.getElementById('loanTable').innerHTML = `<table class="table" aria-label="Cuadro de amortización"><thead><tr><th scope="col">Año</th><th scope="col" class="num">Capital</th><th scope="col" class="num">Intereses</th>${withFees ? '<th scope="col" class="num">Comisiones</th>' : ''}<th scope="col" class="num">Pagado</th><th scope="col" class="num">Pendiente</th></tr></thead><tbody>` +
+    document.getElementById('loanTable').innerHTML = `<table class="table" aria-label="${t('Cuadro de amortización')}"><thead><tr><th scope="col">${t('Año')}</th><th scope="col" class="num">${t('Capital')}</th><th scope="col" class="num">${t('Intereses')}</th>${withFees ? `<th scope="col" class="num">${t('Comisiones')}</th>` : ''}<th scope="col" class="num">${t('Pagado')}</th><th scope="col" class="num">${t('Pendiente')}</th></tr></thead><tbody>` +
       q.schedule.map(s => `<tr><td>${s.year}</td><td class="num">${ctx.fmtNum(s.capital)}</td><td class="num">${ctx.fmtNum(s.interest)}</td>${withFees ? `<td class="num">${ctx.fmtNum(s.fees)}</td>` : ''}<td class="num">${ctx.fmtNum(ctx.round2(s.capital + s.interest + s.fees))}</td><td class="num">${ctx.fmtNum(s.balance)}</td></tr>`).join('') +
       `</tbody></table>`;
     showSim('loan', true);
@@ -380,32 +388,34 @@ export function createToolsView(ctx) {
     });
     const box = document.getElementById('yieldResults');
     if (g.error || g.tooBig) {
-      setFieldError(err, g.tooBig ? 'El resultado es demasiado grande para ser realista: reduce el importe, la rentabilidad o el plazo.' : g.error);
+      setFieldError(err, g.tooBig ? t('El resultado es demasiado grande para ser realista: reduce el importe, la rentabilidad o el plazo.') : simErrorText(g));
       box.innerHTML = ''; showSim('yield', false); return;
     }
-    let rows = row('Total aportado', ctx.fmt(g.invested));
-    if (g.withdrawn) rows += row('Total retirado', ctx.fmt(g.withdrawn));
-    rows += row('Intereses generados', ctx.fmt(g.interest));
-    if (g.fees) rows += row('Comisiones de gestión', ctx.fmt(g.fees), 'amount-neg');
-    rows += row('Valor final', `<strong>${ctx.fmt(g.final)}</strong>`);
-    rows += row('Ganancia', `<strong>${ctx.fmt(g.gain)}</strong>`, g.gain < 0 ? 'amount-neg' : 'amount-pos');
+    let rows = row(t('Total aportado'), ctx.fmt(g.invested));
+    if (g.withdrawn) rows += row(t('Total retirado'), ctx.fmt(g.withdrawn));
+    rows += row(t('Intereses generados'), ctx.fmt(g.interest));
+    if (g.fees) rows += row(t('Comisiones de gestión'), ctx.fmt(g.fees), 'amount-neg');
+    rows += row(t('Valor final'), `<strong>${ctx.fmt(g.final)}</strong>`);
+    rows += row(t('Ganancia'), `<strong>${ctx.fmt(g.gain)}</strong>`, g.gain < 0 ? 'amount-neg' : 'amount-pos');
     if (g.tax) {
-      rows += row('Impuesto estimado', ctx.fmt(g.tax), 'amount-neg');
-      rows += row('Valor final tras impuestos', `<strong>${ctx.fmt(g.net)}</strong>`);
+      rows += row(t('Impuesto estimado'), ctx.fmt(g.tax), 'amount-neg');
+      rows += row(t('Valor final tras impuestos'), `<strong>${ctx.fmt(g.net)}</strong>`);
     }
-    if (Number(val('yldInflation'))) rows += row('En euros de hoy (descontada la inflación)', ctx.fmt(g.real));
-    rows += row('TAE de la rentabilidad', pct(g.tae));
-    const notes = halfNote(wd.half, 'retirada') + (g.capped.length
-      ? `<p class="muted small">${g.capped.length === 1 ? 'La retirada' : 'Las retiradas'} ${g.capped.join(', ')} ${g.capped.length === 1 ? 'pide' : 'piden'} más de lo que hay: solo se retira lo disponible.</p>` : '');
-    box.innerHTML = `<table class="table" aria-label="Resumen de la inversión"><tbody>${rows}</tbody></table>${notes}`;
+    if (Number(val('yldInflation'))) rows += row(t('En euros de hoy (descontada la inflación)'), ctx.fmt(g.real));
+    rows += row(t('TAE de la rentabilidad'), pct(g.tae));
+    const notes = halfNote(wd.half, false) + (g.capped.length
+      ? `<p class="muted small">${ctx.esc(g.capped.length === 1
+        ? t('La retirada {list} pide más de lo que hay: solo se retira lo disponible.', { list: g.capped.join(', ') })
+        : t('Las retiradas {list} piden más de lo que hay: solo se retira lo disponible.', { list: g.capped.join(', ') }))}</p>` : '');
+    box.innerHTML = `<table class="table" aria-label="${t('Resumen de la inversión')}"><tbody>${rows}</tbody></table>${notes}`;
     // Aportado neto de retiradas y lo ganado encima; nunca barras negativas.
     const bars = g.yearly.map(y => {
       const a = Math.max(0, Math.min(y.value, ctx.round2(y.invested - y.withdrawn)));
       return { year: y.year, a, b: Math.max(0, ctx.round2(y.value - a)) };
     });
-    drawStackedBars('yieldChart', bars, INCOME_COLOR, GAIN_COLOR, 'Aportado', 'Ganancia');
+    drawStackedBars('yieldChart', bars, INCOME_COLOR, GAIN_COLOR, t('Aportado'), t('Ganancia'));
     const withWd = g.withdrawn > 0;
-    document.getElementById('yieldTable').innerHTML = `<table class="table" aria-label="Evolución anual de la inversión"><thead><tr><th scope="col">Año</th><th scope="col" class="num">Aportado</th>${withWd ? '<th scope="col" class="num">Retirado</th>' : ''}<th scope="col" class="num">Valor</th><th scope="col" class="num">Ganancia</th></tr></thead><tbody>` +
+    document.getElementById('yieldTable').innerHTML = `<table class="table" aria-label="${t('Evolución anual de la inversión')}"><thead><tr><th scope="col">${t('Año')}</th><th scope="col" class="num">${t('Aportado')}</th>${withWd ? `<th scope="col" class="num">${t('Retirado')}</th>` : ''}<th scope="col" class="num">${t('Valor')}</th><th scope="col" class="num">${t('Ganancia')}</th></tr></thead><tbody>` +
       g.yearly.map(y => `<tr><td>${y.year}</td><td class="num">${ctx.fmtNum(y.invested)}</td>${withWd ? `<td class="num">${ctx.fmtNum(y.withdrawn)}</td>` : ''}<td class="num">${ctx.fmtNum(y.value)}</td><td class="num">${ctx.fmtNum(ctx.round2(y.value + y.withdrawn - y.invested))}</td></tr>`).join('') +
       `</tbody></table>`;
     showSim('yield', true);
@@ -452,7 +462,7 @@ export function createToolsView(ctx) {
       (cv.parentElement && cv.parentElement.clientWidth) || 600));
     const W = availW, H = 160;
     const maxBars = Math.max(6, Math.floor(availW / 18));
-    let buckets = rows.map(r => ({ ...r, label: 'año ' + r.year }));
+    let buckets = rows.map(r => ({ ...r, label: t('año {n}', { n: r.year }) }));
     if (rows.length > maxBars) {
       const size = Math.ceil(rows.length / maxBars);
       buckets = [];
@@ -462,7 +472,7 @@ export function createToolsView(ctx) {
           year: chunk[0].year,
           a: ctx.round2(chunk.reduce((s, r) => s + r.a, 0)),
           b: ctx.round2(chunk.reduce((s, r) => s + r.b, 0)),
-          label: chunk.length > 1 ? chunk[0].year + '–' + chunk[chunk.length - 1].year : 'año ' + chunk[0].year,
+          label: chunk.length > 1 ? chunk[0].year + '–' + chunk[chunk.length - 1].year : t('año {n}', { n: chunk[0].year }),
         });
       }
     }
@@ -511,7 +521,7 @@ export function createToolsView(ctx) {
       const err = document.getElementById('marketKeyError');
       setFieldError(err, '');
       const key = document.getElementById('marketKeyInput').value.trim();
-      if (!key) { setFieldError(err, 'Pega tu clave primero.'); return; }
+      if (!key) { setFieldError(err, t('Pega tu clave primero.')); return; }
       try {
         await marketFetch('/api/market/key', { method: 'POST', body: JSON.stringify({ key }) });
         document.getElementById('marketKeyInput').value = '';
@@ -523,13 +533,13 @@ export function createToolsView(ctx) {
       } catch (e) { setFieldError(err, why(e)); }
     });
     document.getElementById('btnMarketKeyDel').addEventListener('click', async () => {
-      if (!await ctx.showConfirm('¿Quitar la clave de Alpha Vantage de este servidor? Los tickers se conservan.', { title: 'Clave de Alpha Vantage', ok: 'Quitar clave', okClass: 'btn primary' })) return;
+      if (!await ctx.showConfirm(t('¿Quitar la clave de Alpha Vantage de este servidor? Los tickers se conservan.'), { title: t('Clave de Alpha Vantage'), ok: t('Quitar clave'), okClass: 'btn primary' })) return;
       try {
         await marketFetch('/api/market/key', { method: 'DELETE' });
         marketConfigured = false;
         renderMarket();
       } catch (e) {
-        if (e.message !== 'sesión') ctx.showAlert('La clave no se ha quitado. ' + why(e), 'Clave de Alpha Vantage');
+        if (e.message !== 'sesión') ctx.showAlert(t('La clave no se ha quitado. ') + why(e), t('Clave de Alpha Vantage'));
       }
     });
     document.getElementById('btnMarketAdd').addEventListener('click', async () => {
@@ -537,7 +547,7 @@ export function createToolsView(ctx) {
       setFieldError(err, '');
       const inp = document.getElementById('marketSymbol');
       const symbol = inp.value.trim().toUpperCase();
-      if (!symbol) { setFieldError(err, 'Escribe un ticker (p. ej. AAPL).'); return; }
+      if (!symbol) { setFieldError(err, t('Escribe un ticker (p. ej. AAPL).')); return; }
       try {
         const data = await marketFetch('/api/market/tickers', { method: 'POST', body: JSON.stringify({ symbol }) });
         inp.value = '';
@@ -581,7 +591,7 @@ export function createToolsView(ctx) {
         renderMarket();
       } else if (ref) {
         const slot = document.querySelector(`[data-chart="${ref}"]`);
-        if (slot) slot.innerHTML = '<p class="muted small">Actualizando…</p>';
+        if (slot) slot.innerHTML = `<p class="muted small">${t('Actualizando…')}</p>`;
         delete marketDrawn[ref];
         await loadTickerChart(ref, true);
         updateQuota();

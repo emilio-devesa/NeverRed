@@ -107,10 +107,10 @@ describe('service worker', () => {
     await install(env);
     const shell = ['/', '/index.html', '/styles.css', '/app.js', '/js/main.mjs',
       '/lib/contabilidad.js', '/lib/served.js', '/icon.svg', '/manifest.webmanifest'];
-    for (let i = 0; i < 45; i++) {
+    for (let i = 0; i < 70; i++) {
       await fetchThrough(env, `/assets/foto-${i}.png`, response());
     }
-    assert.equal(env.store.size, 40);
+    assert.equal(env.store.size, 64);
     for (const s of shell) assert.ok(env.store.has(env.abs(s)), 'falta ' + s);
   });
 
@@ -140,5 +140,20 @@ describe('service worker', () => {
     // El HTML sí puede caer a la carcasa (index.html) para navegación.
     const html = await fetchOffline(env, '/aviso.html');
     assert.notEqual(html.type, 'error');
+  });
+
+  it('precarga las tablas de idioma y las pide primero a la red (2.15.0)', async () => {
+    const env = makeEnv();
+    await install(env);
+    for (const c of ['gl', 'en', 'pt', 'de', 'fr', 'it', 'ja', 'zh', 'ru']) {
+      assert.ok(env.store.has(env.abs(`/js/i18n/${c}.json`)), 'la instalación no precargó ' + c);
+    }
+    // Con red, una tabla corregida sustituye a la guardada aunque CACHE no cambie.
+    const fresh = response();
+    assert.equal(await fetchThrough(env, '/js/i18n/de.json', fresh), fresh);
+    // Sin red sirve la guardada, y una tabla que no está nunca cae a index.html.
+    assert.ok(await fetchOffline(env, '/js/i18n/de.json'));
+    assert.notEqual((await fetchOffline(env, '/js/i18n/de.json')).type, 'error');
+    assert.equal((await fetchOffline(env, '/js/i18n/xx.json')).type, 'error');
   });
 });

@@ -28,7 +28,7 @@ cp backend/server.py backend/auth.py backend/config.py backend/market.py \
   backend/schema.py backend/static.py backend/telemetry.py \
   backend/telemetry_common.py backend/telemetry_forward.py \
   backend/integrity.py backend/money.py backend/validation.py backend/backup.py \
-  backend/routes_auth.py backend/ratelimit.py backend/auditlog.py backend/mail.py backend/accounts.py backend/secretbox.py "$DIR/app/backend/"
+  backend/routes_auth.py backend/ratelimit.py backend/auditlog.py backend/mail.py backend/mail_i18n.py backend/accounts.py backend/secretbox.py "$DIR/app/backend/"
 cp packaging/linux/AppRun packaging/linux/check-update.sh "$DIR/"
 cp packaging/update-common.sh "$DIR/"
 # Destino de telemetría del build (vacío = local pura; ver build.sh de macOS).

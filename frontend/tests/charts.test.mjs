@@ -162,7 +162,8 @@ test('Informes, Mayor, Presupuestos y simuladores: los gráficos nuevos y su alt
   for (const id of ['waterfallBox', 'savingsBox', 'heatBox', 'mayorChart']) assert.match(HTML, new RegExp(`id="${id}"`), id);
   const rep = read('js/views/reports.mjs');
   for (const label of ['Del ingreso al ahorro', 'Tasa de ahorro mensual', 'Días de más gasto']) {
-    assert.match(rep, new RegExp(`aria-label="${label}"`), label);
+    // Desde 2.15.0 el nombre pasa por t(): sigue en el código, en español.
+    assert.match(rep, new RegExp(`aria-label="\\$\\{t\\('${label}'\\)\\}"`), label);
   }
   // A8: con un solo pasivo no se dibuja el total encima de la misma línea.
   assert.match(rep, /const single = type === 'Pasivo' && full\.series\.length === 1;/);
@@ -215,7 +216,7 @@ test('5: calendario con lectura al tocar un día y tabla por semanas en céntimo
   assert.match(svg, /<rect class="day" data-d="2026-12-21"/);
   const rep = read('js/views/reports.mjs');
   assert.match(rep, /id="heatReadout"/);
-  assert.match(rep, /aria-label="Gasto por semanas"/);
+  assert.match(rep, /aria-label="\$\{t\('Gasto por semanas'\)\}"/);
   assert.match(rep, /r\.addEventListener\('click', say\)/);
   // El Mayor reutiliza la lectura de Informes.
   assert.match(read('js/views/ledger.mjs'), /ctx\.views\.reports\.bindReadout\(box, document\.getElementById\('mayorReadout'\)/);

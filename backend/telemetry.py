@@ -86,6 +86,13 @@ def book_event(data_json):
     return "libro_hasta_100" if n <= 100 else "libro_hasta_1000" if n <= 1000 else "libro_mas_1000"
 
 
+def _language_seen_today(con, day_start, user_id):
+    """¿Ya se guardó hoy algún `idioma_*` de esta cuenta? (uno al día, 2.15.0)."""
+    return con.execute("SELECT 1 FROM telemetry_events WHERE event LIKE 'idioma\\_%'"
+                       " ESCAPE '\\' AND ts >= ? AND user_id = ? LIMIT 1",
+                       (day_start, user_id)).fetchone() is not None
+
+
 def _seen_today(con, event, day_start, user_id=None):
     sql = "SELECT 1 FROM telemetry_events WHERE event = ? AND ts >= ?"
     args = [event, day_start]
@@ -101,6 +108,7 @@ def enrich_events(con, user, events, now=None, mode=None, system=None):
     - Los hitos (`hito_*`) cuentan solo la primera vez de cada cuenta.
     - `pwa_instalada`, como mucho una vez al día por instalación, y nunca en
       el modo escritorio (su ventana también se ve como aplicación instalada).
+    - `idioma_*` (2.15.0), como mucho uno al día por cuenta: el primero.
     - Con el primer `app_opened` del día: el modo y el sistema (una vez al día
       por instalación; el sistema, no en Docker) y, si no es la demo, la cuenta
       activa y el tramo del libro (una vez al día por cuenta).
@@ -119,6 +127,10 @@ def enrich_events(con, user, events, now=None, mode=None, system=None):
         elif name == "pwa_instalada":
             if mode == "modo_escritorio" or _seen_today(con, name, day_start) or \
                     any(x["event"] == name for x in out):
+                continue
+        elif name in _tc.TELEMETRY_EVENTS_2_15:
+            if _language_seen_today(con, day_start, user["id"]) or \
+                    any(x["event"] in _tc.TELEMETRY_EVENTS_2_15 for x in out):
                 continue
         out.append(e)
     if not any(e["event"] == "app_opened" for e in events):

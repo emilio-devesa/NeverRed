@@ -57,14 +57,14 @@ def sweep_inactive(con, now=None, send=None):
     # Aviso: inactiva y sin avisar desde su última actividad. Las demos tienen
     # su propia caducidad.
     due = con.execute(
-        "SELECT id, email FROM users WHERE email_verified = 1 AND last_active > 0"
+        "SELECT id, email, lang FROM users WHERE email_verified = 1 AND last_active > 0"
         " AND last_active <= ? AND inactive_warned <= last_active AND email NOT LIKE ?"
         " ORDER BY last_active LIMIT ?",
         (cutoff, "%@" + DEMO_DOMAIN, INACTIVE_BATCH)).fetchall()
     warned = 0
     for row in due:
         try:
-            send(row["email"], mail.APP_URL + "/", now + grace)
+            send(row["email"], mail.APP_URL + "/", now + grace, *mail.lang_args(row["lang"]))
         except Exception as e:  # sin aviso enviado no hay borrado
             print("[neverred] No se pudo enviar un aviso de inactividad: %s" % e)
             continue

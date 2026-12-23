@@ -82,7 +82,7 @@ test('menú «Tu cuenta»: nombre accesible, grupos con etiqueta y estado siempr
   assert.match(menu, /<summary class="btn ghost"[^>]*><span class="sr-only">Tu cuenta: <\/span><span id="accountName"><\/span><\/summary>/);
   const groups = [...menu.matchAll(/<div class="menu-group[^"]*" role="group" aria-labelledby="([^"]+)">/g)].map(m => m[1]);
   assert.deepEqual(groups, ['menuAccountLabel', 'menuDataLabel', 'menuDangerLabel']);
-  for (const id of groups) assert.match(menu, new RegExp(`<p class="menu-label" id="${id}">[^<]+</p>`), id);
+  for (const id of groups) assert.match(menu, new RegExp(`<p class="menu-label" id="${id}"[^>]*>[^<]+</p>`), id);
   // Todos los controles del menú son botones de verdad, con texto.
   for (const b of menu.matchAll(/<button\b[^>]*>([^<]*)<\/button>/g)) {
     assert.match(b[0], /type="button"/, b[0]);

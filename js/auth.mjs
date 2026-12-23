@@ -5,6 +5,7 @@ import { KNOWN_KEY, STORAGE_KEY, isDemoUser } from './core/constants.mjs';
 import { fingerprint, payloadOf, repairDocument, validateDocument } from './core/document.mjs';
 import { esc, readJson, setFieldError } from './core/util.mjs';
 import { loadBucket } from './core/telemetry.mjs';
+import { currentLang, t } from './i18n/i18n.mjs';
 
 export function createAuth(ctx) {
   const authOverlay = ctx.dialogs.authOverlay;
@@ -52,8 +53,8 @@ export function createAuth(ctx) {
    *  que no dice nada al visitante. */
   function paintAccount(user) {
     const demo = user && isDemoUser(user);
-    document.getElementById('accountName').textContent = !user ? '' : demo ? 'Demo temporal' : (user.name || user.email);
-    document.getElementById('userEmail').textContent = !user ? '' : demo ? 'Cuenta temporal de demostración' : user.email;
+    document.getElementById('accountName').textContent = !user ? '' : demo ? t('Demo temporal') : (user.name || user.email);
+    document.getElementById('userEmail').textContent = !user ? '' : demo ? t('Cuenta temporal de demostración') : user.email;
   }
 
   function rememberKnown(user) {
@@ -77,9 +78,9 @@ export function createAuth(ctx) {
   function demoRow() {
     return `
       <div class="acc-row">
-        <img class="avatar" src="${avatarSrc('Demo')}" alt="Avatar demo" />
+        <img class="avatar" src="${avatarSrc('Demo')}" alt="${t('Avatar demo')}" />
         <button class="btn ghost known-row" data-demo="1" type="button">
-          <span class="who">Probar la demo<small>datos de prueba solo para ti · se borran en unas horas</small></span>
+          <span class="who">${t('Probar la demo')}<small>${t('datos de prueba solo para ti · se borran en unas horas')}</small></span>
         </button>
       </div>`;
   }
@@ -87,25 +88,25 @@ export function createAuth(ctx) {
     const list = knownUsers().filter(u => !isDemoUser(u));
     const rows = list.map(u => `
       <div class="acc-row">
-        <img class="avatar" src="${avatarSrc(u.name)}" alt="Avatar de ${esc(u.name)}" />
+        <img class="avatar" src="${avatarSrc(u.name)}" alt="${esc(t('Avatar de {name}', { name: u.name }))}" />
         <button class="btn ghost known-row" data-known="${esc(u.email)}" type="button">
           <span class="who">${esc(u.name)}<small>${esc(maskEmail(u.email))}</small></span>
         </button>
-        <button class="btn ghost small known-forget" data-forget="${esc(u.email)}" type="button" title="Olvidar en este navegador" aria-label="Olvidar a ${esc(u.name)} en este navegador">✕</button>
+        <button class="btn ghost small known-forget" data-forget="${esc(u.email)}" type="button" title="${t('Olvidar en este navegador')}" aria-label="${esc(t('Olvidar a {name} en este navegador', { name: u.name }))}">✕</button>
       </div>`).join('');
     document.getElementById('knownBox').hidden = !!quickUser;
     document.getElementById('knownList').innerHTML = rows + (demoAllowed ? demoRow() : ''); // Demo siempre el último
   }
 
   async function enterDemo() {
-    authNote.textContent = 'Preparando datos de prueba…';
+    authNote.textContent = t('Preparando datos de prueba…');
     try {
       const res = await fetch(ctx.api('/api/demo'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.token) {
-        authNote.textContent = data.error || 'No se pudo preparar la demo.';
+        authNote.textContent = t(data.error) || t('No se pudo preparar la demo.');
         return;
       }
       startSession(data.user);
@@ -121,7 +122,7 @@ export function createAuth(ctx) {
     document.getElementById('authTabsWrap').hidden = true;
     document.getElementById('quickLogin').hidden = false;
     document.getElementById('quickAvatar').src = avatarSrc(u.name);
-    document.getElementById('quickAvatar').alt = 'Avatar de ' + u.name;
+    document.getElementById('quickAvatar').alt = t('Avatar de ') + u.name;
     document.getElementById('quickName').textContent = u.name;
     document.getElementById('quickEmail').textContent = maskEmail(u.email);
     document.getElementById('quickPassword').value = '';
@@ -151,11 +152,11 @@ export function createAuth(ctx) {
     }
     let data = {};
     try { data = await res.json(); } catch {}
-    if (!res.ok) { setFieldError(errEl, data.error || 'Error inesperado.'); return; }
+    if (!res.ok) { setFieldError(errEl, t(data.error) || t('Error inesperado.')); return; }
     if (res.status === 202 && data.pending) {
       // Registro con confirmación (S-44): la misma respuesta exista o no la
       // cuenta (S-45). Sin sesión hasta abrir el enlace.
-      authNote.textContent = 'Te hemos enviado un correo a ' + (payload.email || 'tu dirección') +
+      authNote.textContent = t('Te hemos enviado un correo a ') + (payload.email || t('tu dirección')) +
         '. Abre el enlace para confirmar tu cuenta (caduca en 48 horas). Si no llega, mira en spam.';
       return;
     }
@@ -164,7 +165,7 @@ export function createAuth(ctx) {
 
   /** Abre la cuenta con el enlace de confirmación del correo. */
   async function confirmEmail(token) {
-    authNote.textContent = 'Confirmando tu correo…';
+    authNote.textContent = t('Confirmando tu correo…');
     try {
       const res = await fetch(ctx.api('/api/verify'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -172,13 +173,13 @@ export function createAuth(ctx) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.user) {
-        authNote.textContent = data.error || 'No se pudo confirmar el correo.';
+        authNote.textContent = t(data.error) || t('No se pudo confirmar el correo.');
         return;
       }
       authNote.textContent = '';
       startSession(data.user);
     } catch {
-      authNote.textContent = 'Sin conexión con el servidor. Vuelve a abrir el enlace del correo.';
+      authNote.textContent = t('Sin conexión con el servidor. Vuelve a abrir el enlace del correo.');
     }
   }
 
@@ -218,7 +219,7 @@ export function createAuth(ctx) {
     ctx.openModal(authOverlay);
     focusAuth();
     authNote.textContent = text ||
-      'No se pudo cargar tu contabilidad del servidor. Comprueba la conexión y pulsa Reintentar.';
+      t('No se pudo cargar tu contabilidad del servidor. Comprueba la conexión y pulsa Reintentar.');
     document.getElementById('btnRetryBackend').hidden = false;
     document.getElementById('btnWorkOffline').hidden = false;
   }
@@ -227,17 +228,17 @@ export function createAuth(ctx) {
    *  como una contabilidad vacía. Se ofrece la última versión válida (D-37). */
   async function recoverDamaged() {
     const { snapshot, etag } = damaged;
-    const intro = 'Los datos guardados en el servidor están dañados y no se pueden leer. No se ha borrado ni sobrescrito nada.';
+    const intro = t('Los datos guardados en el servidor están dañados y no se pueden leer. No se ha borrado ni sobrescrito nada.');
     if (!snapshot) {
-      showLoadFailure(intro + ' No hay ninguna versión anterior válida en el historial. Recupera una copia de seguridad de la base de datos o, si este navegador conserva una copia, trabaja sin conexión y expórtala.');
+      showLoadFailure(intro + t(' No hay ninguna versión anterior válida en el historial. Recupera una copia de seguridad de la base de datos o, si este navegador conserva una copia, trabaja sin conexión y expórtala.'));
       return false;
     }
     ctx.openModal(authOverlay);
     const when = ctx.format.fmtDateTime(new Date(snapshot.created_at * 1000));
-    if (!await ctx.showConfirm(`${intro}\n\nLa última versión válida del historial es del ${when}. Si la restauras, los cambios posteriores a esa fecha no estarán, y los datos dañados se conservarán en el historial.`, {
-      title: 'Datos dañados', ok: 'Restaurar esa versión', okClass: 'btn primary',
+    if (!await ctx.showConfirm(intro + '\n\n' + t('La última versión válida del historial es del {when}. Si la restauras, los cambios posteriores a esa fecha no estarán, y los datos dañados se conservarán en el historial.', { when }), {
+      title: t('Datos dañados'), ok: t('Restaurar esa versión'), okClass: 'btn primary',
     })) {
-      showLoadFailure(intro + ' Pulsa Reintentar para volver a ver la opción de restaurar.');
+      showLoadFailure(intro + t(' Pulsa Reintentar para volver a ver la opción de restaurar.'));
       return false;
     }
     try {
@@ -247,20 +248,20 @@ export function createAuth(ctx) {
       if (res.status === 401) { endSession(true); return false; }
       if (res.ok && await loadUserData() === 'ok') return true;
     } catch {}
-    showLoadFailure('No se pudo restaurar la versión. No se ha sobrescrito nada: pulsa Reintentar.');
+    showLoadFailure(t('No se pudo restaurar la versión. No se ha sobrescrito nada: pulsa Reintentar.'));
     return false;
   }
 
   async function workOffline() {
     if (!ctx.currentUser) {
-      authNote.textContent = 'Vuelve a iniciar sesión para continuar.';
+      authNote.textContent = t('Vuelve a iniciar sesión para continuar.');
       return;
     }
     const cached = ctx.store.cachedState();
-    const ok = await ctx.showConfirm('Vas a trabajar sin conexión.\n\n' +
-      (cached ? '' : 'En este navegador no hay ninguna copia de tu contabilidad: verás un libro vacío, no tus datos. ') +
-      'Lo que cambies se guardará solo en este navegador. Cuando vuelva la conexión se te preguntará si quieres subir esta copia o conservar la del servidor.\n\n¿Continuar?', {
-      title: 'Trabajar sin conexión', ok: 'Continuar', okClass: 'btn primary',
+    const ok = await ctx.showConfirm(t('Vas a trabajar sin conexión.\n\n') +
+      (cached ? '' : t('En este navegador no hay ninguna copia de tu contabilidad: verás un libro vacío, no tus datos. ')) +
+      t('Lo que cambies se guardará solo en este navegador. Cuando vuelva la conexión se te preguntará si quieres subir esta copia o conservar la del servidor.\n\n¿Continuar?'), {
+      title: t('Trabajar sin conexión'), ok: t('Continuar'), okClass: 'btn primary',
     });
     if (!ok) return;
     ctx.state = repairDocument(cached) || ctx.store.freshState(ctx.currentUser.name);
@@ -319,13 +320,13 @@ export function createAuth(ctx) {
     while (!await ctx.sync.flush()) {
       if (ctx.currentUser !== user) return; // la sesión ya había caducado
       const choice = await ctx.showConfirm(note +
-        'Hay cambios que no se han podido guardar en el servidor. Si sales ahora, se borrarán de este navegador y se perderán.\n\nPuedes exportar antes una copia o cancelar y volver a intentarlo.', {
-        title: 'Cambios sin guardar', ok: 'Salir y perder los cambios', alt: 'Exportar copia',
+        t('Hay cambios que no se han podido guardar en el servidor. Si sales ahora, se borrarán de este navegador y se perderán.\n\nPuedes exportar antes una copia o cancelar y volver a intentarlo.'), {
+        title: t('Cambios sin guardar'), ok: t('Salir y perder los cambios'), alt: t('Exportar copia'),
       });
       if (choice === true) break;
       if (choice !== 'alt') return;
       ctx.backup.exportJson();
-      note = 'Se ha descargado una copia. Comprueba que tienes el archivo antes de salir.\n\n';
+      note = t('Se ha descargado una copia. Comprueba que tienes el archivo antes de salir.\n\n');
     }
     if (ctx.currentUser !== user) return;
     try {
@@ -437,8 +438,8 @@ export function createAuth(ctx) {
         body: JSON.stringify({ version: ctx.currentUser.terms_required }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setFieldError(err, data.error || 'No se pudo guardar la aceptación.'); return; }
-    } catch { setFieldError(err, 'Sin conexión con el servidor. Inténtalo de nuevo.'); return; }
+      if (!res.ok) { setFieldError(err, t(data.error) || t('No se pudo guardar la aceptación.')); return; }
+    } catch { setFieldError(err, t('Sin conexión con el servidor. Inténtalo de nuevo.')); return; }
     delete ctx.currentUser.terms_required;
     document.getElementById('termsBox').hidden = true;
     enterApp();
@@ -452,6 +453,7 @@ export function createAuth(ctx) {
     ctx.views.tools.resetSimulators(); // los simuladores no persisten: empiezan limpios
     ctx.backup.refreshBackupBanner(); // aviso de copia según tu última exportación
     ctx.closeModal(authOverlay);
+    ctx.language.onEnter(ctx.currentUser);
     paintAccount(ctx.currentUser);
     ctx.state.user.name = ctx.currentUser.name;
     document.getElementById('conflictBar').hidden = true;
@@ -460,6 +462,8 @@ export function createAuth(ctx) {
     let loadMs = null; // desde que empezó la carga hasta el primer pintado
     ctx.telemetry.loadConsent().then(() => {
       ctx.track('app_opened');
+      // Idioma de la interfaz (2.15.0): el servidor guarda uno al día por cuenta.
+      ctx.track('idioma_' + currentLang());
       if (ctx.isDemo) ctx.track('demo_entrada');
       if (loadMs !== null) ctx.track(loadBucket(loadMs));
       // Aplicación web instalada (el servidor la ignora en el modo escritorio).
@@ -485,28 +489,28 @@ export function createAuth(ctx) {
     // antes de que un guardado los rechace, y siguen siendo visibles y editables.
     const problem = validateDocument(payloadOf(ctx.state));
     const fixed = repaired.length
-      ? 'Tus datos venían de una versión anterior y se han corregido:\n• ' + repaired.join('\n• ') + '\n\nNo ha cambiado ningún importe.' : '';
-    if (fixed && !problem) ctx.showAlert(fixed, 'Datos corregidos');
+      ? t('Tus datos venían de una versión anterior y se han corregido:\n• ') + repaired.join('\n• ') + t('\n\nNo ha cambiado ningún importe.') : '';
+    if (fixed && !problem) ctx.showAlert(fixed, t('Datos corregidos'));
     if (problem && (fixed || !ctx.sync.hasUnsaved())) {
-      ctx.showAlert((fixed ? fixed + '\n\n' : '') + 'Tus datos contienen un elemento que hay que corregir: ' + problem +
-        '\n\nHasta que lo corrijas, el servidor no aceptará cambios nuevos. No se ha borrado nada.', 'Revisa tus datos');
+      ctx.showAlert((fixed ? fixed + '\n\n' : '') + t('Tus datos contienen un elemento que hay que corregir: ') + problem +
+        t('\n\nHasta que lo corrijas, el servidor no aceptará cambios nuevos. No se ha borrado nada.'), t('Revisa tus datos'));
     }
     repaired = [];
     // Copia local hecha sin conexión esperando decisión: se pregunta al entrar.
     if (ctx.sync.pendingConflict) {
       ctx.sync.conflict = ctx.sync.pendingConflict;
       ctx.sync.pendingConflict = null;
-      ctx.sync.showConflict('Tienes cambios guardados sin conexión. Elige qué copia conservar.');
+      ctx.sync.showConflict(t('Tienes cambios guardados sin conexión. Elige qué copia conservar.'));
       ctx.sync.setSync('conflict');
     }
   }
 
   async function deleteAccount() {
-    if (!await ctx.showConfirm('¿Eliminar tu cuenta y TODA tu contabilidad? Esta acción no se puede deshacer.', { title: 'Eliminar cuenta', ok: 'Eliminar' })) return;
-    if (!await ctx.showConfirm('Última confirmación: se borrarán tu usuario y todos tus datos del servidor.', { title: 'Última confirmación', ok: 'Eliminar definitivamente' })) return;
+    if (!await ctx.showConfirm(t('¿Eliminar tu cuenta y TODA tu contabilidad? Esta acción no se puede deshacer.'), { title: t('Eliminar cuenta'), ok: t('Eliminar') })) return;
+    if (!await ctx.showConfirm(t('Última confirmación: se borrarán tu usuario y todos tus datos del servidor.'), { title: t('Última confirmación'), ok: t('Eliminar definitivamente') })) return;
     const current = await ctx.showPrompt(
-      'Escribe tu contraseña actual para confirmar el borrado:',
-      { title: 'Eliminar cuenta', ok: 'Eliminar', okClass: 'btn danger' });
+      t('Escribe tu contraseña actual para confirmar el borrado:'),
+      { title: t('Eliminar cuenta'), ok: t('Eliminar'), okClass: 'btn danger' });
     if (current === null) return;
     try {
       const res = await fetch(ctx.api('/api/account'), {
@@ -516,21 +520,21 @@ export function createAuth(ctx) {
       });
       if (res.status === 401) {
         ctx.endSession(true);
-        await ctx.showAlert('Tu sesión ha caducado y no se ha eliminado nada. Vuelve a entrar e inténtalo de nuevo.', 'Eliminar cuenta');
+        await ctx.showAlert(t('Tu sesión ha caducado y no se ha eliminado nada. Vuelve a entrar e inténtalo de nuevo.'), t('Eliminar cuenta'));
         return;
       }
       if (!res.ok) {
-        await ctx.showAlert(res.status === 403 ? 'No se pudo eliminar: la contraseña no es correcta.'
-          : `El servidor ha fallado (error ${res.status}) y no consta que la cuenta se haya eliminado. Inténtalo de nuevo.`, 'Eliminar cuenta');
+        await ctx.showAlert(res.status === 403 ? t('No se pudo eliminar: la contraseña no es correcta.')
+          : t('El servidor ha fallado (error {code}) y no consta que la cuenta se haya eliminado. Inténtalo de nuevo.', { code: res.status }), t('Eliminar cuenta'));
         return;
       }
     } catch {
-      await ctx.showAlert('Sin conexión con el servidor: no consta que la cuenta se haya eliminado. Inténtalo de nuevo cuando vuelva la conexión.', 'Eliminar cuenta');
+      await ctx.showAlert(t('Sin conexión con el servidor: no consta que la cuenta se haya eliminado. Inténtalo de nuevo cuando vuelva la conexión.'), t('Eliminar cuenta'));
       return;
     }
     try { localStorage.removeItem(ctx.store.userKey()); } catch {}
     endSession();
-    await ctx.showAlert('Tu cuenta ha sido eliminada.', 'Eliminar cuenta');
+    await ctx.showAlert(t('Tu cuenta ha sido eliminada.'), t('Eliminar cuenta'));
   }
 
   function openReset(stepNew) {
@@ -600,7 +604,7 @@ export function createAuth(ctx) {
       demoAllowed = h.demo !== false;
       document.getElementById('tabRegister').hidden = h.registration === false;
       // Con confirmación del correo no se entra al crear la cuenta (S-44).
-      if (h.verify_email) document.getElementById('btnRegister').textContent = 'Crear cuenta';
+      if (h.verify_email) document.getElementById('btnRegister').textContent = t('Crear cuenta');
       // Servicio público: enlaces a los textos legales y aceptación al registrarse.
       termsVersion = Number.isInteger(h.terms) ? h.terms : 0;
       document.getElementById('regTermsRow').hidden = !termsVersion;
@@ -610,10 +614,10 @@ export function createAuth(ctx) {
     } catch {}
     document.getElementById('btnRetryBackend').hidden = true;
     document.getElementById('btnWorkOffline').hidden = true;
-    authNote.textContent = 'Conectando con la base de datos…';
+    authNote.textContent = t('Conectando con la base de datos…');
     if (!await pingBackend()) {
       authNote.textContent =
-        'Sin conexión con el servidor. Arráncalo con: python3 backend/server.py y pulsa Reintentar.';
+        t('Sin conexión con el servidor. Arráncalo con: python3 backend/server.py y pulsa Reintentar.');
       document.getElementById('btnRetryBackend').hidden = false;
       endSessionKeepOverlay();
       return;
@@ -634,10 +638,10 @@ export function createAuth(ctx) {
     }
     // La sesión vive en la cookie HttpOnly: se intenta recuperar antes de
     // rendirse al login (p. ej. tras F5). Nunca hay token en JS.
-    authNote.textContent = 'Recuperando tu sesión…';
+    authNote.textContent = t('Recuperando tu sesión…');
     try {
       const res = await fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() });
-      if (!res.ok) throw new Error('sin sesión');
+      if (!res.ok) throw new Error(t('sin sesión'));
       const { user } = await res.json();
       ctx.currentUser = user;
       if (!(await loadWithRetry())) return;
@@ -645,8 +649,8 @@ export function createAuth(ctx) {
     } catch {
       try { localStorage.removeItem('neverred_session'); } catch {}
       authNote.textContent = document.getElementById('tabRegister').hidden
-        ? 'Inicia sesión con tu correo y tu contraseña.'
-        : 'Inicia sesión o, si es tu primera vez, crea una cuenta en «Registrarse».';
+        ? t('Inicia sesión con tu correo y tu contraseña.')
+        : t('Inicia sesión o, si es tu primera vez, crea una cuenta en «Registrarse».');
     }
   }
 
@@ -682,7 +686,7 @@ export function createAuth(ctx) {
       const accepted = document.getElementById('regTerms').checked;
       if (termsVersion && !accepted) {
         setFieldError(document.getElementById('regError'),
-          'Para crear la cuenta, acepta las condiciones de uso y la política de privacidad.');
+          t('Para crear la cuenta, acepta las condiciones de uso y la política de privacidad.'));
         return;
       }
       handleAuth('/api/register', {
@@ -726,12 +730,12 @@ export function createAuth(ctx) {
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          setFieldError(err, data.error || 'No se pudo pedir el enlace. Inténtalo más tarde.');
+          setFieldError(err, t(data.error) || t('No se pudo pedir el enlace. Inténtalo más tarde.'));
           return;
         }
         err.style.color = 'var(--green)';
-        err.textContent = 'Si el correo está registrado, recibirás el enlace en unos minutos.';
-      } catch { setFieldError(err, 'Sin conexión con el servidor.'); }
+        err.textContent = t('Si el correo está registrado, recibirás el enlace en unos minutos.');
+      } catch { setFieldError(err, t('Sin conexión con el servidor.')); }
     });
     document.getElementById('btnConfirmReset').addEventListener('click', async () => {
       const err = document.getElementById('resetError2');
@@ -743,13 +747,13 @@ export function createAuth(ctx) {
           body: JSON.stringify({ token: resetToken, new: document.getElementById('resetNew').value }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) { setFieldError(err, data.error || 'No se pudo completar.'); return; }
+        if (!res.ok) { setFieldError(err, t(data.error) || t('No se pudo completar.')); return; }
         ctx.closeModal(resetModal);
         resetToken = null;
         try { history.replaceState(null, '', location.pathname); } catch {}
         setAuthTab('login');
-        authNote.textContent = 'Contraseña actualizada. Inicia sesión con la nueva.';
-      } catch { setFieldError(err, 'Sin conexión con el servidor.'); }
+        authNote.textContent = t('Contraseña actualizada. Inicia sesión con la nueva.');
+      } catch { setFieldError(err, t('Sin conexión con el servidor.')); }
     });
 
     // Abrir el enlace en la pestaña que ya está en la app no recarga la página.

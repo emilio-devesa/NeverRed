@@ -2,6 +2,7 @@
  * Guarda el disparador y lo restaura al cerrar. El overlay de acceso usa la
  * misma trampa de Tab que los modales y se abre/cierra por aquí. */
 import { setFieldError } from '../core/util.mjs';
+import { t } from '../i18n/i18n.mjs';
 
 export function createDialogs() {
   const authOverlay = document.getElementById('authOverlay');
@@ -93,7 +94,7 @@ export function createDialogs() {
     if (waiting.length) start(waiting.shift());
   }
 
-  function showAlert(message, title = 'Aviso') {
+  function showAlert(message, title = t('Aviso')) {
     return ask(msgModal, () => {
       document.getElementById('msgTitle').textContent = title;
       document.getElementById('msgText').textContent = message;
@@ -104,10 +105,10 @@ export function createDialogs() {
   /** Resuelve true, false o, si se pulsa la opción adicional `opts.alt`, 'alt'. */
   function showConfirm(message, opts = {}) {
     return ask(confirmModal, () => {
-      document.getElementById('confirmTitle').textContent = opts.title || 'Confirmar';
+      document.getElementById('confirmTitle').textContent = opts.title || t('Confirmar');
       document.getElementById('confirmText').textContent = message;
       const ok = document.getElementById('confirmOk');
-      ok.textContent = opts.ok || 'Confirmar';
+      ok.textContent = opts.ok || t('Confirmar');
       ok.className = opts.okClass || 'btn danger';   // rojo por defecto: acciones destructivas
       const alt = document.getElementById('confirmAlt');
       alt.hidden = !opts.alt;
@@ -118,16 +119,16 @@ export function createDialogs() {
 
   function showPrompt(message, opts = {}) {
     return ask(promptModal, () => {
-      document.getElementById('promptTitle').textContent = opts.title || 'Confirmar';
+      document.getElementById('promptTitle').textContent = opts.title || t('Confirmar');
       document.getElementById('promptText').textContent = message;
-      document.getElementById('promptLabel').textContent = opts.label || 'Contraseña actual';
+      document.getElementById('promptLabel').textContent = opts.label || t('Contraseña actual');
       const input = document.getElementById('promptInput');
       input.value = opts.value || '';
       input.type = opts.type || 'password';
       input.autocomplete = opts.autocomplete || 'current-password';
       setFieldError(document.getElementById('promptError'), '');
       const ok = document.getElementById('promptOk');
-      ok.textContent = opts.ok || 'Aceptar';
+      ok.textContent = opts.ok || t('Aceptar');
       ok.className = opts.okClass || 'btn primary';
       return 'promptInput';
     });
@@ -160,8 +161,8 @@ export function createDialogs() {
     if (!top) return;
     const isDirty = extraModals.get(top);
     if (!isDirty || !isDirty()) { closeModal(top); return; }
-    showConfirm('Hay cambios sin guardar. Si cierras ahora, se pierden.', {
-      title: 'Descartar cambios', ok: 'Descartar',
+    showConfirm(t('Hay cambios sin guardar. Si cierras ahora, se pierden.'), {
+      title: t('Descartar cambios'), ok: t('Descartar'),
     }).then(ok => { if (ok === true) closeModal(top); });
   });
 

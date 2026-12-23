@@ -1,15 +1,18 @@
 /* NeverRed service worker: la carcasa funciona sin conexión; la API siempre va a red.
- * HTML/JS/CSS en red-primero para recibir actualizaciones; el resto, caché-primero. */
+ * HTML/JS/CSS/JSON en red-primero para recibir actualizaciones; el resto, caché-primero. */
 const CACHE = 'neverred-v25';
-const MAX_ENTRIES = 40;
+// Cabe la carcasa (51 archivos con las tablas de idioma) y algo más.
+const MAX_ENTRIES = 64;
 const ASSETS = [
   './', 'index.html', 'styles.css', 'app.js', 'js/auth.mjs',
   'js/core/api.mjs', 'js/core/constants.mjs', 'js/core/document.mjs', 'js/core/format.mjs',
   'js/core/nr.mjs', 'js/core/store.mjs', 'js/core/sync.mjs',
   'js/core/telemetry.mjs', 'js/core/util.mjs', 'js/data/backup.mjs',
   'js/data/csv.mjs', 'js/data/history.mjs', 'js/data/welcome.mjs',
+  'js/i18n/dom.mjs', 'js/i18n/i18n.mjs', 'js/i18n/legal.mjs',
+  'js/i18n/gl.json', 'js/i18n/en.json', 'js/i18n/pt.json', 'js/i18n/de.json', 'js/i18n/fr.json', 'js/i18n/it.json', 'js/i18n/ja.json', 'js/i18n/zh.json', 'js/i18n/ru.json',
   'js/main.mjs',
-  'js/ui/charts.mjs', 'js/ui/dialogs.mjs', 'js/ui/nav.mjs', 'js/ui/pwa.mjs', 'js/ui/settings.mjs',
+  'js/ui/charts.mjs', 'js/ui/dialogs.mjs', 'js/ui/language.mjs', 'js/ui/nav.mjs', 'js/ui/pwa.mjs', 'js/ui/settings.mjs',
   'js/views/accounts.mjs', 'js/views/dashboard.mjs', 'js/views/journal.mjs',
   'js/views/ledger.mjs', 'js/views/reports.mjs', 'js/views/tools.mjs',
   'lib/contabilidad.js', 'lib/served.js', 'lib/theme.js', 'icon.svg', 'manifest.webmanifest',
@@ -20,25 +23,29 @@ const SHELL = new Set([
   '/js/core/nr.mjs', '/js/core/store.mjs', '/js/core/sync.mjs',
   '/js/core/telemetry.mjs', '/js/core/util.mjs', '/js/data/backup.mjs',
   '/js/data/csv.mjs', '/js/data/history.mjs', '/js/data/welcome.mjs',
+  '/js/i18n/dom.mjs', '/js/i18n/i18n.mjs', '/js/i18n/legal.mjs',
+  '/js/i18n/gl.json', '/js/i18n/en.json', '/js/i18n/pt.json', '/js/i18n/de.json', '/js/i18n/fr.json', '/js/i18n/it.json', '/js/i18n/ja.json', '/js/i18n/zh.json', '/js/i18n/ru.json',
   '/js/main.mjs',
-  '/js/ui/charts.mjs', '/js/ui/dialogs.mjs', '/js/ui/nav.mjs', '/js/ui/pwa.mjs', '/js/ui/settings.mjs',
+  '/js/ui/charts.mjs', '/js/ui/dialogs.mjs', '/js/ui/language.mjs', '/js/ui/nav.mjs', '/js/ui/pwa.mjs', '/js/ui/settings.mjs',
   '/js/views/accounts.mjs', '/js/views/dashboard.mjs',
   '/js/views/journal.mjs', '/js/views/ledger.mjs', '/js/views/reports.mjs',
   '/js/views/tools.mjs', '/lib/contabilidad.js', '/lib/served.js', '/lib/theme.js',
   '/icon.svg', '/manifest.webmanifest', '/privacidad.html', '/condiciones.html']);
-const NET_FIRST = /(\.html|\.m?js|\.css|\.webmanifest|\/)$/;
+// Las tablas de idioma (.json) también: una traducción corregida llega sin
+// esperar a que cambie CACHE.
+const NET_FIRST = /(\.html|\.m?js|\.json|\.css|\.webmanifest|\/)$/;
 
 function isShell(key) {
   try { return SHELL.has(new URL(key.url).pathname); } catch { return false; }
 }
 
-/** Respaldo sin red. Si falta un módulo o CSS, nunca devuelve HTML (el
+/** Respaldo sin red. Si falta un módulo, CSS o tabla de idioma, nunca devuelve HTML (el
  * navegador fallaría con un error de MIME confuso); el resto cae a
  * index.html para que la carcasa siga funcionando (RC-03). */
 function offlineFallback(req, url) {
   return caches.match(req, { ignoreSearch: true }).then(hit => {
     if (hit) return hit;
-    if (/\.(?:m?js|css)$/.test(url.pathname)) return Response.error();
+    if (/\.(?:m?js|css|json)$/.test(url.pathname)) return Response.error();
     return caches.match('index.html');
   });
 }

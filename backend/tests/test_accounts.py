@@ -387,5 +387,105 @@ class MigracionTest(unittest.TestCase):
             os.rmdir(tmp)
 
 
+class IdiomaTest(Base):
+    """Idioma de la cuenta (2.15.0): se guarda en users.lang y los correos
+    salen en él; sin idioma, todo sigue en español como antes."""
+
+    def verified(self, email, lang=None):
+        body = {"name": "Ana", "email": email, "password": "secreta123"}
+        if lang is not None:
+            body["lang"] = lang
+        self.call("POST", "/api/register", body)
+        self.wait_mail()
+        st, _, data = self.call("POST", "/api/verify", {"token": self.link_token()})
+        self.assertEqual(st, 200)
+        return data
+
+    def test_el_registro_guarda_el_idioma_y_el_correo_sale_en_el(self):
+        data = self.verified("de@t.local", "de")
+        self.assertEqual(self.mails[0][-1], "de")
+        self.assertEqual(data["user"]["lang"], "de")
+        self.assertEqual(self.call("GET", "/api/me", token=data["token"])[2]["user"]["lang"], "de")
+
+    def test_sin_idioma_o_desconocido_todo_sigue_en_espanol(self):
+        for email, lang in (("sin@t.local", None), ("xx@t.local", "xx"), ("num@t.local", 3)):
+            self.mails.clear()
+            data = self.verified(email, lang)
+            self.assertEqual(len(self.mails[0]), 4, "sin argumento de idioma: %r" % (lang,))
+            self.assertNotIn("lang", data["user"])
+        con = self.db()
+        self.assertEqual({r[0] for r in con.execute(
+            "SELECT lang FROM users WHERE email IN ('sin@t.local', 'xx@t.local', 'num@t.local')")}, {""})
+        con.close()
+
+    def test_cambiar_el_idioma_sin_tocar_el_nombre(self):
+        token = self.verified("cambia@t.local")["token"]
+        st, _, data = self.call("PUT", "/api/me", {"lang": "ja"}, token=token)
+        self.assertEqual((st, data["user"]["lang"], data["user"]["name"]), (200, "ja", "Ana"))
+        st, _, data = self.call("PUT", "/api/me", {"lang": "klingon"}, token=token)
+        self.assertEqual((st, data["error"]), (400, "Idioma no disponible."))
+        self.assertEqual(self.call("PUT", "/api/me", {"lang": ""}, token=token)[0], 400)
+        # Renombrar sigue igual y no toca el idioma.
+        st, _, data = self.call("PUT", "/api/me", {"name": "Bea"}, token=token)
+        self.assertEqual((st, data["user"]["name"], data["user"]["lang"]), (200, "Bea", "ja"))
+        self.assertEqual(self.call("PUT", "/api/me", {}, token=token)[0], 400)
+        self.assertEqual(self.call("PUT", "/api/me", {"lang": "fr"})[0], 401)
+
+    def test_la_recuperacion_usa_el_idioma_de_la_cuenta(self):
+        token = self.verified("olvida@t.local", "ru")["token"]
+        self.assertEqual(self.call("PUT", "/api/me", {"lang": "it"}, token=token)[0], 200)
+        self.mails.clear()
+        ratelimit._rate.clear()
+        self.assertEqual(self.call("POST", "/api/reset-request", {"email": "olvida@t.local"})[0], 200)
+        self.wait_mail()
+        self.assertEqual((self.mails[0][0], self.mails[0][-1]), ("reset", "it"))
+
+    def test_textos_de_los_correos(self):
+        # El español es exactamente el de 2.14.
+        self.assertEqual(mail.mail_i18n.message("reset", "es", ttl="1 hora", link="L"), (
+            "NeverRed: recupera tu contraseña",
+            "Hola,\n\nPide cambiar tu contraseña en NeverRed (caduca en 1 hora):\nL\n\n"
+            "Si no fuiste tú, ignora este correo.\n"))
+        self.assertEqual(mail.ttl_text(3600), "1 hora")
+        self.assertEqual(mail.ttl_text(172800, "en"), "2 days")
+        self.assertEqual(mail.ttl_text(3 * 3600, "ru"), "3 часа")
+        self.assertEqual(mail.ttl_text(5 * 3600, "ru"), "5 часов")
+        self.assertEqual(mail.ttl_text(21 * 86400, "ru"), "21 день")
+        self.assertEqual(mail.mail_i18n.lang_of("xx"), "es")
+        for lang in mail.mail_i18n.LANGS:
+            for kind in ("reset", "verify", "existing", "inactive"):
+                subject, body = mail.mail_i18n.message(kind, lang, ttl="T", link="LINK", date="D")
+                self.assertTrue(subject.startswith("NeverRed"), (lang, kind))
+                self.assertIn("LINK", body, (lang, kind))
+        self.assertEqual(mail.lang_args("es"), ())
+        self.assertEqual(mail.lang_args(""), ())
+        self.assertEqual(mail.lang_args("de"), ("de",))
+
+
+class MigracionIdiomaTest(unittest.TestCase):
+    def test_bd_de_2_14_gana_la_columna_lang_vacia(self):
+        tmp = tempfile.mkdtemp()
+        path = os.path.join(tmp, "vieja.db")
+        con = sqlite3.connect(path)
+        con.execute("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,"
+                    " email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,"
+                    " created_at INTEGER NOT NULL)")
+        con.execute("INSERT INTO users (name, email, password_hash, created_at)"
+                    " VALUES ('Ana', 'ana@t.local', 'x', 1)")
+        con.commit()
+        con.close()
+        try:
+            with mock.patch.object(schema, "DB_PATH", path):
+                schema.init_db()
+                schema.init_db()  # idempotente
+            con = sqlite3.connect(path)
+            self.assertEqual(con.execute("SELECT name, lang FROM users").fetchone(), ("Ana", ""))
+            con.close()
+        finally:
+            for name in os.listdir(tmp):
+                os.remove(os.path.join(tmp, name))
+            os.rmdir(tmp)
+
+
 if __name__ == "__main__":
     unittest.main()
