@@ -191,6 +191,9 @@ function startBrowser(binary, debugPort, profile) {
     '--no-first-run', '--no-default-browser-check', '--disable-gpu',
     '--disable-background-networking', '--disable-extensions',
     '--window-size=1280,900',
+    // Desde la 2.15.0 la app sigue el idioma del navegador; el recorrido
+    // comprueba textos en español, así que se fija aunque el sistema sea otro.
+    '--lang=es-ES', '--accept-lang=es-ES',
   ];
   if (!shell) args.push('--headless=new');
   args.push('about:blank');

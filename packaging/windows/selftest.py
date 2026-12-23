@@ -60,8 +60,8 @@ class CAs(unittest.TestCase):
 
 class Versiones(unittest.TestCase):
     def test_version_oficial(self):
-        self.assertEqual(launcher.config_version(REPO), "2.14.3")
-        self.assertEqual(update_run.read_installed_version(REPO), "2.14.3")
+        self.assertEqual(launcher.config_version(REPO), "2.15.0")
+        self.assertEqual(update_run.read_installed_version(REPO), "2.15.0")
 
     def test_version_otro_arbol(self):
         with tempfile.TemporaryDirectory() as d:

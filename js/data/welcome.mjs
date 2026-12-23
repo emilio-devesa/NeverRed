@@ -1,6 +1,7 @@
 /* NeverRed — asistente de bienvenida (usuario nuevo sin asientos). */
 import { MAX_AMOUNT, TOO_BIG } from '../core/document.mjs';
 import { NR } from '../core/nr.mjs';
+import { t } from '../i18n/i18n.mjs';
 
 /** Líneas del asiento de apertura, siempre cuadradas. Si las deudas superan al
  *  dinero, la diferencia va al debe de «Capital inicial» (D-30). */
@@ -46,12 +47,12 @@ export function createWelcome(ctx) {
         capital: findAccByName('capital') || firstOf('Patrimonio'),
       });
       const problem = lines.some(l => !l.accountId)
-        ? 'falta una cuenta de activo, pasivo o patrimonio'
-        : (lines.some(l => Math.max(l.debit, l.credit) > MAX_AMOUNT) ? 'tiene ' + TOO_BIG : '');
+        ? t('falta una cuenta de activo, pasivo o patrimonio')
+        : (lines.some(l => Math.max(l.debit, l.credit) > MAX_AMOUNT) ? t('tiene {what}', { what: t(TOO_BIG) }) : '');
       if (!ctx.isDemo) ctx.track('hito_bienvenida_completada');
-      if (lines.length >= 2 && !problem) ctx.state.entries.push({ id: ctx.uid(), n: ctx.state.seq++, date: ctx.todayISO(), desc: 'Asiento de apertura', lines });
+      if (lines.length >= 2 && !problem) ctx.state.entries.push({ id: ctx.uid(), n: ctx.state.seq++, date: ctx.todayISO(), desc: t('Asiento de apertura'), lines });
       ctx.save(); ctx.closeModal(welcomeModal); ctx.renderAll();
-      if (problem) ctx.showAlert(`No se ha creado el asiento de apertura: ${problem}. Añádelo a mano desde el diario.`, 'Asiento de apertura');
+      if (problem) ctx.showAlert(t('No se ha creado el asiento de apertura: {problem}. Añádelo a mano desde el diario.', { problem: t(problem) }), t('Asiento de apertura'));
     });
   }
 

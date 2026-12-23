@@ -4,12 +4,13 @@ import { EXPENSE_COLOR, INCOME_COLOR } from '../core/constants.mjs';
 import { applyDynamicStyles, chartWidth, niceTicks, prepareCanvas, themeColor } from '../core/util.mjs';
 import { fmtPct, fmtTick } from '../core/format.mjs';
 import { hbarsHTML, topRows } from '../ui/charts.mjs';
+import { t } from '../i18n/i18n.mjs';
 
 const monthName = ym => NR.MESES[Number(ym.slice(5, 7)) - 1];
 
 /** «hasta el día 23», o «entero» si ese día ya cierra el mes comparado. */
 function upToText(ym, day) {
-  return day >= Number(NR.monthEnd(ym).slice(8, 10)) ? 'entero' : `hasta el día ${day}`;
+  return day >= Number(NR.monthEnd(ym).slice(8, 10)) ? t('entero') : t('hasta el día {day}', { day });
 }
 
 export function createDashboardView(ctx) {
@@ -68,15 +69,15 @@ export function createDashboardView(ctx) {
       g.fillStyle = INCOME_COLOR; g.fillRect(x - bw - 2, padT + plotH - hi, bw, hi);
       g.fillStyle = EXPENSE_COLOR; g.fillRect(x + 2, padT + plotH - he, bw, he);
       g.fillStyle = ink; g.textAlign = 'center';
-      g.fillText(NR.monthLabel(months[i]).slice(0, 3).toLowerCase(), x, H - 6);
+      g.fillText(NR.monthShort(months[i]).toLowerCase(), x, H - 6);
     });
     g.fillStyle = ink; g.textAlign = 'left';
     g.fillStyle = INCOME_COLOR; g.fillRect(padL, 8, 10, 10);
-    g.fillStyle = ink; g.fillText('Ingresos', padL + 14, 17);
+    g.fillStyle = ink; g.fillText(t('Ingresos'), padL + 14, 17);
     g.fillStyle = EXPENSE_COLOR; g.fillRect(padL + 87, 8, 10, 10);
-    g.fillStyle = ink; g.fillText('Gastos', padL + 101, 17);
+    g.fillStyle = ink; g.fillText(t('Gastos'), padL + 101, 17);
     document.getElementById('chartFlowData').innerHTML =
-      `<table class="table" aria-label="Ingresos y gastos de los últimos 6 meses"><thead><tr><th scope="col">Mes</th><th scope="col" class="num">Ingresos</th><th scope="col" class="num">Gastos</th></tr></thead><tbody>` +
+      `<table class="table" aria-label="${t('Ingresos y gastos de los últimos 6 meses')}"><thead><tr><th scope="col">${t('Mes')}</th><th scope="col" class="num">${t('Ingresos')}</th><th scope="col" class="num">${t('Gastos')}</th></tr></thead><tbody>` +
       data.map(d => `<tr><td>${d.m}</td><td class="num">${ctx.fmt(d.inc)}</td><td class="num">${ctx.fmt(d.exp)}</td></tr>`).join('') +
       `</tbody></table>`;
   }
@@ -91,8 +92,8 @@ export function createDashboardView(ctx) {
     card.hidden = !hits.length;
     document.getElementById('budgetAlerts').innerHTML = hits.map(x =>
       `<div class="alert-row"><span class="dot ${x.level === 'over' ? 'bad' : 'warn'}" aria-hidden="true"></span>
-       <span><strong>${x.level === 'over' ? 'Superado' : 'Cerca del límite'}</strong> · ${ctx.esc(x.a.name)}: ${ctx.fmt(x.s)} de ${ctx.fmt(x.b)}</span>
-       <button class="btn ghost small" data-goto="presupuestos">Ver</button></div>`).join('');
+       <span><strong>${x.level === 'over' ? t('Superado') : t('Cerca del límite')}</strong> · ${ctx.esc(x.a.name)}: ${t('{spent} de {limit}', { spent: ctx.fmt(x.s), limit: ctx.fmt(x.b) })}</span>
+       <button class="btn ghost small" data-goto="presupuestos">${t('Ver')}</button></div>`).join('');
   }
 
   /** B1: en qué se va el dinero este mes, de más a menos, con la media de los
@@ -105,20 +106,20 @@ export function createDashboardView(ctx) {
     const box = document.getElementById('spendBox');
     const now = NR.monthlySpend(ctx.state.accounts, ctx.state.entries, ym);
     const prev = [1, 2, 3].map(k => NR.monthlySpend(ctx.state.accounts, ctx.state.entries, NR.addMonths(ym, -k), day));
-    const avgText = day >= 28 ? 'la media de los tres meses anteriores' : `la media de los tres meses anteriores hasta el día ${day}`;
+    const avgText = day >= 28 ? t('la media de los tres meses anteriores') : t('la media de los tres meses anteriores hasta el día {day}', { day });
     const rows = ctx.state.accounts.filter(a => a.type === 'Gasto' && (now[a.id] || prev.some(p => p[a.id])))
       .map(a => ({ name: a.name, value: now[a.id] || 0,
         avg: NR.fromCents(Math.round(prev.reduce((s, p) => s + NR.toCents(p[a.id] || 0), 0) / 3)) }))
       .filter(r => r.value > 0)
       .sort((a, b) => b.value - a.value);
-    if (!rows.length) { box.innerHTML = '<p class="muted">Aún no hay gastos este mes.</p>'; return; }
+    if (!rows.length) { box.innerHTML = `<p class="muted">${t('Aún no hay gastos este mes.')}</p>`; return; }
     const total = NR.fromCents(rows.reduce((s, r) => s + NR.toCents(r.value), 0));
-    const shown = topRows(rows, 6, 'Otros');
+    const shown = topRows(rows, 6, t('Otros'));
     const hasAvg = shown.some(r => r.avg > 0);
-    box.innerHTML = `<div role="img" aria-label="${ctx.esc(`Gasto de ${monthName(ym)} por categoría: ` + shown.map(r => `${r.name} ${ctx.fmt(r.value)}`).join(', '))}">` +
+    box.innerHTML = `<div role="img" aria-label="${ctx.esc(t('Gasto de {month} por categoría: {list}', { month: monthName(ym), list: shown.map(r => `${r.name} ${ctx.fmt(r.value)}`).join(', ') }))}">` +
       hbarsHTML(shown, { esc: ctx.esc, fmt: ctx.fmt, total, avgLabel: avgText.charAt(0).toUpperCase() + avgText.slice(1) }) + '</div>' +
-      `<p class="muted small">Total: ${ctx.fmt(total)}.${hasAvg ? ` La raya vertical es ${avgText}.` : ''}</p>` +
-      `<details class="small muted"><summary>Ver datos en tabla</summary><table class="table" aria-label="Gasto del mes por categoría"><thead><tr><th scope="col">Categoría</th><th scope="col" class="num">Este mes</th><th scope="col" class="num">${day >= 28 ? 'Media 3 meses' : `Media 3 meses (hasta el día ${day})`}</th></tr></thead><tbody>` +
+      `<p class="muted small">${ctx.esc(t('Total: {total}.', { total: ctx.fmt(total) }))}${hasAvg ? ' ' + ctx.esc(t('La raya vertical es {what}.', { what: avgText })) : ''}</p>` +
+      `<details class="small muted"><summary>${t('Ver datos en tabla')}</summary><table class="table" aria-label="${t('Gasto del mes por categoría')}"><thead><tr><th scope="col">${t('Categoría')}</th><th scope="col" class="num">${t('Este mes')}</th><th scope="col" class="num">${day >= 28 ? t('Media 3 meses') : t('Media 3 meses (hasta el día {day})', { day })}</th></tr></thead><tbody>` +
       rows.map(r => `<tr><td>${ctx.esc(r.name)}</td><td class="num">${ctx.fmtNum(r.value)}</td><td class="num">${ctx.fmtNum(r.avg)}</td></tr>`).join('') +
       `</tbody></table></details>`;
     applyDynamicStyles(box);
@@ -127,12 +128,12 @@ export function createDashboardView(ctx) {
   /** A2: una fila por asiento; al pulsarla se abre para editar. */
   function recentRow(e) {
     const { d } = ctx.entryTotal(e);
-    return `<button class="recent-row" type="button" data-edit="${ctx.esc(e.id)}" aria-label="${ctx.esc(`Editar asiento del ${NR.fmtDateES(e.date)}: ${e.desc}, ${ctx.fmt(d)}`)}">` +
+    return `<button class="recent-row" type="button" data-edit="${ctx.esc(e.id)}" aria-label="${ctx.esc(t('Editar asiento del {date}: {desc}, {amount}', { date: NR.fmtDateES(e.date), desc: e.desc, amount: ctx.fmt(d) }))}">` +
       `<time>${ctx.esc(NR.fmtDateES(e.date))}</time><span class="recent-desc">${ctx.esc(e.desc)}</span><span class="amount">${ctx.fmt(d)}</span></button>`;
   }
 
   function render() {
-    document.getElementById('userName').textContent = ctx.state.user.name || 'contable';
+    document.getElementById('userName').textContent = ctx.state.user.name || t('contable');
     const tt = ctx.typeTotals();
     const net = ctx.round2(tt.Activo - tt.Pasivo);
     const today = ctx.todayISO();
@@ -143,27 +144,28 @@ export function createDashboardView(ctx) {
     const pm = NR.addMonths(m, -1), pmName = monthName(pm);
     const pEnd = NR.monthEnd(pm);
     const bt = NR.typeTotals(ctx.state.accounts, ctx.state.entries.filter(e => (e.date || '') <= pEnd));
-    const since = ['más que a fin de ' + pmName, 'menos que a fin de ' + pmName, 'igual que a fin de ' + pmName];
+    const since = [t('más que a fin de {month}', { month: pmName }), t('menos que a fin de {month}', { month: pmName }), t('igual que a fin de {month}', { month: pmName })];
     setDelta('kpiNetDelta', net, ctx.round2(bt.Activo - bt.Pasivo), since);
     setDelta('kpiAssetsDelta', tt.Activo, bt.Activo, since);
     setDelta('kpiLiabDelta', tt.Pasivo, bt.Pasivo, since);
     // Un mes a medias contra el anterior a la misma altura, no contra entero.
     const upTo = upToText(pm, day);
     setDelta('kpiResultDelta', res, NR.monthFlow(ctx.state.accounts, ctx.state.entries, pm, day).result,
-      [`más que en ${pmName} ${upTo}`, `menos que en ${pmName} ${upTo}`, `igual que en ${pmName} ${upTo}`]);
+      [t('más que en {month} {upTo}', { month: pmName, upTo }), t('menos que en {month} {upTo}', { month: pmName, upTo }), t('igual que en {month} {upTo}', { month: pmName, upTo })]);
     const rate = NR.savingsRate(inc, exp);
     document.getElementById('savingsRate').textContent = rate === null
-      ? `Tasa de ahorro de ${monthName(m)}: sin ingresos todavía, no se calcula.`
-      : `Tasa de ahorro de ${monthName(m)}: ${fmtPct(rate)} de los ingresos${rate < 0 ? ' (gastas más de lo que ingresas)' : ''}.`;
+      ? t('Tasa de ahorro de {month}: sin ingresos todavía, no se calcula.', { month: monthName(m) })
+      : (rate < 0 ? t('Tasa de ahorro de {month}: {pct} de los ingresos (gastas más de lo que ingresas).', { month: monthName(m), pct: fmtPct(rate) })
+        : t('Tasa de ahorro de {month}: {pct} de los ingresos.', { month: monthName(m), pct: fmtPct(rate) }));
     const ok = ctx.isBooksBalanced();
     const badge = document.getElementById('balanceBadge');
-    badge.textContent = ok ? '✓ Cuadrado' : '✗ Descuadre';
+    badge.textContent = ok ? t('✓ Cuadrado') : t('✗ Descuadre');
     badge.className = 'badge ' + (ok ? 'ok' : 'bad');
     document.getElementById('equationStatus').textContent =
-      `${ctx.fmt(tt.Activo)} = ${ctx.fmt(tt.Pasivo)} + ${ctx.fmt(tt.Patrimonio)} + (${ctx.fmt(tt.Ingreso)} − ${ctx.fmt(tt.Gasto)})` + (ok ? '  ✓ todo cuadra' : '  ✗ revisa tus asientos');
+      `${ctx.fmt(tt.Activo)} = ${ctx.fmt(tt.Pasivo)} + ${ctx.fmt(tt.Patrimonio)} + (${ctx.fmt(tt.Ingreso)} − ${ctx.fmt(tt.Gasto)})` + (ok ? t('  ✓ todo cuadra') : t('  ✗ revisa tus asientos'));
     const rec = [...ctx.state.entries].sort((a, b) => NR.compareEntries(b, a)).slice(0, 5);
     document.getElementById('recentList').innerHTML = rec.length ? rec.map(recentRow).join('')
-      : '<p class="muted">Aún no hay asientos. Crea el primero con “+ Nuevo asiento”.</p>';
+      : `<p class="muted">${t('Aún no hay asientos. Crea el primero con “+ Nuevo asiento”.')}</p>`;
     drawChart();
     renderSpend();
     renderBudgetAlerts();

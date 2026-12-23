@@ -275,6 +275,10 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   Herramientas. El menú con tu nombre reúne la cuenta (nombre, contraseña,
   sesiones, telemetría), los datos (exportar, importar, historial), aparte y en
   rojo lo que borra datos, y Salir.
+- **Idiomas** (2.15.0): español, galego, inglés, portugués, alemán, francés,
+  italiano, japonés, chino y ruso, en la app, los textos legales y los correos.
+  Por defecto el del navegador; la cuenta recuerda el que elijas. Tus datos no
+  se traducen.
 - **Asistente de inicio**: crea tu asiento de apertura (efectivo + banco − deudas = capital inicial).
 - **Libro diario**: asientos con N líneas, validación `Debe = Haber`, edición, borrado, filtros y búsqueda (paginado de 50 en 50).
 - **Libro mayor**: movimientos y saldo acumulado por cuenta, con naturaleza deudora/acreedora; abre la cuenta con más movimientos y muestra la evolución del saldo de activos y pasivos.
@@ -373,6 +377,7 @@ js/views/                 — inicio, diario, mayor, cuentas, informes y herrami
 js/data/                  — CSV, historial, copias de seguridad y bienvenida
 js/ui/                    — modales y foco, navegación, gráficos, sesiones y contraseña
 js/auth.mjs               — acceso, usuarios conocidos y ciclo de sesión
+js/i18n/                  — idiomas: t()/tn(), traducción del HTML y una tabla JSON por idioma
 lib/contabilidad.js       — lógica contable pura (navegador y tests node)
 lib/served.js             — marca la carcasa servida por HTTP (aviso de file://)
 lib/theme.js              — tema claro u oscuro: el del sistema o el elegido
@@ -382,7 +387,8 @@ backend/server.py         — arranque, conexiones, sesión y tabla de rutas (so
 backend/routes_*.py       — rutas de cuenta, datos e historial, mercado y telemetría
 backend/ratelimit.py      — límites de intentos por IP, por cuenta y del latido
 backend/auditlog.py       — registro de auditoría
-backend/mail.py           — correo de recuperación de contraseña
+backend/mail.py           — correos de la cuenta (recuperación, confirmación, inactividad)
+backend/mail_i18n.py      — textos de esos correos en cada idioma
 backend/demo.py           — usuario y datos de la demo de la pantalla de acceso
 backend/healthcheck.py    — comprobación de salud de la imagen Docker
 backend/config.py         — rutas, versión y configuración compartida
@@ -413,7 +419,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/api/register` | `{name, email, password}` → `201 {token, user}` (409 si el correo existe). Con `NEVERRED_VERIFY_EMAIL=1`, siempre `202 {pending: true}` y sin sesión: el enlace llega por correo; además exige `terms` con la versión de `/api/health` (400 con `code: "terms"` si falta) |
+| POST | `/api/register` | `{name, email, password}` (y `lang` opcional desde la 2.15.0) → `201 {token, user}` (409 si el correo existe). Con `NEVERRED_VERIFY_EMAIL=1`, siempre `202 {pending: true}` y sin sesión: el enlace llega por correo; además exige `terms` con la versión de `/api/health` (400 con `code: "terms"` si falta) |
 | POST | `/api/terms` | `{version}` acepta las condiciones vigentes; se piden cuando `user.terms_required` trae su versión (409 si ya no es la vigente) |
 | POST | `/api/verify` | `{token}` del enlace de confirmación → `200 {token, user}` y abre sesión |
 | POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 si falla; 403 con `code: "unverified"` si falta confirmar el correo, y se reenvía el enlace) |
@@ -424,6 +430,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión; se borra a las 4 h. `503` si hay demasiadas a la vez |
 | DELETE | `/api/account` | Elimina el usuario y todos sus datos |
 | GET | `/api/me` | Usuario de la sesión actual + `last_export` (última copia) |
+| PUT | `/api/me` | `{name}` cambia el nombre de la cuenta; `{lang}` (2.15.0), el idioma de la app y de los correos (`es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` o `ru`; 400 con otro) |
 | POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
 | GET | `/api/sessions` | Sesiones propias (sin exponer tokens) |
 | POST | `/api/sessions/rotate` | Cierra todas las sesiones salvo la actual |
@@ -591,8 +598,13 @@ Desde la 2.13.0, también, siempre como recuentos:
 - cuántas cuentas abren la app cada día en la instalación;
 - el tamaño aproximado del libro: hasta 100, hasta 1000 o más asientos.
 
+Desde la 2.15.0, además, el idioma de la interfaz (como mucho una vez al día
+por cuenta) y el país aproximado, que el relay del receptor deduce de la
+dirección IP de cada envío sin guardarla ni registrarla. En una instalación de
+servidor o Docker ese país es el del servidor, no el de quien la usa.
+
 Nunca importes, textos, nombres, correos, mensajes de error ni ningún otro
-dato contable. Quien había aceptado con la 2.12.0 o antes vuelve a ver la
+dato contable. Quien había aceptado con la 2.14.3 o antes vuelve a ver la
 pregunta: hasta que responda, no se registra nada.
 
 **A quién se envía:** los datos se guardan primero en tu propio servidor, con

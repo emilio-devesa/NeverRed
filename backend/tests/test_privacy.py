@@ -209,11 +209,14 @@ class PaginasLegalesTest(Base):
             csp = res.headers["Content-Security-Policy"]
             self.assertIn("script-src 'self'", csp)
             self.assertNotIn("unsafe-inline", csp)
-            # Solo el tema claro u oscuro (lib/theme.js); nada en línea.
+            # Solo el tema claro u oscuro (lib/theme.js) y el idioma
+            # (js/i18n/legal.mjs, 2.15.0), de este origen; nada en línea.
             scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", body, re.S)
             self.assertEqual(re.findall(r"<script\b[^>]*>", body),
-                             ['<script src="lib/theme.js">'], "solo lib/theme.js")
-            self.assertEqual(scripts, [""], "sin JS en línea")
+                             ['<script src="lib/theme.js">',
+                              '<script type="module" src="js/i18n/legal.mjs">'],
+                             "solo lib/theme.js y js/i18n/legal.mjs")
+            self.assertEqual(scripts, ["", ""], "sin JS en línea")
             self.assertNotIn("style=", body, "la CSP no admite estilos en línea")
 
 

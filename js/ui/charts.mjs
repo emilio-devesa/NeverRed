@@ -7,11 +7,12 @@
 import { fmtTick } from '../core/format.mjs';
 import { NR } from '../core/nr.mjs';
 import { niceTicks } from '../core/util.mjs';
+import { currentLocale, t } from '../i18n/i18n.mjs';
 
 const pct1 = x => Math.round(x * 10) / 10;
 
 /** Agrupa en «Otros» lo que pasa de `max` filas, ya ordenadas de mayor a menor. */
-export function topRows(rows, max, otherLabel = 'Otros') {
+export function topRows(rows, max, otherLabel = t('Otros')) {
   if (rows.length <= max) return rows;
   const rest = rows.slice(max - 1);
   return [...rows.slice(0, max - 1), {
@@ -87,9 +88,11 @@ export function heatmapSVG(spend, { end, weeks, width, esc, fmt, dateLabel, colo
   const first = mondayOf(end) - (weeks - 1) * 7 * 86400000;
   const level = heatLevels(Object.values(spend));
   const OPACITY = [0, 0.28, 0.5, 0.75, 1];
-  let s = `<svg class="heatmap" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gasto de cada día en las últimas ${weeks} semanas">`;
-  ['L', '', 'X', '', 'V', '', 'D'].forEach((t, r) => {
-    if (t) s += `<text x="0" y="${top + r * cell + cell - 3}" font-size="9" fill="var(--muted)">${t}</text>`;
+  let s = `<svg class="heatmap" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(t('Gasto de cada día en las últimas {n} semanas', { n: weeks }))}">`;
+  // Iniciales de lunes, miércoles, viernes y domingo en el idioma de la interfaz.
+  const wd = new Intl.DateTimeFormat(currentLocale(), { weekday: 'narrow', timeZone: 'UTC' });
+  [0, 2, 4, 6].forEach(r => {
+    s += `<text x="0" y="${top + r * cell + cell - 3}" font-size="9" fill="var(--muted)">${esc(wd.format(new Date(Date.UTC(2024, 0, 1 + r))))}</text>`;
   });
   // Rótulo en la primera semana que empieza en un mes nuevo; nunca dos a
   // menos de tres semanas (no caben) ni pegado al borde derecho.
@@ -110,7 +113,7 @@ export function heatmapSVG(spend, { end, weeks, width, esc, fmt, dateLabel, colo
       const v = spend[iso] || 0, lv = level(v);
       const x = labelW + w * cell, y = top + r * cell;
       const fill = lv ? `fill="${color}" fill-opacity="${OPACITY[lv]}"` : 'fill="var(--panel2)"';
-      s += `<rect class="day" data-d="${iso}" x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="2" ${fill} stroke="var(--line)" stroke-width=".5"><title>${esc(dateLabel(iso))} · ${esc(v ? fmt(v) : 'sin gasto')}</title></rect>`;
+      s += `<rect class="day" data-d="${iso}" x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="2" ${fill} stroke="var(--line)" stroke-width=".5"><title>${esc(dateLabel(iso))} · ${esc(v ? fmt(v) : t('sin gasto'))}</title></rect>`;
     }
   }
   return { svg: s + '</svg>', opacity: OPACITY };

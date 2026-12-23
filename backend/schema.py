@@ -11,7 +11,9 @@ from config import DB_PATH
 # a quien aceptó uno anterior: solo si cambia qué se envía, a quién o cómo.
 # 2 (2.13.0): se añaden errores, tiempos, modo, versión principal del sistema y
 # tamaño del libro por tramos.
-CONSENT_NOTICE = 2
+# 3 (2.15.0): se añaden el idioma de la interfaz y el país aproximado, que el
+# receptor deduce de la dirección IP de la petición sin guardarla.
+CONSENT_NOTICE = 3
 
 # Tablas con datos de un usuario (columna user_id). Borrar una cuenta y
 # restablecer la demo las recorren desde aquí, para que una tabla nueva no se
@@ -293,6 +295,11 @@ def init_db():
         if col not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
             con.execute("ALTER TABLE users ADD COLUMN %s %s" % (col, ddl))
             con.commit()
+    # Migración (2.15.0): idioma de la cuenta. Vacío = sin elegir: la
+    # interfaz usa el del navegador y los correos salen en español.
+    if "lang" not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
+        con.execute("ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT ''")
+        con.commit()
     # Sin actividad conocida (cuentas anteriores a 2.14.0, o una migración
     # interrumpida) cuenta desde ahora: nadie recibe el aviso de inactividad
     # por haber actualizado. Las cuentas sin confirmar tienen su propia limpieza.

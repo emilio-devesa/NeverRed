@@ -4,10 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Política de privacidad — NeverRed</title>
-  <link rel="stylesheet" href="styles.css?v=2026-12-23.2" />
+  <link rel="stylesheet" href="styles.css?v=2026-12-23.3" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <meta name="theme-color" content="#0e1116" />
   <script src="lib/theme.js"></script>
+  <script type="module" src="js/i18n/legal.mjs"></script>
 </head>
 <body>
   <!-- Borrador (S-49): revísalo con un profesional antes de abrir el servicio
@@ -33,7 +34,8 @@
       <li><strong>Tu cuenta:</strong> el nombre que elijas, tu correo electrónico, tu
         contraseña (solo como huella cifrada con PBKDF2; nadie puede leerla), la fecha de
         alta, si has confirmado el correo, qué versión de estas condiciones aceptaste y
-        cuándo, y la fecha de tu último acceso.</li>
+        cuándo, la fecha de tu último acceso y el idioma que elijas para la aplicación y
+        los correos.</li>
       <li><strong>Tu contabilidad:</strong> cuentas, asientos, importes, descripciones,
         presupuestos y demás datos que escribas o importes, y hasta 20 versiones anteriores
         para que puedas recuperarlas.</li>
@@ -45,7 +47,9 @@
       <li><strong>Mercado (opcional):</strong> los símbolos que sigues y, si la escribes, tu
         clave de Alpha Vantage, guardada cifrada.</li>
       <li><strong>Telemetría (opcional):</strong> solo si das tu permiso, datos de uso sin
-        importes, textos, nombres ni correos, como se detalla al pedírtelo.</li>
+        importes, textos, nombres ni correos, como se detalla al pedírtelo. Incluyen el
+        idioma de la aplicación y el país aproximado desde el que se envían, que el receptor
+        deduce de la dirección IP de cada envío sin guardar la dirección.</li>
       <li><strong>Dirección IP:</strong> se usa en memoria para limitar intentos abusivos
         (por ejemplo, de acceso o de registro) y no se guarda en la base de datos. El
         servidor web que da acceso al servicio puede registrarla
@@ -66,7 +70,7 @@
       <li><strong>Seguridad</strong> (limitar intentos, registro de seguridad, copias de
         seguridad): interés legítimo en proteger el servicio y tus datos (art. 6.1.f).</li>
       <li><strong>Telemetría:</strong> tu consentimiento (art. 6.1.a), que puedes retirar en
-        cualquier momento desde «Telemetría», en el pie de la aplicación.</li>
+        cualquier momento desde «Telemetría», en el menú de tu cuenta.</li>
     </ul>
     <p>No tomamos decisiones automatizadas sobre ti ni elaboramos perfiles, y no vendemos ni
       cedemos tus datos.</p>
@@ -119,6 +123,10 @@
     <h2>8. Cambios</h2>
     <p>Si cambiamos algo importante de esta política, te pediremos que la aceptes de nuevo
       al entrar.</p>
+
+    <h2>9. Idioma</h2>
+    <p>Esta política se ofrece en varios idiomas. Las traducciones son una ayuda: si hay
+      alguna diferencia entre ellas, vale el texto en español.</p>
   </main>
 </body>
 </html>

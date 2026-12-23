@@ -2,10 +2,11 @@
 import { NR } from '../core/nr.mjs';
 import { STORAGE_KEY } from '../core/constants.mjs';
 import { payloadOf, repairDocument, validateDocument } from '../core/document.mjs';
+import { t, tn } from '../i18n/i18n.mjs';
 
-const CONFLICT_HELP = 'Hay dos copias distintas de tus datos. Elige cuál conservar en el aviso de la parte superior y repite la importación si hace falta.';
-const SESSION_HELP = 'Tu sesión ha caducado y el archivo no se ha importado. Vuelve a entrar e inténtalo de nuevo.';
-const OFFLINE_HELP = 'Sin conexión con el servidor no se puede guardar la copia previa, así que no se ha importado nada. Inténtalo de nuevo cuando vuelva la conexión.';
+const CONFLICT_HELP = () => t('Hay dos copias distintas de tus datos. Elige cuál conservar en el aviso de la parte superior y repite la importación si hace falta.');
+const SESSION_HELP = () => t('Tu sesión ha caducado y el archivo no se ha importado. Vuelve a entrar e inténtalo de nuevo.');
+const OFFLINE_HELP = () => t('Sin conexión con el servidor no se puede guardar la copia previa, así que no se ha importado nada. Inténtalo de nuevo cuando vuelva la conexión.');
 
 /** Celda de texto. Una hoja de cálculo ejecutaría como fórmula lo que empiece
  *  por estos caracteres: el apóstrofo lo deja como texto (S-14). */
@@ -57,8 +58,8 @@ export function createBackup(ctx) {
     const days = lastExport ? Math.floor((Date.now() / 1000 - lastExport) / 86400) : 999;
     if (lastExport === null || days < 30 || !ctx.state.entries.length) { card.hidden = true; return; }
     document.getElementById('backupText').textContent = lastExport
-      ? `Llevas ${days} días sin exportar copia. Tarda 5 segundos.`
-      : 'Aún no has exportado ninguna copia. Tarda 5 segundos.';
+      ? t('Llevas {n} días sin exportar copia. Tarda 5 segundos.', { n: days })
+      : t('Aún no has exportado ninguna copia. Tarda 5 segundos.');
     card.hidden = false;
   }
 
@@ -78,18 +79,18 @@ export function createBackup(ctx) {
   /** Lee el archivo sobre una copia. Lanza un Error con el motivo si no vale. */
   function readImport(text, notes) {
     let data;
-    try { data = JSON.parse(text); } catch { throw new Error('No es un archivo JSON.'); }
+    try { data = JSON.parse(text); } catch { throw new Error(t('No es un archivo JSON.')); }
     if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.entries)) {
-      throw new Error('Faltan las cuentas o los asientos.');
+      throw new Error(t('Faltan las cuentas o los asientos.'));
     }
     const format = data.schema_version;
     if (format !== undefined && (!Number.isInteger(format) || format < 1 || format > 2)) {
-      throw new Error('Versión de formato no soportada.');
+      throw new Error(t('Versión de formato no soportada.'));
     }
     // La versión 2 también existe en céntimos (documento interno): sin la unidad,
     // los importes podrían leerse multiplicados por cien (D-52).
-    if (format === 2 && !data.amount_unit) throw new Error('Falta la unidad de los importes (amount_unit).');
-    if (data.amount_unit && data.amount_unit !== 'decimal') throw new Error('Unidad de importe no soportada.');
+    if (format === 2 && !data.amount_unit) throw new Error(t('Falta la unidad de los importes (amount_unit).'));
+    if (data.amount_unit && data.amount_unit !== 'decimal') throw new Error(t('Unidad de importe no soportada.'));
     const next = repairDocument({
       user: { ...ctx.state.user },
       accounts: data.accounts,
@@ -102,7 +103,7 @@ export function createBackup(ctx) {
     next.user.currency = data.currency || (data.user && data.user.currency) || next.user.currency;
     const problem = validateDocument(payloadOf(next));
     if (problem) throw new Error(problem);
-    if (!canRender(next)) throw new Error('Contiene datos que la aplicación no puede mostrar.');
+    if (!canRender(next)) throw new Error(t('Contiene datos que la aplicación no puede mostrar.'));
     return next;
   }
 
@@ -118,21 +119,21 @@ export function createBackup(ctx) {
     finally { ctx.state = current; ctx.renderAll(); }
   }
 
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const counts = doc => `${plural(doc.accounts.length, 'cuenta', 'cuentas')} y ${plural(doc.entries.length, 'asiento', 'asientos')}`;
+  const accountsText = n => tn(n, '{n} cuenta', '{n} cuentas');
+  const entriesText = n => tn(n, '{n} asiento', '{n} asientos');
+  const counts = doc => t('{a} y {b}', { a: accountsText(doc.accounts.length), b: entriesText(doc.entries.length) });
 
   /** Lo que trae el archivo y lo que se pierde, antes de confirmar (D-51). */
   function importSummary(next, unsaved, notes) {
     const dates = next.entries.map(e => e.date).sort();
     const range = dates.length
-      ? `, del ${NR.fmtDateES(dates[0])} al ${NR.fmtDateES(dates[dates.length - 1])}` : '';
-    return `El archivo contiene:
-• ${plural(next.accounts.length, 'cuenta', 'cuentas')}
-• ${plural(next.entries.length, 'asiento', 'asientos')}${range}
-• Divisa: ${next.user.currency}${notes.length ? '\n\nAl leerlo se han corregido datos incompletos:\n• ' + notes.join('\n• ') : ''}
-
-Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardará una copia de lo que hay en el servidor, que podrás restaurar desde el historial.` +
-      (unsaved ? '\n\n⚠︎ Tienes cambios que no se han guardado en el servidor: se perderán y esa copia no los incluye.' : '');
+      ? t(', del {from} al {to}', { from: NR.fmtDateES(dates[0]), to: NR.fmtDateES(dates[dates.length - 1]) }) : '';
+    return t('El archivo contiene:') + '\n• ' + accountsText(next.accounts.length) +
+      '\n• ' + entriesText(next.entries.length) + range +
+      '\n• ' + t('Divisa: {currency}', { currency: next.user.currency }) +
+      (notes.length ? '\n\n' + t('Al leerlo se han corregido datos incompletos:') + '\n• ' + notes.map(x => t(x)).join('\n• ') : '') +
+      '\n\n' + t('Sustituirá toda tu contabilidad actual ({counts}). Antes se guardará una copia de lo que hay en el servidor, que podrás restaurar desde el historial.', { counts: counts(ctx.state) }) +
+      (unsaved ? t('\n\n⚠︎ Tienes cambios que no se han guardado en el servidor: se perderán y esa copia no los incluye.') : '');
   }
 
   /** Guarda en el historial el estado del servidor (RC-19). Devuelve null si la
@@ -151,30 +152,30 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
     }
   }
 
-  const snapshotHelp = failure => ({ session: SESSION_HELP, offline: OFFLINE_HELP }[failure] ||
-    `El servidor ha fallado al guardar la copia previa (error ${failure}) y no se ha importado nada. Tu archivo puede estar bien: inténtalo de nuevo más tarde.`);
+  const snapshotHelp = failure => ({ session: SESSION_HELP(), offline: OFFLINE_HELP() }[failure] ||
+    t('El servidor ha fallado al guardar la copia previa (error {code}) y no se ha importado nada. Tu archivo puede estar bien: inténtalo de nuevo más tarde.', { code: failure }));
 
   /** Importa sin tocar los datos actuales hasta saber que el archivo vale, que
    *  hay una copia previa y que el servidor lo acepta (D-38, D-51). Cada fallo
    *  dice su causa: solo se culpa al archivo si el problema está en él (D-53). */
   async function importJson(text) {
-    const tell = message => ctx.showAlert(message, 'Importar');
+    const tell = message => ctx.showAlert(message, t('Importar'));
     const notes = [];
     let next;
     try { next = readImport(text, notes); }
     catch (e) {
       ctx.track('import_rechazado');
-      await tell('Archivo no válido. ' + e.message + '\n\nTus datos no han cambiado.');
+      await tell(t('Archivo no válido. ') + e.message + t('\n\nTus datos no han cambiado.'));
       return;
     }
     const user = ctx.currentUser;
-    if (ctx.sync.conflict) { await tell(CONFLICT_HELP); return; }
-    if (ctx.sync.offline) { await tell(OFFLINE_HELP); return; }
+    if (ctx.sync.conflict) { await tell(CONFLICT_HELP()); return; }
+    if (ctx.sync.offline) { await tell(OFFLINE_HELP()); return; }
     const saved = await ctx.sync.flush();
     // Una sesión caducada ya ha cerrado la contabilidad: no hay nada que tocar.
     if (!user || ctx.currentUser !== user) return;
     if (!await ctx.showConfirm(importSummary(next, !saved, notes), {
-      title: 'Importar', ok: saved ? 'Sustituir mis datos' : 'Sustituir y perder los cambios',
+      title: t('Importar'), ok: saved ? t('Sustituir mis datos') : t('Sustituir y perder los cambios'),
     })) return;
     if (ctx.currentUser !== user) return;
     const failure = await takeSnapshot();
@@ -182,25 +183,25 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
     if (ctx.currentUser !== user) return;
     const res = await ctx.sync.replace(payloadOf(next));
     // Tras un 401 no hay usuario: no se repone ni se pinta nada (S-18).
-    if (ctx.currentUser !== user) { await tell(SESSION_HELP); return; }
+    if (ctx.currentUser !== user) { await tell(SESSION_HELP()); return; }
     if (res.kind === 'rejected') {
       ctx.track('import_rechazado');
-      await tell('El servidor no ha aceptado la copia: ' + (res.error || `error ${res.status}`) + '\n\nTus datos no han cambiado.');
+      await tell(t('El servidor no ha aceptado la copia: ') + (res.error || `error ${res.status}`) + t('\n\nTus datos no han cambiado.'));
       return;
     }
-    if (res.kind === 'conflict') { await tell(CONFLICT_HELP); return; }
+    if (res.kind === 'conflict') { await tell(CONFLICT_HELP()); return; }
     ctx.state = next;
     if (res.kind === 'ok') {
       ctx.store.persist();
       ctx.sync.markSynced();
       ctx.renderAll();
-      await tell('Datos importados correctamente.');
+      await tell(t('Datos importados correctamente.'));
     } else {
       // El dato está a salvo en este navegador, pero no consta que se haya
       // subido. No se puede afirmar que ya está sincronizado.
       ctx.save(); ctx.renderAll();
-      await tell((res.status ? `El servidor ha fallado (error ${res.status}). ` : 'Sin conexión con el servidor. ') +
-        'Los datos del archivo están guardados solo en este navegador y se subirán cuando el servidor responda.');
+      await tell((res.status ? t('El servidor ha fallado (error {code}).', { code: res.status }) : t('Sin conexión con el servidor.')) + ' ' +
+        t('Los datos del archivo están guardados solo en este navegador y se subirán cuando el servidor responda.'));
     }
     ctx.track('import_json', { n_asientos: next.entries.length });
   }
@@ -215,7 +216,7 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
       const f = ev.target.files[0]; if (!f) return;
       const r = new FileReader();
       r.onload = () => importJson(r.result);
-      r.onerror = () => ctx.showAlert('No se ha podido leer el archivo. Tus datos no han cambiado.', 'Importar');
+      r.onerror = () => ctx.showAlert(t('No se ha podido leer el archivo. Tus datos no han cambiado.'), t('Importar'));
       r.readAsText(f); ev.target.value = '';
     });
     document.getElementById('btnCsvTrial').addEventListener('click', () => {
@@ -227,10 +228,10 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
       ctx.track('informe_exportado_csv');
     });
     document.getElementById('btnWipe').addEventListener('click', async () => {
-      if (!await ctx.showConfirm('¿Borrar TODOS los datos de NeverRed? El historial de versiones se vaciará y solo quedará una copia de lo que borras, que podrás restaurar desde «Historial de versiones».', { title: 'Borrar todo', ok: 'Borrar todo' })) return;
+      if (!await ctx.showConfirm(t('¿Borrar TODOS los datos de NeverRed? El historial de versiones se vaciará y solo quedará una copia de lo que borras, que podrás restaurar desde «Historial de versiones».'), { title: t('Borrar todo'), ok: t('Borrar todo') })) return;
       // D-85: como al eliminar la cuenta, se pide la contraseña.
-      const current = await ctx.showPrompt('Escribe tu contraseña actual para confirmar el borrado:',
-        { title: 'Borrar todo', ok: 'Borrar todo', okClass: 'btn danger' });
+      const current = await ctx.showPrompt(t('Escribe tu contraseña actual para confirmar el borrado:'),
+        { title: t('Borrar todo'), ok: t('Borrar todo'), okClass: 'btn danger' });
       if (current === null) return;
       // RC-18: datos y snapshots se borran juntos en el servidor; sin
       // conexión no se borra nada (no queda una purga pendiente ni copias
@@ -246,8 +247,8 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
           resumeSaving();
-          await ctx.showAlert(res.status === 403 ? 'No se ha borrado nada: la contraseña no es correcta.'
-            : (body.error || 'No se pudo borrar: inténtalo de nuevo.'), 'Borrar todo');
+          await ctx.showAlert(res.status === 403 ? t('No se ha borrado nada: la contraseña no es correcta.')
+            : (t(body.error) || t('No se pudo borrar: inténtalo de nuevo.')), t('Borrar todo'));
           return;
         }
         ctx.sync.etag = body.etag || null;
@@ -257,10 +258,10 @@ Sustituirá toda tu contabilidad actual (${counts(ctx.state)}). Antes se guardar
         try { localStorage.removeItem(STORAGE_KEY); } catch {}
         ctx.state = ctx.store.freshState('');
         ctx.save(); ctx.renderAll();
-        await ctx.showAlert('Datos borrados. Se empieza de cero con el plan de cuentas base. Si te arrepientes, restaura la copia «Antes de borrar todo» desde «Historial de versiones».', 'Borrar todo');
+        await ctx.showAlert(t('Datos borrados. Se empieza de cero con el plan de cuentas base. Si te arrepientes, restaura la copia «Antes de borrar todo» desde «Historial de versiones».'), t('Borrar todo'));
       } catch {
         resumeSaving();
-        await ctx.showAlert('Sin conexión con el servidor: no se ha borrado nada. Inténtalo de nuevo cuando vuelva la conexión.', 'Borrar todo');
+        await ctx.showAlert(t('Sin conexión con el servidor: no se ha borrado nada. Inténtalo de nuevo cuando vuelva la conexión.'), t('Borrar todo'));
       }
     });
   }

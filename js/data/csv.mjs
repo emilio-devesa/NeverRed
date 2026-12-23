@@ -5,19 +5,20 @@
 import { NR } from '../core/nr.mjs';
 import { MAX_AMOUNT } from '../core/document.mjs';
 import { byCode, isCalendarDate, setFieldError } from '../core/util.mjs';
+import { N_, t, tn } from '../i18n/i18n.mjs';
 
 const REASONS = {
-  columns: 'número de columnas distinto del resto',
-  date: 'fecha que no existe o no se entiende',
-  desc: 'sin descripción',
-  empty: 'sin importe',
-  zero: 'importe de cero',
-  ambiguous: 'importe ambiguo (el separador puede ser de miles o decimal)',
-  decimals: 'importe con más de dos decimales',
-  unreadable: 'importe que no se entiende',
-  big: 'importe por encima del máximo permitido',
-  currency: 'importe en otra divisa',
-  split: 'importe partido por una coma sin comillas',
+  columns: N_('número de columnas distinto del resto'),
+  date: N_('fecha que no existe o no se entiende'),
+  desc: N_('sin descripción'),
+  empty: N_('sin importe'),
+  zero: N_('importe de cero'),
+  ambiguous: N_('importe ambiguo (el separador puede ser de miles o decimal)'),
+  decimals: N_('importe con más de dos decimales'),
+  unreadable: N_('importe que no se entiende'),
+  big: N_('importe por encima del máximo permitido'),
+  currency: N_('importe en otra divisa'),
+  split: N_('importe partido por una coma sin comillas'),
 };
 
 /** Texto del archivo. Muchos bancos exportan en Windows-1252: si no es UTF-8
@@ -168,12 +169,12 @@ function readHeader(cells) {
   };
 }
 
-const SPLIT_HELP = 'El extracto separa cargos y abonos en dos columnas. Hace falta una sola columna de importe, con los pagos en negativo.';
+const SPLIT_HELP = () => t('El extracto separa cargos y abonos en dos columnas. Hace falta una sola columna de importe, con los pagos en negativo.');
 const failed = (error, found = 0) => ({ rows: [], skipped: [], headers: 0, error, found });
 
 function interpret(text, delim, names) {
   const all = splitRows(text, delim);
-  if (!all) return failed('Hay unas comillas sin cerrar y no se sabe dónde acaba cada movimiento. No se ha leído nada.', 1);
+  if (!all) return failed(t('Hay unas comillas sin cerrar y no se sabe dónde acaba cada movimiento. No se ha leído nada.'), 1);
   const isDate = c => !!c && DATE_RE.test(c.text);
   const headAt = all.findIndex(r => readHeader(r.cells));
   const head = headAt >= 0 ? readHeader(all[headAt].cells) : null;
@@ -182,18 +183,18 @@ function interpret(text, delim, names) {
   const cols = { ...head };
   if (cols.date === undefined && data.length) cols.date = data[0].cells.findIndex(isDate);
   const found = data.filter(r => isDate(r.cells[cols.date])).length;
-  if (!found) return failed('No se ha encontrado ningún movimiento: cada fila necesita fecha, descripción e importe.');
+  if (!found) return failed(t('No se ha encontrado ningún movimiento: cada fila necesita fecha, descripción e importe.'));
   const stop = message => failed(message, found);
 
-  if (cols.severalAmounts) return stop('Hay varias columnas de importe y no se sabe cuál usar. Deja solo una.');
-  if (cols.split && cols.amount === undefined) return stop(SPLIT_HELP);
+  if (cols.severalAmounts) return stop(t('Hay varias columnas de importe y no se sabe cuál usar. Deja solo una.'));
+  if (cols.split && cols.amount === undefined) return stop(SPLIT_HELP());
   // Sin cabecera que lo diga: fecha, fecha valor opcional, descripción e importe.
   if (cols.desc === undefined) cols.desc = isDate(data.find(r => isDate(r.cells[cols.date])).cells[cols.date + 1]) ? cols.date + 2 : cols.date + 1;
   if (cols.amount === undefined) {
     cols.amount = cols.desc + 1;
-    if (cols.amount === cols.balance) return stop('No se encuentra la columna del importe: la que hay en su lugar es el saldo.');
+    if (cols.amount === cols.balance) return stop(t('No se encuentra la columna del importe: la que hay en su lugar es el saldo.'));
     if (data.some(r => isDate(r.cells[cols.date]) && !r.cells[cols.amount]?.text && /^\D?[\d.,]+\D*$/.test(r.cells[cols.amount + 1]?.text || ''))) {
-      return stop(SPLIT_HELP);
+      return stop(SPLIT_HELP());
     }
   }
 
@@ -201,7 +202,7 @@ function interpret(text, delim, names) {
   // que parecen válidas tampoco lo son.
   const parts = data.map(r => DATE_RE.exec(r.cells[cols.date]?.text || '')).filter(m => m && m[4]);
   if (parts.some(m => Number(m[6]) > 12 && Number(m[4]) <= 12) && !parts.some(m => Number(m[4]) > 12)) {
-    return stop('Las fechas parecen estar en formato mes/día/año. Cámbialas a día/mes/año o a aaaa-mm-dd.');
+    return stop(t('Las fechas parecen estar en formato mes/día/año. Cámbialas a día/mes/año o a aaaa-mm-dd.'));
   }
 
   // Columnas esperadas: las de la cabecera o las más habituales. En un empate,
@@ -251,7 +252,7 @@ function interpret(text, delim, names) {
  */
 export function parseCsv(text, currency = 'EUR') {
   const clean = String(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n');
-  if (!clean.trim()) return failed('El archivo está vacío.');
+  if (!clean.trim()) return failed(t('El archivo está vacío.'));
   const names = currencyNames(currency);
   // El separador es el que deja más filas con una fecha en su sitio.
   return [';', '\t', ','].map(d => interpret(clean, d, names)).reduce((a, b) => (b.found > a.found ? b : a));
@@ -282,8 +283,6 @@ export function planImport(rows, entries, { bank, income, expense }) {
   });
 }
 
-const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-
 export function createCsvImport(ctx) {
   const csvModal = document.getElementById('csvModal');
   const el = id => document.getElementById(id);
@@ -310,7 +309,7 @@ export function createCsvImport(ctx) {
     const n = selected(list).length;
     const btn = el('btnSaveCsv');
     btn.disabled = !n;
-    btn.textContent = n ? `Importar ${n}` : 'Importar';
+    btn.textContent = n ? t('Importar {n}', { n }) : t('Importar');
   }
 
   /** Filas omitidas agrupadas por motivo, con sus líneas en el archivo. */
@@ -318,7 +317,8 @@ export function createCsvImport(ctx) {
     const groups = new Map();
     for (const { line, reason } of parsed.skipped) groups.set(reason, [...(groups.get(reason) || []), line]);
     return [...groups].map(([reason, lines]) =>
-      `${count(lines.length, 'omitida', 'omitidas')}: ${reason} (${lines.length === 1 ? 'línea' : 'líneas'} ${lines.slice(0, 10).join(', ')}${lines.length > 10 ? '…' : ''}).`);
+      tn(lines.length, '{n} omitida: {reason} (línea {lines}).', '{n} omitidas: {reason} (líneas {lines}).',
+        { reason: t(reason), lines: lines.slice(0, 10).join(', ') + (lines.length > 10 ? '…' : '') }));
   }
 
   const rowHtml = x => `<span class="code">${ctx.esc(x.date)}</span><span>${ctx.esc(x.desc)}</span><span class="bal">${ctx.fmtNum(x.amount)}</span>`;
@@ -337,34 +337,34 @@ export function createCsvImport(ctx) {
     const orphans = list.filter(p => p.status === 'orphan');
     const orphanIn = orphans.filter(p => p.row.amount > 0).length;
     const notes = [
-      ...(headers ? [`${count(headers, 'fila', 'filas')} de cabecera.`] : []),
+      ...(headers ? [tn(headers, '{n} fila de cabecera.', '{n} filas de cabecera.')] : []),
       ...skippedText(),
-      ...(orphanIn ? [`${count(orphanIn, 'cobro', 'cobros')} sin cuenta de destino: no se importarán.`] : []),
-      ...(orphans.length - orphanIn ? [`${count(orphans.length - orphanIn, 'pago', 'pagos')} sin cuenta de destino: no se importarán.`] : []),
+      ...(orphanIn ? [tn(orphanIn, '{n} cobro sin cuenta de destino: no se importará.', '{n} cobros sin cuenta de destino: no se importarán.')] : []),
+      ...(orphans.length - orphanIn ? [tn(orphans.length - orphanIn, '{n} pago sin cuenta de destino: no se importará.', '{n} pagos sin cuenta de destino: no se importarán.')] : []),
     ];
     const dups = list.flatMap((p, i) => (p.status === 'duplicate' ? [[p.row, i]] : []));
-    box.innerHTML = `<p role="status"><strong>${count(rows.length + skipped.length, 'fila leída', 'filas leídas')}</strong>:
-        ${count(inn.n, 'cobro', 'cobros')} por ${ctx.fmt(inn.total)} y ${count(out.n, 'pago', 'pagos')} por ${ctx.fmt(out.total)}.</p>` +
-      (notes.length ? `<ul class="muted small">${notes.map(t => `<li>${ctx.esc(t)}</li>`).join('')}</ul>` : '') +
-      (dups.length ? `<details open><summary>${count(dups.length, 'posible duplicado', 'posibles duplicados')}: marca los que quieras importar</summary>
-        <p class="muted small">Ya hay un movimiento con la misma fecha, descripción e importe en esa cuenta.</p>${dups.map(([x, i]) =>
+    box.innerHTML = `<p role="status"><strong>${ctx.esc(tn(rows.length + skipped.length, '{n} fila leída', '{n} filas leídas'))}</strong>:
+        ${ctx.esc(t('{a} y {b}.', { a: tn(inn.n, '{n} cobro por {total}', '{n} cobros por {total}', { total: ctx.fmt(inn.total) }), b: tn(out.n, '{n} pago por {total}', '{n} pagos por {total}', { total: ctx.fmt(out.total) }) }))}</p>` +
+      (notes.length ? `<ul class="muted small">${notes.map(x => `<li>${ctx.esc(x)}</li>`).join('')}</ul>` : '') +
+      (dups.length ? `<details open><summary>${ctx.esc(tn(dups.length, '{n} posible duplicado: marca los que quieras importar', '{n} posibles duplicados: marca los que quieras importar'))}</summary>
+        <p class="muted small">${t('Ya hay un movimiento con la misma fecha, descripción e importe en esa cuenta.')}</p>${dups.map(([x, i]) =>
         `<label class="check acc-row"><input type="checkbox" data-csv-dup="${i}" />${rowHtml(x)}</label>`).join('')}</details>` : '') +
       rows.slice(0, 5).map(x => `<div class="acc-row">${rowHtml(x)}</div>`).join('') +
-      (rows.length > 5 ? `<p class="muted small">…y ${rows.length - 5} más.</p>` : '');
+      (rows.length > 5 ? `<p class="muted small">${t('…y {n} más.', { n: rows.length - 5 })}</p>` : '');
     paintButton(list);
   }
 
   function load(buffer) {
     parsed = parseCsv(decodeCsv(buffer), (ctx.state.user && ctx.state.user.currency) || 'EUR');
     if (parsed.error || !parsed.rows.length) ctx.track('csv_rechazado');
-    setFieldError(el('csvError'), parsed.error || (parsed.rows.length ? '' : 'Ninguna fila se puede importar.'));
+    setFieldError(el('csvError'), parsed.error || (parsed.rows.length ? '' : t('Ninguna fila se puede importar.')));
     render();
   }
 
   async function save() {
     const bank = el('csvBank').value;
     if (!bank || !selected(plan()).length) {
-      setFieldError(el('csvError'), 'Falta la cuenta del banco o no hay filas que importar.');
+      setFieldError(el('csvError'), t('Falta la cuenta del banco o no hay filas que importar.'));
       return;
     }
     const user = ctx.currentUser;
@@ -375,8 +375,9 @@ export function createCsvImport(ctx) {
     const failure = ctx.currentUser === user ? await ctx.backup.takeSnapshot() : 'session';
     if (failure === 'session' || ctx.currentUser !== user) return;
     if (failure && !await ctx.showConfirm(
-      `No se ha podido guardar una copia previa en el historial (${failure === 'offline' ? 'sin conexión con el servidor' : 'error ' + failure}). La importación solo añade asientos. ¿Importar igualmente?`,
-      { title: 'Importación CSV', ok: 'Importar sin copia', okClass: 'btn primary' })) { paintButton(); return; }
+      t('No se ha podido guardar una copia previa en el historial ({why}). La importación solo añade asientos. ¿Importar igualmente?',
+        { why: failure === 'offline' ? t('sin conexión con el servidor') : t('error {code}', { code: failure }) }),
+      { title: t('Importación CSV'), ok: t('Importar sin copia'), okClass: 'btn primary' })) { paintButton(); return; }
     if (ctx.currentUser !== user || csvModal.hidden) return;
 
     const list = plan();
@@ -400,9 +401,9 @@ export function createCsvImport(ctx) {
     ctx.views.journal.clearFilters();
     if (maxM) ctx.views.journal.jumpToMonth(maxM);
     ctx.renderAll();
-    ctx.showAlert(`Importados ${count(picked.length, 'movimiento', 'movimientos')} como asientos cuadrados.` +
-      (skippedDups ? `\nNo importados por estar ya apuntados: ${skippedDups}.` : '') +
-      (lost ? `\nOmitidos por los motivos indicados: ${count(lost, 'fila', 'filas')}.` : ''), 'Importación CSV');
+    ctx.showAlert(tn(picked.length, 'Importado {n} movimiento como asiento cuadrado.', 'Importados {n} movimientos como asientos cuadrados.') +
+      (skippedDups ? '\n' + t('No importados por estar ya apuntados: {n}.', { n: skippedDups }) : '') +
+      (lost ? '\n' + tn(lost, 'Omitida por los motivos indicados: {n} fila.', 'Omitidas por los motivos indicados: {n} filas.') : ''), t('Importación CSV'));
     ctx.track('csv_importado', { n_filas: picked.length });
   }
 
@@ -421,7 +422,7 @@ export function createCsvImport(ctx) {
       if (!f) return;
       const r = new FileReader();
       r.onload = () => load(r.result);
-      r.onerror = () => { parsed = null; setFieldError(el('csvError'), 'No se ha podido leer el archivo.'); render(); };
+      r.onerror = () => { parsed = null; setFieldError(el('csvError'), t('No se ha podido leer el archivo.')); render(); };
       r.readAsArrayBuffer(f);
       ev.target.value = '';
     });

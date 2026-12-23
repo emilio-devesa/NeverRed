@@ -4,6 +4,7 @@ import { isAmountText } from '../core/document.mjs';
 import { applyDynamicStyles, setFieldError } from '../core/util.mjs';
 import { BASE_ACCOUNTS } from '../core/constants.mjs';
 import { fmtPct } from '../core/format.mjs';
+import { t } from '../i18n/i18n.mjs';
 
 // Iconos de trazo (como el botón de tema): siguen el color del texto y del
 // tema, a diferencia de los emojis, y los lectores de pantalla no los leen.
@@ -27,29 +28,29 @@ export function createAccountsView(ctx) {
   }
 
   function renderAccounts() {
-    const t = ctx.totalsByAccount();
+    const tot = ctx.totalsByAccount();
     document.getElementById('accountsList').innerHTML = TYPES.map(type => {
       const accs = ctx.state.accounts.filter(a => a.type === type && !a.archived);
       const rows = accs.map(a => {
         const used = isUsed(a.id);
         return `<div class="acc-row"><span class="code">${ctx.esc(a.code)}</span><span class="name">${ctx.esc(a.name)}</span>
-          <span class="bal">${ctx.fmt(ctx.balanceOf(a, t))}</span>
-          <span class="acc-actions"><button class="btn ghost small icon" type="button" data-acc-edit="${ctx.esc(a.id)}" title="Editar" aria-label="Editar ${ctx.esc(a.name)}">${ICON.edit}</button>
-          <button class="btn ghost small icon" type="button" data-acc-del="${ctx.esc(a.id)}" title="${used ? 'Tiene movimientos o plantillas: se archivará' : 'Eliminar'}" aria-label="${used ? 'Archivar' : 'Eliminar'} ${ctx.esc(a.name)}">${used ? ICON.archive : ICON.trash}</button></span></div>`;
-      }).join('') || '<p class="muted small">Sin cuentas.</p>';
-      return `<div class="acc-group"><h3>${type}</h3>${rows}</div>`;
-    }).join('') + archivedGroup(t);
+          <span class="bal">${ctx.fmt(ctx.balanceOf(a, tot))}</span>
+          <span class="acc-actions"><button class="btn ghost small icon" type="button" data-acc-edit="${ctx.esc(a.id)}" title="${t('Editar')}" aria-label="${ctx.esc(t('Editar {name}', { name: a.name }))}">${ICON.edit}</button>
+          <button class="btn ghost small icon" type="button" data-acc-del="${ctx.esc(a.id)}" title="${used ? t('Tiene movimientos o plantillas: se archivará') : t('Eliminar')}" aria-label="${ctx.esc(used ? t('Archivar {name}', { name: a.name }) : t('Eliminar {name}', { name: a.name }))}">${used ? ICON.archive : ICON.trash}</button></span></div>`;
+      }).join('') || `<p class="muted small">${t('Sin cuentas.')}</p>`;
+      return `<div class="acc-group"><h3>${t(type)}</h3>${rows}</div>`;
+    }).join('') + archivedGroup(tot);
   }
 
   /** Archivar solo oculta la cuenta de los selectores: se puede deshacer (D-46). */
-  function archivedGroup(t) {
+  function archivedGroup(tot) {
     const accs = ctx.state.accounts.filter(a => a.archived);
     if (!accs.length) return '';
-    return `<div class="acc-group"><h3>Archivadas</h3>
-      <p class="muted small">No aparecen en los selectores, pero siguen contando en todos los totales.</p>${accs.map(a =>
-      `<div class="acc-row"><span class="code">${ctx.esc(a.code)}</span><span>${ctx.esc(a.name)} <span class="muted small">(${ctx.esc(a.type)})</span></span>
-          <span class="bal">${ctx.fmt(ctx.balanceOf(a, t))}</span>
-          <button class="btn ghost small" type="button" data-acc-restore="${ctx.esc(a.id)}" title="Volver a mostrarla en los selectores">Restaurar</button></div>`).join('')}</div>`;
+    return `<div class="acc-group"><h3>${t('Archivadas')}</h3>
+      <p class="muted small">${t('No aparecen en los selectores, pero siguen contando en todos los totales.')}</p>${accs.map(a =>
+      `<div class="acc-row"><span class="code">${ctx.esc(a.code)}</span><span>${ctx.esc(a.name)} <span class="muted small">(${ctx.esc(t(a.type))})</span></span>
+          <span class="bal">${ctx.fmt(ctx.balanceOf(a, tot))}</span>
+          <button class="btn ghost small" type="button" data-acc-restore="${ctx.esc(a.id)}" title="${t('Volver a mostrarla en los selectores')}">${t('Restaurar')}</button></div>`).join('')}</div>`;
   }
 
   function renderBudgets() {
@@ -60,36 +61,36 @@ export function createAccountsView(ctx) {
     const pace = Math.round(NR.monthPace(NR.currentMonth(), ctx.todayISO()) * 1000) / 10;
     const anyLimit = gastos.some(a => NR.budgetStatus(spent[a.id], ctx.state.budgets[a.id]).level !== 'none');
     const note = anyLimit
-      ? `<p class="muted small budget-note">La raya vertical marca la parte del mes que ya ha pasado (${fmtPct(pace)}). Supone un gasto repartido por igual: un pago grande a principio de mes, como el alquiler, adelanta la barra sin que vayas mal.</p>` : '';
+      ? `<p class="muted small budget-note">${ctx.esc(t('La raya vertical marca la parte del mes que ya ha pasado ({pct}). Supone un gasto repartido por igual: un pago grande a principio de mes, como el alquiler, adelanta la barra sin que vayas mal.', { pct: fmtPct(pace) }))}</p>` : '';
     document.getElementById('budgetsBox').innerHTML = gastos.length ? note + gastos.map(a => {
       const s = spent[a.id];
       const b = Number(ctx.state.budgets[a.id]) || 0;
       const { pct, level } = NR.budgetStatus(s, b);
       const cls = level === 'none' ? '' : level;
-      const ahead = level === 'ok' && pct > pace ? ' · por delante del ritmo del mes' : '';
+      const ahead = level === 'ok' && pct > pace ? t(' · por delante del ritmo del mes') : '';
       const msg = {
-        none: '<span class="muted small">sin límite</span>',
-        ok: `${pct} % usado${ahead}`,
-        warn: `⚠︎ ${pct} % usado`,
-        over: `⚠︎ superado por ${ctx.fmt(ctx.round2(s - b))}`,
+        none: `<span class="muted small">${t('sin límite')}</span>`,
+        ok: t('{pct} % usado', { pct }) + ahead,
+        warn: '⚠︎ ' + t('{pct} % usado', { pct }),
+        over: '⚠︎ ' + t('superado por {amount}', { amount: ctx.fmt(ctx.round2(s - b)) }),
       }[level];
       // A3: sin límite no hay nada que llenar; la barra vacía parecía un 0 %.
       const bar = level === 'none'
         ? '<span class="budget-bar none" aria-hidden="true"></span>'
         : `<span class="budget-bar" aria-hidden="true"><span class="fill ${cls}" data-w="${Math.min(100, pct)}"></span><span class="budget-pace" data-l="${pace}"></span></span>`;
       return `<div class="budget-row">
-        <span class="budget-name">${ctx.esc(a.name)}<br /><span class="muted small">${ctx.fmt(s)}${b ? ' de ' + ctx.fmt(b) : ''} · ${msg}</span></span>
+        <span class="budget-name">${ctx.esc(a.name)}<br /><span class="muted small">${b ? t('{spent} de {limit}', { spent: ctx.fmt(s), limit: ctx.fmt(b) }) : ctx.fmt(s)} · ${msg}</span></span>
         ${bar}
-        <input type="number" min="0" step="0.01" placeholder="Límite (${currency})" value="${b || ''}" data-budget="${ctx.esc(a.id)}" title="Límite mensual en ${currency}" aria-label="Límite mensual de ${ctx.esc(a.name)} en ${currency}" />
+        <input type="number" min="0" step="0.01" placeholder="${t('Límite ({currency})', { currency })}" value="${b || ''}" data-budget="${ctx.esc(a.id)}" title="${t('Límite mensual en {currency}', { currency })}" aria-label="${ctx.esc(t('Límite mensual de {name} en {currency}', { name: a.name, currency }))}" />
       </div>`;
-    }).join('') : '<p class="muted">No hay cuentas de gasto.</p>';
+    }).join('') : `<p class="muted">${t('No hay cuentas de gasto.')}</p>`;
     applyDynamicStyles(document.getElementById('budgetsBox'));
   }
 
   function openAccountModal(editId) {
     editingAccountId = editId || null;
     const a = editId ? ctx.accById(editId) : null;
-    document.getElementById('accountTitle').textContent = a ? 'Editar cuenta' : 'Nueva cuenta';
+    document.getElementById('accountTitle').textContent = a ? t('Editar cuenta') : t('Nueva cuenta');
     document.getElementById('accName').value = a?.name || '';
     document.getElementById('accType').value = a?.type || 'Activo';
     document.getElementById('accCode').value = a?.code || '';
@@ -108,7 +109,7 @@ export function createAccountsView(ctx) {
       }
       if (del) {
         const name = ctx.accById(del).name;
-        if (!isUsed(del) && !await ctx.showConfirm(`¿Eliminar la cuenta «${name}»? No tiene movimientos ni plantillas. También se quitará su presupuesto.`, { title: 'Eliminar cuenta', ok: 'Eliminar' })) return;
+        if (!isUsed(del) && !await ctx.showConfirm(t('¿Eliminar la cuenta «{name}»? No tiene movimientos ni plantillas. También se quitará su presupuesto.', { name }), { title: t('Eliminar cuenta'), ok: t('Eliminar') })) return;
         const acc = ctx.accById(del); // el estado pudo cambiar durante la pregunta
         if (!acc) return;
         if (isUsed(del)) {
@@ -130,7 +131,7 @@ export function createAccountsView(ctx) {
       // Un texto que no es un número llega vacío: no es lo mismo que borrarlo.
       if (ev.target.validity?.badInput || (raw && !isAmountText(raw))) {
         renderBudgets(); // vuelve al límite anterior
-        ctx.showAlert('El límite admite como máximo dos decimales, no puede ser negativo ni pasar de 9.999.999.999.999,99. Se conserva el anterior.', 'Presupuesto');
+        ctx.showAlert(t('El límite admite como máximo dos decimales, no puede ser negativo ni pasar de 9.999.999.999.999,99. Se conserva el anterior.'), t('Presupuesto'));
         return;
       }
       const v = ctx.round2(raw);
@@ -146,7 +147,7 @@ export function createAccountsView(ctx) {
       const type = document.getElementById('accType').value;
       const code = document.getElementById('accCode').value.trim() || String(600 + ctx.state.accounts.length);
       const err = document.getElementById('accError');
-      if (!name) { setFieldError(err, 'La cuenta necesita un nombre.'); return; }
+      if (!name) { setFieldError(err, t('La cuenta necesita un nombre.')); return; }
       if (editingAccountId) {
         Object.assign(ctx.accById(editingAccountId), { name, type, code });
         if (type !== 'Gasto' && ctx.state.budgets) delete ctx.state.budgets[editingAccountId];
@@ -159,10 +160,13 @@ export function createAccountsView(ctx) {
     });
 
     document.getElementById('btnReset').addEventListener('click', async () => {
-      if (!await ctx.showConfirm('¿Restablecer el plan de cuentas base? No se borran tus asientos.', { title: 'Restablecer plan', ok: 'Restablecer', okClass: 'btn primary' })) return;
+      if (!await ctx.showConfirm(t('¿Restablecer el plan de cuentas base? No se borran tus asientos.'), { title: t('Restablecer plan'), ok: t('Restablecer'), okClass: 'btn primary' })) return;
       const existing = new Set(ctx.state.accounts.map(a => a.code + '|' + a.name));
+      // Las del plan base, en el idioma actual; una que ya esté con su nombre
+      // en español (o en el idioma actual) no se duplica.
       BASE_ACCOUNTS.forEach(a => {
-        if (!existing.has(a.code + '|' + a.name)) ctx.state.accounts.push({ id: ctx.uid(), ...a, archived: false });
+        if (existing.has(a.code + '|' + a.name) || existing.has(a.code + '|' + t(a.name))) return;
+        ctx.state.accounts.push({ id: ctx.uid(), ...a, name: t(a.name), archived: false });
       });
       ctx.save(); ctx.renderAll();
     });

@@ -156,8 +156,8 @@ test('U-23: filtros con etiqueta, acciones peligrosas aparte y aviso en lista', 
     assert.equal(HTML.split(`id="${id}"`).length, 2, id);
   }
   const consent = HTML.slice(HTML.indexOf('id="consentHelp"'), HTML.indexOf('id="btnConsentNo"'));
-  assert.equal((consent.match(/<li>/g) || []).length, 6);
-  for (const text of ['Nunca importes, textos, nombres ni correos.', 'identificador aleatorio y fijo', 'ahora se envían más datos']) {
+  assert.equal((consent.match(/<li>/g) || []).length, 7);
+  for (const text of ['Nunca importes, textos, nombres ni correos.', 'identificador aleatorio y fijo', 'ahora se envían más datos', 'el idioma de la interfaz y el país aproximado']) {
     assert.ok(consent.includes(text), text);
   }
   assert.match(CSS, /\.month-nav \.btn:disabled \{ color: var\(--muted\); opacity: \.55;/);

@@ -6,6 +6,7 @@
  * inválido bloquea todos los guardados. Aquí se nombra cuál es. Si cambias
  * una regla en un lado, cámbiala en el otro: `document.test.mjs` las compara. */
 import { isCalendarDate } from './util.mjs';
+import { N_, t } from '../i18n/i18n.mjs';
 
 const TYPES = ['Activo', 'Pasivo', 'Patrimonio', 'Ingreso', 'Gasto'];
 const ID_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
@@ -14,7 +15,7 @@ const AMOUNT_RE = /^(-?)(\d{1,40})(?:\.(\d{1,40}))?$/;
 /** Máximo por importe, igual que el servidor y la app nativa (D-62). */
 export const MAX_AMOUNT = 9999999999999.99;
 const MAX_CENTS = 999999999999999n;
-export const TOO_BIG = 'un importe por encima del máximo permitido (9.999.999.999.999,99)';
+export const TOO_BIG = N_('un importe por encima del máximo permitido (9.999.999.999.999,99)');
 
 /** ¿Es un importe escrito que se puede guardar tal cual? Dos decimales como
  *  máximo: no se redondea en silencio lo que el usuario escribe. */
@@ -44,85 +45,85 @@ function exactCents(value) {
   return m[1] === '-' ? -cents : cents;
 }
 
-const badAmount = value => `importe no válido (${JSON.stringify(value)})`;
+const badAmount = value => t('importe no válido ({value})', { value: JSON.stringify(value) });
 
 function linesProblem(lines, ids) {
-  if (!Array.isArray(lines) || lines.length < 2) return 'necesita al menos 2 líneas';
+  if (!Array.isArray(lines) || lines.length < 2) return t('necesita al menos 2 líneas');
   let debit = 0n, credit = 0n;
   for (const l of lines) {
-    if (!isObject(l)) return 'tiene una línea inválida';
-    if (!ids.has(l.accountId)) return 'usa una cuenta que no existe';
+    if (!isObject(l)) return t('tiene una línea inválida');
+    if (!ids.has(l.accountId)) return t('usa una cuenta que no existe');
     const d = exactCents(l.debit === undefined ? 0 : l.debit);
     const c = exactCents(l.credit === undefined ? 0 : l.credit);
-    if (d === null) return 'tiene un ' + badAmount(l.debit);
-    if (c === null) return 'tiene un ' + badAmount(l.credit);
-    if (d > MAX_CENTS || c > MAX_CENTS) return 'tiene ' + TOO_BIG;
-    if (d < 0n || c < 0n) return 'tiene un importe negativo';
-    if (d > 0n && c > 0n) return 'tiene una línea con debe y haber a la vez';
-    if (d === 0n && c === 0n) return 'tiene una línea sin importe';
+    if (d === null) return t('tiene un {what}', { what: badAmount(l.debit) });
+    if (c === null) return t('tiene un {what}', { what: badAmount(l.credit) });
+    if (d > MAX_CENTS || c > MAX_CENTS) return t('tiene {what}', { what: t(TOO_BIG) });
+    if (d < 0n || c < 0n) return t('tiene un importe negativo');
+    if (d > 0n && c > 0n) return t('tiene una línea con debe y haber a la vez');
+    if (d === 0n && c === 0n) return t('tiene una línea sin importe');
     debit += d; credit += c;
   }
-  return debit === credit ? null : 'está descuadrado: debe ≠ haber';
+  return debit === credit ? null : t('está descuadrado: debe ≠ haber');
 }
 
 /** null si el servidor aceptaría el documento; si no, texto con el culpable. */
 export function validateDocument(doc) {
-  if (!isObject(doc)) return 'El contenido no es una contabilidad.';
+  if (!isObject(doc)) return t('El contenido no es una contabilidad.');
   const { accounts = [], entries = [], budgets = {}, recurring = [] } = doc;
-  if (!Array.isArray(accounts) || !Array.isArray(entries)) return 'Faltan las cuentas o los asientos.';
+  if (!Array.isArray(accounts) || !Array.isArray(entries)) return t('Faltan las cuentas o los asientos.');
   if (doc.seq !== undefined && doc.seq !== null && (!Number.isInteger(doc.seq) || doc.seq < 1)) {
-    return 'La numeración de los asientos no es válida.';
+    return t('La numeración de los asientos no es válida.');
   }
   if (doc.currency !== undefined && doc.currency !== null &&
       (typeof doc.currency !== 'string' || !CURRENCY_RE.test(doc.currency))) {
-    return 'La divisa no es válida.';
+    return t('La divisa no es válida.');
   }
   const ids = new Set();
   for (const [i, a] of accounts.entries()) {
-    if (!isObject(a)) return `La cuenta n.º ${i + 1} no es válida.`;
-    const label = typeof a.name === 'string' && a.name.trim() ? `La cuenta «${a.name}»` : `La cuenta n.º ${i + 1}`;
-    if (typeof a.id !== 'string' || !ID_RE.test(a.id)) return `${label} no tiene un identificador válido.`;
-    if (ids.has(a.id)) return `${label} repite el identificador de otra cuenta.`;
-    if (!TYPES.includes(a.type)) return `${label} tiene un tipo desconocido.`;
-    if (typeof a.name !== 'string' || !a.name.trim()) return `${label} no tiene nombre.`;
-    if ('code' in a && typeof a.code !== 'string') return `${label} tiene un código no válido.`;
+    if (!isObject(a)) return t('La cuenta n.º {n} no es válida.', { n: i + 1 });
+    const label = typeof a.name === 'string' && a.name.trim() ? t('La cuenta «{name}»', { name: a.name }) : t('La cuenta n.º {n}', { n: i + 1 });
+    if (typeof a.id !== 'string' || !ID_RE.test(a.id)) return t('{label} no tiene un identificador válido.', { label });
+    if (ids.has(a.id)) return t('{label} repite el identificador de otra cuenta.', { label });
+    if (!TYPES.includes(a.type)) return t('{label} tiene un tipo desconocido.', { label });
+    if (typeof a.name !== 'string' || !a.name.trim()) return t('{label} no tiene nombre.', { label });
+    if ('code' in a && typeof a.code !== 'string') return t('{label} tiene un código no válido.', { label });
     ids.add(a.id);
   }
   const entryIds = new Set();
   for (const [i, e] of entries.entries()) {
-    if (!isObject(e)) return `El asiento n.º ${i + 1} no es válido.`;
-    const label = `El asiento «${e.desc || 'n.º ' + (i + 1)}»` + (typeof e.date === 'string' ? ` (${e.date})` : '');
-    if (typeof e.id !== 'string' || !ID_RE.test(e.id)) return `${label} no tiene un identificador válido.`;
-    if (entryIds.has(e.id)) return `${label} repite el identificador de otro asiento.`;
+    if (!isObject(e)) return t('El asiento n.º {n} no es válido.', { n: i + 1 });
+    const label = (e.desc ? t('El asiento «{desc}»', { desc: e.desc }) : t('El asiento n.º {n}', { n: i + 1 })) + (typeof e.date === 'string' ? ` (${e.date})` : '');
+    if (typeof e.id !== 'string' || !ID_RE.test(e.id)) return t('{label} no tiene un identificador válido.', { label });
+    if (entryIds.has(e.id)) return t('{label} repite el identificador de otro asiento.', { label });
     entryIds.add(e.id);
-    if (!isCalendarDate(e.date)) return `${label} tiene una fecha que no existe.`;
-    if (typeof e.desc !== 'string') return `${label} no tiene descripción.`;
+    if (!isCalendarDate(e.date)) return t('{label} tiene una fecha que no existe.', { label });
+    if (typeof e.desc !== 'string') return t('{label} no tiene descripción.', { label });
     const problem = linesProblem(e.lines, ids);
-    if (problem) return `${label} ${problem}.`;
+    if (problem) return t('{label} {problem}.', { label, problem });
   }
-  if (!isObject(budgets)) return 'Los presupuestos no son válidos.';
+  if (!isObject(budgets)) return t('Los presupuestos no son válidos.');
   for (const [id, value] of Object.entries(budgets)) {
     const cents = exactCents(value);
     if (cents === null || cents < 0n || cents > MAX_CENTS) {
       const acc = accounts.find(a => a.id === id);
-      return `El presupuesto de «${acc ? acc.name : id}» no es válido.`;
+      return t('El presupuesto de «{name}» no es válido.', { name: acc ? acc.name : id });
     }
   }
-  if (!Array.isArray(recurring)) return 'Las plantillas mensuales no son válidas.';
+  if (!Array.isArray(recurring)) return t('Las plantillas mensuales no son válidas.');
   const recIds = new Set();
   for (const [i, r] of recurring.entries()) {
-    if (!isObject(r)) return `La plantilla mensual n.º ${i + 1} no es válida.`;
-    const label = `La plantilla mensual «${r.desc || 'n.º ' + (i + 1)}»`;
-    if (typeof r.id !== 'string' || !ID_RE.test(r.id)) return `${label} no tiene un identificador válido.`;
-    if (recIds.has(r.id)) return `${label} repite el identificador de otra plantilla.`;
+    if (!isObject(r)) return t('La plantilla mensual n.º {n} no es válida.', { n: i + 1 });
+    const label = r.desc ? t('La plantilla mensual «{desc}»', { desc: r.desc }) : t('La plantilla mensual n.º {n}', { n: i + 1 });
+    if (typeof r.id !== 'string' || !ID_RE.test(r.id)) return t('{label} no tiene un identificador válido.', { label });
+    if (recIds.has(r.id)) return t('{label} repite el identificador de otra plantilla.', { label });
     recIds.add(r.id);
-    if (typeof r.desc !== 'string' || !r.desc.trim()) return `${label} no tiene descripción.`;
-    if (!Number.isInteger(r.day) || r.day < 1 || r.day > 28) return `${label} tiene un día no válido.`;
+    if (typeof r.desc !== 'string' || !r.desc.trim()) return t('{label} no tiene descripción.', { label });
+    if (!Number.isInteger(r.day) || r.day < 1 || r.day > 28) return t('{label} tiene un día no válido.', { label });
     if ('lastRun' in r && (typeof r.lastRun !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(r.lastRun))) {
-      return `${label} tiene una marca de generación no válida.`;
+      return t('{label} tiene una marca de generación no válida.', { label });
     }
     const problem = linesProblem(r.lines, ids);
-    if (problem) return `${label} ${problem}.`;
+    if (problem) return t('{label} {problem}.', { label, problem });
   }
   return null;
 }
@@ -153,7 +154,7 @@ export function repairDocument(doc, notes = []) {
   }
   for (const e of items('entries')) {
     if (typeof e.desc === 'string') continue;
-    e.desc = typeof e.desc === 'number' ? String(e.desc) : 'Sin descripción';
+    e.desc = typeof e.desc === 'number' ? String(e.desc) : t('Sin descripción');
     descs++;
   }
   const recurring = items('recurring');
@@ -184,10 +185,10 @@ export function repairDocument(doc, notes = []) {
     doc.budgets = kept;
   }
   const note = (n, one, many) => { if (n) notes.push(n === 1 ? one : many.replace('#', n)); };
-  note(descs, '1 asiento no tenía descripción.', '# asientos no tenían descripción.');
-  note(templates, '1 plantilla mensual estaba incompleta.', '# plantillas mensuales estaban incompletas.');
-  note(orphans, '1 presupuesto era de una cuenta que no existe y se ha quitado.', '# presupuestos eran de cuentas que no existen y se han quitado.');
-  note(breaks, '1 identificador o fecha tenía un salto de línea sobrante.', '# identificadores o fechas tenían un salto de línea sobrante.');
+  note(descs, t('1 asiento no tenía descripción.'), '# asientos no tenían descripción.');
+  note(templates, t('1 plantilla mensual estaba incompleta.'), '# plantillas mensuales estaban incompletas.');
+  note(orphans, t('1 presupuesto era de una cuenta que no existe y se ha quitado.'), '# presupuestos eran de cuentas que no existen y se han quitado.');
+  note(breaks, t('1 identificador o fecha tenía un salto de línea sobrante.'), '# identificadores o fechas tenían un salto de línea sobrante.');
   return doc;
 }
 

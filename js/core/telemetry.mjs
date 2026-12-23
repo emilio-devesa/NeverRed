@@ -1,6 +1,7 @@
 /* NeverRed — telemetría: opt-in y cola local de eventos (A-04.1).
  * Apagada por defecto: `track()` no hace nada. La cola vive en memoria y se
  * envía por lotes al endpoint con allowlist del servidor. */
+import { t } from '../i18n/i18n.mjs';
 /** Tramo de una carga del libro (descarga + primer pintado): < 1 s, 1-3 s, > 3 s. */
 export function loadBucket(ms) {
   return ms < 1000 ? 'carga_rapida' : ms <= 3000 ? 'carga_media' : 'carga_lenta';
@@ -84,14 +85,14 @@ export function createTelemetry({ api, authHeaders, getCurrentUser, dialogs }) {
     const saved = await setConsent(enabled);
     dialogs.closeModal(consentModal);
     if (!saved && getCurrentUser()) {
-      await dialogs.showAlert('No se ha podido guardar tu respuesta. El registro de uso sigue ' +
-        (on ? 'activado' : 'desactivado') + '. Puedes cambiarlo en el pie → Telemetría.', 'Telemetría');
+      await dialogs.showAlert(t('No se ha podido guardar tu respuesta. El registro de uso sigue ') +
+        (on ? 'activado' : 'desactivado') + '. Puedes cambiarlo en el pie → Telemetría.', t('Telemetría'));
     }
   }
 
   function updateState() {
     const el = document.getElementById('telemetryState');
-    if (el) el.textContent = 'Estado: ' + (!known ? 'no se ha podido comprobar.' : (on ? 'activada.' : 'desactivada.'));
+    if (el) el.textContent = !known ? t('Estado: no se ha podido comprobar.') : (on ? t('Estado: activada.') : t('Estado: desactivada.'));
   }
 
   function reset() {
@@ -117,16 +118,16 @@ export function createTelemetry({ api, authHeaders, getCurrentUser, dialogs }) {
     document.getElementById('btnCloseTelemetry').addEventListener('click', () => dialogs.closeModal(telemetryModal));
     document.getElementById('btnForwardNow').addEventListener('click', async () => {
       const fwdP = document.getElementById('forwardState');
-      fwdP.hidden = false; fwdP.textContent = 'Enviando…';
+      fwdP.hidden = false; fwdP.textContent = t('Enviando…');
       try {
         const res = await fetch(api('/api/telemetry-forward'), { method: 'POST', headers: authHeaders() });
         const f = await res.json().catch(() => ({}));
         fwdP.textContent = !res.ok ? 'No se pudo enviar; se reintentará solo.'
-          : !f.configured ? 'Sin receptor configurado.'
-          : f.consent === false ? 'No se envía nada: el registro de uso está desactivado.'
-          : f.discarded ? 'El receptor ha rechazado el lote y se ha descartado.'
-          : f.sent ? 'Enviado ✓ (o nada pendiente).'
-          : f.enroll === 'pending' ? 'Instalación pendiente de aprobación: todavía no se han enviado datos de uso.'
+          : !f.configured ? t('Sin receptor configurado.')
+          : f.consent === false ? t('No se envía nada: el registro de uso está desactivado.')
+          : f.discarded ? t('El receptor ha rechazado el lote y se ha descartado.')
+          : f.sent ? t('Enviado ✓ (o nada pendiente).')
+          : f.enroll === 'pending' ? t('Instalación pendiente de aprobación: todavía no se han enviado datos de uso.')
           : 'No se pudo enviar; se reintentará solo.';
       } catch { fwdP.textContent = 'Fallo de envío; se reintentará solo.'; }
     });
@@ -140,7 +141,7 @@ export function createTelemetry({ api, authHeaders, getCurrentUser, dialogs }) {
       updateState();
       if (!saved) {
         document.getElementById('telemetryState').textContent +=
-          ` No se ha podido ${wanted ? 'activar' : 'desactivar'}: inténtalo de nuevo.`;
+          ' ' + (wanted ? t('No se ha podido activar: inténtalo de nuevo.') : t('No se ha podido desactivar: inténtalo de nuevo.'));
       }
     });
 

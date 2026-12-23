@@ -126,6 +126,19 @@ class EnriquecerTest(unittest.TestCase):
         self.assertEqual(self.run_batch(901, "a@t.local", ["pwa_instalada"],
                                         now=DAY + 86400 + 5, mode="modo_escritorio"), [])
 
+    def test_idioma_uno_al_dia_por_cuenta(self):
+        """2.15.0: el primero del día de cada cuenta, también la demo."""
+        self.assertEqual(self.run_batch(901, "a@t.local", ["idioma_de", "idioma_de"]),
+                         ["idioma_de"])
+        # Cambiar de idioma el mismo día no suma otro.
+        self.assertEqual(self.run_batch(901, "a@t.local", ["idioma_ja"]), [])
+        self.assertEqual(self.run_batch(902, "b@t.local", ["idioma_ja"]), ["idioma_ja"])
+        self.assertEqual(self.run_batch(903, "demo@neverred.local", ["idioma_es"]),
+                         ["idioma_es"])
+        self.assertEqual(self.run_batch(901, "a@t.local", ["idioma_ja"],
+                                        now=DAY + 86400 + 5), ["idioma_ja"])
+        self.assertNotIn("idioma_de", telemetry.SERVER_EVENTS)
+
 
 if __name__ == "__main__":
     try:

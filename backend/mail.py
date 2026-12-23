@@ -3,19 +3,15 @@ import os
 import ssl
 import time
 
+import mail_i18n
+
 APP_URL = os.environ.get("NEVERRED_APP_URL", "http://127.0.0.1:8000").rstrip("/")
 RESET_TTL = int(os.environ.get("NEVERRED_RESET_TTL", "3600"))
 
 
-def ttl_text(seconds):
+def ttl_text(seconds, lang="es"):
     """Plazo legible del enlace de recuperación (D-86: decía siempre «1 hora»)."""
-    for unit, one, many in ((86400, "día", "días"), (3600, "hora", "horas"),
-                            (60, "minuto", "minutos")):
-        if seconds >= unit and seconds % unit == 0:
-            n = seconds // unit
-            return "%d %s" % (n, one if n == 1 else many)
-    minutes = max(1, round(seconds / 60))
-    return "%d %s" % (minutes, "minuto" if minutes == 1 else "minutos")
+    return mail_i18n.ttl_text(seconds, lang)
 
 
 def _send(to, subject, text, what):
@@ -48,42 +44,38 @@ def _send(to, subject, text, what):
         s.send_message(msg)
 
 
-def _send_reset_email(to, link):
-    """Envía el correo de recuperación de contraseña."""
-    _send(to, "NeverRed: recupera tu contraseña",
-          "Hola,\n\nPide cambiar tu contraseña en NeverRed (caduca en %s):\n%s\n\n"
-          "Si no fuiste tú, ignora este correo.\n" % (ttl_text(RESET_TTL), link),
-          "recuperación")
+def _send_reset_email(to, link, lang="es"):
+    """Envía el correo de recuperación de contraseña, en el idioma de la cuenta."""
+    subject, text = mail_i18n.message("reset", lang, ttl=ttl_text(RESET_TTL, lang), link=link)
+    _send(to, subject, text, "recuperación")
 
 
-def _send_verify_email(to, link, ttl):
+def _send_verify_email(to, link, ttl, lang="es"):
     """Enlace para confirmar el correo de una cuenta nueva (S-44)."""
-    _send(to, "NeverRed: confirma tu correo",
-          "Hola,\n\nConfirma tu correo para empezar a usar NeverRed (caduca en %s):\n%s\n\n"
-          "Si no te has registrado, ignora este correo: la cuenta se borrará sola.\n"
-          % (ttl_text(ttl), link), "confirmación")
+    subject, text = mail_i18n.message("verify", lang, ttl=ttl_text(ttl, lang), link=link)
+    _send(to, subject, text, "confirmación")
 
 
-def _send_existing_email(to, link):
+def _send_existing_email(to, link, lang="es"):
     """Alguien intentó registrarse con un correo que ya tiene cuenta. La web
     responde lo mismo que a una cuenta nueva (S-45); el aviso va por correo."""
-    _send(to, "NeverRed: ya tienes una cuenta",
-          "Hola,\n\nAlguien ha intentado crear una cuenta de NeverRed con este correo, "
-          "pero ya tienes una. Entra en:\n%s\n\nSi no recuerdas la contraseña, "
-          "usa «¿Olvidaste tu contraseña?». Si no fuiste tú, ignora este correo.\n" % link,
-          "aviso de cuenta existente")
+    subject, text = mail_i18n.message("existing", lang, link=link)
+    _send(to, subject, text, "aviso de cuenta existente")
 
 
-def _send_inactive_email(to, link, delete_at):
+def _send_inactive_email(to, link, delete_at, lang="es"):
     """Aviso previo al borrado de una cuenta inactiva (D-94). Si falla, la
     cuenta no se marca como avisada y no se borra."""
-    _send(to, "NeverRed: tu cuenta se borrará por inactividad",
-          "Hola,\n\nHace tiempo que no entras en NeverRed. Si no entras antes del %s, "
-          "tu cuenta y toda tu contabilidad se borrarán de este servidor.\n\n"
-          "Para conservarla, solo tienes que entrar:\n%s\n\n"
-          "Si prefieres irte, puedes exportar una copia de tus datos antes.\n"
-          % (time.strftime("%d/%m/%Y", time.gmtime(delete_at)), link),
-          "aviso de inactividad")
+    subject, text = mail_i18n.message("inactive", lang, link=link,
+                                      date=mail_i18n.date_text(delete_at, lang))
+    _send(to, subject, text, "aviso de inactividad")
+
+
+def lang_args(lang):
+    """Argumento de idioma para los envíos: ninguno en español, para que la
+    llamada en español sea exactamente la de antes de 2.15.0."""
+    lang = mail_i18n.lang_of(lang)
+    return () if lang == mail_i18n.DEFAULT else (lang,)
 
 
 def deliver(send, *args):
@@ -95,8 +87,8 @@ def deliver(send, *args):
         print("[neverred] No se pudo enviar el correo: %s" % e)
 
 
-def _deliver_reset_email(to, link):
+def _deliver_reset_email(to, link, lang="es"):
     try:
-        _send_reset_email(to, link)
+        _send_reset_email(to, link, *lang_args(lang))
     except Exception as e:
         print("[neverred] No se pudo enviar el correo: %s" % e)

@@ -4,6 +4,8 @@
 import { STORAGE_KEY } from './constants.mjs';
 
 export function createStore({ baseAccounts, newId }) {
+  // Una función da el plan base en el idioma del momento (2.15.0).
+  const base = () => (typeof baseAccounts === 'function' ? baseAccounts() : baseAccounts);
   const readLegacy = () => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -16,14 +18,14 @@ export function createStore({ baseAccounts, newId }) {
     user: { name: '', currency: 'EUR' }, accounts: [], entries: [], seq: 1,
   };
   if (!state.accounts.length && !state.entries.length && !localStorage.getItem(STORAGE_KEY)) {
-    state.accounts = baseAccounts.map(a => ({ id: newId(), ...a, archived: false }));
+    state.accounts = base().map(a => ({ id: newId(), ...a, archived: false }));
   }
 
   /** Contabilidad vacía con el plan de cuentas base: cada usuario empieza de cero. */
   function freshState(name) {
     return {
       user: { name: name || '', currency: 'EUR' },
-      accounts: baseAccounts.map(a => ({ id: newId(), ...a, archived: false })),
+      accounts: base().map(a => ({ id: newId(), ...a, archived: false })),
       entries: [], seq: 1, budgets: {}, recurring: [],
     };
   }
