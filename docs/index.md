@@ -6,7 +6,7 @@ title: Inicio
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.14.1 · publicada y firmada</p>
+      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> v2.14.2 · publicada y firmada</p>
       <h1>Contabilidad personal por partida doble.<br><span class="accent">Nunca en rojo.</span></h1>
       <p class="lead">Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.</p>
       <div class="hero-actions">
@@ -25,7 +25,7 @@ title: Inicio
     <figure class="hero-shot">
       <picture>
         <source srcset="{{ '/assets/screenshots/NeverRed-Inicio-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
-        <img src="{{ '/assets/screenshots/NeverRed-Inicio.jpeg' | relative_url }}" width="1066" height="1200" alt="Pantalla de inicio de NeverRed con saldos, evolución y accesos rápidos" loading="eager">
+        <img src="{{ '/assets/screenshots/NeverRed-Inicio.jpeg' | relative_url }}" width="1066" height="1200" alt="Pantalla de inicio de NeverRed con accesos rápidos, avisos de presupuesto, saldos y evolución" loading="eager">
       </picture>
       <figcaption>Inicio: saldos, evolución y acceso rápido a todo.</figcaption>
     </figure>
@@ -70,7 +70,7 @@ title: Inicio
           <svg viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="m7 14 4-4 3 3 5-6"/></svg>
         </span>
         <h3>Informes que cuadran</h3>
-        <p>Balance general, cuenta de resultados, evolución de activos y pasivos, balance de comprobación exportable y presupuestos con avisos al 80 %.</p>
+        <p>Balance general, cuenta de resultados, evolución de activos y pasivos y balance de comprobación exportable. Los presupuestos, con avisos al 80 %, tienen su propia pestaña.</p>
       </article>
 
       <article class="feature">
@@ -78,7 +78,7 @@ title: Inicio
           <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
         </span>
         <h3>Panel de un vistazo</h3>
-        <p>Patrimonio neto, ecuación fundamental en vivo, gráfico de ingresos y gastos de seis meses y accesos rápidos a sueldo, gasto y transferencia.</p>
+        <p>Accesos rápidos a sueldo, gasto y transferencia con los avisos de presupuesto al lado, patrimonio neto, gráfico de ingresos y gastos de seis meses y la ecuación fundamental en vivo.</p>
       </article>
 
       <article class="feature">
@@ -86,7 +86,7 @@ title: Inicio
           <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h2M8 15h2M12 15h2M16 15h2"/></svg>
         </span>
         <h3>Herramientas de cálculo</h3>
-        <p>Mercado con gráficas de tickers y dos simuladores (préstamos y rendimientos) que calculan en tu navegador sin guardar nada.</p>
+        <p>Mercado con gráficas de tickers y dos simuladores (préstamos y rendimientos) con capitalización, comisiones, amortizaciones o inflación, que se recalculan solos en tu navegador sin guardar nada.</p>
       </article>
 
       <article class="feature">
@@ -166,9 +166,9 @@ title: Inicio
       <figure class="shot">
         <picture>
           <source srcset="{{ '/assets/screenshots/NeverRed-Informes-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
-          <img src="{{ '/assets/screenshots/NeverRed-Informes.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="Informes con balance, cuenta de resultados, evoluciones y presupuestos">
+          <img src="{{ '/assets/screenshots/NeverRed-Informes.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="Informes con balance, cuenta de resultados y evoluciones, dentro de la pestaña Contabilidad">
         </picture>
-        <figcaption><strong>Informes</strong> — balance, PyG, evoluciones, comprobación y presupuestos.</figcaption>
+        <figcaption><strong>Informes</strong> — balance, PyG, evoluciones y comprobación, en Contabilidad.</figcaption>
       </figure>
       <figure class="shot">
         <picture>
@@ -339,6 +339,11 @@ python3 backend/server.py</code></pre>
     </header>
 
     <div class="doc-grid">
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.14.2">
+        <h3>v2.14.2</h3>
+        <p>Cuatro pestañas (Inicio, Contabilidad, Presupuestos y Herramientas) y un menú con tu nombre para la cuenta, los datos y salir. Simuladores con capitalización, comisiones, amortizaciones e inflación que se recalculan solos. Sin cambios en tus datos.</p>
+        <span aria-hidden="true">Ver la release →</span>
+      </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.14.1">
         <h3>v2.14.1</h3>
         <p>El libro mayor se lee bien en el móvil, sin desplazar la tabla; el pie agrupa las opciones de tu cuenta y los emojis dan paso a iconos que siguen el tema. Sin cambios en tus datos.</p>
@@ -347,11 +352,6 @@ python3 backend/server.py</code></pre>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.14.0">
         <h3>v2.14.0</h3>
         <p>Botón para elegir tema claro u oscuro, una demo propia para cada visitante, la app instalable con iconos nuevos y mejor manejo con teclado en Safari. Prepara también un servidor público: correo confirmado, condiciones y claves de mercado cifradas. Sin cambios en tus datos.</p>
-        <span aria-hidden="true">Ver la release →</span>
-      </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.13.1">
-        <h3>v2.13.1</h3>
-        <p>Revisión visual: gráficos con escalas redondas, miles separados siempre, Debe y Haber alineados, un menú «Datos» en la cabecera y pestañas en una sola fila en el móvil. Sin cambios en tus datos.</p>
         <span aria-hidden="true">Ver la release →</span>
       </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/blob/main/CHANGELOG.md">

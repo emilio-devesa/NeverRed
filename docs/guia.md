@@ -90,9 +90,13 @@ ese navegador lo recuerda.
 
 Cada movimiento se registra **dos veces** por el mismo importe: un **debe** y un **haber**. Ejemplo: cobras 1.500 € → `Debe: Banco 1.500` / `Haber: Sueldos 1.500`. Si algo no cuadra, NeverRed no te deja guardarlo. Cada importe admite dos decimales y un máximo de 9.999.999.999.999,99.
 
+## Pestañas {#pestanas}
+
+Arriba hay cuatro pestañas: **Inicio**, **Contabilidad**, **Presupuestos** y **Herramientas**. Contabilidad agrupa Diario, Mayor, Cuentas e Informes y, al volver, abre la última que usaste. Las flechas del teclado mueven entre pestañas. A la derecha, las píldoras de sincronización y de cuadre, el botón de tema y el menú con tu nombre (ver [Tu cuenta](#tu-cuenta)).
+
 ## Inicio {#inicio}
 
-Vista general: ecuación fundamental en vivo, patrimonio neto, gráfico de ingresos vs gastos (6 meses), últimos asientos y accesos rápidos (sueldo, gasto, transferencia). Si llevas más de 30 días sin exportar copia, verás un recordatorio con botón directo (Exportar cuenta como hecha).
+Vista general: accesos rápidos (sueldo, gasto, transferencia) con los avisos de presupuesto al lado, patrimonio neto, gráfico de ingresos vs gastos (6 meses), últimos asientos y, al final, la ecuación fundamental en vivo con la explicación de la doble partida. Si llevas más de 30 días sin exportar copia, verás un recordatorio con botón directo (Exportar cuenta como hecha).
 
 ## Diario {#diario}
 
@@ -110,7 +114,11 @@ Tu plan de cuentas en 5 familias. Crea, edita o archiva cuentas: archivar oculta
 
 ## Informes {#informes}
 
-Balance general y PyG lado a lado arriba; debajo, **Evolución de los activos** y **Evolución de los pasivos** (saldo diario en ~180 días más su total, con valor al pasar el puntero y tabla de fines de mes) y el **Balance de comprobación** (descargable en CSV): las tres tarjetas van plegables para una página más recogida. Cierran la página los **presupuestos del mes**: pon un límite a cada gasto y te avisamos al 80 % y al superarlos. El enlace **Vista mensual** del resultado muestra un mes con su navegación (‹ Mes anterior / Mes siguiente ›); **Volver a la vista acumulada** devuelve el total.
+Balance general y PyG lado a lado arriba; debajo, **Evolución de los activos** y **Evolución de los pasivos** (saldo diario en ~180 días más su total, con valor al pasar el puntero y tabla de fines de mes) y el **Balance de comprobación** (descargable en CSV): las tres tarjetas van plegables para una página más recogida. El enlace **Vista mensual** del resultado muestra un mes con su navegación (‹ Mes anterior / Mes siguiente ›); **Volver a la vista acumulada** devuelve el total.
+
+## Presupuestos {#presupuestos}
+
+Pestaña propia con los **presupuestos del mes**: pon un límite a cada cuenta de gasto y te avisamos al 80 % y al superarlo. Los avisos aparecen también en Inicio, con las palabras «Cerca del límite» o «Superado»; la barra de un presupuesto superado lleva rayas.
 
 ## Herramientas {#herramientas}
 
@@ -118,25 +126,27 @@ Tres utilidades que no tocan tu contabilidad.
 
 **Mercado**: añade tickers de valores cotizados (AAPL, GOOG, AIR.MC…) y ve su gráfica de los últimos meses en verde (al alza), rojo (a la baja) o blanco (plana), con máximos, mínimos y variación del periodo; el nombre de cada ticker enlaza a su ficha de Yahoo Finanzas. Necesita tu **clave gratuita de Alpha Vantage** (25 consultas/día): la pides en un minuto en [alphavantage.co/support](https://www.alphavantage.co/support/) y la pegas al final de la pestaña. Cada usuario guarda la suya propia; la app te muestra cuánta cuota diaria te queda y guarda cada serie en caché 24 h para no gastarla. Los tickers se reordenan arrastrándolos (o con ↑/↓) y el orden se conserva. Si algo falla, el mensaje te dice si es la conexión, el ritmo de peticiones o la cuota diaria.
 
-**Simulador de préstamos**: importe, TIN anual y años → cuota mensual francesa, total e intereses, con gráfica anual apilada (capital/intereses) y tabla año por año.
+**Simulador de préstamos**: importe, TIN anual y años → cuota francesa, total, intereses y TAE, con gráfica anual apilada (capital/intereses) y tabla año por año. En **Más opciones**: capitalización (diaria, mensual, trimestral, semestral o anual), periodicidad de la cuota, meses de carencia, comisiones de apertura y de amortización anticipada, amortizaciones parciales (reduciendo la cuota o el plazo) y cancelación total en un mes dado.
 
-**Simulador de rendimientos**: capital inicial, aportación mensual, rentabilidad anual y años → aportado, valor final y ganancia con interés compuesto mensual, con gráfica anual apilada y tabla año por año.
+**Simulador de rendimientos**: capital inicial, aportación, rentabilidad anual y años → aportado, valor final y ganancia con interés compuesto, con gráfica anual apilada y tabla año por año. En **Más opciones**: capitalización, frecuencia y momento de las aportaciones, subida anual, retiradas, comisión de gestión, impuesto sobre la ganancia e inflación.
+
+Los dos se recalculan solos al cambiar cualquier dato (también con Intro o el botón **Calcular**). Son estimaciones.
 
 Todo se calcula en tu navegador: nada se guarda ni se envía.
 
 ## Tu cuenta {#tu-cuenta}
 
-En el pie, bajo **Tu cuenta**: cambiar tu nombre o tu contraseña, ver sesiones activas (y cerrar las demás) y la telemetría. Aparte y en rojo, eliminar tu cuenta con todos sus datos o borrar todo. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no lo trae configurado: guarda bien tu contraseña y exporta copias.
+El botón con tu nombre, arriba a la derecha, abre el menú de tu cuenta. En **Cuenta**: cambiar tu nombre o tu contraseña, ver sesiones activas (y cerrar las demás) y la telemetría. En **Datos**: exportar, importar e historial. Aparte y en rojo, **Acciones que borran datos**: borrar todo o eliminar tu cuenta con todos sus datos. **Salir** cierra la sesión. El menú se cierra con Escape o tocando fuera. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no lo trae configurado: guarda bien tu contraseña y exporta copias.
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 
-La insignia junto a tu correo indica el estado: ✓ sincronizado, ● subiendo, ⚠ revisa. Si editas en dos sitios a la vez, la app te avisa y eliges: recargar esos datos o mantener los tuyos.
+La píldora de sincronización, en la cabecera, indica el estado: ✓ sincronizado, ● subiendo, ⚠ revisa. Si editas en dos sitios a la vez, la app te avisa y eliges: recargar esos datos o mantener los tuyos.
 
 Si al entrar el servidor no responde (o se cae la conexión), verás una barra de aviso con dos botones: **Recargar del servidor** y **Trabajar sin conexión**. En ningún caso tus datos se machacan solos: sin tu selección, la app espera y reintenta. Si cierras sesión con cambios sin sincronizar, te avisa antes.
 
 ## Historial y copias {#historial}
 
-El menú **Datos** de la cabecera agrupa Exportar, Importar e **Historial**, que muestra las versiones guardadas en el servidor: una automática por hora como máximo, otra al importar y otra antes de restaurar. Puedes descargarlas o restaurarlas. Se conservan las 20 últimas (5 MB por usuario). **Borrar todo** pide tu contraseña y las elimina todas salvo una copia de lo que borras, por si te arrepientes. Aun así no sustituyen a una copia: exporta tu JSON de vez en cuando.
+El grupo **Datos** del menú de tu cuenta reúne Exportar, Importar e **Historial**, que muestra las versiones guardadas en el servidor: una automática por hora como máximo, otra al importar y otra antes de restaurar. Puedes descargarlas o restaurarlas. Se conservan las 20 últimas (5 MB por usuario). **Borrar todo** pide tu contraseña y las elimina todas salvo una copia de lo que borras, por si te arrepientes. Aun así no sustituyen a una copia: exporta tu JSON de vez en cuando.
 
 Si tus datos guardados se dañan, la app lo explica y te ofrece restaurar la última versión válida. Si importas un archivo que no es válido, tus datos no cambian.
 
@@ -146,7 +156,7 @@ Está **apagada** hasta que la aceptas. Si lo haces, se registra cuántas veces 
 
 En los paquetes oficiales esos datos se envían a quien mantiene NeverRed con un identificador aleatorio y fijo de tu instalación: son seudónimos, no anónimos. Desde el código o con Docker no hay receptor y no sale nada de tu servidor.
 
-Puedes cambiarlo en el pie de la app → **Telemetría**. Al desactivarla se borra lo guardado en tu equipo, pero lo ya enviado permanece en el receptor. Desde la 2.9.2 se vuelve a preguntar a quien la había aceptado, porque ahora se explica mejor qué se envía, y otra vez en la 2.13.0, porque se envían más datos. Hasta que respondas no se registra nada.
+Puedes cambiarlo en el menú de tu cuenta → **Telemetría**. Al desactivarla se borra lo guardado en tu equipo, pero lo ya enviado permanece en el receptor. Desde la 2.9.2 se vuelve a preguntar a quien la había aceptado, porque ahora se explica mejor qué se envía, y otra vez en la 2.13.0, porque se envían más datos. Hasta que respondas no se registra nada.
 
 ## Cerrar la app (macOS y Windows) {#cerrar-la-app}
 
