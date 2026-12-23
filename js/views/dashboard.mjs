@@ -125,11 +125,21 @@ export function createDashboardView(ctx) {
     applyDynamicStyles(box);
   }
 
-  /** A2: una fila por asiento; al pulsarla se abre para editar. */
+  /** A2: cada asiento con sus líneas de debe y haber, como en el diario, y un
+   *  botón «Editar» que lo abre. */
   function recentRow(e) {
     const { d } = ctx.entryTotal(e);
-    return `<button class="recent-row" type="button" data-edit="${ctx.esc(e.id)}" aria-label="${ctx.esc(t('Editar asiento del {date}: {desc}, {amount}', { date: NR.fmtDateES(e.date), desc: e.desc, amount: ctx.fmt(d) }))}">` +
-      `<time>${ctx.esc(NR.fmtDateES(e.date))}</time><span class="recent-desc">${ctx.esc(e.desc)}</span><span class="amount">${ctx.fmt(d)}</span></button>`;
+    const date = NR.fmtDateES(e.date);
+    const lines = e.lines.map(l => {
+      const a = ctx.accById(l.accountId);
+      return `<tr><td>${ctx.esc(a ? `${a.code} · ${a.name}` : t('Cuenta eliminada'))}</td><td class="num">${l.debit ? ctx.fmtNum(l.debit) : ''}</td><td class="num">${l.credit ? ctx.fmtNum(l.credit) : ''}</td></tr>`;
+    }).join('');
+    return `<article class="recent-entry">` +
+      `<div class="entry-head"><time>${ctx.esc(date)}</time><strong>${ctx.esc(e.desc)}</strong><span class="amount">${ctx.fmt(d)}</span>` +
+      `<button class="btn ghost small" type="button" data-edit="${ctx.esc(e.id)}" aria-label="${ctx.esc(t('Editar asiento del {date}: {desc}, {amount}', { date, desc: e.desc, amount: ctx.fmt(d) }))}">${t('Editar')}</button></div>` +
+      `<table class="entry-lines" aria-label="${t('Líneas del asiento')}"><colgroup><col /><col class="amt" /><col class="amt" /></colgroup>` +
+      `<thead><tr><th scope="col">${t('Cuenta')}</th><th scope="col" class="num">${t('Debe')}</th><th scope="col" class="num">${t('Haber')}</th></tr></thead>` +
+      `<tbody>${lines}</tbody></table></article>`;
   }
 
   function render() {
