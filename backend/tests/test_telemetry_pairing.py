@@ -44,6 +44,20 @@ class CatalogoTest(unittest.TestCase):
         self.assertEqual(common.TELEMETRY_EVENTS["asiento_creado"], {"n_lineas": int})
         self.assertNotIn("app_opened", common.TELEMETRY_SINCE)
 
+    def test_ampliacion_2142_vista_presupuestos(self):
+        self.assertEqual(common.TELEMETRY_EVENTS_2_14_2, ("vista_presupuestos",))
+        self.assertEqual(common.TELEMETRY_EVENTS["vista_presupuestos"], {})
+        self.assertEqual(common.TELEMETRY_SINCE["vista_presupuestos"], "2.14.2")
+        self.assertIsNone(common.validate_telemetry([{"event": "vista_presupuestos"}]))
+        self.assertEqual(common.known_aggregates([{"event": "vista_presupuestos"}]),
+                         [{"event": "vista_presupuestos"}])
+        # Las vistas de antes siguen igual y sin versión mínima.
+        for name in ("vista_inicio", "vista_diario", "vista_mayor", "vista_cuentas",
+                     "vista_informes", "vista_herramientas"):
+            self.assertEqual(common.TELEMETRY_EVENTS[name], {}, name)
+            self.assertNotIn(name, common.TELEMETRY_SINCE)
+        self.assertNotIn("vista_contabilidad", common.TELEMETRY_EVENTS)
+
     def test_known_aggregates(self):
         aggs = [{"event": "app_opened"}, {"event": "evento_futuro"}]
         self.assertEqual(common.known_aggregates(aggs), [{"event": "app_opened"}])
@@ -153,6 +167,16 @@ class PairingCase(unittest.TestCase):
             st, _ = call(self.port, "/api/telemetry-ingest",
                          signed_body(self.iid, self.priv, aggs))
             self.assertEqual(st, 400, bad)
+
+    def test_04c_vista_presupuestos_se_guarda(self):
+        aggs = [{"event": "vista_presupuestos", "date": "2026-12-23", "hour": "10", "count": 2}]
+        st, body = call(self.port, "/api/telemetry-ingest", signed_body(self.iid, self.priv, aggs))
+        self.assertEqual((st, body.get("stored")), (200, 1))
+        con = sqlite3.connect(_sink.name)
+        n = con.execute("SELECT SUM(count) FROM sink_batches WHERE event = 'vista_presupuestos'"
+                        ).fetchone()[0]
+        con.close()
+        self.assertEqual(n, 2)
 
     def test_05_tamper_falla(self):
         aggs = self.agg(count=2)

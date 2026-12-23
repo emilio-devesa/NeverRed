@@ -94,6 +94,12 @@ TELEMETRY_EVENTS.update((name, {}) for name in TELEMETRY_EVENTS_2_13)
 # métricas de un evento nuevo solo con las instalaciones que ya la tienen: las
 # anteriores no lo envían y bajarían cualquier porcentaje.
 TELEMETRY_SINCE = {name: "2.13.0" for name in TELEMETRY_EVENTS_2_13}
+# Ampliación de 2.14.2: la pestaña Presupuestos, que antes era una tarjeta de
+# Informes. Las demás vistas conservan su evento: Contabilidad envía el de su
+# subpestaña (Diario, Mayor, Cuentas o Informes).
+TELEMETRY_EVENTS_2_14_2 = ("vista_presupuestos",)
+TELEMETRY_EVENTS.update((name, {}) for name in TELEMETRY_EVENTS_2_14_2)
+TELEMETRY_SINCE.update((name, "2.14.2") for name in TELEMETRY_EVENTS_2_14_2)
 # Nombre aceptable para un evento que este monitor aún no conoce (de una app
 # más nueva): se valida la forma y se descarta al guardar, sin rechazar el lote.
 EVENT_NAME_RE = re.compile(r"\A[a-z][a-z0-9_]{0,47}\Z")

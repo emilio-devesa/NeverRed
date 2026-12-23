@@ -82,6 +82,17 @@ evento que no conoce; desde esta versión, el monitor acepta los eventos
 desconocidos con nombre bien formado y los descarta al guardar, así que las
 próximas ampliaciones no exigirán coordinar el orden.
 
+## Catálogo ampliado (2.14.2)
+
+`TELEMETRY_EVENTS_2_14_2` añade `vista_presupuestos` (recuento sin props;
+`TELEMETRY_SINCE` 2.14.2): Presupuestos pasa a ser una pestaña propia en vez
+de una tarjeta de Informes. Contabilidad no tiene evento propio: envía el de la
+subpestaña que se abre (`vista_diario`, `vista_mayor`, `vista_cuentas` o
+`vista_informes`), así que las métricas de vistas siguen siendo comparables.
+No es una categoría de datos nueva: `CONSENT_NOTICE` no cambia. Un monitor
+anterior acepta el lote y descarta este evento; para contarlo, despliega antes
+el monitor que lo conoce.
+
 ## Emparejamiento asimétrico
 
 - Primer envío con consentimiento, con destino y sin token: la app genera
