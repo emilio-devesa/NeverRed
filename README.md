@@ -224,7 +224,7 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   esa clave es compartida y la cuota diaria (25 peticiones/día) también, así
   que el contador que ve cada usuario incluye el consumo de los demás.
 - **Cada usuario tiene su propia contabilidad aislada**: al registrar una cuenta nueva se parte del plan base vacío; al cerrar sesión se borran el estado en memoria y su copia local (si hay cambios sin sincronizar, antes pregunta), y nadie hereda los datos de otro usuario. Si la sesión caduca (401) con cambios aún sin sincronizar, la copia local se conserva para recuperarla tras volver a entrar. Los tickers de Mercado y la clave de Alpha Vantage también son por usuario.
-- **Tu cuenta es tuya**: puedes cambiar la contraseña (cierra las demás sesiones) o eliminar tu cuenta y todos tus datos desde el pie de la app.
+- **Tu cuenta es tuya**: puedes cambiar la contraseña (cierra las demás sesiones) o eliminar tu cuenta y todos tus datos desde el menú con tu nombre, arriba a la derecha.
 - **Demo**: siempre la última en la lista de acceso; entrar crea o restablece
   sus 6 meses de datos sin pedir contraseña ni tocar a otros usuarios.
 
@@ -270,6 +270,11 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 
 ## Qué incluye
 
+- **Navegación**: cuatro pestañas, Inicio, Contabilidad (Diario, Mayor,
+  Cuentas e Informes; vuelve a la última que usaste), Presupuestos y
+  Herramientas. El menú con tu nombre reúne la cuenta (nombre, contraseña,
+  sesiones, telemetría), los datos (exportar, importar, historial), aparte y en
+  rojo lo que borra datos, y Salir.
 - **Asistente de inicio**: crea tu asiento de apertura (efectivo + banco − deudas = capital inicial).
 - **Libro diario**: asientos con N líneas, validación `Debe = Haber`, edición, borrado, filtros y búsqueda (paginado de 50 en 50).
 - **Libro mayor**: movimientos y saldo acumulado por cuenta, con naturaleza deudora/acreedora.
@@ -279,9 +284,13 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 - **Herramientas**: Mercado (gráficas de tickers con tu clave gratuita de
   Alpha Vantage y cuota visible; hasta 20, reordenables arrastrando
   o con ↑/↓),
-  simulador de préstamos y simulador de rendimientos.
-- **Panel**: patrimonio neto, ecuación fundamental en vivo, gráfico ingresos vs gastos 6 meses, accesos rápidos (sueldo, gasto, transferencia).
-- **Presupuestos**: límite mensual por gasto con avisos al 80 % y al superar.
+  simulador de préstamos (capitalización y periodicidad de cuota, carencia,
+  comisiones, TAE, amortizaciones parciales y cancelación) y simulador de
+  rendimientos (capitalización, frecuencia y momento de las aportaciones,
+  subida anual, retiradas, comisión, impuesto e inflación); se recalculan al
+  cambiar cualquier dato.
+- **Panel**: accesos rápidos (sueldo, gasto, transferencia) con los avisos de presupuesto al lado, patrimonio neto, gráfico ingresos vs gastos 6 meses y la ecuación fundamental en vivo junto a la explicación de la doble partida.
+- **Presupuestos**: pestaña propia con un límite mensual por cuenta de gasto; avisa al 80 % y al superarlo.
 - **Recurrentes**: plantillas mensuales (nómina, alquiler) con generación sin duplicados.
 - **Importar CSV** del banco como asientos cuadrados: reconoce separador,
   codificación y columnas, y antes de guardar enseña los totales, las filas que
@@ -297,7 +306,7 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   necesita conexión con el servidor.
 - **Historial de versiones**: el servidor guarda copias del estado anterior
   (una automática por hora como máximo, otra al importar y otra antes de
-  restaurar). Desde el menú «Datos» → Historial puedes descargarlas o restaurarlas con
+  restaurar). Desde el menú de tu cuenta → Historial puedes descargarlas o restaurarlas con
   confirmación. Se conservan 20 por usuario y 5 MB por usuario; el total del
   servidor se limita a 64 MB. «Borrar todo» vacía también el historial.
 - **Accesibilidad**: objetivo WCAG 2.1 AAA en los pares de contraste críticos
@@ -598,7 +607,7 @@ una clave propia de ella. Son datos **seudónimos, no anónimos**: no dicen qui�
 permiten reconocer los envíos de una misma instalación. Se crean cuando alguien da su
 consentimiento y hay un receptor; hasta entonces no se contacta con él.
 
-**Cómo cambiarlo:** en cualquier momento, pie de la app → **Telemetría**. Al
+**Cómo cambiarlo:** en cualquier momento, menú de tu cuenta → **Telemetría**. Al
 desactivarla se borra lo que hubiera en tu servidor y, si nadie más la tiene
 activada en la instalación, cesan los envíos; también se borra al eliminar la
 cuenta. Lo ya enviado **no** se borra del receptor.

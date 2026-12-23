@@ -70,7 +70,7 @@ del mismo evento se pisarían. Ningún campo nuevo en el sobre firmado.
 | Fiabilidad | `guardado_error_red`, `guardado_error_servidor`, `guardado_rechazado`, `datos_ilegibles`, `import_rechazado`, `csv_rechazado` | navegador (solo la clase, nunca el mensaje) |
 | Demo | `demo_asiento_creado` (además de `asiento_creado`, que no cambia) | navegador |
 | Hitos | `hito_bienvenida_completada`, `hito_primera_cuenta`, `hito_primer_asiento`, `hito_primera_copia` | navegador; el servidor guarda solo el primero de cada cuenta (`telemetry_milestones`), nunca de la demo |
-| Funciones | `simulador_prestamo`, `simulador_rendimiento`, `mercado_consultado`, `informe_exportado_csv`, `filtro_usado` (una vez por sesión), `cuenta_archivada`, `recurrente_configurado` | navegador |
+| Funciones | `simulador_prestamo` y `simulador_rendimiento` (una vez por sesión desde la 2.14.2, que recalcula sola al cambiar un dato), `mercado_consultado`, `informe_exportado_csv`, `filtro_usado` (una vez por sesión), `cuenta_archivada`, `recurrente_configurado` | navegador |
 | Rendimiento | `carga_rapida/media/lenta` (< 1 s, 1-3 s, > 3 s), `guardado_rapido/medio/lento` (< 0,5 s, 0,5-2 s, > 2 s) | navegador |
 | Aplicación instalada | `pwa_instalada` | navegador; el servidor la deja una vez al día y nunca en el escritorio |
 | Modo | `modo_escritorio` (lanzador con `NEVERRED_QUIT_WHEN_IDLE=1`), `modo_docker` (`/.dockerenv` o `/run/.containerenv` de Podman), `modo_servidor` | servidor, con el primer `app_opened` del día |
@@ -92,6 +92,17 @@ la app. Un monitor anterior a esta versión rechaza el lote entero si trae un
 evento que no conoce; desde esta versión, el monitor acepta los eventos
 desconocidos con nombre bien formado y los descarta al guardar, así que las
 próximas ampliaciones no exigirán coordinar el orden.
+
+## Catálogo ampliado (2.14.2)
+
+`TELEMETRY_EVENTS_2_14_2` añade `vista_presupuestos` (recuento sin props;
+`TELEMETRY_SINCE` 2.14.2): Presupuestos pasa a ser una pestaña propia en vez
+de una tarjeta de Informes. Contabilidad no tiene evento propio: envía el de la
+subpestaña que se abre (`vista_diario`, `vista_mayor`, `vista_cuentas` o
+`vista_informes`), así que las métricas de vistas siguen siendo comparables.
+No es una categoría de datos nueva: `CONSENT_NOTICE` no cambia. Un monitor
+anterior acepta el lote y descarta este evento; para contarlo, despliega antes
+el monitor que lo conoce.
 
 ## Emparejamiento asimétrico
 

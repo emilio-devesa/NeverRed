@@ -47,6 +47,15 @@ export function createAuth(ctx) {
   }
 
   function knownUsers() { return readJson(KNOWN_KEY, []); }
+  /** Botón «Tu cuenta» de la cabecera: el nombre (o el correo si no hay) y,
+   *  dentro del menú, el correo. La demo tiene un correo interno aleatorio
+   *  que no dice nada al visitante. */
+  function paintAccount(user) {
+    const demo = user && isDemoUser(user);
+    document.getElementById('accountName').textContent = !user ? '' : demo ? 'Demo temporal' : (user.name || user.email);
+    document.getElementById('userEmail').textContent = !user ? '' : demo ? 'Cuenta temporal de demostración' : user.email;
+  }
+
   function rememberKnown(user) {
     if (isDemoUser(user)) return; // la demo es temporal: no se recuerda
     try {
@@ -297,7 +306,8 @@ export function createAuth(ctx) {
     ctx.views.journal.reset();
     ctx.csv.reset();
     for (const name of ['dashboard', 'journal', 'ledger', 'accounts', 'reports']) ctx.views[name].render();
-    document.getElementById('userEmail').textContent = '';
+    ctx.views.accounts.renderBudgets();
+    paintAccount(null);
     document.getElementById('conflictBar').hidden = true;
   }
 
@@ -442,8 +452,7 @@ export function createAuth(ctx) {
     ctx.views.tools.resetSimulators(); // los simuladores no persisten: empiezan limpios
     ctx.backup.refreshBackupBanner(); // aviso de copia según tu última exportación
     ctx.closeModal(authOverlay);
-    // La demo tiene un correo interno aleatorio: no dice nada al visitante.
-    document.getElementById('userEmail').textContent = isDemoUser(ctx.currentUser) ? 'Demo temporal' : ctx.currentUser.email;
+    paintAccount(ctx.currentUser);
     ctx.state.user.name = ctx.currentUser.name;
     document.getElementById('conflictBar').hidden = true;
     ctx.sync.conflict = null;
@@ -753,6 +762,6 @@ export function createAuth(ctx) {
 
   return {
     bind, boot, startSession, endSession, endSessionKeepOverlay, focusAuth,
-    renderKnown, setAuthTab, ensureFreshShell, loadUserData, enterApp, rememberKnown,
+    renderKnown, setAuthTab, ensureFreshShell, loadUserData, enterApp, rememberKnown, paintAccount,
   };
 }

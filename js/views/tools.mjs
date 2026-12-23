@@ -64,7 +64,10 @@ export function createToolsView(ctx) {
     for (const i of monthStarts(dates)) {
       s += `<text x="${f1(X(i))}" y="${H - 5}" text-anchor="middle" font-size="9" fill="var(--muted)">${MES_S[Number(dates[i].slice(5, 7)) - 1]}</text>`;
     }
-    s += `<path d="${closes.map((v, i) => `${i ? 'L' : 'M'}${f1(X(i))},${f1(Y(v))}`).join('')}" fill="none" stroke="${color}" stroke-width="1.5"/>`;
+    const line = closes.map((v, i) => `${i ? 'L' : 'M'}${f1(X(i))},${f1(Y(v))}`).join('');
+    // El área bajo la línea, del color de la tendencia, hasta el pie del gráfico.
+    s += `<path d="${line}L${f1(X(n - 1))},${H - padB}L${f1(X(0))},${H - padB}Z" fill="${color}" fill-opacity=".18" stroke="none"/>`;
+    s += `<path d="${line}" fill="none" stroke="${color}" stroke-width="1.5"/>`;
     closes.forEach((v, i) => {
       s += `<circle class="pt${i === n - 1 ? ' last' : ''}" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="3" fill="${color}" data-i="${i}"><title>${ctx.esc(NR.fmtDateES(dates[i]))} · ${ctx.esc(ctx.fmtNum(v))}</title></circle>`;
     });
@@ -272,11 +275,151 @@ export function createToolsView(ctx) {
     }
   }
 
+  // --- Simuladores ---
+  const SIM_MAX_ROWS = 20;
+  const PER_WORD = { 12: 'mensual', 4: 'trimestral', 2: 'semestral', 1: 'anual' };
+  /** Filas de amortizaciones y retiradas: viven aquí y nunca se guardan. */
+  const simRows = { loanExtras: [], yieldWithdrawals: [] };
+  const val = id => document.getElementById(id).value;
+  const pct = n => ctx.fmtNum(n) + ' %';
+  function monthsText(m) {
+    const y = Math.floor(m / 12), r = m % 12;
+    const parts = [];
+    if (y) parts.push(y === 1 ? '1 año' : `${y} años`);
+    if (r) parts.push(r === 1 ? '1 mes' : `${r} meses`);
+    return parts.join(' y ') || '0 meses';
+  }
+  function renderSimRows(listId) {
+    const loan = listId === 'loanExtras';
+    const what = loan ? 'amortización' : 'retirada';
+    document.getElementById(listId).innerHTML = simRows[listId].map((r, i) => `<div class="sim-row${loan ? ' sim-row-3' : ''}">
+        <label>Mes<input type="number" min="1" step="1" value="${ctx.esc(r.month)}" data-i="${i}" data-f="month" aria-label="Mes de la ${what} ${i + 1}" /></label>
+        <label>Importe<input type="number" min="0.01" step="100" value="${ctx.esc(r.amount)}" data-i="${i}" data-f="amount" aria-label="Importe de la ${what} ${i + 1}" /></label>
+        ${loan ? `<label>Reduce<select data-i="${i}" data-f="mode" aria-label="Qué reduce la amortización ${i + 1}">
+          <option value="cuota"${r.mode === 'cuota' ? ' selected' : ''}>la cuota</option>
+          <option value="plazo"${r.mode === 'plazo' ? ' selected' : ''}>el plazo</option></select></label>` : ''}
+        <button class="btn ghost small" type="button" data-remove="${i}" aria-label="Quitar la ${what} ${i + 1}">Quitar</button>
+      </div>`).join('');
+  }
+
+  /** Una fila a medio rellenar no cuenta (aún se está escribiendo): se pasa
+   *  vacía, para que los errores conserven el número de cada fila. */
+  function completeRows(rows) {
+    const blank = v => String(v ?? '').trim() === '';
+    const half = [];
+    const list = rows.map((r, i) => {
+      if (blank(r.month) === blank(r.amount)) return r;
+      half.push(i + 1);
+      return { ...r, month: '', amount: '' };
+    });
+    return { list, half };
+  }
+  function halfNote(half, what) {
+    if (!half.length) return '';
+    return half.length === 1
+      ? `<p class="muted small">La ${what} ${half[0]} está a medio rellenar y no se tiene en cuenta.</p>`
+      : `<p class="muted small">Las ${what}es ${half.join(', ')} están a medio rellenar y no se tienen en cuenta.</p>`;
+  }
+
+  function showSim(prefix, ok) {
+    document.getElementById(prefix + 'Chart').hidden = !ok;
+    document.getElementById(prefix + 'Details').hidden = !ok;
+  }
+  const row = (label, value, cls = '') => `<tr><td>${label}</td><td class="num${cls ? ' ' + cls : ''}">${value}</td></tr>`;
+
+  function calcLoan(byUser) {
+    const err = document.getElementById('loanError');
+    setFieldError(err, '');
+    const extras = completeRows(simRows.loanExtras);
+    const q = NR.loanPlan({
+      principal: val('loanAmount'), rate: val('loanRate'), years: val('loanYears'),
+      comp: val('loanComp'), pay: val('loanPay'), graceMonths: val('loanGrace'),
+      openFeePct: val('loanOpenFee'), prepayFeePct: val('loanPrepayFee'), cancelMonth: val('loanCancel'),
+      extras: extras.list,
+    });
+    const box = document.getElementById('loanResults');
+    if (q.error) { setFieldError(err, q.error); box.innerHTML = ''; showSim('loan', false); return; }
+    const word = PER_WORD[q.periodsPerYear];
+    let rows = row(`Cuota ${word}`, `<strong>${ctx.fmt(q.payment)}</strong>`);
+    if (q.gracePayment !== null) rows += row(`Cuota durante la carencia (${monthsText(Number(val('loanGrace')))})`, ctx.fmt(q.gracePayment));
+    if (q.lastPayment !== q.payment) rows += row('Cuota tras las amortizaciones', ctx.fmt(q.lastPayment));
+    rows += row('Total pagado', ctx.fmt(q.total));
+    rows += row('Intereses totales', ctx.fmt(q.interest), 'amount-neg');
+    if (q.openFee) rows += row('Comisión de apertura', ctx.fmt(q.openFee));
+    if (q.prepayFees) rows += row('Comisiones por amortizar antes', ctx.fmt(q.prepayFees));
+    rows += row('TAE (con comisiones)', pct(q.tae));
+    if (q.months !== q.plannedMonths) rows += row('Duración real', monthsText(q.months));
+    if (q.cancel) rows += row(`Pago para cancelar en el mes ${q.cancel.month}`, `${ctx.fmt(q.cancel.amount)}${q.cancel.fee ? ` <span class="muted small">(comisión incluida: ${ctx.fmt(q.cancel.fee)})</span>` : ''}`);
+    if (q.savings) {
+      rows += row('Intereses que te ahorras', ctx.fmt(q.savings.interest), 'amount-pos');
+      if (q.savings.months) rows += row('Plazo que te ahorras', monthsText(q.savings.months));
+    }
+    const notes = halfNote(extras.half, 'amortización') + (q.ignored.length
+      ? `<p class="muted small">${q.ignored.length === 1 ? 'La amortización' : 'Las amortizaciones'} ${q.ignored.join(', ')} ${q.ignored.length === 1 ? 'llega' : 'llegan'} con el préstamo ya pagado y no se ${q.ignored.length === 1 ? 'aplica' : 'aplican'}.</p>` : '');
+    box.innerHTML = `<table class="table" aria-label="Resumen del préstamo"><tbody>${rows}</tbody></table>${notes}`;
+    drawStackedBars('loanChart', q.schedule.map(s => ({ year: s.year, a: s.capital, b: s.interest })),
+      INCOME_COLOR, EXPENSE_COLOR, 'Capital', 'Intereses');
+    const withFees = q.schedule.some(s => s.fees);
+    document.getElementById('loanTable').innerHTML = `<table class="table" aria-label="Cuadro de amortización"><thead><tr><th scope="col">Año</th><th scope="col" class="num">Capital</th><th scope="col" class="num">Intereses</th>${withFees ? '<th scope="col" class="num">Comisiones</th>' : ''}<th scope="col" class="num">Pagado</th><th scope="col" class="num">Pendiente</th></tr></thead><tbody>` +
+      q.schedule.map(s => `<tr><td>${s.year}</td><td class="num">${ctx.fmtNum(s.capital)}</td><td class="num">${ctx.fmtNum(s.interest)}</td>${withFees ? `<td class="num">${ctx.fmtNum(s.fees)}</td>` : ''}<td class="num">${ctx.fmtNum(ctx.round2(s.capital + s.interest + s.fees))}</td><td class="num">${ctx.fmtNum(s.balance)}</td></tr>`).join('') +
+      `</tbody></table>`;
+    showSim('loan', true);
+    if (byUser) ctx.trackOnce('simulador_prestamo');
+  }
+
+  function calcYield(byUser) {
+    const err = document.getElementById('yieldError');
+    setFieldError(err, '');
+    const wd = completeRows(simRows.yieldWithdrawals);
+    const g = NR.yieldPlan({
+      initial: val('yldInitial'), contribution: val('yldContrib'), freq: val('yldFreq'), timing: val('yldTiming'),
+      rate: val('yldRate'), comp: val('yldComp'), years: val('yldYears'), growthPct: val('yldGrowth'),
+      feePct: val('yldFee'), taxPct: val('yldTax'), inflationPct: val('yldInflation'),
+      withdrawals: wd.list,
+    });
+    const box = document.getElementById('yieldResults');
+    if (g.error || g.tooBig) {
+      setFieldError(err, g.tooBig ? 'El resultado es demasiado grande para ser realista: reduce el importe, la rentabilidad o el plazo.' : g.error);
+      box.innerHTML = ''; showSim('yield', false); return;
+    }
+    let rows = row('Total aportado', ctx.fmt(g.invested));
+    if (g.withdrawn) rows += row('Total retirado', ctx.fmt(g.withdrawn));
+    rows += row('Intereses generados', ctx.fmt(g.interest));
+    if (g.fees) rows += row('Comisiones de gestión', ctx.fmt(g.fees), 'amount-neg');
+    rows += row('Valor final', `<strong>${ctx.fmt(g.final)}</strong>`);
+    rows += row('Ganancia', `<strong>${ctx.fmt(g.gain)}</strong>`, g.gain < 0 ? 'amount-neg' : 'amount-pos');
+    if (g.tax) {
+      rows += row('Impuesto estimado', ctx.fmt(g.tax), 'amount-neg');
+      rows += row('Valor final tras impuestos', `<strong>${ctx.fmt(g.net)}</strong>`);
+    }
+    if (Number(val('yldInflation'))) rows += row('En euros de hoy (descontada la inflación)', ctx.fmt(g.real));
+    rows += row('TAE de la rentabilidad', pct(g.tae));
+    const notes = halfNote(wd.half, 'retirada') + (g.capped.length
+      ? `<p class="muted small">${g.capped.length === 1 ? 'La retirada' : 'Las retiradas'} ${g.capped.join(', ')} ${g.capped.length === 1 ? 'pide' : 'piden'} más de lo que hay: solo se retira lo disponible.</p>` : '');
+    box.innerHTML = `<table class="table" aria-label="Resumen de la inversión"><tbody>${rows}</tbody></table>${notes}`;
+    // Aportado neto de retiradas y lo ganado encima; nunca barras negativas.
+    const bars = g.yearly.map(y => {
+      const a = Math.max(0, Math.min(y.value, ctx.round2(y.invested - y.withdrawn)));
+      return { year: y.year, a, b: Math.max(0, ctx.round2(y.value - a)) };
+    });
+    drawStackedBars('yieldChart', bars, INCOME_COLOR, GAIN_COLOR, 'Aportado', 'Ganancia');
+    const withWd = g.withdrawn > 0;
+    document.getElementById('yieldTable').innerHTML = `<table class="table" aria-label="Evolución anual de la inversión"><thead><tr><th scope="col">Año</th><th scope="col" class="num">Aportado</th>${withWd ? '<th scope="col" class="num">Retirado</th>' : ''}<th scope="col" class="num">Valor</th><th scope="col" class="num">Ganancia</th></tr></thead><tbody>` +
+      g.yearly.map(y => `<tr><td>${y.year}</td><td class="num">${ctx.fmtNum(y.invested)}</td>${withWd ? `<td class="num">${ctx.fmtNum(y.withdrawn)}</td>` : ''}<td class="num">${ctx.fmtNum(y.value)}</td><td class="num">${ctx.fmtNum(ctx.round2(y.value + y.withdrawn - y.invested))}</td></tr>`).join('') +
+      `</tbody></table>`;
+    showSim('yield', true);
+    if (byUser) ctx.trackOnce('simulador_rendimiento');
+  }
+
   function resetSimulators() {
     for (const [id, v] of Object.entries(SIM_DEFAULTS)) {
       const el = document.getElementById(id);
       if (el) el.value = v;
     }
+    simRows.loanExtras = [];
+    simRows.yieldWithdrawals = [];
+    renderSimRows('loanExtras');
+    renderSimRows('yieldWithdrawals');
     for (const id of ['loanResults', 'yieldResults']) {
       const el = document.getElementById(id);
       if (el) el.innerHTML = '';
@@ -346,13 +489,16 @@ export function createToolsView(ctx) {
   }
 
   function bind() {
-    const subtabs = [...document.querySelectorAll('.subtab')];
+    const subtabs = [...document.querySelectorAll('#view-herramientas .subtab')];
     if (subtabs.length) tabKeys(subtabs[0].parentElement, subtabs);
     subtabs.forEach(b => b.addEventListener('click', () => {
       selectTab(subtabs, b);
       document.getElementById('sub-mercado').hidden = b.dataset.sub !== 'mercado';
       document.getElementById('sub-prestamos').hidden = b.dataset.sub !== 'prestamos';
       document.getElementById('sub-rendimientos').hidden = b.dataset.sub !== 'rendimientos';
+      // Al abrir un simulador se ve ya el resultado de sus datos.
+      if (b.dataset.sub === 'prestamos' && !document.getElementById('loanResults').innerHTML) calcLoan(false);
+      if (b.dataset.sub === 'rendimientos' && !document.getElementById('yieldResults').innerHTML) calcYield(false);
     }));
     document.querySelector('.tab[data-view="herramientas"]').addEventListener('click', () => {
       if (!marketLoaded) loadMarket();
@@ -476,62 +622,41 @@ export function createToolsView(ctx) {
         .forEach(el => el.classList.remove('dragging', 'drop-before', 'drop-after'));
     });
 
-    document.getElementById('btnLoanCalc').addEventListener('click', () => {
-      const err = document.getElementById('loanError');
-      setFieldError(err, '');
-      const q = NR.loanQuote(document.getElementById('loanAmount').value,
-        document.getElementById('loanRate').value, document.getElementById('loanYears').value);
-      const box = document.getElementById('loanResults');
-      const show = ok => {
-        document.getElementById('loanChart').hidden = !ok;
-        document.getElementById('loanDetails').hidden = !ok;
-      };
-      if (!q) {
-        setFieldError(err, 'Revisa los datos: importe > 0, TIN 0–100 % (escribe 0 si no hay intereses), plazo entero 1–50 años.');
-        box.innerHTML = ''; show(false); return;
-      }
-      box.innerHTML = `<table class="table" aria-label="Resumen del préstamo"><tbody>
-        <tr><td>Cuota mensual</td><td class="num"><strong>${ctx.fmt(q.monthly)}</strong></td></tr>
-        <tr><td>Total pagado</td><td class="num">${ctx.fmt(q.total)}</td></tr>
-        <tr><td>Intereses totales</td><td class="num amount-neg">${ctx.fmt(q.interest)}</td></tr>
-        </tbody></table>`;
-      drawStackedBars('loanChart', q.schedule.map(s => ({ year: s.year, a: s.capital, b: s.interest })),
-        INCOME_COLOR, EXPENSE_COLOR, 'Capital', 'Intereses');
-      document.getElementById('loanTable').innerHTML = `<table class="table" aria-label="Cuadro de amortización"><thead><tr><th scope="col">Año</th><th scope="col" class="num">Capital</th><th scope="col" class="num">Intereses</th><th scope="col" class="num">Cuota anual</th></tr></thead><tbody>` +
-        q.schedule.map(s => `<tr><td>${s.year}</td><td class="num">${ctx.fmtNum(s.capital)}</td><td class="num">${ctx.fmtNum(s.interest)}</td><td class="num">${ctx.fmtNum(ctx.round2(s.capital + s.interest))}</td></tr>`).join('') +
-        `</tbody></table>`;
-      show(true);
-      ctx.track('simulador_prestamo');
-    });
-    document.getElementById('btnYieldCalc').addEventListener('click', () => {
-      const err = document.getElementById('yieldError');
-      setFieldError(err, '');
-      const g = NR.yieldGrowth(document.getElementById('yldInitial').value,
-        document.getElementById('yldMonthly').value, document.getElementById('yldRate').value,
-        document.getElementById('yldYears').value);
-      const box = document.getElementById('yieldResults');
-      const show = ok => {
-        document.getElementById('yieldChart').hidden = !ok;
-        document.getElementById('yieldDetails').hidden = !ok;
-      };
-      if (!g || g.tooBig) {
-        setFieldError(err, g ? 'El resultado es demasiado grande para ser realista: reduce el importe, la rentabilidad o el plazo.'
-          : 'Revisa los datos: importes ≥ 0, rentabilidad 0–100 % (escribe 0 si no hay), plazo entero 1–50 años.');
-        box.innerHTML = ''; show(false); return;
-      }
-      box.innerHTML = `<table class="table" aria-label="Resumen de la inversión"><tbody>
-        <tr><td>Total aportado</td><td class="num">${ctx.fmt(g.invested)}</td></tr>
-        <tr><td>Valor final</td><td class="num"><strong>${ctx.fmt(g.final)}</strong></td></tr>
-        <tr><td>Ganancia</td><td class="num ${g.gain < 0 ? 'amount-neg' : 'amount-pos'}"><strong>${ctx.fmt(g.gain)}</strong></td></tr>
-        </tbody></table>`;
-      drawStackedBars('yieldChart', g.yearly.map(y => ({ year: y.year, a: y.invested, b: ctx.round2(y.value - y.invested) })),
-        INCOME_COLOR, GAIN_COLOR, 'Aportado', 'Ganancia');
-      document.getElementById('yieldTable').innerHTML = `<table class="table" aria-label="Evolución anual de la inversión"><thead><tr><th scope="col">Año</th><th scope="col" class="num">Aportado</th><th scope="col" class="num">Valor</th><th scope="col" class="num">Ganancia</th></tr></thead><tbody>` +
-        g.yearly.map(y => `<tr><td>${y.year}</td><td class="num">${ctx.fmtNum(y.invested)}</td><td class="num">${ctx.fmtNum(y.value)}</td><td class="num">${ctx.fmtNum(ctx.round2(y.value - y.invested))}</td></tr>`).join('') +
-        `</tbody></table>`;
-      show(true);
-      ctx.track('simulador_rendimiento');
-    });
+    // Simuladores: se recalculan solos al cambiar un dato (con una pausa
+    // breve mientras se escribe); Intro y el botón Calcular, al momento.
+    function bindSimulator(formId, listId, addId, rows, newRow, calc) {
+      const form = document.getElementById(formId);
+      let timer = null;
+      const now = () => { clearTimeout(timer); calc(true); };
+      form.addEventListener('input', ev => {
+        const { i, f } = ev.target.dataset || {};
+        if (i !== undefined && f && rows()[i]) rows()[i][f] = ev.target.value;
+        clearTimeout(timer);
+        timer = setTimeout(() => calc(true), 350);
+      });
+      form.addEventListener('change', ev => {
+        const { i, f } = ev.target.dataset || {};
+        if (i !== undefined && f && rows()[i]) rows()[i][f] = ev.target.value;
+        now();
+      });
+      form.addEventListener('submit', ev => { ev.preventDefault(); now(); });
+      document.getElementById(addId).addEventListener('click', () => {
+        if (rows().length >= SIM_MAX_ROWS) return;
+        rows().push(newRow());
+        renderSimRows(listId);
+      });
+      document.getElementById(listId).addEventListener('click', ev => {
+        const del = ev.target.dataset && ev.target.dataset.remove;
+        if (del === undefined) return;
+        rows().splice(Number(del), 1);
+        renderSimRows(listId);
+        now();
+      });
+    }
+    bindSimulator('loanForm', 'loanExtras', 'btnLoanExtra', () => simRows.loanExtras,
+      () => ({ month: '', amount: '', mode: 'cuota' }), calcLoan);
+    bindSimulator('yieldForm', 'yieldWithdrawals', 'btnYieldWithdrawal', () => simRows.yieldWithdrawals,
+      () => ({ month: '', amount: '' }), calcYield);
   }
 
   return { render: renderMarket, bind, resetMarket, resetSimulators, repaintCharts };

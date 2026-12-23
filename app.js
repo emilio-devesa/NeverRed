@@ -118,6 +118,7 @@ nav.register('diario', () => ctx.views.journal.render());
 nav.register('mayor', () => ctx.views.ledger.render());
 nav.register('cuentas', () => ctx.views.accounts.render());
 nav.register('informes', () => ctx.views.reports.render());
+nav.register('presupuestos', () => ctx.views.accounts.renderBudgets());
 nav.register('herramientas', () => ctx.views.tools.render());
 
 // Cableado de la interfaz (una sola vez, antes de arrancar).

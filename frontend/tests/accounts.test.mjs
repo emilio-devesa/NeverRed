@@ -195,11 +195,40 @@ test('D-76: el mayor pinta los últimos movimientos y conserva los saldos', () =
 });
 
 test('Inicio: el aviso de presupuesto dice con palabras si está superado o cerca del límite', () => {
-  for (const [spent, word] of [[100.01, 'Superado. '], [90, 'Cerca del límite. ']]) {
+  for (const [spent, word] of [[100.01, 'Superado'], [90, 'Cerca del límite']]) {
     const { $, ctx } = open({ entries: [spend('e1', '2026-12-02', spent)], budgets: { casa: 100 } });
     ctx.views.dashboard.renderBudgetAlerts();
     const html = $('budgetAlerts').innerHTML;
-    assert.ok(html.includes(`<span class="sr-only">${word}</span>`), html);
+    // Visible, no solo para lectores de pantalla: el punto ámbar y el rojo se confunden con daltonismo.
+    assert.ok(html.includes(`<strong>${word}</strong> · `), html);
+    assert.ok(!html.includes('sr-only'), html);
     assert.match(html, /<span class="dot (bad|warn)" aria-hidden="true"><\/span>/);
   }
+});
+
+test('los selectores de cuentas se ordenan por código: asiento, mayor e importación CSV', async () => {
+  const { $, created } = installDom();
+  const accs = [
+    account('sueldo', 'Ingreso', { code: '700', name: 'Sueldo' }),
+    account('banco', 'Activo', { code: '572', name: 'Banco' }),
+    account('ahorro', 'Activo', { code: '5720', name: 'Ahorro' }),
+    account('caja', 'Activo', { code: '570', name: 'Caja' }),
+    account('vieja2', 'Gasto', { code: '629', name: 'Vieja B', archived: true }),
+    account('vieja1', 'Gasto', { code: '602', name: 'Vieja A', archived: true }),
+  ];
+  const order = html => [...html.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]);
+  const ctx = makeCtx({ accounts: accs });
+  const journal = createJournalView(ctx);
+  journal.bind();
+  $('btnNewEntry').click();
+  const select = created.find(el => el.innerHTML.includes('aria-label="Cuenta"'));
+  assert.deepEqual(order(select.innerHTML), ['caja', 'banco', 'ahorro', 'sueldo']);
+  ledger.createLedgerView(ctx).render();
+  assert.deepEqual(order($('mayorAccount').innerHTML), ['caja', 'banco', 'ahorro', 'sueldo', 'vieja1', 'vieja2']);
+  assert.deepEqual(ctx.state.accounts.map(a => a.id)[0], 'sueldo', 'el orden guardado no cambia');
+  const { createCsvImport } = await import('../../js/data/csv.mjs');
+  ctx.views.journal = { clearFilters() {}, jumpToMonth() {} };
+  createCsvImport(ctx).bind();
+  $('btnCsv').click();
+  assert.deepEqual(order($('csvBank').innerHTML), ['caja', 'banco', 'ahorro']);
 });

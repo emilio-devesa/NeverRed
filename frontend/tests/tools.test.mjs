@@ -1,6 +1,6 @@
 // Mercado en pantalla: cola de renovación, cabecera y errores con reintento
 // (D-60 y D-61).
-import { test, mock, beforeEach, afterEach } from 'node:test';
+import { describe, test, mock, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installDom, makeCtx } from './fake-dom.mjs';
 
@@ -136,4 +136,111 @@ test('D-58: al guardar una clave nueva se vuelve a intentar lo que falló', asyn
   await $('btnMarketKeySave').click(); await flush();
   assert.doesNotMatch(list(), /rechazado/);
   assert.match(list(), /cierre: 120,00/);
+});
+
+test('El área bajo la línea lleva el color de la tendencia de cada valor', async () => {
+  tickers = [ticker('A'), ticker('B')];
+  api['/api/market/history'] = symbol => [200, symbol === 'A' ? history('A', 120) : history('B', 80, { trend: 'down', change_pct: -20 })];
+  await enter();
+  for (const [symbol, color] of [['A', 'var(--green-text)'], ['B', 'var(--red-text)']]) {
+    const svg = $(`[data-chart="${symbol}"]`).innerHTML;
+    const area = svg.match(/<path d="M[^"]*Z" fill="([^"]+)" fill-opacity="\.18" stroke="none"\/>/);
+    assert.ok(area, svg);
+    assert.equal(area[1], color);
+    assert.ok(svg.indexOf(area[0]) < svg.indexOf(`fill="none" stroke="${color}"`), 'el área queda debajo de la línea');
+  }
+});
+
+describe('Simuladores en pantalla', () => {
+  const canvas = () => new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 40 }) : () => {}), set: () => true });
+  const open = () => {
+    ctx.trackOnce = e => { if (!ctx.tracked.some(t => t[0] === e)) ctx.tracked.push([e]); }; // como el real
+    for (const id of ['loanChart', 'yieldChart']) $(id).getContext = canvas;
+    view.resetSimulators();
+  };
+  const submit = id => $(id).handlers.submit({ preventDefault() {} });
+  const loan = () => $('loanResults').innerHTML;
+  const yld = () => $('yieldResults').innerHTML;
+
+  test('Intro (enviar el formulario) recalcula con los datos nuevos', () => {
+    open();
+    submit('loanForm');
+    assert.match(loan(), /Cuota mensual[\s\S]*569,05/);
+    $('loanAmount').value = '200000';
+    submit('loanForm');
+    assert.match(loan(), /948,42/);
+    $('yldYears').value = '30';
+    submit('yieldForm');
+    assert.match(yld(), /Total aportado[\s\S]*82\.?000,00/);
+  });
+
+  test('cambiar un dato recalcula solo, tras una pausa breve mientras se escribe', () => {
+    open();
+    submit('loanForm');
+    $('loanYears').value = '10';
+    $('loanForm').handlers.input({ target: { dataset: {} } });
+    assert.match(loan(), /569,05/, 'aún no: se está escribiendo');
+    mock.timers.tick(400);
+    assert.match(loan(), /1\.?158,73/);
+    $('loanPay').value = '4';
+    $('loanForm').handlers.change({ target: { dataset: {} } });
+    assert.match(loan(), /Cuota trimestral/);
+  });
+
+  test('un dato que no vale muestra el motivo y quita los resultados', () => {
+    open();
+    submit('loanForm');
+    $('loanGrace').value = '7'; $('loanPay').value = '4';
+    submit('loanForm');
+    assert.match($('loanError').textContent, /múltiplo de 3 meses/);
+    assert.equal(loan(), '');
+    assert.equal($('loanChart').hidden, true);
+  });
+
+  test('amortizaciones: añadir una fila, rellenarla y ver el ahorro; quitarla lo deshace', () => {
+    open();
+    $('btnLoanExtra').click();
+    assert.match($('loanExtras').innerHTML, /data-i="0" data-f="month"[\s\S]*data-f="amount"[\s\S]*data-f="mode"[\s\S]*data-remove="0"/);
+    $('loanForm').handlers.input({ target: { dataset: { i: '0', f: 'month' }, value: '24' } });
+    mock.timers.tick(400);
+    assert.match(loan(), /Cuota mensual/, 'a medio rellenar no borra los resultados');
+    assert.match(loan(), /La amortización 1 está a medio rellenar/);
+    assert.equal($('loanError').textContent, '');
+    $('loanForm').handlers.change({ target: { dataset: { i: '0', f: 'amount' }, value: '20000' } });
+    assert.match(loan(), /Intereses que te ahorras/);
+    assert.doesNotMatch(loan(), /medio rellenar/);
+    assert.match(loan(), /Cuota tras las amortizaciones/);
+    $('loanExtras').handlers.click({ target: { dataset: { remove: '0' } } });
+    assert.equal($('loanExtras').innerHTML, '');
+    assert.doesNotMatch(loan(), /ahorras/);
+  });
+
+  test('retiradas y opciones del rendimiento aparecen en el resumen', () => {
+    open();
+    $('yldTax').value = '19'; $('yldInflation').value = '2'; $('yldFee').value = '0.5';
+    $('btnYieldWithdrawal').click();
+    $('yieldForm').handlers.change({ target: { dataset: { i: '0', f: 'month' }, value: '60' } });
+    $('yieldForm').handlers.change({ target: { dataset: { i: '0', f: 'amount' }, value: '1000' } });
+    for (const label of ['Total retirado', 'Comisiones de gestión', 'Impuesto estimado', 'Valor final tras impuestos', 'En euros de hoy', 'TAE']) {
+      assert.match(yld(), new RegExp(label));
+    }
+    assert.match($('yieldTable').innerHTML, /Retirado/);
+  });
+
+  test('la telemetría cuenta un uso por sesión, no cada recálculo', () => {
+    open();
+    submit('loanForm'); submit('loanForm'); submit('yieldForm');
+    assert.deepEqual(ctx.tracked, [['simulador_prestamo'], ['simulador_rendimiento']]);
+  });
+
+  test('reiniciar los simuladores vacía las filas y vuelve a los valores de siempre', () => {
+    open();
+    $('btnLoanExtra').click();
+    $('loanAmount').value = '5';
+    view.resetSimulators();
+    assert.equal($('loanExtras').innerHTML, '');
+    assert.equal($('loanAmount').value, '120000');
+    assert.equal($('loanComp').value, '12');
+    assert.equal($('yldTiming').value, 'fin');
+  });
 });

@@ -22,7 +22,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TIMEOUT = 15000;
 const EMAIL = `e2e-${Date.now()}@neverred.test`;
 const PASSWORD = 'E2e-Passw0rd-2026';
-const VIEWS = ['inicio', 'diario', 'mayor', 'cuentas', 'informes', 'herramientas'];
+const VIEWS = ['inicio', 'diario', 'mayor', 'cuentas', 'informes', 'presupuestos', 'herramientas'];
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -535,7 +535,7 @@ async function interfaceScenario(cdp) {
   const key = async name => {
     for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: name, code: name });
   };
-  const views = ['inicio', 'diario', 'mayor', 'cuentas', 'informes', 'herramientas'];
+  const views = ['inicio', 'diario', 'mayor', 'cuentas', 'informes', 'presupuestos', 'herramientas'];
 
   // U-13: ningún control se queda sin nombre, tampoco en el asiento.
   const unnamed = async place => {
@@ -569,6 +569,38 @@ async function interfaceScenario(cdp) {
     && !await hidden('sub-prestamos'), 'las flechas no cambian de subpestaña');
   await key('Home');
 
+  // Barra principal y subpestañas de Contabilidad con el teclado de verdad.
+  const selected = id => js(`document.getElementById('${id}').getAttribute('aria-selected') === 'true'`);
+  const shown = id => js(`(() => { const el = document.getElementById('${id}'); return !!el && el.offsetParent !== null; })()`);
+  await js('document.getElementById("tab-inicio").click(); document.getElementById("tab-inicio").focus()');
+  await key('ArrowRight');
+  assert(await selected('tab-contabilidad') && await shown('view-diario'), 'la flecha no abre Contabilidad con el Diario');
+  assert(await js('document.activeElement.id') === 'tab-contabilidad', 'el foco no sigue a la pestaña');
+  await key('End');
+  assert(await selected('tab-herramientas') && await shown('view-herramientas'), 'Fin no va a la última pestaña');
+  await js('document.getElementById("tab-contabilidad").click(); document.getElementById("tab-diario").focus()');
+  await key('ArrowRight');
+  assert(await selected('tab-mayor') && await shown('view-mayor') && !await shown('view-diario'), 'las flechas no cambian de subpestaña en Contabilidad');
+  await key('End');
+  assert(await selected('tab-informes') && await shown('view-informes'), 'Fin no va a Informes');
+  await js('document.getElementById("tab-presupuestos").click()');
+  assert(await shown('budgetsBox') && !await shown('view-informes'), 'Presupuestos no se ve en su pestaña');
+  await js('document.getElementById("tab-contabilidad").click()');
+  assert(await selected('tab-informes') && await shown('view-informes'), 'Contabilidad no recuerda la última subpestaña');
+  await key('Home');
+
+  // Menú «Tu cuenta»: se abre con Intro, Escape lo cierra y devuelve el foco;
+  // las píldoras de estado se ven siempre, con el menú abierto o cerrado.
+  await js('document.querySelector("#accountMenu summary").focus()');
+  for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+  assert(await js('document.getElementById("accountMenu").open'), 'Intro no abre el menú de la cuenta');
+  assert(await shown('btnWipe') && await shown('btnLogout') && await shown('syncBadge') && await shown('balanceBadge'), 'menú abierto: faltan opciones o se ocultan las píldoras');
+  assert(await js('document.getElementById("accountName").textContent.trim() !== ""'), 'el botón de la cuenta no dice de quién es');
+  await key('Escape');
+  assert(!await js('document.getElementById("accountMenu").open'), 'Escape no cierra el menú');
+  assert(await js('document.activeElement === document.querySelector("#accountMenu summary")'), 'el foco no vuelve al botón del menú');
+  assert(await shown('syncBadge') && await shown('balanceBadge'), 'las píldoras de estado no se ven con el menú cerrado');
+
   // U-11: ninguna vista se sale de la pantalla en un móvil.
   for (const width of [320, 375]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 2, mobile: false });
@@ -585,6 +617,12 @@ async function interfaceScenario(cdp) {
       // La barra de desplazamiento también quita sitio.
       assert(real <= await js('document.documentElement.clientWidth'), `${view} mide ${real} px en una pantalla de ${width}: ${wide}`);
     }
+    // El menú de la cuenta, abierto, cabe en la pantalla.
+    await js('document.getElementById("accountMenu").open = true');
+    const box = await js('JSON.stringify(document.querySelector("#accountMenu .menu-list").getBoundingClientRect())');
+    const r = JSON.parse(box);
+    assert(r.left >= 0 && r.right <= width, `el menú de la cuenta se sale en ${width} px: ${box}`);
+    await js('document.getElementById("accountMenu").open = false');
   }
   await cdp.send('Emulation.clearDeviceMetricsOverride');
   await js('document.getElementById("tab-inicio").click()');
@@ -797,7 +835,7 @@ async function run() {
       };
     })()`);
 
-    // Recorrido de las seis vistas.
+    // Recorrido de las siete vistas (cuatro dentro de Contabilidad).
     for (const view of VIEWS) {
       await cdp.evaluate(`e2eClick('tab-${view}')`);
       await cdp.waitFor(

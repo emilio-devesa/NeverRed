@@ -28,6 +28,11 @@ test('U-21: las escalas usan valores redondos que cubren los datos', () => {
   assert.deepEqual(niceTicks(NaN, Infinity).ticks.length > 1, true);
 });
 
+test('Presupuesto superado: rayas además del rojo, para no depender del color', () => {
+  assert.match(CSS, /\.budget-bar \.fill\.over \{ background: repeating-linear-gradient\(135deg, var\(--red\) [^)]*var\(--red-bg\)[^)]*\); \}/);
+  assert.match(CSS, /\.budget-bar \.fill\.warn \{ background: var\(--warn\); \}/);
+});
+
 test('U-21: el primer mes no pisa al segundo en el eje', () => {
   const dates = ['2026-06-30', '2026-07-01', '2026-07-02', '2026-08-01'];
   assert.deepEqual(monthStarts(dates), [1, 3]);
@@ -100,22 +105,56 @@ test('U-24: los botones de las cuentas son botones del tema y no se salen de la 
   assert.match(CSS, /\.acc-actions \{ display: inline-flex; gap: 6px; flex-shrink: 0; \}/);
 });
 
-test('U-23: Exportar, Importar e Historial van en el menú Datos', () => {
-  const menu = HTML.slice(HTML.indexOf('<details class="menu" id="dataMenu">'), HTML.indexOf('</details>'));
-  for (const id of ['btnExport', 'btnImport', 'btnHistory']) assert.match(menu, new RegExp(`id="${id}"`), id);
+const accountMenu = () => HTML.slice(HTML.indexOf('<details class="menu" id="accountMenu">'),
+  HTML.indexOf('</details>', HTML.indexOf('id="accountMenu"')));
+const menuGroup = (menu, label) => {
+  const start = menu.indexOf(`aria-labelledby="${label}"`);
+  return menu.slice(start, menu.indexOf('</div>', start));
+};
+
+test('U-23: Exportar, Importar e Historial van en el grupo Datos del menú «Tu cuenta»', () => {
+  const menu = accountMenu();
+  const data = menuGroup(menu, 'menuDataLabel');
+  assert.deepEqual([...data.matchAll(/<button id="([^"]+)"/g)].map(m => m[1]), ['btnExport', 'btnImport', 'btnHistory']);
+  assert.match(data, /<p class="menu-label" id="menuDataLabel">Datos<\/p>/);
+  const account = menuGroup(menu, 'menuAccountLabel');
+  assert.deepEqual([...account.matchAll(/id="(btn[^"]+)"/g)].map(m => m[1]), ['btnRename', 'btnPassword', 'btnSessions', 'btnTelemetry']);
   assert.match(menu, /<summary class="btn ghost"/);
-  assert.match(read('js/ui/nav.mjs'), /function bindMenus\(\)/);
-  // Al cerrar un diálogo abierto desde el menú, el foco vuelve a «Datos».
+  // Se cierra al elegir, al pulsar fuera y con Escape, y el foco vuelve al botón.
+  const nav = read('js/ui/nav.mjs');
+  assert.match(nav, /function bindMenus\(\)/);
+  assert.match(nav, /b\.addEventListener\('click', \(\) => \{ menu\.open = false; \}\)/);
+  assert.match(nav, /ev\.key !== 'Escape' \|\| !menu\.open[\s\S]*?menu\.querySelector\('summary'\)\.focus\(\)/);
+  assert.match(nav, /if \(menu\.open && !menu\.contains\(ev\.target\)\) menu\.open = false/);
+  // Al cerrar un diálogo abierto desde el menú, el foco vuelve a «Tu cuenta».
   assert.match(read('js/ui/dialogs.mjs'), /back\.closest\('details'\)/);
   assert.match(CSS, /\.tabs \{ order: 3; flex-wrap: nowrap; overflow-x: auto;/);
+  // En el móvil el menú no se sale de la pantalla.
+  assert.match(CSS, /#accountMenu \.menu-list \{ min-width: 230px; max-width: min\(320px, calc\(100vw - 28px\)\); \}/);
 });
 
-test('U-23: filtros con etiqueta, pie con las acciones peligrosas aparte y aviso en lista', () => {
+test('U-23: filtros con etiqueta, acciones peligrosas aparte y aviso en lista', () => {
   assert.match(HTML, /<label class="inline-field">Desde <input id="filterFrom" type="date" \/><\/label>/);
   assert.match(HTML, /<label class="inline-field">Hasta <input id="filterTo" type="date" \/><\/label>/);
   assert.match(CSS, /\.toolbar-row input\[type="search"\] \{ flex: 1 1 16rem; min-width: 12rem; \}/);
-  assert.match(HTML, /<span class="footer-danger" role="group" aria-label="Acciones que borran datos">\s*<button class="btn ghost small risky" id="btnDeleteAccount">/);
+  // Las que borran datos van en su propio grupo, con nombre, en rojo, separadas
+  // por una línea y después de todo lo demás: solo les sigue «Salir».
+  const menu = accountMenu();
+  const danger = menuGroup(menu, 'menuDangerLabel');
+  assert.match(menu, /<div class="menu-group menu-danger" role="group" aria-labelledby="menuDangerLabel">\s*<p class="menu-label" id="menuDangerLabel">Acciones que borran datos<\/p>/);
+  assert.deepEqual([...danger.matchAll(/<button class="btn ghost risky" id="([^"]+)"/g)].map(m => m[1]), ['btnWipe', 'btnDeleteAccount']);
+  const after = menu.slice(menu.indexOf('menuDangerLabel'));
+  assert.ok(menu.indexOf('menuDataLabel') < menu.indexOf('menuDangerLabel') && menu.indexOf('menuAccountLabel') < menu.indexOf('menuDataLabel'));
+  assert.deepEqual([...after.matchAll(/<button[^>]*id="([^"]+)"/g)].map(m => m[1]), ['btnWipe', 'btnDeleteAccount', 'btnLogout']);
+  for (const id of ['btnRename', 'btnPassword', 'btnSessions', 'btnTelemetry', 'btnExport', 'btnImport', 'btnHistory']) {
+    assert.ok(!danger.includes(`id="${id}"`), `${id} no es peligrosa`);
+  }
   assert.match(CSS, /\.btn\.risky \{ color: var\(--red-text\); \}/);
+  assert.match(CSS, /\.menu-group \{[^}]*border-top: 1px solid var\(--line\);/);
+  // Ninguna acción queda repetida fuera del menú (p. ej. en el pie).
+  for (const id of ['btnWipe', 'btnDeleteAccount', 'btnRename', 'btnExport', 'btnLogout']) {
+    assert.equal(HTML.split(`id="${id}"`).length, 2, id);
+  }
   const consent = HTML.slice(HTML.indexOf('id="consentHelp"'), HTML.indexOf('id="btnConsentNo"'));
   assert.equal((consent.match(/<li>/g) || []).length, 6);
   for (const text of ['Nunca importes, textos, nombres ni correos.', 'identificador aleatorio y fijo', 'ahora se envían más datos']) {
@@ -128,4 +167,18 @@ test('U-23: la pantalla de acceso no pide registrarse en la pestaña de entrar',
   const src = read('js/auth.mjs');
   assert.doesNotMatch(src, /'Regístrate con tu correo y una contraseña para empezar\.'/);
   assert.match(src, /crea una cuenta en «Registrarse»/);
+});
+
+test('Inicio: avisos de presupuesto junto al saludo y la ecuación dentro de la explicación de la doble partida', () => {
+  const view = HTML.slice(HTML.indexOf('<section id="view-inicio"'), HTML.indexOf('<!-- CONTABILIDAD'));
+  assert.doesNotMatch(view, /Cada euro tiene dos caras/);
+  const hero = view.slice(view.indexOf('<div class="hero">'), view.indexOf('<div class="kpis">'));
+  assert.match(hero, /<div class="card" id="budgetAlertsCard" hidden>[\s\S]*Presupuestos al límite[\s\S]*id="budgetAlerts"/);
+  assert.doesNotMatch(view, /class="equation card"/);
+  const explainer = view.slice(view.indexOf('<div class="card explainer">'));
+  assert.match(explainer, /<h3>Ecuación fundamental y doble partida<\/h3>\s*<p class="formula">Activo = Pasivo \+ Patrimonio \+ \(Ingresos − Gastos\)<\/p>\s*<p id="equationStatus" class="muted">—<\/p>/);
+  assert.match(explainer, /<ol>[\s\S]*Regla de oro/);
+  // Sin avisos, el saludo ocupa todo el ancho en vez de dejar un hueco.
+  assert.match(CSS, /\.hero:has\(> #budgetAlertsCard\[hidden\]\) \{ grid-template-columns: 1fr; \}/);
+  assert.equal(HTML.split('id="equationStatus"').length, 2);
 });

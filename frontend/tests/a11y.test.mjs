@@ -21,34 +21,80 @@ const JS = [
     .filter(f => f.endsWith('.mjs'))
     .map(f => fs.readFileSync(path.join(ROOT, 'js', f), 'utf8')),
 ].join('\n');
-const VIEWS = ['inicio', 'diario', 'mayor', 'cuentas', 'informes', 'herramientas'];
+const VIEWS = ['inicio', 'contabilidad', 'presupuestos', 'herramientas'];
+const SUBVIEWS = ['diario', 'mayor', 'cuentas', 'informes'];
 
-test('las pestañas principales declaran el patrón ARIA completo', () => {
-  const nav = HTML.match(/<nav class="tabs"[\s\S]*?<\/nav>/);
-  assert.ok(nav, 'falta el tablist principal');
-  const tabs = [...nav[0].matchAll(/<button[^>]*\brole="tab"[^>]*>/g)].map(m => m[0]);
-  assert.equal(tabs.length, VIEWS.length);
-
+/** Cada pestaña de una lista: id, panel, una sola seleccionada y una sola
+ *  parada de tabulación; cada panel nombra su pestaña. */
+function checkTablist(block, names, panelTag) {
+  const tabs = [...block.matchAll(/<button[^>]*\brole="tab"[^>]*>/g)].map(m => m[0]);
+  assert.equal(tabs.length, names.length);
   let selected = 0;
   let focusable = 0;
-  for (const view of VIEWS) {
-    const tag = tabs.find(t => t.includes(`data-view="${view}"`));
-    assert.ok(tag, `falta la pestaña ${view}`);
+  names.forEach((view, i) => {
+    const tag = tabs[i];
+    assert.ok(tag.includes(`data-view="${view}"`), `la pestaña ${i + 1} debería ser ${view}`);
     assert.match(tag, new RegExp(`id="tab-${view}"`));
     assert.match(tag, new RegExp(`aria-controls="view-${view}"`));
-    if (/aria-selected="true"/.test(tag)) selected += 1;
+    const on = /aria-selected="true"/.test(tag);
+    assert.ok(on || /aria-selected="false"/.test(tag), `${view} sin aria-selected`);
+    assert.equal(/tabindex="0"/.test(tag), on, `${view}: solo la seleccionada recibe el foco`);
+    if (on) selected += 1;
     if (/tabindex="0"/.test(tag)) focusable += 1;
-    assert.ok(HTML.includes(`id="view-${view}"`), `falta el panel ${view}`);
-  }
-  // Solo una pestaña activa y una sola parada de tabulación.
+    assert.match(HTML, new RegExp(`<section id="view-${view}" class="${panelTag}[^"]*"[^>]*\\brole="tabpanel"[^>]*\\baria-labelledby="tab-${view}"`),
+      `el panel ${view} no referencia su pestaña`);
+  });
   assert.equal(selected, 1);
   assert.equal(focusable, 1);
+}
 
-  for (const view of VIEWS) {
-    const panel = new RegExp(
-      `<section id="view-${view}"[^>]*\\brole="tabpanel"[^>]*\\baria-labelledby="tab-${view}"`);
-    assert.match(HTML, panel, `el panel ${view} no referencia su pestaña`);
+test('las pestañas principales declaran el patrón ARIA completo', () => {
+  const nav = HTML.match(/<nav class="tabs" role="tablist" aria-label="Secciones">[\s\S]*?<\/nav>/);
+  assert.ok(nav, 'falta el tablist principal');
+  checkTablist(nav[0], VIEWS, 'view');
+  assert.match(nav[0], /data-view="inicio"[^>]*aria-selected="true"/, 'se entra por Inicio');
+  // Los paneles principales están al mismo nivel: ninguno dentro de otro.
+  for (const view of VIEWS) assert.doesNotMatch(HTML, new RegExp(`id="view-${view}" class="view sub`));
+});
+
+test('Contabilidad: subpestañas Diario, Mayor, Cuentas e Informes con el patrón ARIA y dentro de su panel', () => {
+  const start = HTML.indexOf('<section id="view-contabilidad"');
+  const end = HTML.indexOf('<!-- PRESUPUESTOS -->');
+  assert.ok(start > 0 && end > start);
+  const panel = HTML.slice(start, end);
+  const list = panel.match(/<div class="toolbar-row subtabs" role="tablist" aria-label="Contabilidad">[\s\S]*?<\/div>/);
+  assert.ok(list, 'falta el tablist de Contabilidad');
+  checkTablist(list[0], SUBVIEWS, 'view sub');
+  for (const view of SUBVIEWS) assert.ok(panel.includes(`<section id="view-${view}" class="view sub`), `${view} fuera de Contabilidad`);
+  assert.match(list[0], /data-view="diario"[^>]*aria-selected="true"/, 'la primera vez se abre el Diario');
+  assert.match(panel, /<section id="view-diario" class="view sub active"/);
+  // Cada subvista conserva su título: el lector de pantalla sabe dónde está.
+  for (const h of ['Libro diario', 'Libro mayor', 'Plan de cuentas', 'Informes']) assert.ok(panel.includes(`<h2>${h}</h2>`), h);
+  // Presupuestos ya no está en Informes: tiene su panel.
+  assert.ok(!panel.includes('id="budgetsBox"'));
+  assert.match(HTML, /<section id="view-presupuestos"[\s\S]*?<h2>Presupuestos del mes<\/h2>[\s\S]*?id="budgetsBox"/);
+});
+
+test('menú «Tu cuenta»: nombre accesible, grupos con etiqueta y estado siempre visible', () => {
+  const menu = HTML.slice(HTML.indexOf('<details class="menu" id="accountMenu">'), HTML.indexOf('</details>', HTML.indexOf('id="accountMenu"')));
+  assert.ok(menu.length > 0, 'falta el menú de la cuenta');
+  // El botón se nombra aunque aún no haya usuario (antes de entrar).
+  assert.match(menu, /<summary class="btn ghost"[^>]*><span class="sr-only">Tu cuenta: <\/span><span id="accountName"><\/span><\/summary>/);
+  const groups = [...menu.matchAll(/<div class="menu-group[^"]*" role="group" aria-labelledby="([^"]+)">/g)].map(m => m[1]);
+  assert.deepEqual(groups, ['menuAccountLabel', 'menuDataLabel', 'menuDangerLabel']);
+  for (const id of groups) assert.match(menu, new RegExp(`<p class="menu-label" id="${id}">[^<]+</p>`), id);
+  // Todos los controles del menú son botones de verdad, con texto.
+  for (const b of menu.matchAll(/<button\b[^>]*>([^<]*)<\/button>/g)) {
+    assert.match(b[0], /type="button"/, b[0]);
+    assert.ok(b[1].trim(), `botón sin texto: ${b[0]}`);
   }
+  // Las píldoras de sincronización y cuadre quedan fuera del menú, a la vista.
+  const top = HTML.slice(HTML.indexOf('<div class="top-actions">'), HTML.indexOf('<details class="menu" id="accountMenu">'));
+  assert.match(top, /id="syncBadge"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(top, /id="balanceBadge"/);
+  assert.ok(!menu.includes('syncBadge') && !menu.includes('balanceBadge'));
+  // Salir es lo último del menú.
+  assert.match(menu, /<button id="btnLogout"[^>]*>Salir<\/button>\s*<\/div>\s*$/);
 });
 
 test('el estado de sincronización se anuncia y la app tiene enlace de salto', () => {

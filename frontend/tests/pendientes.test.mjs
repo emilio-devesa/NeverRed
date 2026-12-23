@@ -37,20 +37,19 @@ test('Mayor en el móvil: cada movimiento es una tarjeta de tres filas, sin desp
     ['Fecha', 'Asiento', 'Descripción', 'Debe', 'Haber', 'Saldo']);
 });
 
-test('pie en tres filas: aviso, acciones de la cuenta y versión con enlaces legales', () => {
+test('pie en dos filas: aviso con la versión y enlaces legales; sin acciones de la cuenta', () => {
   const footer = HTML.slice(HTML.indexOf('<footer class="footer">'), HTML.indexOf('</footer>'));
-  const note = footer.indexOf('<p class="footer-note">');
-  const account = footer.indexOf('<div class="footer-account" role="group" aria-labelledby="footerAccountLabel">');
-  const meta = footer.indexOf('<p class="footer-meta">');
-  assert.ok(note >= 0 && account > note && meta > account, 'orden de las filas');
-  assert.match(footer, /<span class="footer-label" id="footerAccountLabel">Tu cuenta<\/span>/);
-  const accountRow = footer.slice(account, meta);
-  for (const id of ['btnRename', 'btnPassword', 'btnSessions', 'btnTelemetry', 'btnDeleteAccount', 'btnWipe']) {
-    assert.ok(accountRow.includes(`id="${id}"`), id);
-  }
-  const metaRow = footer.slice(meta);
-  assert.ok(metaRow.includes('id="appVersion"') && metaRow.includes('class="legal-links" hidden'));
+  const note = footer.match(/<p class="footer-note">NeverRed <span id="appVersion" title="Versión de la aplicación"><\/span> · tus datos viven en tu servidor;[^<]*Exporta copia de seguridad cuando quieras\.<\/p>/);
+  assert.ok(note, 'el aviso empieza por «NeverRed vX.Y.Z»');
+  const meta = footer.indexOf('<p class="footer-meta legal-links" hidden>');
+  assert.ok(meta > footer.indexOf('class="footer-note"'), 'los enlaces legales van debajo');
+  const legal = footer.slice(meta);
+  assert.match(legal, /<a href="condiciones\.html" target="_blank" rel="noopener">Condiciones<\/a> · <a href="privacidad\.html" target="_blank" rel="noopener">Privacidad<\/a>/);
+  assert.doesNotMatch(footer, /<button/, 'las acciones de la cuenta están en el menú de la cabecera');
   assert.match(CSS, /\.footer \{\n[^}]*display: grid;/);
+  assert.match(CSS, /\.legal-links a \{ display: inline-block; padding: 4px 0; \}/);
+  // El servicio público los muestra: sigue habiendo un .legal-links que activar.
+  assert.match(read('js/auth.mjs'), /for \(const el of document\.querySelectorAll\('\.legal-links'\)\) el\.hidden = !termsVersion;/);
 });
 
 test('sin emojis de color como iconos en la interfaz', () => {

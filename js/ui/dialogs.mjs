@@ -26,7 +26,7 @@ export function createDialogs() {
     syncInert();
     let back = modalReturnFocus.get(modal);
     modalReturnFocus.delete(modal);
-    // Quien abrió el diálogo puede estar dentro de un menú ya cerrado (Datos):
+    // Quien abrió el diálogo puede estar dentro de un menú ya cerrado (Tu cuenta):
     // el foco vuelve al botón del menú.
     const menu = back && back.closest ? back.closest('details') : null;
     if (menu && !menu.open) back = menu.querySelector('summary') || back;
