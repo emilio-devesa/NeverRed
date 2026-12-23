@@ -93,6 +93,41 @@ No es una categoría de datos nueva: `CONSENT_NOTICE` no cambia. Un monitor
 anterior acepta el lote y descarta este evento; para contarlo, despliega antes
 el monitor que lo conoce.
 
+## Idioma y país (2.15.0)
+
+`TELEMETRY_EVENTS_2_15` añade `idioma_es`, `idioma_gl`, `idioma_en`,
+`idioma_pt`, `idioma_de`, `idioma_fr`, `idioma_it`, `idioma_ja`, `idioma_zh` e
+`idioma_ru` (recuentos sin props; `TELEMETRY_SINCE` 2.15.0). El navegador envía
+el del idioma de la interfaz con `app_opened`, y el servidor guarda como mucho
+uno por cuenta y día (también de la demo). No son funciones: no suman en
+«eventos» ni en las funciones del panel.
+
+El país no es un evento ni viaja en el lote firmado:
+
+- El relay público (`telemetry_relay.py`) lo deduce de la IP de cada envío de
+  `ingest` (la de `X-Forwarded-For` del funnel, solo si el cliente directo es
+  loopback) con una tabla de rangos en CSV `inicio,fin,país`, el formato de
+  «IP to Country Lite» de DB-IP (licencia CC BY 4.0: cítala si publicas las
+  cifras). La ruta va en `NEVERRED_RELAY_GEOIP`; el fichero no se descarga
+  solo. Se vuelve a leer si cambia (como mucho cada 5 minutos). Sin él, o con
+  una IP que no está, el envío sigue igual, sin país.
+- El relay pasa al monitor solo el código ISO de dos letras, en la cabecera
+  `X-NeverRed-Country` (`COUNTRY_HEADER` y `COUNTRY_RE` en
+  `telemetry_common.py`; `relay_ingest(..., country=)` en
+  `telemetry_forward.py`). La cabecera que mande un cliente no se reenvía.
+- El monitor la acepta solo de un cliente loopback y en un lote aceptado, y
+  guarda el último país de cada instalación en `sink_countries`. La IP no se
+  guarda en ninguna tabla, y desde la 2.15.0 el relay tampoco la escribe en
+  su log. Los logs de versiones anteriores sí la tienen.
+- Un servidor o un Docker envían desde la IP del servidor: cuentan el país del
+  servidor, no el de quien lo usa. El relay de la app (`server.py`) no pone
+  país. La copia de seguridad del monitor no incluye `sink_countries`: tras
+  restaurarla, cada instalación recupera su país con su siguiente envío.
+
+Por ser una categoría de datos nueva, `CONSENT_NOTICE` pasa a 3. Un monitor
+anterior acepta el lote, descarta estos eventos e ignora la cabecera.
+Despliega antes el monitor y el relay que los conocen.
+
 ## Emparejamiento asimétrico
 
 - Primer envío con consentimiento, con destino y sin token: la app genera

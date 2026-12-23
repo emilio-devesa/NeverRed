@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 import urllib.request
 import urllib.error
 import uuid
@@ -936,6 +937,39 @@ class RelayIpCase(unittest.TestCase):
         self.assertEqual(relay.client_ip(self.Req("192.168.1.20", "203.0.113.9")),
                          "192.168.1.20")
         self.assertEqual(relay.client_ip(self.Req("::1")), "::1")
+
+
+class RelayCountryCase(unittest.TestCase):
+    """2.15.0: relay_ingest solo añade el país si es un código de dos letras."""
+
+    def sent_headers(self, **kw):
+        seen = {}
+
+        class Resp:
+            status = 200
+
+            def read(self):
+                return b"{}"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def fake(req, timeout=None):
+            seen.update({k.lower(): v for k, v in req.header_items()})
+            return Resp()
+        with unittest.mock.patch.object(urllib.request, "urlopen", fake):
+            telemetry_forward.relay_ingest(b"{}", "Bearer x", "http://127.0.0.1:1", **kw)
+        return seen
+
+    def test_cabecera_de_pais(self):
+        name = _tc.COUNTRY_HEADER.lower()
+        self.assertEqual(self.sent_headers(country="ES").get(name), "ES")
+        for bad in (None, "es", "ESP", "E\n", 7):
+            self.assertNotIn(name, self.sent_headers(country=bad), bad)
+        self.assertNotIn(name, self.sent_headers())
 
 
 if __name__ == "__main__":

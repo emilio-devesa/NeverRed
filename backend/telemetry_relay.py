@@ -19,12 +19,22 @@ Uso:
 Rate-limit: NEVERRED_RELAY_RATE_MAX (defecto 60) intentos por
 NEVERRED_RELAY_RATE_WINDOW (defecto 600 s) por IP cliente (X-Forwarded-For
 del funnel, con la IP directa como reserva).
+
+País aproximado (2.15.0): con NEVERRED_RELAY_GEOIP apuntando a un CSV de
+rangos «inicio,fin,país» (el formato de «IP to Country Lite» de DB-IP), el
+relay deduce el país de la IP de cada envío y solo pasa al monitor su código.
+La IP no se guarda ni se registra: tampoco en el log. Sin el fichero, o con
+una IP que no está en él, el envío sigue igual, sin país.
 """
 import argparse
+import bisect
+import csv
+import ipaddress
 import json
 import os
 import threading
 import time
+from array import array
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 import sys
@@ -40,6 +50,9 @@ RATE_MAX_BODY = 1_000_000
 # Prefijo del funnel (p. ej. "/telemetry" si se sirve bajo ese camino del
 # proxy de Tailscale): se elimina del camino antes de enrutar.
 PREFIX = os.environ.get("NEVERRED_RELAY_PREFIX", "").rstrip("/")
+
+GEOIP_PATH = os.environ.get("NEVERRED_RELAY_GEOIP", "")
+GEOIP_RECHECK = 300  # s entre comprobaciones de si el CSV ha cambiado
 
 _rate = {}          # ip -> [intentos, fin_ventana_ts]
 _rate_lock = threading.Lock()
@@ -88,6 +101,97 @@ def client_ip(args):
     return xff or remote
 
 
+class GeoIP:
+    """Rangos de IP → código de país, en memoria y sin dependencias.
+
+    Las IPv6 se guardan por sus 64 bits altos (de sobra para un país): así
+    todo cabe en arrays compactos. El fichero se vuelve a leer si cambia; si
+    no se puede leer, se sigue con lo que hubiera (o sin país).
+    """
+
+    def __init__(self, path):
+        self.path = path
+        self._lock = threading.Lock()
+        self._mtime = None
+        self._checked = 0.0
+        self._tables = {4: (array("Q"), array("Q"), array("H")),
+                        6: (array("Q"), array("Q"), array("H"))}
+        self._codes = []
+
+    @staticmethod
+    def _key(ip):
+        return int(ip) if ip.version == 4 else int(ip) >> 64
+
+    def load(self):
+        tables = {4: [], 6: []}
+        codes, index = [], {}
+        with open(self.path, newline="", encoding="utf-8") as f:
+            for row in csv.reader(f):
+                if len(row) < 3:
+                    continue
+                cc = row[2].strip().upper()
+                if not _tc.COUNTRY_RE.match(cc):
+                    continue
+                try:
+                    lo = ipaddress.ip_address(row[0].strip())
+                    hi = ipaddress.ip_address(row[1].strip())
+                except ValueError:
+                    continue
+                if lo.version != hi.version or hi < lo:
+                    continue
+                if cc not in index:
+                    index[cc] = len(codes)
+                    codes.append(cc)
+                tables[lo.version].append((self._key(lo), self._key(hi), index[cc]))
+        built = {}
+        for v, rows in tables.items():
+            rows.sort()
+            built[v] = (array("Q", (r[0] for r in rows)), array("Q", (r[1] for r in rows)),
+                        array("H", (r[2] for r in rows)))
+        self._tables, self._codes = built, codes
+        return sum(len(r) for r in tables.values())
+
+    def _refresh(self):
+        now = time.monotonic()
+        if self._mtime is not None and now - self._checked < GEOIP_RECHECK:
+            return
+        self._checked = now
+        try:
+            mtime = os.stat(self.path).st_mtime
+        except OSError:
+            return
+        if mtime != self._mtime:
+            try:
+                self.load()
+                self._mtime = mtime
+            except (OSError, UnicodeDecodeError, csv.Error):
+                self._mtime = mtime  # no reintentar en cada envío
+
+    def country(self, addr):
+        """Código del país de `addr`, o None si no se sabe."""
+        if not self.path:
+            return None
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            return None
+        if ip.version == 6 and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        if not ip.is_global:
+            return None
+        with self._lock:
+            self._refresh()
+            starts, ends, ccs = self._tables[ip.version]
+            key = self._key(ip)
+            i = bisect.bisect_right(starts, key) - 1
+            if i < 0 or key > ends[i]:
+                return None
+            return self._codes[ccs[i]]
+
+
+_geoip = GeoIP(GEOIP_PATH)
+
+
 class RelayHandler(BaseHTTPRequestHandler):
     timeout = 15  # corta a quien abre la conexión y no termina de enviar (S-30)
     protocol_version = "HTTP/1.1"
@@ -126,9 +230,9 @@ class RelayHandler(BaseHTTPRequestHandler):
         pass
 
     def log(self, code, path, why=""):
+        # Sin la IP (2.15.0): la telemetría promete no guardarla.
         ts = time.strftime("%H:%M:%S")
-        ip = client_ip(self)
-        print("[%s] %s %s %s %s" % (ts, ip, code, path, why), flush=True)
+        print("[%s] %s %s %s" % (ts, code, path, why), flush=True)
 
     def _is_health(self, path):
         return path in ("/", "/health")
@@ -176,8 +280,9 @@ class RelayHandler(BaseHTTPRequestHandler):
             json.loads(raw.decode("utf-8"))
         except Exception:
             return self._send(400, b'{"error": "Cuerpo JSON invalido."}')
+        country = _geoip.country(client_ip(self)) if route == "ingest" else None
         code, resp = _fwd.relay_ingest(raw, self.headers.get("Authorization") or "",
-                                       self.server.sink_local, route)
+                                       self.server.sink_local, route, country=country)
         if code is None or code == 502:
             self.log(502, path, "monitor no disponible; se reintentara")
             return self._send(502,
@@ -212,6 +317,14 @@ def main():
     args = ap.parse_args()
     srv = RelayServer((args.host, args.port), RelayHandler,
                       args.sink.rstrip("/"))
+    if GEOIP_PATH:
+        try:
+            with _geoip._lock:
+                _geoip._refresh()
+            print("[relay] pais aproximado: %d rangos" % sum(
+                len(t[0]) for t in _geoip._tables.values()), flush=True)
+        except Exception:
+            print("[relay] pais aproximado: no se pudo leer el CSV", flush=True)
     print("[relay] telemetria: %s -> %s (rate %s/%ss por IP)"
           % ("http://%s:%s" % (args.host, args.port), args.sink.rstrip("/"),
              RATE_MAX, RATE_WINDOW), flush=True)

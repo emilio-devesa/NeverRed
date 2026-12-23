@@ -111,6 +111,13 @@ def init_db():
                status TEXT NOT NULL DEFAULT 'pending',
                first_seen INTEGER NOT NULL DEFAULT 0,
                updated_at INTEGER NOT NULL DEFAULT 0)""")
+    # País aproximado de cada instalación (2.15.0): el último que dedujo el
+    # relay público de la IP de un envío. Solo el código, nunca la IP.
+    con.execute(
+        """CREATE TABLE IF NOT EXISTS sink_countries (
+               install_id TEXT PRIMARY KEY,
+               country TEXT NOT NULL,
+               updated_at INTEGER NOT NULL)""")
     con.commit()
     try:
         os.chmod(DB_PATH, 0o600)
@@ -195,7 +202,16 @@ def verify_envelope(pubkey, install_id, canonical, signature):
         shutil.rmtree(tmpd, ignore_errors=True)
 
 
-def _store_aggregates(con, body, now):
+def _store_country(con, install_id, country, now):
+    """Guarda el país de la instalación si el relay lo ha deducido."""
+    if isinstance(country, str) and _tc.COUNTRY_RE.match(country):
+        con.execute("INSERT INTO sink_countries (install_id, country, updated_at)"
+                    " VALUES (?,?,?) ON CONFLICT(install_id) DO UPDATE SET"
+                    " country=excluded.country, updated_at=excluded.updated_at",
+                    (install_id, country, now))
+
+
+def _store_aggregates(con, body, now, country=None):
     """Guarda un lote validado. Devuelve nº de grupos guardados: los eventos
     que este monitor no conoce (de una app más nueva) se descartan."""
     version = str(body.get("version") or "")[:16]
@@ -219,6 +235,7 @@ def _store_aggregates(con, body, now):
         " version=excluded.version, updated_at=excluded.updated_at",
         (body["install_id"], stats.get("total_sends", 0),
          stats.get("total_fails", 0), version, now))
+    _store_country(con, body["install_id"], country, now)
     con.commit()
     return len(known)
 
@@ -1254,11 +1271,13 @@ def _between(start, end):
 FEATURES_2_13 = frozenset(("simulador_prestamo", "simulador_rendimiento",
                            "mercado_consultado", "informe_exportado_csv", "filtro_usado",
                            "cuenta_archivada", "recurrente_configurado"))
-SYSTEM_EVENTS = frozenset(_tc.TELEMETRY_EVENTS_2_13) - FEATURES_2_13
+SYSTEM_EVENTS = (frozenset(_tc.TELEMETRY_EVENTS_2_13) - FEATURES_2_13) | frozenset(
+    _tc.TELEMETRY_EVENTS_2_15)  # el idioma (2.15.0) tampoco es una función
 # Los nombres son del catálogo (EVENT_NAME_RE): se pueden escribir en el SQL.
 USAGE_SQL = " event NOT IN (%s) " % ",".join("'%s'" % e for e in sorted(SYSTEM_EVENTS))
 USAGE_COUNT = "SUM(CASE WHEN%sTHEN count ELSE 0 END)" % USAGE_SQL
 SINCE_2_13 = "2.13.0"
+SINCE_2_15 = "2.15.0"
 
 
 def version_key(version):
@@ -1544,6 +1563,32 @@ def environment(con, start, end):
             "pwa": (len(pwa & web), len(web)),
             "accounts": accounts,
             "accounts_mean": (sum(per_day) / len(per_day)) if per_day else None}
+
+
+LANG_LABELS = (("idioma_es", "Español"), ("idioma_gl", "Galego"), ("idioma_en", "English"),
+               ("idioma_pt", "Português"), ("idioma_de", "Deutsch"), ("idioma_fr", "Français"),
+               ("idioma_it", "Italiano"), ("idioma_ja", "日本語"), ("idioma_zh", "中文"),
+               ("idioma_ru", "Русский"))
+
+
+def languages_countries(con, start, end):
+    """Idioma de la interfaz (días de uso de cada cuenta, desde 2.15.0) y país
+    aproximado de las instalaciones activas del periodo (el último conocido)."""
+    where, args = _between(start, end)
+    by = dict(con.execute("SELECT event, SUM(count) FROM sink_batches WHERE" + where
+                          + "AND event LIKE 'idioma\\_%' ESCAPE '\\' GROUP BY event",
+                          args).fetchall())
+    langs = sorted(((label, by[e]) for e, label in LANG_LABELS if by.get(e)),
+                   key=lambda r: (-r[1], r[0]))
+    counts = {}
+    for (country,) in con.execute(
+            "SELECT c.country FROM sink_countries c WHERE c.install_id IN"
+            " (SELECT DISTINCT install_id FROM sink_batches WHERE" + where + ")", args):
+        label = "Desconocido" if country == "ZZ" else country
+        counts[label] = counts.get(label, 0) + 1
+    countries = sorted(counts.items(), key=lambda r: (-r[1], r[0]))
+    return {"base": len(active_since(con, start, end, SINCE_2_15)),
+            "languages": langs, "countries": countries}
 
 
 def milestones(con):
@@ -1943,7 +1988,7 @@ def csv_safe(value):
 
 
 CSV_TABLES = ("actividad", "funciones", "versiones", "plataformas", "adopcion",
-              "fiabilidad", "entorno")
+              "fiabilidad", "entorno", "idioma")
 
 
 def csv_rows(con, table, start, end):
@@ -1974,6 +2019,11 @@ def csv_rows(con, table, start, end):
                            ("cuentas", "accounts")):
             out += [(group, label, n) for label, n in env[key]]
         return out
+    if table == "idioma":
+        lc = languages_countries(con, start, end)
+        return ([("grupo", "valor", "recuento")]
+                + [("idioma", label, n) for label, n in lc["languages"]]
+                + [("pais", label, n) for label, n in lc["countries"]])
     days, series = version_adoption(con, start, end)
     out = [("dia", "version", "fraccion_de_activas")]
     for name, _cls, shares in series:
@@ -2114,9 +2164,16 @@ class Handler(BaseHTTPRequestHandler):
         if err:
             return self._json(400, {"error": err})
         con = db()
-        stored = _store_aggregates(con, body, int(time.time()))
+        stored = _store_aggregates(con, body, int(time.time()), self._country())
         con.close()
         return self._json(200, {"ok": True, "stored": stored})
+
+    def _country(self):
+        """País que puso el relay público. Solo se cree a un cliente local:
+        el monitor escucha en loopback y el relay es quien llega de fuera."""
+        if not _tc.is_loopback_addr(self.client_address[0]):
+            return None
+        return self.headers.get(_tc.COUNTRY_HEADER)
 
     def _ingest_signed(self, body):
         iid = body["install_id"]
@@ -2136,7 +2193,7 @@ class Handler(BaseHTTPRequestHandler):
         if not verify_envelope(row["pubkey"], iid, canonical, body["signature"]):
             con.close()
             return self._json(403, {"error": "Firma inválida."})
-        stored = _store_aggregates(con, body, int(time.time()))
+        stored = _store_aggregates(con, body, int(time.time()), self._country())
         con.close()
         return self._json(200, {"ok": True, "stored": stored})
 
@@ -2345,6 +2402,7 @@ class Handler(BaseHTTPRequestHandler):
         rel = reliability(con, start, end)
         load_t, save_t = timing(con, start, end)
         env = environment(con, start, end)
+        lc = languages_countries(con, start, end)
         mile_steps, demo_conv = milestones(con)
         demo_total, demo_entries = demo_share(con, start, end)
         inactive = con.execute(
@@ -2739,6 +2797,25 @@ class Handler(BaseHTTPRequestHandler):
                        _dec(mean) if mean is not None else "—", pwa_n, web_n))
             return block("Entorno de las instalaciones", span, body + csv_link("entorno"))
 
+        def language_block():
+            title = "Idioma y país"
+            if not lc["base"]:
+                return block(title, span, "<p class=muted>Sin datos de la %s o posterior en "
+                             "el periodo: estas cifras llegan con ella.</p>" % SINCE_2_15)
+            body = ("<div class=split><section><h3>Idioma de la interfaz</h3>%s<p class=muted>"
+                    "Días de uso de cada cuenta, por el idioma elegido; la demo también "
+                    "cuenta.</p></section>"
+                    "<section><h3>País aproximado</h3>%s<p class=muted>Instalaciones activas "
+                    "del periodo, por el último país que dedujo el relay de la IP de un envío "
+                    "(la IP no se guarda). Un servidor o Docker cuenta el país del servidor, "
+                    "no el de quien lo usa.</p></section></div>"
+                    % (share_rows(lc["languages"]) if lc["languages"] else
+                       "<p class=muted>Sin datos.</p>",
+                       share_rows(lc["countries"]) if lc["countries"] else
+                       "<p class=muted>Sin datos: el relay no tiene la tabla de países o "
+                       "aún no ha llegado ningún envío por él.</p>"))
+            return block(title, span, body + csv_link("idioma"))
+
         def health_block():
             conflicts = hl["conflicts"]
             top_c = max((100 * c / a for _v, a, c in conflicts if a), default=0) or 1
@@ -3107,7 +3184,7 @@ table.installs td.acts form+form{margin-left:.4em}
                                       else "todo el historial"), _esc(span),
             kpi_cards(),
             activity_block(), retention_block(),
-            feature_section() + reliability_block() + environment_block(),
+            feature_section() + reliability_block() + environment_block() + language_block(),
             block("Cuándo se usa (UTC)", "todo el historial",
                   activity_section_body(days, hours, weekdays, peak_day, peak_hour)),
             versions_block(),

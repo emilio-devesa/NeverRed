@@ -100,6 +100,18 @@ TELEMETRY_SINCE = {name: "2.13.0" for name in TELEMETRY_EVENTS_2_13}
 TELEMETRY_EVENTS_2_14_2 = ("vista_presupuestos",)
 TELEMETRY_EVENTS.update((name, {}) for name in TELEMETRY_EVENTS_2_14_2)
 TELEMETRY_SINCE.update((name, "2.14.2") for name in TELEMETRY_EVENTS_2_14_2)
+# Ampliación de 2.15.0: el idioma de la interfaz, una vez al día por cuenta.
+# Solo el código del idioma; el país no es un evento: lo deduce el relay
+# público de la IP de cada envío y el monitor lo guarda por instalación.
+TELEMETRY_EVENTS_2_15 = tuple("idioma_" + c for c in
+                              ("es", "gl", "en", "pt", "de", "fr", "it", "ja", "zh", "ru"))
+TELEMETRY_EVENTS.update((name, {}) for name in TELEMETRY_EVENTS_2_15)
+TELEMETRY_SINCE.update((name, "2.15.0") for name in TELEMETRY_EVENTS_2_15)
+# País aproximado (2.15.0): el relay público lo deduce de la IP de cada envío
+# y solo pasa al monitor el código ISO 3166-1 de dos letras en esta cabecera.
+# La IP no sale del relay, que no la guarda ni la registra.
+COUNTRY_HEADER = "X-NeverRed-Country"
+COUNTRY_RE = re.compile(r"\A[A-Z]{2}\Z")
 # Nombre aceptable para un evento que este monitor aún no conoce (de una app
 # más nueva): se valida la forma y se descarta al guardar, sin rechazar el lote.
 EVENT_NAME_RE = re.compile(r"\A[a-z][a-z0-9_]{0,47}\Z")

@@ -383,18 +383,22 @@ def forward_loop(db_fn, install_id_fn, version, cfg_fn, key_dir_fn):
             pass
 
 
-def relay_ingest(raw, auth_header, sink_local, endpoint="ingest"):
+def relay_ingest(raw, auth_header, sink_local, endpoint="ingest", country=None):
     """Reenvía un lote crudo al monitor local. Devuelve (código, cuerpo).
 
     El destino está fijado a localhost (sin SSRF posible); la autenticación
     viaja intacta para que el monitor la valide. Solo `ingest` y `enroll`.
+    `country` (2.15.0) es el código de país que el relay público dedujo de la
+    IP; solo viaja si tiene la forma de un código ISO de dos letras.
     """
     if endpoint not in ("ingest", "enroll"):
         return 400, b'{"error": "Relay no soportado."}'
+    headers = {"Content-Type": "application/json", "Authorization": auth_header or ""}
+    if isinstance(country, str) and _tc.COUNTRY_RE.match(country):
+        headers[_tc.COUNTRY_HEADER] = country
     req = urllib.request.Request(
         sink_local + "/api/telemetry-" + endpoint, data=raw, method="POST",
-        headers={"Content-Type": "application/json",
-                 "Authorization": auth_header or ""})
+        headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             return r.status, r.read()

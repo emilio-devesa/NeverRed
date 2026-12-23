@@ -619,7 +619,7 @@ class PanelTest(unittest.TestCase):
         self.assertEqual([t.strip() for t in titles],
                          ["Actividad", "Retención", "Funciones más empleadas",
                           "Fiabilidad y rendimiento", "Entorno de las instalaciones",
-                          "Cuándo se usa", "Adopción de versiones", "Versiones",
+                          "Idioma y país", "Cuándo se usa", "Adopción de versiones", "Versiones",
                           "Plataformas", "Salud", "Copia de seguridad"])
 
 

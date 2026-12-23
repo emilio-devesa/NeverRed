@@ -58,6 +58,22 @@ class CatalogoTest(unittest.TestCase):
             self.assertNotIn(name, common.TELEMETRY_SINCE)
         self.assertNotIn("vista_contabilidad", common.TELEMETRY_EVENTS)
 
+    def test_ampliacion_215_idioma(self):
+        self.assertEqual(len(common.TELEMETRY_EVENTS_2_15), 10)
+        for name in common.TELEMETRY_EVENTS_2_15:
+            self.assertTrue(name.startswith("idioma_"), name)
+            self.assertEqual(common.TELEMETRY_EVENTS[name], {}, name)
+            self.assertEqual(common.TELEMETRY_SINCE[name], "2.15.0")
+            self.assertTrue(common.EVENT_NAME_RE.match(name))
+        self.assertIsNone(common.validate_telemetry([{"event": "idioma_ja"}]))
+        self.assertIsNotNone(common.validate_telemetry([{"event": "idioma_xx"}]))
+        # El país no es un evento: viaja del relay al monitor en una cabecera.
+        self.assertFalse(any(n.startswith(("pais", "country")) for n in common.TELEMETRY_EVENTS))
+        for good in ("ES", "US", "ZZ"):
+            self.assertTrue(common.COUNTRY_RE.match(good))
+        for bad in ("es", "ESP", "E", "E1", "ES\n", ""):
+            self.assertIsNone(common.COUNTRY_RE.match(bad), bad)
+
     def test_known_aggregates(self):
         aggs = [{"event": "app_opened"}, {"event": "evento_futuro"}]
         self.assertEqual(common.known_aggregates(aggs), [{"event": "app_opened"}])

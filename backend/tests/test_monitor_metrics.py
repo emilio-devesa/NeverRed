@@ -281,6 +281,44 @@ class V213Test(unittest.TestCase):
         self.assertEqual(sink.os_label("so_linux"), "Linux")
 
 
+class V215Test(unittest.TestCase):
+    """Idioma de la interfaz y país aproximado (2.15.0)."""
+
+    def rows(self):
+        # a y b: 2.15.0; c: 2.14.3, sin idioma; d: 2.15.0 sin actividad en el periodo.
+        con = db([("a", "2026-12-01", "10", "app_opened", 1, "2.15.0"),
+                  ("a", "2026-12-01", "10", "idioma_de", 1, "2.15.0"),
+                  ("a", "2026-12-02", "10", "idioma_de", 2, "2.15.0"),
+                  ("b", "2026-12-01", "10", "idioma_ja", 1, "2.15.0"),
+                  ("b", "2026-12-01", "10", "asiento_creado", 3, "2.15.0"),
+                  ("c", "2026-12-01", "10", "app_opened", 1, "2.14.3"),
+                  ("d", "2026-11-01", "10", "idioma_ru", 1, "2.15.0")])
+        con.execute("CREATE TABLE sink_countries (install_id TEXT PRIMARY KEY,"
+                    " country TEXT NOT NULL, updated_at INTEGER NOT NULL)")
+        con.executemany("INSERT INTO sink_countries VALUES (?,?,0)",
+                        [("a", "DE"), ("b", "ZZ"), ("c", "DE"), ("d", "RU")])
+        return con
+
+    def test_idioma_y_pais(self):
+        lc = sink.languages_countries(self.rows(), D(2026, 12, 1), D(2026, 12, 2))
+        self.assertEqual(lc["base"], 2)
+        self.assertEqual(lc["languages"], [("Deutsch", 3), ("日本語", 1)])
+        # Solo las activas del periodo; ZZ (reservada) es «Desconocido».
+        self.assertEqual(lc["countries"], [("DE", 2), ("Desconocido", 1)])
+
+    def test_el_idioma_no_es_una_funcion(self):
+        k = sink.summary_kpis(self.rows(), D(2026, 12, 1), D(2026, 12, 2))
+        self.assertEqual(k["events"], 5)  # 2 aperturas + 3 asientos
+        reach, _active = sink.feature_reach(self.rows(), D(2026, 12, 1), D(2026, 12, 2))
+        self.assertFalse(any(e.startswith("idioma_") for e, _n, _b in reach))
+
+    def test_csv_de_idioma(self):
+        rows = sink.csv_rows(self.rows(), "idioma", D(2026, 12, 1), D(2026, 12, 2))
+        self.assertEqual(rows[0], ("grupo", "valor", "recuento"))
+        self.assertIn(("idioma", "Deutsch", 3), rows)
+        self.assertIn(("pais", "DE", 2), rows)
+
+
 class SaludTest(unittest.TestCase):
     def test_conflictos_fallos_y_retraso(self):
         end_of_hour = datetime.datetime(2026, 12, 1, 11, tzinfo=datetime.timezone.utc).timestamp()

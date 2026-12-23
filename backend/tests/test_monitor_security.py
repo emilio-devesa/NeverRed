@@ -135,6 +135,108 @@ class MonitorTest(unittest.TestCase):
                 s.close()
 
 
+class PaisTest(unittest.TestCase):
+    """País aproximado (2.15.0): el relay lo deduce de la IP y el monitor solo
+    guarda el código; la IP no aparece en ningún registro."""
+
+    # El mismo monitor que MonitorTest, sin repetir sus pruebas.
+    setUpClass = MonitorTest.__dict__["setUpClass"]
+    tearDownClass = MonitorTest.__dict__["tearDownClass"]
+
+    CSV = ("1.0.0.0,1.0.0.255,AU\n"
+           "8.8.8.0,8.8.8.255,US\n"
+           "2a00:1450::,2a00:1450:ffff:ffff:ffff:ffff:ffff:ffff,IE\n"
+           "basura,de,XX\n9.9.9.9,9.9.9.9,usa\n")
+
+    def setUp(self):
+        tmp = tempfile.mkdtemp()
+        self.csv = os.path.join(tmp, "paises.csv")
+        with open(self.csv, "w") as f:
+            f.write(self.CSV)
+        self.addCleanup(lambda: (os.remove(self.csv), os.rmdir(tmp)))
+        p = mock.patch.object(sink, "TOKEN", "token-de-prueba")
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_tabla_de_rangos(self):
+        geo = relay.GeoIP(self.csv)
+        self.assertEqual(geo.load(), 3)  # las dos filas malas se ignoran
+        self.assertEqual(geo.country("8.8.8.8"), "US")
+        self.assertEqual(geo.country("1.0.0.1"), "AU")
+        self.assertEqual(geo.country("::ffff:8.8.8.8"), "US")
+        self.assertEqual(geo.country("2a00:1450:4003::1"), "IE")
+        for addr in ("8.8.9.1", "9.9.9.9", "192.168.1.2", "127.0.0.1", "nada", ""):
+            self.assertIsNone(geo.country(addr), addr)
+        self.assertIsNone(relay.GeoIP("").country("8.8.8.8"))
+        self.assertIsNone(relay.GeoIP(self.csv + ".no").country("8.8.8.8"))
+
+    def batch(self, iid):
+        return {"install_id": iid, "version": "2.15.0", "platform": "macOS",
+                "aggregates": [{"event": "idioma_de", "date": "2026-12-16",
+                                "hour": "10", "count": 1}], "client_stats": {}}
+
+    def post(self, port, path, body, headers):
+        con = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        con.request("POST", path, json.dumps(body),
+                    dict({"Content-Type": "application/json"}, **headers))
+        res = con.getresponse()
+        res.read()
+        con.close()
+        return res.status
+
+    def country_of(self, iid):
+        con = sink.db()
+        row = con.execute("SELECT country FROM sink_countries WHERE install_id = ?",
+                          (iid,)).fetchone()
+        con.close()
+        return row[0] if row else None
+
+    def test_del_relay_al_monitor_sin_la_ip(self):
+        import contextlib
+        import io
+        srv = relay.RelayServer(("127.0.0.1", 0), relay.RelayHandler,
+                                "http://127.0.0.1:%d" % self.sink_port)
+        port = serve(srv)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        out = io.StringIO()
+        auth = {"Authorization": "Bearer token-de-prueba"}
+        with mock.patch.object(relay, "_geoip", relay.GeoIP(self.csv)), \
+                contextlib.redirect_stdout(out):
+            # El funnel entra como loopback con la IP real en X-Forwarded-For;
+            # un país que mande el propio cliente no se cree.
+            st = self.post(port, "/api/telemetry-ingest", self.batch("pais-uno"),
+                           dict(auth, **{"X-Forwarded-For": "8.8.8.8",
+                                         common.COUNTRY_HEADER: "FR"}))
+            self.assertEqual(st, 200)
+            self.assertEqual(self.country_of("pais-uno"), "US")
+            # Una IP que no está en la tabla: sin país, y el envío no falla.
+            st = self.post(port, "/api/telemetry-ingest", self.batch("pais-dos"),
+                           dict(auth, **{"X-Forwarded-For": "203.0.113.9",
+                                         common.COUNTRY_HEADER: "FR"}))
+            self.assertEqual((st, self.country_of("pais-dos")), (200, None))
+            # El país se actualiza con cada envío.
+            self.post(port, "/api/telemetry-ingest", self.batch("pais-uno"),
+                      dict(auth, **{"X-Forwarded-For": "1.0.0.7"}))
+            self.assertEqual(self.country_of("pais-uno"), "AU")
+        log = out.getvalue()
+        self.assertIn("200 /api/telemetry-ingest", log)
+        for ip in ("8.8.8.8", "203.0.113.9", "1.0.0.7", "127.0.0.1"):
+            self.assertNotIn(ip, log)
+
+    def test_el_monitor_solo_acepta_codigos(self):
+        auth = {"Authorization": "Bearer token-de-prueba"}
+        for i, bad in enumerate(("es", "ESP", "E1", "")):
+            iid = "pais-malo-%d" % i
+            st = self.post(self.sink_port, "/api/telemetry-ingest", self.batch(iid),
+                           dict(auth, **{common.COUNTRY_HEADER: bad}))
+            self.assertEqual((st, self.country_of(iid)), (200, None), bad)
+        # Sin autorización no se guarda nada, tampoco el país.
+        st = self.post(self.sink_port, "/api/telemetry-ingest", self.batch("pais-sin"),
+                       {common.COUNTRY_HEADER: "ES"})
+        self.assertEqual((st, self.country_of("pais-sin")), (401, None))
+
+
 def tearDownModule():
     for suffix in ("", "-wal", "-shm"):
         if os.path.exists(_sink_db.name + suffix):
