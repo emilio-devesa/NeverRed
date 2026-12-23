@@ -1,5 +1,49 @@
 # NeverRed — Historial de cambios
 
+## v2.14.3 — Gráficos nuevos y revisión de accesibilidad
+No cambia la contabilidad, el formato de los datos, la API ni la telemetría.
+Los gráficos nuevos se dibujan en el navegador, sin dependencias, y cada uno
+tiene su alternativa en texto o en tabla.
+
+- **Inicio:**
+  - los cuatro indicadores pasan bajo el saludo (en 2×2 cuando hay avisos al
+    lado) y cada uno dice cuánto ha cambiado desde el mes anterior, con flecha y
+    palabras. El resultado del mes se compara con el anterior hasta el mismo
+    día, no con el mes entero;
+  - la copia de seguridad se avisa a la derecha del saludo, encima de los
+    presupuestos;
+  - nueva tarjeta «¿En qué se va el dinero?»: el gasto del mes por categoría,
+    de más a menos, con la media de los tres meses anteriores hasta el mismo
+    día como referencia;
+  - la tasa de ahorro del mes, bajo el gráfico de ingresos y gastos;
+  - «Últimos asientos» muestra una fila por asiento; al pulsarla se abre.
+- **Informes:**
+  - «Del ingreso al ahorro»: cascada del mes, de los ingresos a lo que queda,
+    con su propio selector de mes;
+  - tasa de ahorro de los últimos 12 meses (un mes sin ingresos no la tiene);
+  - calendario del gasto diario de las últimas 26 semanas, con el importe del
+    día al tocarlo y tablas de los días de más gasto y por semanas;
+  - con un solo pasivo ya no se dibuja la línea de total encima de la misma
+    línea.
+- **Mayor:** abre la cuenta con más movimientos y muestra la evolución del
+  saldo de los activos y los pasivos, con el valor del punto que se toca.
+- **Presupuestos:** una raya marca la parte del mes que ya ha pasado, con una
+  nota que explica que supone un gasto repartido por igual. Las cuentas sin
+  límite ya no muestran una barra vacía.
+- **Simuladores:** datos y resultados lado a lado en pantallas anchas; los
+  resultados se quedan a la vista y se pueden recorrer con el teclado.
+  «Calcular» pasa a ser un botón secundario, porque se recalcula solo.
+- **Móvil:** los gráficos se dibujan al ancho de la pantalla, así que la letra
+  ya no encoge, y se repintan al girarla. Las cuatro pestañas caben en una fila
+  desde 390 px y, si no caben, el borde se difumina para indicar que la fila se
+  desliza.
+- **Accesibilidad:** las flechas de los cambios no se leen en voz alta, los
+  gráficos nuevos tienen nombre y la raya del ritmo de presupuesto contrasta en
+  los dos temas.
+- **Interno:** Inicio suma ingresos y gastos en céntimos, con el mismo cálculo
+  que los informes; los nombres de los meses salen de un solo sitio y se
+  quitaron exportaciones sin uso.
+
 ## v2.14.2 — Navegación por pestañas, menú de la cuenta y simuladores completos
 No cambia la contabilidad, el formato de los datos ni la API. La telemetría
 añade un evento, `vista_presupuestos`.
