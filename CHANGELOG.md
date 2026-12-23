@@ -1,5 +1,41 @@
 # NeverRed — Historial de cambios
 
+## v2.15.0 — Diez idiomas
+No cambia la contabilidad ni el formato de los datos exportados. La base de
+datos añade una columna, la API acepta el idioma de la cuenta y la telemetría
+mide el idioma y el país aproximado, por lo que se vuelve a pedir el
+consentimiento.
+
+- **Idiomas:** la aplicación, los textos legales y los correos están en
+  español, galego, inglés, portugués (de Portugal), alemán, francés, italiano,
+  japonés, chino (simplificado) y ruso. Por defecto se usa el idioma del
+  navegador; se cambia en la pantalla de entrada o en el menú de la cuenta →
+  Idioma, y la cuenta lo recuerda en los demás dispositivos. Números, fechas y
+  meses siguen el idioma elegido. Lo que escribe el usuario (cuentas, asientos,
+  descripciones) no se traduce, y el CSV exportado mantiene sus cabeceras y
+  tipos en español porque es un formato de datos.
+- **Textos legales:** la privacidad y las condiciones añaden el apartado
+  «9. Idioma» (si una traducción difiere, vale el texto en español); la
+  privacidad cuenta que se guarda el idioma de la cuenta y que la telemetría
+  incluye el idioma y el país aproximado. El enlace a Telemetría ya no apunta
+  al pie, sino al menú de la cuenta.
+- **API:** `POST /api/register` acepta un `lang` opcional y `PUT /api/me`
+  acepta `{lang}` con uno de los diez códigos (400 con cualquier otro).
+- **Base de datos:** nueva columna `users.lang`, añadida al arrancar en las
+  bases existentes; las cuentas que no la tienen siguen en español.
+- **Telemetría:** nuevos eventos `idioma_<código>`, como mucho uno al día por
+  cuenta, y el país aproximado, que el relay público deduce de la dirección IP
+  de cada envío y pasa al monitor solo como código de dos letras, sin guardar
+  ni registrar la dirección. `CONSENT_NOTICE` pasa a 3: quien había aceptado
+  vuelve a ver el aviso y no se envía nada hasta que responda. El monitor y el
+  relay de la rama `telemetry-monitor` deben desplegarse antes que esta
+  versión.
+- **PWA:** las tablas de idioma se guardan en la caché para usarse sin
+  conexión y se piden primero a la red, como el resto de la aplicación; la
+  caché admite 64 entradas.
+- **Arreglo:** el aviso de consentimiento de la telemetría decía que se cambia
+  en el pie; desde la 2.14.2 está en el menú de la cuenta.
+
 ## v2.14.3 — Gráficos nuevos y revisión de accesibilidad
 No cambia la contabilidad, el formato de los datos, la API ni la telemetría.
 Los gráficos nuevos se dibujan en el navegador, sin dependencias, y cada uno

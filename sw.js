@@ -1,6 +1,6 @@
 /* NeverRed service worker: la carcasa funciona sin conexión; la API siempre va a red.
  * HTML/JS/CSS/JSON en red-primero para recibir actualizaciones; el resto, caché-primero. */
-const CACHE = 'neverred-v25';
+const CACHE = 'neverred-v26';
 // Cabe la carcasa (51 archivos con las tablas de idioma) y algo más.
 const MAX_ENTRIES = 64;
 const ASSETS = [
