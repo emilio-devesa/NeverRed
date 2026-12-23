@@ -277,10 +277,12 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   rojo lo que borra datos, y Salir.
 - **Asistente de inicio**: crea tu asiento de apertura (efectivo + banco − deudas = capital inicial).
 - **Libro diario**: asientos con N líneas, validación `Debe = Haber`, edición, borrado, filtros y búsqueda (paginado de 50 en 50).
-- **Libro mayor**: movimientos y saldo acumulado por cuenta, con naturaleza deudora/acreedora.
+- **Libro mayor**: movimientos y saldo acumulado por cuenta, con naturaleza deudora/acreedora; abre la cuenta con más movimientos y muestra la evolución del saldo de activos y pasivos.
 - **Plan de cuentas**: 5 familias (Activo, Pasivo, Patrimonio, Ingreso, Gasto), crear/editar/archivar (archivar oculta la cuenta pero su saldo sigue contando; los asientos que la usan la conservan al editarlos).
-- **Informes**: balance general y PyG lado a lado, evolución diaria de activos
-  y pasivos (con gráficas plegables), balance de comprobación (con CSV).
+- **Informes**: balance general y PyG lado a lado, cascada del mes «del
+  ingreso al ahorro», tasa de ahorro de los últimos 12 meses, calendario del
+  gasto diario, evolución diaria de activos y pasivos (con gráficas
+  plegables) y balance de comprobación (con CSV).
 - **Herramientas**: Mercado (gráficas de tickers con tu clave gratuita de
   Alpha Vantage y cuota visible; hasta 20, reordenables arrastrando
   o con ↑/↓),
@@ -289,8 +291,8 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   rendimientos (capitalización, frecuencia y momento de las aportaciones,
   subida anual, retiradas, comisión, impuesto e inflación); se recalculan al
   cambiar cualquier dato.
-- **Panel**: accesos rápidos (sueldo, gasto, transferencia) con los avisos de presupuesto al lado, patrimonio neto, gráfico ingresos vs gastos 6 meses y la ecuación fundamental en vivo junto a la explicación de la doble partida.
-- **Presupuestos**: pestaña propia con un límite mensual por cuenta de gasto; avisa al 80 % y al superarlo.
+- **Panel**: accesos rápidos (sueldo, gasto, transferencia) e indicadores con su cambio frente al mes anterior, con los avisos de copia y de presupuesto al lado; gráfico ingresos vs gastos 6 meses con la tasa de ahorro, gasto del mes por categoría, últimos asientos en filas y la ecuación fundamental en vivo junto a la explicación de la doble partida.
+- **Presupuestos**: pestaña propia con un límite mensual por cuenta de gasto; avisa al 80 % y al superarlo, y marca en cada barra la parte del mes ya pasada.
 - **Recurrentes**: plantillas mensuales (nómina, alquiler) con generación sin duplicados.
 - **Importar CSV** del banco como asientos cuadrados: reconoce separador,
   codificación y columnas, y antes de guardar enseña los totales, las filas que
@@ -369,7 +371,7 @@ app.js                    — composición: contexto compartido, cableado y arra
 js/core/                  — estado, API, sincronización, telemetría y formatos
 js/views/                 — inicio, diario, mayor, cuentas, informes y herramientas
 js/data/                  — CSV, historial, copias de seguridad y bienvenida
-js/ui/                    — modales y foco, navegación, sesiones y contraseña
+js/ui/                    — modales y foco, navegación, gráficos, sesiones y contraseña
 js/auth.mjs               — acceso, usuarios conocidos y ciclo de sesión
 lib/contabilidad.js       — lógica contable pura (navegador y tests node)
 lib/served.js             — marca la carcasa servida por HTTP (aviso de file://)

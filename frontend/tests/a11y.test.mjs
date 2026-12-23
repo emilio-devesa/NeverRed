@@ -143,7 +143,10 @@ test('los gráficos tienen nombre accesible y los canvas no se anuncian dos vece
   // RC-34: role="img" exige nombre propio; los <title> de los puntos no valen
   // porque role="img" hace presentacionales sus descendientes.
   const svgs = [...JS.matchAll(/<svg[^>]*\brole="img"[^>]*>/g)].map(m => m[0]);
-  assert.equal(svgs.length, 2, 'faltan los dos gráficos SVG');
+  // Sin contar cuántos hay: cada gráfico nuevo tiene que traer su nombre.
+  assert.ok(svgs.length > 0, 'no se encuentran los gráficos SVG');
+  assert.ok(JS.includes('<div role="img" aria-label="'), 'faltan los gráficos en HTML');
+  assert.doesNotMatch(JS, /<div role="img"(?! aria-label=")/, 'gráfico en HTML sin nombre');
   for (const tag of svgs) assert.match(tag, /aria-label="[^"]+"/, `SVG sin nombre: ${tag}`);
 
   // RC-35: el canvas es decorativo; los datos equivalentes están en la tabla

@@ -145,15 +145,63 @@ details.small > summary { padding: 3px 0; cursor: pointer; }
 /* ---------------- Inicio ---------------- */
 .hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-bottom: 16px; }
 .hero > div:first-child { padding-top: 6px; }
-/* Sin avisos de presupuesto, el saludo y los accesos ocupan todo el ancho. */
-.hero:has(> #budgetAlertsCard[hidden]) { grid-template-columns: 1fr; }
-.hero > #budgetAlertsCard { align-self: start; margin-bottom: 0; }
+/* Avisos (copia de seguridad y presupuestos) apilados a la derecha del saludo.
+   Sin ninguno visible, el saludo y los accesos ocupan todo el ancho. */
+.hero-side { display: flex; flex-direction: column; gap: 16px; align-self: start; min-width: 0; }
+.hero-side > .card { margin-bottom: 0; }
+.hero:not(:has(> .hero-side > .card:not([hidden]))) { grid-template-columns: 1fr; }
+.hero:not(:has(> .hero-side > .card:not([hidden]))) > .hero-side { display: none; }
 .formula { background: var(--panel2); border: 1px dashed var(--line); padding: 10px; border-radius: 10px; font-family: ui-monospace, monospace; }
 .quick-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
 .kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
 .kpi strong { display: block; font-size: 24px; margin: 4px 0; }
 .kpi .hint { color: var(--muted); font-size: 12px; }
+.kpi .delta { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.kpi .delta:empty { display: none; }
+/* A1: los indicadores, bajo el saludo y en 2×2 cuando hay avisos al lado. */
+.hero-main { min-width: 0; }
+.hero-main .kpis { margin: 16px 0 0; }
+.hero-main .kpi { margin-bottom: 0; }
+.hero:has(> .hero-side > .card:not([hidden])) .kpis { grid-template-columns: repeat(2, 1fr); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card-head h3 { margin-bottom: 0; }
+/* A2: últimos asientos, una fila cada uno. */
+.recent-list { display: flex; flex-direction: column; margin-top: 8px; }
+.recent-row {
+  display: grid; grid-template-columns: 6.5em 1fr auto; gap: 12px; align-items: baseline;
+  width: 100%; padding: 9px 6px; background: transparent; color: var(--text); text-align: left;
+  border: 0; border-bottom: 1px solid var(--line); border-radius: 0; cursor: pointer; font: inherit; font-size: 14px;
+}
+.recent-row:last-child { border-bottom: 0; }
+.recent-row:hover { background: var(--panel2); }
+.recent-row time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.recent-row .recent-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-row .amount { font-weight: 700; font-variant-numeric: tabular-nums; }
+/* B1 y B7: barras horizontales con el nombre y el importe en texto. */
+.hbars { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.hbar-row { display: grid; grid-template-columns: minmax(7em, 32%) 1fr auto; gap: 10px; align-items: center; font-size: 13px; }
+.hbar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-val { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.hbar-track { position: relative; height: 14px; }
+.hbar-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 0 4px 4px 0; background: #d95926; }
+.hbar-row.other .hbar-fill { background: var(--muted); }
+.hbar-avg { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); }
+.waterfall .hbar-fill { border-radius: 4px; }
+.waterfall .wf-in .hbar-fill { background: #3987e5; }
+.waterfall .wf-total .hbar-fill { background: var(--text); }
+.waterfall .wf-total.neg .hbar-fill { background: repeating-linear-gradient(135deg, var(--text) 0 4px, transparent 4px 7px); border: 1px solid var(--text); }
+.waterfall .wf-total { font-weight: 700; border-top: 1px solid var(--line); padding-top: 6px; }
+.wf-zero { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+/* B6: calendario de gasto. */
+.heat-wrap { overflow-x: auto; }
+.heatmap { display: block; max-width: 100%; height: auto; }
+.heat-swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; background: #d95926; border: 1px solid var(--line); }
+.heat-swatch.empty { background: var(--panel2); }
+.heat-scale { display: inline-flex; gap: 3px; align-items: center; }
+/* Sin display: none cuando está vacío: el gráfico se dibuja al ancho que
+   mide este hueco, y oculto mediría 0. */
+.mayor-chart:not(:empty) { margin: 8px 0 12px; }
 .alert-row {
   display: flex; gap: 8px; align-items: center; padding: 6px 0;
   border-bottom: 1px solid var(--line); font-size: 14px;
@@ -296,7 +344,13 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 .trend-flat { color: var(--muted); }
 .budget-row { display: grid; grid-template-columns: 1fr 1fr 130px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .budget-row input { width: 100%; }
-.budget-bar { height: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.budget-bar { position: relative; height: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.budget-bar.none { height: auto; background: none; border: 0; border-radius: 0; }
+/* B2: la parte del mes que ya ha pasado. Núcleo oscuro con borde claro en
+   los dos temas: se ve sobre el relleno verde o ámbar y sobre el fondo vacío
+   (WCAG 1.4.11, 3:1). */
+.budget-pace { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #0e1116; box-shadow: 0 0 0 1px #fff; }
+.budget-note { margin: 0 0 4px; }
 .budget-bar .fill { display: block; height: 100%; background: var(--green); }
 .budget-bar .fill.warn { background: var(--warn); }
 /* Rayas además del rojo: el límite superado se distingue sin depender del color. */
@@ -315,6 +369,12 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 .ticker-card.drop-after { box-shadow: 0 3px 0 var(--green); }
 .ticker-chart { margin-top: 8px; }
 .ticker-readout { min-height: 1.2em; margin-top: 4px; }
+/* A5: datos a la izquierda y resultados a la derecha, que se quedan a la
+   vista mientras se baja por un formulario largo. */
+.sim-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.sim-out { position: sticky; top: 80px; max-height: calc(100vh - 96px); overflow-y: auto; }
+.sim-out .error:empty { margin: 0; }
+.sim-out:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
 .sim-more { margin: 4px 0 8px; }
 .sim-more > summary { cursor: pointer; font-weight: 600; margin-bottom: 4px; }
 .sim-more > summary::marker { color: var(--muted); }
@@ -417,21 +477,54 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
 
 /* ---------------- Anchos ---------------- */
 @media (max-width: 860px) {
-  .hero, .grid-2, .kpis { grid-template-columns: 1fr; }
+  .hero, .grid-2 { grid-template-columns: 1fr; }
+  .kpis { grid-template-columns: repeat(2, 1fr); }
   .mayor-head { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: 1fr; }
   .form-grid .span2 { grid-column: span 1; }
   .budget-row { grid-template-columns: 1fr; }
+  .budget-bar.none { display: none; }
   .sim-row.sim-row-3 { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 1000px) {
+  .sim-layout { grid-template-columns: 1fr; gap: 0; }
+  .sim-out { position: static; max-height: none; overflow: visible; }
+}
+@media (max-width: 560px) {
+  .kpi strong { font-size: 19px; }
+  .recent-row { grid-template-columns: 1fr auto; gap: 2px 10px; }
+  .recent-row time { grid-column: 1 / -1; }
+  .hbar-row { grid-template-columns: 1fr auto; gap: 2px 10px; }
+  .hbar-track { grid-column: 1 / -1; grid-row: 2; }
 }
 /* Con la cabecera en varias filas, fijarla taparía media pantalla (U-11). */
 @media (max-width: 720px) {
   .topbar { position: static; gap: 10px; padding: 10px 14px; }
   /* Pestañas en una sola fila que se desliza (U-23). */
   .tabs { order: 3; flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
+  /* Si quedan pestañas fuera, el borde se difumina: así se ve que la fila se
+     desliza (nav.mjs pone las clases según el scroll). */
+  .tabs.more-right { mask-image: linear-gradient(to right, #000 82%, transparent); }
+  .tabs.more-left { mask-image: linear-gradient(to left, #000 82%, transparent); }
+  .tabs.more-left.more-right { mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent); }
+  .brand p { display: none; }
   .tab { flex: 0 0 auto; }
   .top-actions { gap: 6px; }
   #accountName { max-width: 14ch; }
+}
+/* Móvil estrecho: las cuatro pestañas caben en una fila y las acciones en
+   otra, en vez de partirse en dos. */
+@media (max-width: 420px) {
+  .tab { padding: 7px 9px; font-size: 13px; }
+  .tabs { gap: 2px; }
+  .top-actions { gap: 4px; }
+  .top-actions .badge { padding: 4px 7px; font-size: 11px; }
+  #accountName { max-width: 9ch; }
+}
+/* Por debajo de 360 px, en 2×2 cada indicador partía su variación en tres
+   líneas: uno debajo de otro se leen mejor y ocupan menos alto. */
+@media (max-width: 359px) {
+  .kpis, .hero:has(> .hero-side > .card:not([hidden])) .kpis { grid-template-columns: 1fr; }
 }
 /* Móvil: en el asiento, la cuenta ocupa su propia fila; si no, el selector
    quedaba en dos cifras y no se sabía qué cuenta era (U-27). Cabecera, líneas

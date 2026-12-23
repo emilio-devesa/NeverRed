@@ -66,6 +66,11 @@ export function createNav({ track }) {
     }
     activeView = view;
     renderView(view);
+    // En el móvil, la pestaña elegida no se queda cortada en el borde.
+    const tab = mainTabs.find(t => t.dataset.view === top);
+    if (tab && tab.scrollIntoView && tab.parentElement.scrollWidth > tab.parentElement.clientWidth) {
+      tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
     // Cambiar de pestaña no debe heredar el scroll de la anterior.
     window.scrollTo(0, 0);
     if (TRACKED_VIEWS.has(view)) track('vista_' + view);
@@ -73,7 +78,19 @@ export function createNav({ track }) {
 
   function bind() {
     for (const b of [...mainTabs, ...subTabs]) b.addEventListener('click', () => show(b.dataset.view));
-    tabKeys(document.querySelector('.tabs'), mainTabs);
+    const bar = document.querySelector('.tabs');
+    tabKeys(bar, mainTabs);
+    // Marca si quedan pestañas por la izquierda o la derecha (degradado en CSS).
+    const edges = () => {
+      const max = bar.scrollWidth - bar.clientWidth;
+      bar.classList.toggle('more-left', max > 1 && bar.scrollLeft > 1);
+      bar.classList.toggle('more-right', max > 1 && bar.scrollLeft < max - 1);
+    };
+    if (bar.addEventListener && typeof window.addEventListener === 'function') {
+      bar.addEventListener('scroll', edges, { passive: true });
+      window.addEventListener('resize', edges);
+      edges();
+    }
     if (subTabs.length) tabKeys(subTabs[0].parentElement, subTabs);
     bindMenus();
   }

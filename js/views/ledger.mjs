@@ -1,6 +1,6 @@
 /* NeverRed — mayor: movimientos y saldo por cuenta. */
 import { NR } from '../core/nr.mjs';
-import { byCode } from '../core/util.mjs';
+import { byCode, chartWidth, todayISO } from '../core/util.mjs';
 
 // Un libro de años son decenas de miles de filas: se pintan las últimas (D-76).
 const PAGE = 200;
@@ -20,7 +20,11 @@ export function createLedgerView(ctx) {
     // Siguen contando en los informes: su detalle también se puede ver (U-16).
     sel.innerHTML = options(ctx.state.accounts.filter(a => !a.archived)) +
       (archived.length ? `<optgroup label="Archivadas">${options(archived)}</optgroup>` : '');
-    if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+    if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+    else {
+      const best = busiest();
+      if (best) sel.value = best;
+    }
     if (!sel.value && sel.options.length) sel.selectedIndex = 0;
     const acc = ctx.accById(sel.value) || ctx.state.accounts[0];
     if (!acc) { document.getElementById('mayorTable').querySelector('tbody').innerHTML = ''; return; }
@@ -45,6 +49,7 @@ export function createLedgerView(ctx) {
     document.getElementById('mayorNature').textContent = `${acc.type} · ${NR.DEBIT_NATURE.has(acc.type) ? 'deudora' : 'acreedora'}`;
     document.getElementById('mayorTable').querySelector('tbody').innerHTML =
       head + rows.join('') || '<tr><td colspan="6" class="muted">Sin movimientos en esta cuenta.</td></tr>';
+    renderChart(acc, r.movs.length || r.inicial);
     document.getElementById('mayorMonthNav').hidden = !mayorMonthly;
     document.getElementById('mayorViewToggle').textContent = mayorMonthly ? 'Vista global' : 'Vista mensual';
     if (mayorMonthly) {
@@ -54,6 +59,37 @@ export function createLedgerView(ctx) {
       document.getElementById('mayorNext').disabled = mayorMonth >= NR.currentMonth();
       document.getElementById('mayorToday').hidden = mayorMonth === NR.currentMonth();
     }
+  }
+
+  /** A4: al entrar sin cuenta elegida, la activa con más movimientos (a
+   *  igualdad, la de código menor), no la primera del plan. */
+  function busiest() {
+    const count = {};
+    for (const e of ctx.state.entries) for (const id of new Set((e.lines || []).map(l => l.accountId))) count[id] = (count[id] || 0) + 1;
+    const best = ctx.state.accounts.filter(a => !a.archived && count[a.id])
+      .sort((a, b) => count[b.id] - count[a.id] || byCode(a, b))[0];
+    return best ? best.id : '';
+  }
+
+  /** B3: saldo diario de la cuenta (180 días, o el mes de la vista mensual).
+   *  Solo activos y pasivos: el saldo de un ingreso o un gasto solo crece en
+   *  el ejercicio y la línea siempre subiría. La tabla es su alternativa. */
+  function renderChart(acc, any) {
+    const box = document.getElementById('mayorChart');
+    if (!box || !ctx.views || !ctx.views.reports) return;
+    if (!any || (acc.type !== 'Activo' && acc.type !== 'Pasivo')) { box.innerHTML = ''; return; }
+    const today = todayISO();
+    let end = today, days = 180;
+    if (mayorMonthly) {
+      end = NR.monthEnd(mayorMonth) < today ? NR.monthEnd(mayorMonth) : today;
+      days = Math.max(1, Number(end.slice(8, 10)));
+    }
+    const sr = NR.accountSeries(ctx.state.entries, acc.id, acc.type, days, end);
+    const name = `Saldo de ${acc.name}`;
+    const data = { dates: sr.dates, series: [{ name: acc.name, points: sr.points }], total: null };
+    box.innerHTML = ctx.views.reports.lineSVG(data, 120, name, chartWidth(box)) +
+      '<div class="muted small assets-readout" id="mayorReadout"></div>';
+    ctx.views.reports.bindReadout(box, document.getElementById('mayorReadout'), data, 'Saldo', sr.points[sr.points.length - 1]);
   }
 
   /** Las otras cuentas del asiento: de dónde viene o a dónde va el dinero. */

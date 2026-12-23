@@ -1,25 +1,29 @@
 /* NeverRed — informes: evolución de patrimonio, resultados y balance. */
 import { NR } from '../core/nr.mjs';
-import { fmtTick } from '../core/format.mjs';
-import { monthStarts, niceTicks } from '../core/util.mjs';
-
-import { SERIES_COLORS } from '../core/constants.mjs';
+import { fmtPct, fmtTick } from '../core/format.mjs';
+import { applyDynamicStyles, chartWidth, monthStarts, niceTicks, todayISO } from '../core/util.mjs';
+import { EXPENSE_COLOR, INCOME_COLOR, SERIES_COLORS } from '../core/constants.mjs';
+import { columnsSVG, heatmapSVG, topRows, waterfallHTML, weekTotals } from '../ui/charts.mjs';
 
 const REST_COLOR = 'var(--muted)'; // «Otras cuentas»
 const TOTAL_COLOR = 'var(--text)';
 const colorOf = si => SERIES_COLORS[si] || REST_COLOR;
-const MES_S = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 export function createReportsView(ctx) {
   let pnlMonthly = false;
   let pnlMonth = NR.currentMonth();
+  let wfMonth = NR.currentMonth(); // la cascada tiene su propio mes
 
-  function assetsSVG(data, H, totalName) {
-    const W = 640, padL = 56, padR = 10, padT = 8, padB = 20;
+  /** Líneas de saldo diario. `W` es el ancho del hueco (A7: la letra no
+   *  encoge en el móvil); sin `data.total`, no hay línea de total (A8). */
+  function assetsSVG(data, H, totalName, W) {
+    W = W || 640;
+    const padL = 56, padR = 10, padT = 8, padB = 20;
     H = H || 140;
     totalName = totalName || 'Patrimonio total';
     const n = data.dates.length;
-    const all = data.total.concat(data.series.flatMap(s => s.points));
+    const total = data.total || [];
+    const all = total.concat(data.series.flatMap(s => s.points));
     const scale = niceTicks(Math.min(...all), Math.max(...all), 3);
     const { lo, hi } = scale;
     const X = i => n < 2 ? padL : padL + (i * (W - padL - padR)) / (n - 1);
@@ -32,22 +36,24 @@ export function createReportsView(ctx) {
       s += `<line x1="${padL}" y1="${f1(y)}" x2="${W - padR}" y2="${f1(y)}" stroke="var(--line)"/>`;
       s += `<text x="${padL - 6}" y="${f1(y + 3)}" text-anchor="end" font-size="9" fill="var(--muted)">${ctx.esc(fmtTick(v, scale.decimals))}</text>`;
     }
-    for (const i of monthStarts(data.dates)) {
-      s += `<text x="${f1(X(i))}" y="${H - 5}" text-anchor="middle" font-size="9" fill="var(--muted)">${MES_S[Number(data.dates[i].slice(5, 7)) - 1]}</text>`;
+    // Un rótulo de mes ocupa unos 28 px: más estrecho, menos rótulos.
+    const gap = Math.max(12, Math.ceil(28 / ((W - padL - padR) / Math.max(1, n - 1))));
+    for (const i of monthStarts(data.dates, gap)) {
+      s += `<text x="${f1(X(i))}" y="${H - 5}" text-anchor="middle" font-size="9" fill="var(--muted)">${NR.monthShort(data.dates[i])}</text>`;
     }
     const path = pts => pts.map((v, i) => `${i ? 'L' : 'M'}${f1(X(i))},${f1(Y(v))}`).join('');
     data.series.forEach((se, si) => {
       const c = colorOf(si);
       s += `<path d="${path(se.points)}" fill="none" stroke="${c}" stroke-width="1.5"/>`;
     });
-    s += `<path d="${path(data.total)}" fill="none" stroke="${TOTAL_COLOR}" stroke-width="2" stroke-dasharray="6 3"/>`;
+    if (total.length) s += `<path d="${path(total)}" fill="none" stroke="${TOTAL_COLOR}" stroke-width="2" stroke-dasharray="6 3"/>`;
     data.series.forEach((se, si) => {
       const c = colorOf(si);
       se.points.forEach((v, i) => {
         s += `<circle class="pt${i === n - 1 ? ' last' : ''}" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="3" fill="${c}" data-s="${si}" data-i="${i}"><title>${ctx.esc(se.name)} · ${ctx.esc(NR.fmtDateES(data.dates[i]))} · ${ctx.esc(ctx.fmt(v))}</title></circle>`;
       });
     });
-    data.total.forEach((v, i) => {
+    total.forEach((v, i) => {
       s += `<circle class="pt${i === n - 1 ? ' last' : ''}" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="3" fill="${TOTAL_COLOR}" data-s="-1" data-i="${i}"><title>${ctx.esc(totalName)} · ${ctx.esc(NR.fmtDateES(data.dates[i]))} · ${ctx.esc(ctx.fmt(v))}</title></circle>`;
     });
     return s + '</svg>';
@@ -87,13 +93,16 @@ export function createReportsView(ctx) {
       return;
     }
     const full = NR.balanceSeries(ctx.state.accounts, ctx.state.entries, 180, undefined, type);
-    const data = { ...full, series: groupSeries(full.series) };
+    // Con una sola cuenta de pasivos, el total es la misma línea: sobra (A8).
+    // En los activos el total es el patrimonio (resta pasivos): se queda.
+    const single = type === 'Pasivo' && full.series.length === 1;
+    const data = { ...full, series: groupSeries(full.series), total: single ? null : full.total };
     const last = data.dates.length - 1;
     const chips = data.series.map((se, si) => {
       const arch = ctx.state.accounts.find(a => a.id === se.accountId)?.archived;
       return `<span class="legend-chip"><i class="${si < SERIES_COLORS.length ? 'c' + si : 'rest'}"></i>${ctx.esc(se.name)}${arch ? ' <span class="muted small">(archivada)</span>' : ''} <strong>${ctx.fmt(se.points[last])}</strong></span>`;
-    }).join('') +
-      `<span class="legend-chip total"><i></i>${ctx.esc(totalName)} <strong>${ctx.fmt(data.total[last])}</strong></span>`;
+    }).join('') + (data.total
+      ? `<span class="legend-chip total"><i></i>${ctx.esc(totalName)} <strong>${ctx.fmt(data.total[last])}</strong></span>` : '');
     const months = [];
     const now = new Date();
     for (let k = 5; k >= 0; k--) {
@@ -106,15 +115,21 @@ export function createReportsView(ctx) {
         full.series.map(se => `<td class="num">${ctx.fmtNum(b.per[se.accountId] || 0)}</td>`).join('') +
         `<td class="num"><strong>${ctx.fmtNum(b.total)}</strong></td></tr>`;
     }).join('');
-    box.innerHTML = `<div class="legend">${chips}</div>` + assetsSVG(data, 140, totalName) +
+    box.innerHTML = `<div class="legend">${chips}</div>` + assetsSVG(data, 140, totalName, chartWidth(box)) +
       `<div id="${readId}" class="muted small assets-readout"></div>` +
       `<details class="small muted"><summary>Ver saldos a fin de mes</summary>` +
       `<table class="table" aria-label="Saldos a fin de mes"><thead><tr><th scope="col">Mes</th>` +
       full.series.map(se => `<th scope="col" class="num">${ctx.esc(se.name)}</th>`).join('') +
       `<th scope="col" class="num">${ctx.esc(colName)}</th></tr></thead><tbody>${tabRows}</tbody></table></details>`;
-    const readout = document.getElementById(readId);
+    bindReadout(box, document.getElementById(readId), data, totalName, full.total[last]);
+  }
+
+  /** Línea de lectura bajo un gráfico de líneas: el punto señalado o tocado
+   *  (en el móvil no hay puntero), y al salir, el último valor. */
+  function bindReadout(box, readout, data, totalName, lastValue) {
+    const last = data.dates.length - 1;
     const showLast = () => {
-      readout.textContent = `${NR.fmtDateES(data.dates[last])} · ${totalName}: ${ctx.fmt(data.total[last])}`;
+      readout.textContent = `${NR.fmtDateES(data.dates[last])} · ${totalName}: ${ctx.fmt(lastValue)}`;
     };
     showLast();
     box.querySelectorAll('circle.pt').forEach(c => {
@@ -150,9 +165,101 @@ export function createReportsView(ctx) {
 
   function setPnlMonth(ym) { pnlMonth = ym; render(); }
 
+  /** B7: cascada del mes, de los ingresos al ahorro, en céntimos exactos. */
+  function renderWaterfall(ym) {
+    document.getElementById('waterfallMonth').textContent = NR.monthLabel(ym);
+    const minM = NR.minMonth(ctx.state.entries);
+    document.getElementById('wfPrev').disabled = !minM || ym <= minM;
+    document.getElementById('wfNext').disabled = ym >= NR.currentMonth();
+    document.getElementById('wfToday').hidden = ym === NR.currentMonth();
+    const box = document.getElementById('waterfallBox');
+    const flow = NR.monthFlow(ctx.state.accounts, ctx.state.entries, ym);
+    const spent = NR.monthlySpend(ctx.state.accounts, ctx.state.entries, ym);
+    const gastos = ctx.state.accounts.filter(a => a.type === 'Gasto' && spent[a.id])
+      .map(a => ({ name: a.name, value: spent[a.id] }))
+      .sort((a, b) => b.value - a.value);
+    if (!flow.income && !gastos.length) { box.innerHTML = '<p class="muted">Sin ingresos ni gastos este mes.</p>'; return; }
+    let cur = NR.toCents(flow.income);
+    const steps = [{ name: 'Ingresos', from: 0, to: flow.income, kind: 'in' }];
+    for (const g of topRows(gastos, 7, 'Otros gastos')) {
+      const next = cur - NR.toCents(g.value);
+      steps.push({ name: g.name, from: NR.fromCents(cur), to: NR.fromCents(next), kind: 'out' });
+      cur = next;
+    }
+    steps.push({ name: flow.result < 0 ? 'Déficit' : 'Ahorro', from: 0, to: flow.result, kind: 'total' });
+    const rate = NR.savingsRate(flow.income, flow.expense);
+    const sentence = flow.result < 0
+      ? `Este mes gastas ${ctx.fmt(-flow.result)} más de lo que ingresas.`
+      : `Te quedan ${ctx.fmt(flow.result)}${rate === null ? '' : ` (${fmtPct(rate)} de los ingresos)`}.`;
+    box.innerHTML = `<div role="img" aria-label="${ctx.esc('Cascada del mes. ' + sentence)}">${waterfallHTML(steps, { esc: ctx.esc, fmt: ctx.fmt })}</div>` +
+      `<p class="small">${ctx.esc(sentence)}</p>` +
+      `<details class="small muted"><summary>Ver datos en tabla</summary><table class="table" aria-label="Del ingreso al ahorro"><thead><tr><th scope="col">Concepto</th><th scope="col" class="num">Importe</th><th scope="col" class="num">Queda</th></tr></thead><tbody>` +
+      steps.map(st => `<tr><td>${ctx.esc(st.name)}</td><td class="num">${ctx.fmtNum(st.kind === 'out' ? -ctx.round2(st.from - st.to) : st.to)}</td><td class="num">${ctx.fmtNum(st.to)}</td></tr>`).join('') +
+      `</tbody></table></details>`;
+    applyDynamicStyles(box);
+  }
+
+  /** B4: tasa de ahorro de los últimos 12 meses, una sola serie y un eje. */
+  function renderSavings() {
+    const box = document.getElementById('savingsBox');
+    const now = NR.currentMonth();
+    const rows = [];
+    for (let k = 11; k >= 0; k--) {
+      const ym = NR.addMonths(now, -k);
+      const f = NR.monthFlow(ctx.state.accounts, ctx.state.entries, ym);
+      rows.push({ ym, ...f, value: NR.savingsRate(f.income, f.expense),
+        label: NR.monthLabel(ym), short: NR.monthShort(ym) });
+    }
+    if (rows.every(r => r.value === null)) { box.innerHTML = '<p class="muted">Sin ingresos en los últimos 12 meses.</p>'; return; }
+    const pctFmt = v => (v === null ? 'sin ingresos' : fmtPct(v));
+    box.innerHTML = columnsSVG(rows, { width: chartWidth(box), color: INCOME_COLOR, esc: ctx.esc, fmt: pctFmt,
+      label: 'Tasa de ahorro de los últimos 12 meses', unit: ' %' }) +
+      `<details class="small muted"><summary>Ver datos en tabla</summary><table class="table" aria-label="Tasa de ahorro mensual"><thead><tr><th scope="col">Mes</th><th scope="col" class="num">Ingresos</th><th scope="col" class="num">Gastos</th><th scope="col" class="num">Tasa</th></tr></thead><tbody>` +
+      rows.map(r => `<tr><td>${ctx.esc(r.label)}</td><td class="num">${ctx.fmtNum(r.income)}</td><td class="num">${ctx.fmtNum(r.expense)}</td><td class="num">${r.value === null ? '—' : fmtPct(r.value)}</td></tr>`).join('') +
+      `</tbody></table></details>`;
+  }
+
+  /** B6: calendario del gasto diario (un solo tono, de claro a intenso). */
+  function renderHeat() {
+    const box = document.getElementById('heatBox');
+    const end = todayISO();
+    const [y, m, d] = end.split('-').map(Number);
+    const from = new Date(Date.UTC(y, m - 1, d) - 26 * 7 * 86400000).toISOString().slice(0, 10);
+    const spend = NR.dailySpend(ctx.state.accounts, ctx.state.entries, from, end);
+    const days = Object.keys(spend).filter(k => spend[k] > 0);
+    if (!days.length) { box.innerHTML = '<p class="muted">Sin gastos en las últimas 26 semanas.</p>'; return; }
+    const { svg, opacity } = heatmapSVG(spend, { end, weeks: 26, width: chartWidth(box, 520, 260), esc: ctx.esc,
+      fmt: ctx.fmt, dateLabel: NR.fmtDateES, color: EXPENSE_COLOR });
+    const totalC = days.reduce((s, k) => s + NR.toCents(spend[k]), 0);
+    const top = days.sort((a, b) => spend[b] - spend[a] || a.localeCompare(b)).slice(0, 10);
+    const scale = opacity.slice(1).map(o => `<i class="heat-swatch" data-o="${o}"></i>`).join('');
+    const weeks = weekTotals(spend, end, 26).filter(w => w.days);
+    const dayText = iso => `${NR.fmtDateES(iso)} · ${spend[iso] ? ctx.fmt(spend[iso]) : 'sin gasto'}`;
+    box.innerHTML = `<div class="heat-wrap">${svg}</div>` +
+      `<div class="legend small muted" aria-hidden="true"><span>Menos</span><span class="heat-scale"><i class="heat-swatch empty"></i>${scale}</span><span>Más</span></div>` +
+      `<p class="muted small assets-readout" id="heatReadout">Toca o señala un día para ver su gasto.</p>` +
+      `<p class="small">${days.length} días con gasto; ${ctx.fmt(NR.fromCents(Math.round(totalC / days.length)))} de media en cada uno.</p>` +
+      `<details class="small muted"><summary>Ver los días de más gasto</summary><table class="table" aria-label="Días de más gasto"><thead><tr><th scope="col">Día</th><th scope="col" class="num">Gasto</th></tr></thead><tbody>` +
+      top.map(k => `<tr><td>${ctx.esc(NR.fmtDateES(k))}</td><td class="num">${ctx.fmtNum(spend[k])}</td></tr>`).join('') +
+      `</tbody></table></details>` +
+      `<details class="small muted"><summary>Ver el gasto por semanas</summary><table class="table" aria-label="Gasto por semanas"><thead><tr><th scope="col">Semana del</th><th scope="col" class="num">Días con gasto</th><th scope="col" class="num">Gasto</th></tr></thead><tbody>` +
+      weeks.map(w => `<tr><td>${ctx.esc(NR.fmtDateES(w.monday))}</td><td class="num">${w.days}</td><td class="num">${ctx.fmtNum(w.total)}</td></tr>`).join('') +
+      `</tbody></table></details>`;
+    applyDynamicStyles(box);
+    const readout = document.getElementById('heatReadout');
+    box.querySelectorAll('rect.day').forEach(r => {
+      const say = () => { readout.textContent = dayText(r.dataset.d); };
+      r.addEventListener('mouseenter', say);
+      r.addEventListener('click', say);
+    });
+  }
+
   function render() {
     renderAssets();
     renderLiab();
+    renderWaterfall(wfMonth);
+    renderSavings();
+    renderHeat();
     const t = ctx.totalsByAccount();
     let td = 0, th = 0;
     document.getElementById('trialTable').querySelector('tbody').innerHTML = ctx.state.accounts
@@ -200,6 +307,7 @@ export function createReportsView(ctx) {
   function reset() {
     pnlMonthly = false;
     pnlMonth = NR.currentMonth();
+    wfMonth = NR.currentMonth();
   }
 
   function bind() {
@@ -211,7 +319,11 @@ export function createReportsView(ctx) {
     document.getElementById('pnlPrev').addEventListener('click', () => setPnlMonth(NR.addMonths(pnlMonth, -1)));
     document.getElementById('pnlNext').addEventListener('click', () => setPnlMonth(NR.addMonths(pnlMonth, 1)));
     document.getElementById('pnlToday').addEventListener('click', () => setPnlMonth(NR.currentMonth()));
+    const setWf = ym => { wfMonth = ym; renderWaterfall(wfMonth); };
+    document.getElementById('wfPrev').addEventListener('click', () => setWf(NR.addMonths(wfMonth, -1)));
+    document.getElementById('wfNext').addEventListener('click', () => setWf(NR.addMonths(wfMonth, 1)));
+    document.getElementById('wfToday').addEventListener('click', () => setWf(NR.currentMonth()));
   }
 
-  return { render, reset, bind };
+  return { render, reset, bind, lineSVG: assetsSVG, bindReadout };
 }

@@ -49,6 +49,16 @@ test('U-09: la paleta se distingue con daltonismo en los dos temas', () => {
   for (const color of SERIES_COLORS) for (const panel of panels) assert.ok(contrast(color, panel) >= 3, `${color} sobre ${panel}`);
   assert.deepEqual([INCOME_COLOR, EXPENSE_COLOR], SERIES_COLORS.slice(0, 2));
   SERIES_COLORS.forEach((c, i) => assert.ok(CSS.includes(`.legend-chip i.c${i} { background: ${c}; }`), `leyenda c${i}`));
+  // Los gráficos en HTML de la 2.14.3 repiten los colores en CSS: si cambia
+  // la paleta, esta prueba obliga a cambiarlos también.
+  const rule = sel => (CSS.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\{([^}]*)\\}')) || [])[1] || '';
+  assert.match(rule('.hbar-fill'), new RegExp(`background: ${EXPENSE_COLOR};`), 'gasto por categoría y cascada');
+  assert.match(rule('.waterfall .wf-in .hbar-fill'), new RegExp(`background: ${INCOME_COLOR};`), 'ingresos de la cascada');
+  assert.match(rule('.heat-swatch'), new RegExp(`background: ${EXPENSE_COLOR};`), 'leyenda del calendario');
+  const hex = [...CSS.matchAll(/#[0-9a-f]{6}\b/gi)].map(m => m[0].toLowerCase());
+  for (const c of hex.filter(h => ['#3987e5', '#d95926', '#008877', '#8822ff', '#cc66aa'].includes(h))) {
+    assert.ok(SERIES_COLORS.includes(c), c);
+  }
 });
 
 test('U-09: desde la sexta cuenta se agrupan y ningún color se repite', () => {

@@ -147,7 +147,7 @@
     <!-- INICIO / DASHBOARD -->
     <section id="view-inicio" class="view active" role="tabpanel" aria-labelledby="tab-inicio">
       <div class="hero">
-        <div>
+        <div class="hero-main">
           <h2>Hola, <span id="userName">contable</span></h2>
           <div class="quick-actions">
             <button class="btn primary" id="btnNewEntry">+ Nuevo asiento</button>
@@ -155,36 +155,44 @@
             <button class="btn" id="btnQuickExpense">Pagar gasto</button>
             <button class="btn" id="btnQuickTransfer">Transferencia</button>
           </div>
+          <!-- Cada cifra con su cambio frente al cierre del mes anterior. -->
+          <div class="kpis">
+            <div class="card kpi"><span class="label">Patrimonio neto</span><strong id="kpiNet">—</strong><span class="hint">Activo − Pasivo</span><span class="delta" id="kpiNetDelta"></span></div>
+            <div class="card kpi"><span class="label">Total activo</span><strong id="kpiAssets">—</strong><span class="hint">Lo que tienes</span><span class="delta" id="kpiAssetsDelta"></span></div>
+            <div class="card kpi"><span class="label">Total pasivo</span><strong id="kpiLiab">—</strong><span class="hint">Lo que debes</span><span class="delta" id="kpiLiabDelta"></span></div>
+            <div class="card kpi"><span class="label">Resultado (mes)</span><strong id="kpiResult">—</strong><span class="hint">Ingresos − gastos</span><span class="delta" id="kpiResultDelta"></span></div>
+          </div>
         </div>
-        <div class="card" id="budgetAlertsCard" hidden>
-          <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"/></svg> Presupuestos al límite</h3>
-          <div id="budgetAlerts"></div>
+        <!-- Avisos a la derecha del saludo: la copia, encima de los presupuestos. -->
+        <div class="hero-side">
+          <div class="card" id="backupCard" hidden>
+            <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7"/></svg> Copia de seguridad</h3>
+            <p class="muted small" id="backupText"></p>
+            <button class="btn primary small" id="btnBackupNow" type="button">Exportar ahora</button>
+          </div>
+          <div class="card" id="budgetAlertsCard" hidden>
+            <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"/></svg> Presupuestos al límite</h3>
+            <div id="budgetAlerts"></div>
+          </div>
         </div>
-      </div>
-
-      <div class="kpis">
-        <div class="card kpi"><span class="label">Patrimonio neto</span><strong id="kpiNet">—</strong><span class="hint">Activo − Pasivo</span></div>
-        <div class="card kpi"><span class="label">Total activo</span><strong id="kpiAssets">—</strong><span class="hint">Lo que tienes</span></div>
-        <div class="card kpi"><span class="label">Total pasivo</span><strong id="kpiLiab">—</strong><span class="hint">Lo que debes</span></div>
-        <div class="card kpi"><span class="label">Resultado (mes)</span><strong id="kpiResult">—</strong><span class="hint">Ingresos − gastos</span></div>
-      </div>
-
-      <div class="card" id="backupCard" hidden>
-        <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7"/></svg> Copia de seguridad</h3>
-        <p class="muted small" id="backupText"></p>
-        <button class="btn primary small" id="btnBackupNow" type="button">Exportar ahora</button>
       </div>
 
       <div class="grid-2 top">
         <div class="card">
           <h3>Ingresos vs gastos · últimos 6 meses</h3>
           <canvas id="chartFlow" width="600" height="260" aria-hidden="true"></canvas>
+          <p class="small" id="savingsRate"></p>
           <details class="small muted"><summary>Ver datos en tabla</summary><div id="chartFlowData"></div></details>
         </div>
         <div class="card">
-          <h3>Últimos asientos</h3>
-          <div id="recentList" class="list"></div>
+          <h3>¿En qué se va el dinero? · <span id="spendMonth"></span></h3>
+          <div id="spendBox"></div>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Últimos asientos</h3><button class="btn ghost small" id="btnRecentDiario" type="button">Ver el diario</button></div>
+        <div id="recentList" class="recent-list"></div>
       </div>
 
       <div class="card explainer">
@@ -267,6 +275,7 @@
             </div>
             <button class="btn ghost" id="mayorNext" type="button">Mes siguiente ›</button>
           </div>
+          <div id="mayorChart" class="mayor-chart"></div>
           <table class="table" id="mayorTable" aria-label="Movimientos del libro mayor">
             <thead><tr><th scope="col">Fecha</th><th scope="col">Asiento</th><th scope="col">Descripción</th><th scope="col" class="num">Debe</th><th scope="col" class="num">Haber</th><th scope="col" class="num">Saldo</th></tr></thead>
             <tbody></tbody>
@@ -307,6 +316,31 @@
               <button class="btn ghost" id="pnlNext" type="button">Mes siguiente ›</button>
             </div>
             <div id="pnlBox"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Del ingreso al ahorro</h3>
+          <p class="muted small">Cada barra resta un gasto a los ingresos del mes; la última es lo que queda.</p>
+          <div class="month-nav">
+            <button class="btn ghost" id="wfPrev" type="button">‹ Mes anterior</button>
+            <div class="month-mid">
+              <strong id="waterfallMonth" aria-live="polite">—</strong><br />
+              <button class="linklike" id="wfToday" type="button" hidden>Volver al mes en curso</button>
+            </div>
+            <button class="btn ghost" id="wfNext" type="button">Mes siguiente ›</button>
+          </div>
+          <div id="waterfallBox"></div>
+        </div>
+        <div class="grid-2 top">
+          <div class="card">
+            <h3>Tasa de ahorro · últimos 12 meses</h3>
+            <p class="muted small">Parte de los ingresos que no se gasta. En un mes sin ingresos no se calcula.</p>
+            <div id="savingsBox"></div>
+          </div>
+          <div class="card">
+            <h3>Gasto de cada día · últimas 26 semanas</h3>
+            <p class="muted small">Cuanto más intenso el color, más gasto ese día, por cuartiles de los días con gasto.</p>
+            <div id="heatBox"></div>
           </div>
         </div>
         <div class="card">
@@ -387,6 +421,9 @@
         <div class="card">
           <h3>Simulador de préstamos</h3>
           <p class="muted small">Sistema francés: cuota constante con TIN anual. Los resultados se actualizan al cambiar cualquier dato. Todo se calcula en tu navegador; nada se guarda ni se envía.</p>
+          <!-- A5: datos y resultados lado a lado en escritorio; en el móvil, uno debajo del otro. -->
+          <div class="sim-layout">
+          <div class="sim-form">
           <form id="loanForm" novalidate>
             <div class="form-grid">
               <label>Importe del préstamo<input type="number" id="loanAmount" value="120000" min="1" max="1000000000" step="100" aria-describedby="loanError" /></label>
@@ -409,19 +446,27 @@
             </details>
             <div class="modal-actions">
               <span class="spacer"></span>
-              <button class="btn primary" id="btnLoanCalc" type="submit">Calcular</button>
+              <button class="btn" id="btnLoanCalc" type="submit">Calcular</button>
             </div>
           </form>
+          </div>
+          <!-- tabindex: si los resultados desbordan su columna, con el teclado también se puede bajar por ellos. -->
+          <div class="sim-out" tabindex="0" role="region" aria-label="Resultados del préstamo">
           <p class="error" id="loanError" role="alert"></p>
           <div id="loanResults" aria-live="polite"></div>
           <canvas id="loanChart" width="600" height="160" hidden aria-hidden="true"></canvas>
           <details class="small muted" id="loanDetails" hidden><summary>Ver tabla año por año</summary><div id="loanTable"></div></details>
+          </div>
+          </div>
         </div>
       </div>
       <div id="sub-rendimientos" role="tabpanel" aria-labelledby="subtab-rendimientos" hidden>
         <div class="card">
           <h3>Simulador de rendimientos</h3>
           <p class="muted small">Interés compuesto con aportaciones periódicas. Los resultados se actualizan al cambiar cualquier dato. Todo se calcula en tu navegador; nada se guarda ni se envía.</p>
+          <!-- A5: datos y resultados lado a lado en escritorio; en el móvil, uno debajo del otro. -->
+          <div class="sim-layout">
+          <div class="sim-form">
           <form id="yieldForm" novalidate>
             <div class="form-grid">
               <label>Capital inicial<input type="number" id="yldInitial" value="10000" min="0" max="1000000000" step="100" aria-describedby="yieldError" /></label>
@@ -446,13 +491,18 @@
             </details>
             <div class="modal-actions">
               <span class="spacer"></span>
-              <button class="btn primary" id="btnYieldCalc" type="submit">Calcular</button>
+              <button class="btn" id="btnYieldCalc" type="submit">Calcular</button>
             </div>
           </form>
+          </div>
+          <!-- tabindex: si los resultados desbordan su columna, con el teclado también se puede bajar por ellos. -->
+          <div class="sim-out" tabindex="0" role="region" aria-label="Resultados del rendimiento">
           <p class="error" id="yieldError" role="alert"></p>
           <div id="yieldResults" aria-live="polite"></div>
           <canvas id="yieldChart" width="600" height="160" hidden aria-hidden="true"></canvas>
           <details class="small muted" id="yieldDetails" hidden><summary>Ver tabla año por año</summary><div id="yieldTable"></div></details>
+          </div>
+          </div>
         </div>
       </div>
     </section>
