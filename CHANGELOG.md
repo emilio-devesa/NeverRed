@@ -1,5 +1,48 @@
 # NeverRed — Historial de cambios
 
+## v2.14.2 — Navegación por pestañas, menú de la cuenta y simuladores completos
+No cambia la contabilidad, el formato de los datos ni la API. La telemetría
+añade un evento, `vista_presupuestos`.
+
+- **Navegación:** cuatro pestañas: Inicio, Contabilidad, Presupuestos y
+  Herramientas. Contabilidad agrupa Diario, Mayor, Cuentas e Informes, y al
+  volver abre la última que usaste. Presupuestos deja de estar al final de
+  Informes y tiene su propia pestaña.
+- **Menú de la cuenta:** el botón de la cabecera muestra tu nombre y reúne lo
+  que antes estaba en el pie y en el menú «Datos»: Cuenta (nombre, contraseña,
+  sesiones y telemetría), Datos (exportar, importar e historial), las acciones
+  que borran datos aparte y en rojo, y Salir. Se abre con Intro y Escape lo
+  cierra. Las píldoras de sincronización y de cuadre siguen siempre a la vista.
+  El pie queda en una línea con la versión, más los enlaces legales cuando
+  existen.
+- **Inicio:** los avisos de presupuesto ocupan el sitio de la ecuación, junto al
+  saludo. La ecuación fundamental se une a la explicación de la doble partida,
+  al final de la página.
+- **Simuladores:**
+  - el de préstamos admite capitalización (diaria, mensual, trimestral,
+    semestral o anual), periodicidad de la cuota, carencia, comisiones de
+    apertura y de amortización, amortizaciones parciales que reducen la cuota o
+    el plazo, y cancelación total; calcula además la TAE;
+  - el de rendimientos admite capitalización, frecuencia y momento de las
+    aportaciones, subida anual, retiradas, comisión de gestión, impuesto e
+    inflación;
+  - los dos se recalculan solos al cambiar un dato y también con Intro, que
+    antes no hacía nada. Son estimaciones y nunca llegan a la contabilidad.
+- **Daltonismo:** los avisos de presupuesto dicen con una palabra visible si el
+  límite está superado o cerca. La barra de un presupuesto superado lleva
+  rayas. Las gráficas de Mercado mantienen el rojo y el verde y colorean
+  también el área bajo la línea.
+- **Cuentas ordenadas por código** en los desplegables del asiento, del Mayor y
+  de la importación de CSV.
+- **Telemetría:** abrir Presupuestos envía `vista_presupuestos` (desde la
+  2.14.2). El panel lo cuenta solo con las instalaciones que ya lo envían; un
+  monitor anterior lo descarta sin rechazar el lote. Contabilidad envía el
+  evento de su subpestaña, como antes cada pestaña. Los simuladores cuentan una
+  vez por sesión, porque ahora recalculan solos. No hace falta volver a pedir
+  el consentimiento.
+- **Pruebas:** 324 del backend, 269 del frontal, 44 del empaquetado de Windows
+  y el recorrido e2e, en verde.
+
 ## v2.14.1 — Mayor en el móvil, pie ordenado y sin emojis
 No cambia la contabilidad, el formato de los datos, la API ni la telemetría.
 
