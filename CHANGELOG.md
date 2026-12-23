@@ -1,5 +1,18 @@
 # NeverRed — Historial de cambios
 
+## v2.15.1 — Inicio reordenado
+No cambia la contabilidad, el formato de los datos, la API ni la telemetría.
+
+- **Inicio:** el saludo y los accesos rápidos (nuevo asiento, cobrar sueldo,
+  pagar gasto y transferencia) van arriba y, debajo, los avisos de copia de
+  seguridad y de presupuestos. Cada aviso ocupa una columna de al menos
+  320 px: en escritorio no llenan todo el ancho y en el móvil se apilan; sin
+  ninguno visible, la fila desaparece. Siguen los indicadores y los gráficos.
+- **Últimos asientos:** vuelven a media anchura, junto a la ecuación
+  fundamental. Cada asiento muestra sus líneas de debe y haber, como en el
+  diario, y un botón «Editar» que lo abre. «Ver el diario» no cambia.
+- **Capturas:** Inicio en el README, en la web y en el manifiesto de la PWA.
+
 ## v2.15.0 — Diez idiomas
 No cambia la contabilidad ni el formato de los datos exportados. La base de
 datos añade una columna, la API acepta el idioma de la cuenta y la telemetría
