@@ -42,6 +42,8 @@ export const KNOWN_KEY = 'neverred_known_users';
 
 /** Valores iniciales de los simuladores (nunca se persisten). */
 export const SIM_DEFAULTS = {
-  loanAmount: '120000', loanRate: '3', loanYears: '25',
-  yldInitial: '10000', yldMonthly: '200', yldRate: '5', yldYears: '10',
+  loanAmount: '120000', loanRate: '3', loanYears: '25', loanComp: '12', loanPay: '12',
+  loanGrace: '0', loanOpenFee: '0', loanPrepayFee: '0', loanCancel: '',
+  yldInitial: '10000', yldContrib: '200', yldFreq: '12', yldTiming: 'fin', yldRate: '5', yldComp: '12',
+  yldYears: '10', yldGrowth: '0', yldFee: '0', yldTax: '0', yldInflation: '0',
 };

@@ -33,7 +33,7 @@ import { createAuth } from './js/auth.mjs';
 // versión de release. Debe coincidir con SHELL (backend/config.py) y con
 // styles.css?v= (index.html); /api/health lo publica para detectar carcasas
 // mezcladas. Súbelo al cambiar cualquier asset de la carcasa.
-const NEVERRED_BUILD = '2026-12-22.2';
+const NEVERRED_BUILD = '2026-12-23.1';
 
 const store = createStore({ baseAccounts: BASE_ACCOUNTS, newId: uid });
 const api = createApi();
@@ -118,6 +118,7 @@ nav.register('diario', () => ctx.views.journal.render());
 nav.register('mayor', () => ctx.views.ledger.render());
 nav.register('cuentas', () => ctx.views.accounts.render());
 nav.register('informes', () => ctx.views.reports.render());
+nav.register('presupuestos', () => ctx.views.accounts.renderBudgets());
 nav.register('herramientas', () => ctx.views.tools.render());
 
 // Cableado de la interfaz (una sola vez, antes de arrancar).

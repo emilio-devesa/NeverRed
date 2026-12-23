@@ -1,5 +1,6 @@
 /* NeverRed — mayor: movimientos y saldo por cuenta. */
 import { NR } from '../core/nr.mjs';
+import { byCode } from '../core/util.mjs';
 
 // Un libro de años son decenas de miles de filas: se pintan las últimas (D-76).
 const PAGE = 200;
@@ -13,7 +14,7 @@ export function createLedgerView(ctx) {
   function render() {
     const sel = document.getElementById('mayorAccount');
     const prev = sel.value;
-    const options = list => list.map(a =>
+    const options = list => [...list].sort(byCode).map(a =>
       `<option value="${ctx.esc(a.id)}">${ctx.esc(a.code + ' · ' + a.name + ' (' + a.type + ')')}</option>`).join('');
     const archived = ctx.state.accounts.filter(a => a.archived);
     // Siguen contando en los informes: su detalle también se puede ver (U-16).

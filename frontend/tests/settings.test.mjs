@@ -14,14 +14,15 @@ function open(reply) {
   const ctx = makeCtx({});
   ctx.currentUser = { id: 1, name: 'contable', email: 'a@t.local' };
   const remembered = [];
-  ctx.auth = { rememberKnown: u => remembered.push(u) };
+  const painted = [];
+  ctx.auth = { rememberKnown: u => remembered.push(u), paintAccount: u => painted.push(u && u.name) };
   const sent = [];
   globalThis.fetch = async (url, opts) => { sent.push({ url, ...opts }); return reply(); };
-  return { ...dom, ctx, sent, remembered, settings: createSettings(ctx) };
+  return { ...dom, ctx, sent, remembered, painted, settings: createSettings(ctx) };
 }
 
 test('N-9: el nombre se guarda en la cuenta y se ve en toda la app', async () => {
-  const { ctx, sent, remembered, settings } = open(() => answer(200, { user: { id: 1, name: 'Ana', email: 'a@t.local' } }));
+  const { ctx, sent, remembered, painted, settings } = open(() => answer(200, { user: { id: 1, name: 'Ana', email: 'a@t.local' } }));
   assert.equal(await settings.rename('Ana'), true);
   assert.equal(sent[0].url, '/api/me');
   assert.equal(sent[0].method, 'PUT');
@@ -29,6 +30,7 @@ test('N-9: el nombre se guarda en la cuenta y se ve en toda la app', async () =>
   assert.equal(ctx.currentUser.name, 'Ana');
   assert.equal(ctx.state.user.name, 'Ana');
   assert.equal(remembered[0].name, 'Ana');
+  assert.deepEqual(painted, ['Ana'], 'el botón «Tu cuenta» muestra el nombre nuevo');
 });
 
 test('N-9: si el servidor lo rechaza, no cambia nada y se dice', async () => {

@@ -151,7 +151,6 @@ export function createReportsView(ctx) {
   function setPnlMonth(ym) { pnlMonth = ym; render(); }
 
   function render() {
-    ctx.views.accounts.renderBudgets();
     renderAssets();
     renderLiab();
     const t = ctx.totalsByAccount();

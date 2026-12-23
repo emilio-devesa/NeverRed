@@ -27,10 +27,16 @@ export function selectTab(tabs, on) {
   });
 }
 
+/** Vistas con evento `vista_*` en el catálogo de telemetría: Contabilidad
+ *  cuenta su subpestaña; `vista_presupuestos` llega desde la 2.14.2. */
+const TRACKED_VIEWS = new Set(['inicio', 'diario', 'mayor', 'cuentas', 'informes', 'presupuestos', 'herramientas']);
+
 export function createNav({ track }) {
   let activeView = 'inicio';
+  let lastSub = 'diario'; // al volver a Contabilidad se abre la última usada
   const views = new Map();
   const mainTabs = [...document.querySelectorAll('.tabs .tab')];
+  const subTabs = [...document.querySelectorAll('#view-contabilidad [role="tab"]')];
 
   function register(name, render) { views.set(name, render); }
   function renderView(name) {
@@ -39,29 +45,40 @@ export function createNav({ track }) {
   }
   // Repinta solo la vista visible: las ocultas se actualizan al entrar.
   function renderAll() { renderView(activeView); }
+  /** Abre una vista por su nombre; las de Contabilidad, dentro de ella. */
   function switchTab(name) {
-    const tab = document.querySelector(`.tab[data-view="${name}"]`);
+    const tab = document.querySelector(`[role="tab"][data-view="${name}"]`);
     if (tab) tab.click();
   }
 
+  /** Muestra la vista `name`: una principal o una subpestaña de Contabilidad. */
+  function show(name) {
+    const sub = subTabs.find(t => t.dataset.view === name);
+    const top = sub ? 'contabilidad' : name;
+    selectTab(mainTabs, mainTabs.find(t => t.dataset.view === top));
+    document.querySelectorAll('.view:not(.sub)').forEach(v => v.classList.toggle('active', v.id === 'view-' + top));
+    let view = top;
+    if (top === 'contabilidad') {
+      const on = sub || subTabs.find(t => t.dataset.view === lastSub);
+      selectTab(subTabs, on);
+      document.querySelectorAll('.view.sub').forEach(v => v.classList.toggle('active', v.id === 'view-' + on.dataset.view));
+      view = lastSub = on.dataset.view;
+    }
+    activeView = view;
+    renderView(view);
+    // Cambiar de pestaña no debe heredar el scroll de la anterior.
+    window.scrollTo(0, 0);
+    if (TRACKED_VIEWS.has(view)) track('vista_' + view);
+  }
+
   function bind() {
-    mainTabs.forEach(b => b.addEventListener('click', () => {
-      selectTab(mainTabs, b);
-      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-      document.getElementById('view-' + b.dataset.view).classList.add('active');
-      if (b.dataset.view) {
-        activeView = b.dataset.view;
-        renderView(activeView);
-        // Cambiar de pestaña no debe heredar el scroll de la anterior.
-        window.scrollTo(0, 0);
-        track('vista_' + b.dataset.view);
-      }
-    }));
+    for (const b of [...mainTabs, ...subTabs]) b.addEventListener('click', () => show(b.dataset.view));
     tabKeys(document.querySelector('.tabs'), mainTabs);
+    if (subTabs.length) tabKeys(subTabs[0].parentElement, subTabs);
     bindMenus();
   }
 
-  /** Menús desplegables con <details> (Datos): se cierran al elegir una
+  /** Menús desplegables con <details> (Tu cuenta): se cierran al elegir una
    *  opción, al pulsar fuera o con Escape, y el foco vuelve a su botón. */
   function bindMenus() {
     const menus = [...document.querySelectorAll('details.menu')];

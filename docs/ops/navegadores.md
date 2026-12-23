@@ -26,7 +26,9 @@
 3. Cuenta anterior a las condiciones: las pide antes de entrar; «Ahora no»
    vuelve al acceso.
 4. Demo: entra sin registro.
-5. Las seis vistas (Inicio, Diario, Mayor, Cuentas, Informes, Herramientas).
+5. Las cuatro pestañas (Inicio, Contabilidad, Presupuestos, Herramientas) y
+   las subpestañas de Contabilidad (Diario, Mayor, Cuentas, Informes); al
+   volver a Contabilidad se abre la última usada.
 6. Nuevo asiento: se lee la cuenta de cada línea; guarda y aparece en el diario.
 7. Sin conexión (modo avión): la app abre y avisa; al volver, sincroniza.
 8. Páginas `privacidad.html` y `condiciones.html`: legibles, sin desplazamiento
@@ -37,8 +39,13 @@
 10. Mayor en el móvil: cada movimiento se lee como una tarjeta (fecha y asiento;
     descripción; debe, haber y saldo) sin desplazar la tabla. Con VoiceOver o
     TalkBack, cada importe se anuncia con su columna.
-11. Pie: «Tu cuenta» agrupa sus botones; «Eliminar mi cuenta» y «Borrar todo»
-    van aparte y en rojo; la versión y los enlaces legales, debajo.
+11. Menú con tu nombre (cabecera): se abre con el dedo, el ratón o Intro y se
+    cierra con Escape o tocando fuera. Agrupa Cuenta y Datos; «Borrar todo» y
+    «Eliminar mi cuenta» van aparte y en rojo, y Salir al final. Las píldoras
+    de sincronización y cuadre siguen a la vista. En el móvil el menú cabe en
+    la pantalla.
+12. Pie: la versión y el aviso de dónde viven los datos; debajo, los enlaces
+    legales si el servicio los tiene.
 
 ## 3. Por plataforma
 

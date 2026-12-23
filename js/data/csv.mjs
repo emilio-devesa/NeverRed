@@ -4,7 +4,7 @@
  * fila se omite y se dice por qué (D-47, D-48). */
 import { NR } from '../core/nr.mjs';
 import { MAX_AMOUNT } from '../core/document.mjs';
-import { isCalendarDate, setFieldError } from '../core/util.mjs';
+import { byCode, isCalendarDate, setFieldError } from '../core/util.mjs';
 
 const REASONS = {
   columns: 'número de columnas distinto del resto',
@@ -291,7 +291,7 @@ export function createCsvImport(ctx) {
   let chosen = new Set(); // posibles duplicados que el usuario quiere importar
 
   function fillCsvSelects() {
-    const opts = type => ctx.state.accounts.filter(a => a.type === type && !a.archived)
+    const opts = type => ctx.state.accounts.filter(a => a.type === type && !a.archived).sort(byCode)
       .map(a => `<option value="${a.id}">${ctx.esc(a.code + ' · ' + a.name)}</option>`).join('');
     el('csvBank').innerHTML = opts('Activo') || '<option value="">—</option>';
     el('csvIncome').innerHTML = opts('Ingreso') || '<option value="">—</option>';

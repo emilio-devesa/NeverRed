@@ -1,7 +1,7 @@
 /* NeverRed — diario, plantillas recurrentes y modal de asiento. */
 import { NR } from '../core/nr.mjs';
 import { isAmountText } from '../core/document.mjs';
-import { isCalendarDate, setFieldError } from '../core/util.mjs';
+import { byCode, isCalendarDate, setFieldError } from '../core/util.mjs';
 
 const AMOUNT_HELP = 'Cada importe admite como máximo dos decimales y no puede pasar de 9.999.999.999.999,99.';
 
@@ -133,7 +133,7 @@ export function createJournalView(ctx) {
   /** Las archivadas no se ofrecen, salvo la que ya usa la línea: sin ella, el
    *  selector elegiría la primera y cambiaría la cuenta sin avisar (D-39). */
   function accountOptions(selected) {
-    return ctx.state.accounts.filter(a => !a.archived || a.id === selected).map(a =>
+    return ctx.state.accounts.filter(a => !a.archived || a.id === selected).sort(byCode).map(a =>
       `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${ctx.esc(a.code + ' · ' + a.name + ' (' + a.type + (a.archived ? ', archivada' : '') + ')')}</option>`).join('');
   }
 

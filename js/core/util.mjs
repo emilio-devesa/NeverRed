@@ -8,6 +8,14 @@ export function uid() {
     : Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }
 
+/** Orden de los selectores de cuentas: por código como texto, que es el orden
+ *  del plan contable (570, 5700, 572, 6…); a igual código, por nombre. */
+export function byCode(a, b) {
+  const x = String(a.code ?? ''), y = String(b.code ?? '');
+  if (x !== y) return x < y ? -1 : 1;
+  return String(a.name ?? '').localeCompare(String(b.name ?? ''), 'es');
+}
+
 /** Fecha local, no UTC: entre las 00:00 y las 02:00 (España) toISOString()
  *  devolvía el día anterior y podía crear asientos en el mes equivocado. */
 export function todayISO() {

@@ -100,6 +100,7 @@ export function createSettings(ctx) {
       ctx.currentUser.name = data.user.name;
       ctx.state.user.name = data.user.name;
       ctx.auth.rememberKnown(data.user);
+      ctx.auth.paintAccount(ctx.currentUser);
       ctx.renderAll();
       return true;
     } catch {

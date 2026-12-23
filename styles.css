@@ -95,11 +95,11 @@ canvas { width: 100%; height: auto; background: var(--panel2); border-radius: 10
 }
 .tab.active, .tab:hover { color: var(--text); background: var(--panel2); border-color: var(--line); }
 .top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-#userEmail { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#accountName { display: inline-block; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .badge { font-size: 12px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); }
 .badge.ok { background: var(--green-bg); color: var(--green-text); border-color: var(--ok-line); }
 .badge.bad { background: var(--red-bg); color: var(--red-text); border-color: var(--bad-line); }
-/* Menú «Datos»: Exportar, Importar e Historial en un solo botón (U-23). */
+/* Menú «Tu cuenta»: ajustes, datos, lo que borra y salir (U-23). */
 .menu { position: relative; }
 .menu > summary { list-style: none; display: inline-block; }
 .menu > summary::-webkit-details-marker { display: none; }
@@ -113,11 +113,17 @@ canvas { width: 100%; height: auto; background: var(--panel2); border-radius: 10
 }
 .menu-list .btn { text-align: left; border-color: transparent; }
 .menu-list .btn:hover { border-color: var(--line); background: var(--panel2); }
+#accountMenu .menu-list { min-width: 230px; max-width: min(320px, calc(100vw - 28px)); }
+.menu-head { margin: 4px 8px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.menu-group { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; border-top: 1px solid var(--line); }
+.menu-label { margin: 2px 8px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+.menu-logout { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; padding-top: 10px; }
 
 /* ---------------- Estructura ---------------- */
 main { max-width: 1100px; margin: 0 auto; padding: 20px; }
 .view { display: none; }
 .view.active { display: block; }
+.subtabs { margin-bottom: 14px; }
 .card {
   background: var(--panel); border: 1px solid var(--line);
   border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
@@ -139,6 +145,9 @@ details.small > summary { padding: 3px 0; cursor: pointer; }
 /* ---------------- Inicio ---------------- */
 .hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-bottom: 16px; }
 .hero > div:first-child { padding-top: 6px; }
+/* Sin avisos de presupuesto, el saludo y los accesos ocupan todo el ancho. */
+.hero:has(> #budgetAlertsCard[hidden]) { grid-template-columns: 1fr; }
+.hero > #budgetAlertsCard { align-self: start; margin-bottom: 0; }
 .formula { background: var(--panel2); border: 1px dashed var(--line); padding: 10px; border-radius: 10px; font-family: ui-monospace, monospace; }
 .quick-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
@@ -290,7 +299,8 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 .budget-bar { height: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .budget-bar .fill { display: block; height: 100%; background: var(--green); }
 .budget-bar .fill.warn { background: var(--warn); }
-.budget-bar .fill.over { background: var(--red); }
+/* Rayas además del rojo: el límite superado se distingue sin depender del color. */
+.budget-bar .fill.over { background: repeating-linear-gradient(135deg, var(--red) 0 5px, var(--red-bg) 5px 8px); }
 
 /* ---------------- Herramientas ---------------- */
 .subtab { background: transparent; }
@@ -305,6 +315,14 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 .ticker-card.drop-after { box-shadow: 0 3px 0 var(--green); }
 .ticker-chart { margin-top: 8px; }
 .ticker-readout { min-height: 1.2em; margin-top: 4px; }
+.sim-more { margin: 4px 0 8px; }
+.sim-more > summary { cursor: pointer; font-weight: 600; margin-bottom: 4px; }
+.sim-more > summary::marker { color: var(--muted); }
+/* Amortizaciones y retiradas: mes, importe, (qué reduce) y Quitar. */
+.sim-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; margin: 6px 0; }
+.sim-row.sim-row-3 { grid-template-columns: 1fr 1fr 1fr auto; }
+/* Sin esto, el ancho mínimo de los campos desborda la tarjeta en el móvil. */
+.sim-row > * { min-width: 0; }
 
 /* ---------------- Diálogos ---------------- */
 .modal-backdrop {
@@ -346,16 +364,13 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 html.served #authFileWarn { display: none; }
 
 /* ---------------- Pie ---------------- */
-/* Tres filas: el aviso, las acciones de tu cuenta (las que borran datos,
-   aparte y en rojo) y, en pequeño, la versión y los enlaces legales. */
+/* El aviso con la versión y, en pequeño, los enlaces legales. Las acciones de
+   la cuenta están en el menú «Tu cuenta» de la cabecera. */
 .footer {
   max-width: 1100px; margin: 10px auto 30px; padding: 0 20px;
   display: grid; gap: 10px; color: var(--muted); font-size: 13px;
 }
 .footer p { margin: 0; }
-.footer-account { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.footer-label { font-weight: 600; margin-right: 4px; }
-.footer-danger { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 6px; padding-left: 10px; border-left: 1px solid var(--line); }
 .footer-meta { font-size: 12px; }
 /* Enlaces a las condiciones y la privacidad (S-49): solo en el servicio
    público. Zona táctil de al menos 24 px (WCAG 2.5.8, U-27). */
@@ -407,6 +422,7 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
   .form-grid { grid-template-columns: 1fr; }
   .form-grid .span2 { grid-column: span 1; }
   .budget-row { grid-template-columns: 1fr; }
+  .sim-row.sim-row-3 { grid-template-columns: 1fr 1fr; }
 }
 /* Con la cabecera en varias filas, fijarla taparía media pantalla (U-11). */
 @media (max-width: 720px) {
@@ -415,7 +431,7 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
   .tabs { order: 3; flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
   .tab { flex: 0 0 auto; }
   .top-actions { gap: 6px; }
-  #userEmail { max-width: 16ch; }
+  #accountName { max-width: 14ch; }
 }
 /* Móvil: en el asiento, la cuenta ocupa su propia fila; si no, el selector
    quedaba en dos cifras y no se sabía qué cuenta era (U-27). Cabecera, líneas
@@ -446,8 +462,6 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
   #mayorTable th, #mayorTable td { border: 0; overflow-wrap: break-word; }
   #mayorTable thead tr { border-bottom: 2px solid var(--line); }
   #mayorTable tbody tr { border-bottom: 1px solid var(--line); padding: 4px 0; }
-  /* Al partirse la fila, el separador quedaba como una barra suelta. */
-  .footer-danger { margin-left: 0; padding-left: 0; border-left: 0; }
   .table th, .table td { padding: 6px 4px; }
 }
 /* Móvil estrecho: el mes va arriba y los botones debajo (U-11). */
