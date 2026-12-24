@@ -60,6 +60,12 @@ test('D-47: una coma decimal sin comillas no parte el importe', () => {
   assert.match(shifted.skipped[0].reason, /columnas/);
 });
 
+test('D-130: recortar una descripción larga no deja medio emoji', () => {
+  const [row] = parseCsv(`01/02/2026;${'x'.repeat(119)}🍕 cena;12,50`).rows;
+  assert.equal(row.desc, 'x'.repeat(119));
+  assert.equal(parseCsv(`01/02/2026;${'x'.repeat(118)}🍕 cena;12,50`).rows[0].desc, 'x'.repeat(118) + '🍕');
+});
+
 test('D-48: 600 filas son 600 movimientos', () => {
   const text = Array.from({ length: 600 }, (_, i) => `01/02/2026;Fila ${i};-${i + 1},10`).join('\n');
   const r = parseCsv(text);
@@ -176,6 +182,15 @@ test('la vista previa enseña totales, filas omitidas y motivos antes de importa
   assert.deepEqual(ui.ctx.state.entries.map(e => [e.date, e.desc, e.lines[0].accountId, e.lines[0].debit]),
     [['2026-02-01', 'Nómina', 'banco', 1500], ['2026-02-02', 'Café', 'comida', 2.5]]);
   assert.match(ui.ctx.alerts[0].message, /2 movimientos[\s\S]*1 fila/);
+});
+
+test('D-108: un extracto enorme se rechaza sin leerlo', () => {
+  ui.load(CSV);
+  assert.equal(ui.$('btnSaveCsv').disabled, false);
+  globalThis.FileReader = class { readAsArrayBuffer() { assert.fail('se ha leído'); } };
+  ui.$('csvFileInput').handlers.change({ target: { files: [{ size: 50 * 1024 * 1024 + 1 }], value: 'x' } });
+  assert.match(ui.$('csvError').textContent, /como máximo, 50 MB/);
+  assert.equal(ui.$('btnSaveCsv').disabled, true, 'sigue ofreciendo el extracto anterior');
 });
 
 test('los posibles duplicados salen desmarcados y se pueden elegir', async () => {

@@ -69,6 +69,10 @@ def create_backup(db_path, dest, keep=14):
                 src.backup(dst)
                 dst.execute("PRAGMA journal_mode=DELETE")
                 dst.commit()
+                # Con la BD dañada, cada copia nueva echaría a una buena (D-101).
+                check = dst.execute("PRAGMA integrity_check").fetchone()[0]
+                if check != "ok":
+                    raise sqlite3.DatabaseError("integrity_check = %s" % check)
             finally:
                 dst.close()
         finally:
@@ -96,6 +100,7 @@ def create_backup(db_path, dest, keep=14):
 # Copias automáticas del servidor (N-8): con NEVERRED_BACKUP_DIR, una al día.
 BACKUP_EVERY = 86400
 BACKUP_CHECK = 3600
+state = "pending"  # cómo fue la última pasada (ok o failed); sale en /api/health
 
 
 def backup_due(dest, now=None, every=BACKUP_EVERY):
@@ -120,12 +125,15 @@ def scheduled_backup(db_path, dest, keep=14, now=None):
 def backup_loop(db_path, dest, keep=14, log=print, check_every=BACKUP_CHECK):
     """Bucle del hilo de copias. Un fallo se anota y se reintenta en la
     siguiente pasada; nunca detiene el servidor."""
+    global state
     while True:
         try:
             out = scheduled_backup(db_path, dest, keep)
+            state = "ok"
             if out:
                 log("[neverred] Copia de seguridad creada: %s" % os.path.basename(out))
         except Exception as exc:
+            state = "failed"
             log("[neverred] La copia de seguridad automática ha fallado (%s)."
                 % type(exc).__name__)
         time.sleep(check_every)
@@ -194,6 +202,9 @@ def main():
         out = create_backup(args.db, args.dest, args.keep)
     except FileNotFoundError as exc:
         raise SystemExit(str(exc))
+    except sqlite3.DatabaseError as exc:
+        raise SystemExit("La base de datos está dañada y no se ha hecho la copia; las "
+                         "anteriores siguen ahí: %s" % exc)
     print("Backup OK: %s (conservadas: %d)" % (out, len(backup_names(args.dest))))
 
 

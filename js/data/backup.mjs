@@ -1,6 +1,6 @@
 /* NeverRed — exportación, importación y borrado de datos. */
 import { NR } from '../core/nr.mjs';
-import { STORAGE_KEY } from '../core/constants.mjs';
+import { MAX_FILE_MB, STORAGE_KEY } from '../core/constants.mjs';
 import { payloadOf, repairDocument, validateDocument } from '../core/document.mjs';
 import { t, tn } from '../i18n/i18n.mjs';
 
@@ -136,13 +136,14 @@ export function createBackup(ctx) {
       (unsaved ? t('\n\n⚠︎ Tienes cambios que no se han guardado en el servidor: se perderán y esa copia no los incluye.') : '');
   }
 
-  /** Guarda en el historial el estado del servidor (RC-19). Devuelve null si la
-   *  copia está hecha; si no, 'session', 'offline' o el código del error. */
-  async function takeSnapshot(reason = 'import') {
+  /** Guarda en el historial el estado del servidor (RC-19) o, si se da, `data`
+   *  (D-103). Devuelve null si la copia está hecha; si no, 'session', 'offline' o
+   *  el código del error. */
+  async function takeSnapshot(reason = 'import', data = undefined) {
     try {
       const res = await fetch(ctx.api('/api/data/snapshots'), {
         method: 'POST', headers: ctx.authHeaders(),
-        body: JSON.stringify({ reason }),
+        body: JSON.stringify({ reason, data }),
       });
       if (res.ok) return null;
       if (res.status === 401) { ctx.endSession(true); return 'session'; }
@@ -214,10 +215,15 @@ export function createBackup(ctx) {
     document.getElementById('btnImport').addEventListener('click', () => document.getElementById('fileImport').click());
     document.getElementById('fileImport').addEventListener('change', ev => {
       const f = ev.target.files[0]; if (!f) return;
+      ev.target.value = '';
+      if (f.size > MAX_FILE_MB * 1024 * 1024) { // leerlo entero podría colgar la página (D-108)
+        ctx.showAlert(t('El archivo pesa demasiado: como máximo, {n} MB.', { n: MAX_FILE_MB }) + t('\n\nTus datos no han cambiado.'), t('Importar'));
+        return;
+      }
       const r = new FileReader();
       r.onload = () => importJson(r.result);
       r.onerror = () => ctx.showAlert(t('No se ha podido leer el archivo. Tus datos no han cambiado.'), t('Importar'));
-      r.readAsText(f); ev.target.value = '';
+      r.readAsText(f);
     });
     document.getElementById('btnCsvTrial').addEventListener('click', () => {
       const csv = trialBalanceCsv(ctx.state.accounts, ctx.totalsByAccount());

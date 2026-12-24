@@ -16,7 +16,7 @@ const AMOUNT_RE = /^(-?)(\d{1,40})(?:\.(\d{1,40}))?$/;
 export const MAX_AMOUNT = 9999999999999.99;
 const MAX_CENTS = 999999999999999n;
 export const TOO_BIG = N_('un importe por encima del máximo permitido (9.999.999.999.999,99)');
-export const AMOUNT_HELP = N_('Cada importe admite como máximo dos decimales y no puede pasar de 9.999.999.999.999,99.');
+export const AMOUNT_HELP = N_('Cada importe admite como máximo dos decimales, no puede ser negativo ni pasar de 9.999.999.999.999,99.');
 
 /** ¿Es un importe escrito que se puede guardar tal cual? Dos decimales como
  *  máximo: no se redondea en silencio lo que el usuario escribe. */
@@ -76,7 +76,8 @@ export function validateDocument(doc) {
   if (!isObject(doc)) return t('El contenido no es una contabilidad.');
   const { accounts = [], entries = [], budgets = {}, recurring = [] } = doc;
   if (!Array.isArray(accounts) || !Array.isArray(entries)) return t('Faltan las cuentas o los asientos.');
-  if (doc.seq !== undefined && doc.seq !== null && (!Number.isInteger(doc.seq) || doc.seq < 1)) {
+  // Seguro: 1e21 también es «entero», pero viaja con exponente y allí no vale (D-99).
+  if (doc.seq !== undefined && doc.seq !== null && (!Number.isSafeInteger(doc.seq) || doc.seq < 1)) {
     return t('La numeración de los asientos no es válida.');
   }
   if (doc.currency !== undefined && doc.currency !== null &&
@@ -204,6 +205,22 @@ function canonical(value) {
       .map(k => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
   }
   return JSON.stringify(value ?? null);
+}
+
+/** En qué se diferencian dos copias del libro (D-103): asientos que solo están en
+ *  una, los que están en las dos con otro contenido y si cambia algo más. */
+export function compareLedgers(mine, theirs) {
+  const cents = v => String(exactCents(v ?? 0));
+  const content = e => canonical([e.date, e.desc, (e.lines || []).map(l => [l.accountId, cents(l.debit), cents(l.credit)])]);
+  const rest = doc => canonical([doc.accounts || [], doc.budgets || {}, doc.recurring || [], doc.currency]);
+  const others = new Map((theirs.entries || []).map(e => [e.id, content(e)]));
+  let here = 0, changed = 0;
+  for (const e of mine.entries || []) {
+    if (!others.has(e.id)) here++;
+    else if (others.get(e.id) !== content(e)) changed++;
+    others.delete(e.id);
+  }
+  return { here, there: others.size, changed, other: rest(mine) !== rest(theirs) };
 }
 
 /** Huella del contenido (cyrb53). Permite reconocer en el servidor una copia

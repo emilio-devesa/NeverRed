@@ -3,8 +3,9 @@
  * Regla de todo el lector: antes de importar una cifra o una fecha dudosa, la
  * fila se omite y se dice por qué (D-47, D-48). */
 import { NR } from '../core/nr.mjs';
+import { MAX_FILE_MB } from '../core/constants.mjs';
 import { MAX_AMOUNT } from '../core/document.mjs';
-import { byCode, isCalendarDate, setFieldError } from '../core/util.mjs';
+import { byCode, clip, isCalendarDate, setFieldError } from '../core/util.mjs';
 import { N_, t, tn } from '../i18n/i18n.mjs';
 
 const REASONS = {
@@ -235,7 +236,7 @@ function interpret(text, delim, names) {
   const rows = [], skipped = [];
   data.forEach((r, i) => {
     const date = readDate(r.cells[cols.date]?.text || '');
-    const desc = (r.cells[cols.desc]?.text || '').slice(0, 120);
+    const desc = clip(r.cells[cols.desc]?.text || '', 120);
     const { amount, reason } = readAmount(scans[i], fileDec);
     const why = scans[i].reason === REASONS.columns ? (date ? REASONS.columns : REASONS.date)
       : (!date ? REASONS.date : (!desc ? REASONS.desc : reason));
@@ -420,11 +421,16 @@ export function createCsvImport(ctx) {
     el('csvFileInput').addEventListener('change', ev => {
       const f = ev.target.files[0];
       if (!f) return;
+      ev.target.value = '';
+      const fail = message => { parsed = null; setFieldError(el('csvError'), message); render(); };
+      if (f.size > MAX_FILE_MB * 1024 * 1024) {
+        fail(t('El archivo pesa demasiado: como máximo, {n} MB.', { n: MAX_FILE_MB }));
+        return;
+      }
       const r = new FileReader();
       r.onload = () => load(r.result);
-      r.onerror = () => { parsed = null; setFieldError(el('csvError'), t('No se ha podido leer el archivo.')); render(); };
+      r.onerror = () => fail(t('No se ha podido leer el archivo.'));
       r.readAsArrayBuffer(f);
-      ev.target.value = '';
     });
     for (const id of ['csvBank', 'csvIncome', 'csvExpense']) el(id).addEventListener('change', render);
     el('csvPreview').addEventListener('change', ev => {

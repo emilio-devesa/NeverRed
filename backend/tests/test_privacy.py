@@ -310,6 +310,24 @@ class InactivasTest(Base):
         self.assertEqual(self.sweep(int(time.time()) + config.INACTIVE_GRACE * DAY + 1), (0, 0))
         self.assertTrue(self.exists("vuelve@t.local"))
 
+    def test_volver_durante_la_limpieza_la_salva(self):
+        """D-104: se borraba de una lista leída antes, sin mirar si alguien había vuelto."""
+        for name in ("primera", "segunda"):
+            self.make_user(name + "@t.local", last_active=self.now - 800 * DAY)
+        self.sweep(self.now)
+        erase, erased = schema.erase_user, []
+
+        def erase_and_return(con, user_id, email):
+            erase(con, user_id, email)
+            con.commit()
+            erased.append(email)
+            if len(erased) == 1:  # mientras tanto, la otra persona entra
+                other = "segunda@t.local" if email == "primera@t.local" else "primera@t.local"
+                self.assertEqual(self.login(other)[0], 200)
+        with mock.patch.object(accounts, "erase_user", erase_and_return):
+            self.assertEqual(self.sweep(self.now + config.INACTIVE_GRACE * DAY), (0, 1))
+        self.assertEqual(len(erased), 1)
+
     def test_sin_aviso_enviado_no_se_borra(self):
         self.make_user("sin-correo@t.local", last_active=self.now - 800 * DAY)
 

@@ -84,6 +84,29 @@ class BackupPermissionsTest(unittest.TestCase):
         self.assertFalse([f for f in os.listdir(self.dest) if f.endswith(".tmp")])
 
 
+    def test_una_bd_danada_no_echa_a_las_copias_buenas(self):
+        """D-101: con la BD dañada, cada copia nueva expulsaba a una que valía."""
+        con = sqlite3.connect(self.db)
+        con.execute("CREATE INDEX i ON t (x)")
+        con.executemany("INSERT INTO t VALUES (?)", [(n,) for n in range(5000)])
+        con.commit()
+        page = con.execute("PRAGMA page_size").fetchone()[0]
+        con.close()
+        good = backup.create_backup(self.db, self.dest, keep=1)
+        with open(self.db, "r+b") as f:  # una página del medio con basura
+            f.seek(page * 5)
+            f.write(b"\x55" * page)
+        with self.assertRaises(sqlite3.DatabaseError):
+            backup.create_backup(self.db, self.dest, keep=1)
+        self.assertEqual(os.listdir(self.dest), [os.path.basename(good)])
+        con = sqlite3.connect(good)
+        self.assertEqual(con.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+        con.close()
+        with self.assertRaises(SystemExit) as ctx:
+            self._run()
+        self.assertIn("las anteriores siguen ahí", str(ctx.exception))
+
+
 class ScheduledBackupTest(unittest.TestCase):
     """N-8: con NEVERRED_BACKUP_DIR el servidor hace una copia al día."""
 
@@ -129,6 +152,11 @@ class ScheduledBackupTest(unittest.TestCase):
             with self.assertRaises(KeyboardInterrupt):
                 backup.backup_loop(self.db, self.dest, log=lines.append)
         self.assertEqual(len(rounds), 2, "sigue intentándolo tras el fallo")
+        self.assertEqual(backup.state, "failed")
+        with mock.patch.object(backup.time, "sleep", side_effect=KeyboardInterrupt), \
+                self.assertRaises(KeyboardInterrupt):
+            backup.backup_loop(self.db, self.dest, log=lambda _: None)
+        self.assertEqual(backup.state, "ok", "la siguiente copia buena lo borra")
         self.assertTrue(all("ha fallado (OSError)" in x for x in lines), lines)
         self.assertFalse([x for x in lines if self.dest in x], "sin rutas en el registro")
 

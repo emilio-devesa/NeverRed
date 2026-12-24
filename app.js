@@ -111,7 +111,7 @@ const sync = createSync({
   store, api: ctx.api, authHeaders: ctx.authHeaders, dialogs,
   onUnauthorized: preserve => ctx.auth.endSession(preserve),
   renderAll: () => nav.renderAll(),
-  snapshot: reason => ctx.backup.takeSnapshot(reason),
+  snapshot: (reason, data) => ctx.backup.takeSnapshot(reason, data),
   track: ctx.track,
 });
 

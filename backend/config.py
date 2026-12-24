@@ -34,6 +34,9 @@ REGISTER_PER_IP_DAY = int(os.environ.get("NEVERRED_REGISTER_PER_IP_DAY", "5"))
 # seguir editando y borrando.
 USER_MAX_BYTES = int(os.environ.get(
     "NEVERRED_USER_MAX_BYTES", str(5 * 1024 * 1024) if VERIFY_EMAIL else "0"))
+# Tamaño del historial de versiones de todo el servidor (S-41, D-102). 0 = sin
+# tope. Aparte, cada usuario tiene el suyo: 20 versiones y 5 MB (routes_data).
+SNAPSHOT_TOTAL_BYTES = int(os.environ.get("NEVERRED_SNAPSHOT_TOTAL_MB", "1024")) * 1024 * 1024
 # Demo: una cuenta temporal por visitante (S-48), borrada a las 4 horas.
 DEMO_TTL = 4 * 3600
 DEMO_MAX = 1000                 # demos vivas a la vez; por encima, 503

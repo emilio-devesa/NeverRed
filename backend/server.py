@@ -31,6 +31,7 @@ from email.errors import FirstHeaderLineIsContinuationDefect, MissingHeaderBodyS
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, urlsplit
 
+import backup
 import config
 import mail
 import secretbox
@@ -49,7 +50,7 @@ from routes_data import (  # SNAPSHOT_INTERVAL y _last_valid_snapshot: para test
 from routes_market import MarketRoutes
 from routes_telemetry import TelemetryRoutes
 from schema import db, etag_of, init_db  # etag_of se re-exporta para tests
-from static import MIME, StaticMixin  # MIME se re-exporta para tests
+from static import GZIP_MIN_BYTES, MIME, StaticMixin  # MIME se re-exporta para tests
 from telemetry import TELEMETRY_SINK, forward_loop
 
 # Caducidad por inactividad: el token muere si no se usa en este plazo,
@@ -208,6 +209,8 @@ def idle_sweep(server):
 
 
 
+# Carpeta de la copia diaria (N-8); vacía = sin copias automáticas.
+BACKUP_DIR = os.environ.get("NEVERRED_BACKUP_DIR", "").strip()
 SESSION_COOKIE = "nr_session"
 COOKIE_SECURE = False  # se activa al servir por TLS (ver main)
 
@@ -591,10 +594,30 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
             # vez): un día de caches quita miles de preflights.
             self.send_header("Access-Control-Max-Age", "86400")
 
-    def _send_json(self, code, obj):
+    def _send_not_modified(self, etag):
+        """304 de la API: el cliente ya tiene esa versión."""
+        self._discard_body()
+        self.send_response(304)
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "no-store")
+        self._cors_headers()
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        self.end_headers()
+
+    def _send_json(self, code, obj, compress=False):
+        """`compress` es para el libro (diez veces menos, D-110). Las demás
+        respuestas son pequeñas, y algunas llevan el token de la sesión."""
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        packed = compress and len(body) >= GZIP_MIN_BYTES and self._accepts_gzip()
+        if packed:
+            body = gzip.compress(body, 6)
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
+        if compress:
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -831,14 +854,17 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         except OSError:
             low = False  # sin dato no se da por averiado
         down = low and config.VERIFY_EMAIL
-        return self._send_json(
-            503 if down else 200,
-            {"ok": not down, "disk": "low" if low else "ok",
-             "version": VERSION, "build": SHELL,
-             "demo": config.DEMO_ENABLED,
-             "registration": config.REGISTRATION_ENABLED,
-             "verify_email": config.VERIFY_EMAIL,
-             "terms": config.TERMS_VERSION if config.TERMS_REQUIRED else 0})
+        body = {"ok": not down, "disk": "low" if low else "ok",
+                "version": VERSION, "build": SHELL,
+                "demo": config.DEMO_ENABLED,
+                "registration": config.REGISTRATION_ENABLED,
+                "verify_email": config.VERIFY_EMAIL,
+                "terms": config.TERMS_VERSION if config.TERMS_REQUIRED else 0}
+        if BACKUP_DIR:
+            # Para que lo vea el monitor (D-101). No es motivo para un 503: sin la
+            # copia de hoy, el servicio sigue funcionando.
+            body["backup"] = backup.state
+        return self._send_json(503 if down else 200, body)
 
     def do_GET(self):  # noqa: N802 - firma de la stdlib
         return self._dispatch("GET")
@@ -1033,10 +1059,8 @@ def main():
     if QUIT_WHEN_IDLE:
         threading.Thread(target=idle_sweep, args=(srv,), daemon=True).start()
         print("[neverred] Autoapagado activo: sin pestañas durante %ds." % IDLE_TIMEOUT)
-    backup_dir = os.environ.get("NEVERRED_BACKUP_DIR", "").strip()
-    if backup_dir:
-        from backup import backup_loop
-        threading.Thread(target=backup_loop, args=(DB_PATH, backup_dir),
+    if BACKUP_DIR:
+        threading.Thread(target=backup.backup_loop, args=(DB_PATH, BACKUP_DIR),
                          daemon=True).start()
         print("[neverred] Copias automáticas diarias activas (se conservan 14).")
     # Demos y cuentas sin confirmar caducan (S-44, S-48); la primera pasada

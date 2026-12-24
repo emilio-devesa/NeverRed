@@ -217,11 +217,12 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   Las contraseñas se comprueban como mucho de una en una por núcleo (PBKDF2
   ocupa un núcleo entero); quien espera más de 5 s recibe `503` y los
   guardados no pasan por ese tope. Cifras medidas en `docs/ops/produccion.md`.
-- **HTTP/1.1 con keep-alive**: los estáticos van comprimidos con gzip, con
-  `ETag`/`Last-Modified` y `304`; `HEAD` responde con las mismas cabeceras y
-  sin cuerpo. Los estáticos usan `Cache-Control: no-cache` (revalidan siempre)
-  y la API `no-store`. Cada conexión tiene un timeout de 15 s; un fallo no
-  controlado responde `500` JSON con `Content-Length` y cierra la conexión. Una
+- **HTTP/1.1 con keep-alive**: los estáticos y el libro van comprimidos con
+  gzip y con `ETag` y `304`; `HEAD` responde con las mismas cabeceras y sin
+  cuerpo. Los estáticos usan `Cache-Control: no-cache` (revalidan siempre) y la
+  API `no-store`. Las cabeceras de una petición tienen que llegar en 20 s y el
+  cuerpo, a 1 KB/s como mínimo; tras 15 s sin datos se cierra la conexión. Un
+  fallo no controlado responde `500` JSON con `Content-Length` y la cierra. Una
   petición cuya longitud admite dos lecturas (`Transfer-Encoding`,
   `Content-Length` repetido o no numérico, cabeceras mal formadas) se rechaza y
   cierra la conexión, para que su cuerpo no pase por otra petición.
@@ -293,7 +294,7 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 - El **historial de versiones** de la app no sustituye a una copia de
   seguridad: las copias de `backup.py` son bases SQLite completas y los
   snapshots son blobs por usuario que solo se gestionan desde la app.
-  «Borrar todo» elimina los snapshots del usuario.
+  «Borrar todo» los elimina, menos una copia de lo que se borra.
 
 ## Qué incluye
 
@@ -337,12 +338,17 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   (la app te avisa si llevas más de 30 días sin exportar). Importar muestra un
   resumen, pide confirmación y exige poder guardar antes una copia, así que
   necesita conexión con el servidor.
+- **Dos dispositivos a la vez**: si los dos han cambiado el libro, el aviso dice
+  cuántos asientos hay solo en cada copia y cuántos son distintos, y eliges cuál
+  se queda. La otra pasa antes al historial.
 - **Historial de versiones**: el servidor guarda copias del estado anterior
-  (una automática por hora como máximo, otra al importar, otra al conservar los
-  cambios de este navegador en un conflicto y otra antes de restaurar). Desde el
+  (una automática por hora como máximo, otra al importar, otra de la copia que
+  descartas en un conflicto y otra antes de restaurar). Desde el
   menú de tu cuenta → Historial puedes descargarlas o restaurarlas con
   confirmación. Se conservan 20 por usuario y 5 MB por usuario; el total del
-  servidor se limita a 64 MB. «Borrar todo» vacía también el historial.
+  servidor se limita a 1 GB (`NEVERRED_SNAPSHOT_TOTAL_MB`). Se comprueba cada
+  hora y, si se supera, se quitan las más antiguas de quien más ocupa, nunca la
+  última de nadie. «Borrar todo» deja solo una copia de lo borrado.
 - **Accesibilidad**: objetivo WCAG 2.1 AAA en los pares de contraste críticos
   (7:1 para texto), foco visible y atrapado en diálogos, enlace de salto,
   pestañas y modales con patrón ARIA, errores anunciados con `aria-invalid`,
@@ -462,11 +468,11 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
 | GET | `/api/sessions` | Sesiones propias (sin exponer tokens) |
 | POST | `/api/sessions/rotate` | Cierra todas las sesiones salvo la actual |
-| GET | `/api/data` | Datos contables del usuario (importes en decimal). Si lo guardado está dañado, `500` con `code: "data_unreadable"` |
+| GET | `/api/data` | Datos contables del usuario (importes en decimal) → `200 {data, etag}`, comprimido con gzip si se acepta. `etag` es la versión, igual que en la cabecera `ETag`; úsala del cuerpo si hay un proxy que comprime, porque cambia la cabecera. Con `If-None-Match`, `304` si no ha cambiado. Si lo guardado está dañado, `500` con `code: "data_unreadable"` |
 | PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes). Con `If-Match`, `409` si otro dispositivo ha guardado o borrado los datos entretanto. `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` y hace crecer el libro |
 | DELETE | `/api/data` | Borra todos tus datos contables y tu historial de versiones |
 | GET | `/api/data/snapshots` | Metadatos del historial (fecha, motivo, tamaño; sin el blob) |
-| POST | `/api/data/snapshots` | `{reason}` copia explícita del estado actual antes de importar (`"import"`) o de sobrescribirlo al resolver un conflicto (`"conflict"`) |
+| POST | `/api/data/snapshots` | `{reason}` copia explícita del estado actual antes de importar (`"import"`) o de sobrescribirlo al resolver un conflicto (`"conflict"`). Con `data` (el mismo formato que en `PUT /api/data`) guarda esos datos en vez de los del servidor; `413` con `code: "quota"` si no caben |
 | POST | `/api/data/snapshots/<id>/restore` | Restaura esa versión; exige `If-Match` con el ETag vigente y guarda antes la actual |
 | GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en el mismo JSON decimal que el export |
 | GET | `/api/diagnose` | Diagnóstico de integridad de tus datos (solo lectura) |
@@ -546,6 +552,7 @@ docker compose up -d --build
 | `NEVERRED_SECRET_KEY` | — | Clave para cifrar las claves de Alpha Vantage en la BD (32 caracteres o más). Sin ella se usa el fichero de `NEVERRED_SECRET_KEY_FILE` |
 | `NEVERRED_SECRET_KEY_FILE` | `secret.key` junto a la BD | Fichero de esa clave (se crea con `0600` si no existe; su carpeta debe existir). Úsalo para guardarla fuera del repositorio o del volumen de las copias |
 | `NEVERRED_BACKUP_DIR` | — | Carpeta donde el servidor hace una copia de la BD al día y conserva las 14 últimas. Mejor fuera del volumen o el disco de la BD |
+| `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | MB que puede ocupar el historial de versiones de todo el servidor (`0` = sin tope). Aparte, cada usuario conserva 20 versiones y 5 MB |
 | `NEVERRED_RATE_WINDOW` | `600` | Segundos de la ventana de `NEVERRED_RATE_MAX` |
 | `NEVERRED_REGISTER_PER_IP_DAY` | `5` | Cuentas nuevas por IP y día con `NEVERRED_VERIFY_EMAIL=1` (`0` = sin tope) |
 | `NEVERRED_RATE_MAX_KEYS` | `10000` | Direcciones que se recuerdan a la vez |

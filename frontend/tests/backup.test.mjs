@@ -51,6 +51,19 @@ test('D-51: muestra un resumen, guarda la copia y solo entonces sustituye', asyn
   assert.match(ctx.alerts[0].message, /importados correctamente/);
 });
 
+test('D-108: un archivo enorme se rechaza sin leerlo', () => {
+  const { $, ctx, backup } = open();
+  backup.bind();
+  const read = [];
+  globalThis.FileReader = class { readAsText(f) { read.push(f.size); } };
+  const pick = size => { const target = { files: [{ size }], value: 'x' }; $('fileImport').handlers.change({ target }); return target.value; };
+  assert.equal(pick(50 * 1024 * 1024 + 1), '', 'el mismo archivo se podrá volver a elegir');
+  assert.match(ctx.alerts[0].message, /como máximo, 50 MB\.\n\nTus datos no han cambiado/);
+  assert.deepEqual(read, []);
+  pick(50 * 1024 * 1024);
+  assert.deepEqual(read, [50 * 1024 * 1024]);
+});
+
 test('D-51: cancelar no cambia nada ni hace una copia', async () => {
   const { ctx, backup } = open();
   const before = JSON.stringify(ctx.state);

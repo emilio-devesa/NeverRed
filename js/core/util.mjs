@@ -8,6 +8,10 @@ export function uid() {
     : Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }
 
+/** Los primeros `n` caracteres, sin dejar medio emoji al final: suelto no es
+ *  texto válido y el servidor tendría que cambiarlo por «�» (D-130). */
+export const clip = (text, n) => text.slice(0, n).replace(/[\uD800-\uDBFF]$/, '');
+
 /** Orden de los selectores de cuentas: por código como texto, que es el orden
  *  del plan contable (570, 5700, 572, 6…); a igual código, por nombre. */
 export function byCode(a, b) {

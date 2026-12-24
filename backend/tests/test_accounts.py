@@ -603,6 +603,31 @@ class LimpiezaTest(Base):
         self.assertIn("reciente@t.local", left)
         self.assertIn("antigua@t.local", left, "una cuenta confirmada nunca caduca")
 
+    def test_nadie_confirma_mientras_se_borra(self):
+        """D-104: entre elegir las cuentas y borrarlas, alguien podía confirmar la suya."""
+        con = self.db()
+        for name in ("una", "otra"):
+            con.execute("INSERT INTO users (name, email, password_hash, created_at, email_verified)"
+                        " VALUES ('X', ?, 'x', 1, 0)", (name + "@caducada.local",))
+        con.commit()
+        con.close()
+        erase, tried = schema.erase_user, []
+
+        def slow_erase(con, user_id, email):
+            other = sqlite3.connect(_tmp.name, timeout=0)
+            try:
+                other.execute("UPDATE users SET email_verified = 1 WHERE email = 'otra@caducada.local'")
+                other.commit()
+                tried.append("ha podido")
+            except sqlite3.OperationalError as e:
+                tried.append(str(e))
+            finally:
+                other.close()
+            erase(con, user_id, email)
+        with mock.patch.object(accounts, "erase_user", slow_erase):
+            accounts.sweep_now()
+        self.assertEqual(set(tried), {"database is locked"})
+
 
 class MigracionTest(unittest.TestCase):
     def test_bd_de_2_13_queda_con_las_cuentas_confirmadas(self):

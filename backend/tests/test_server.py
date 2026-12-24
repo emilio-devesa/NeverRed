@@ -671,6 +671,71 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(results.count(200), 1, results)
         self.assertEqual(results.count(409), n - 1, results)
 
+    def test_el_libro_va_comprimido_y_con_su_version(self):
+        """D-110 y D-129: gzip si el cliente lo admite, 304 si ya lo tiene, y la
+        versión también en el cuerpo, donde ningún proxy la cambia."""
+        tok = mkuser(self.port, "comprimido")
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        self.addCleanup(c.close)
+
+        def get(**headers):
+            c.request("GET", "/api/data", headers=dict(
+                {k.replace("_", "-"): v for k, v in headers.items()},
+                Authorization="Bearer " + tok))
+            r = c.getresponse()
+            return r.status, r.headers, r.read()
+        st, h, body = get(Accept_Encoding="gzip")
+        self.assertEqual((st, h["Content-Encoding"]), (200, None), "vacío no merece la pena")
+        big = dict(VALID_DATA, entries=[dict(VALID_DATA["entries"][0], id="e%d" % i)
+                                        for i in range(60)])
+        st, saved, _ = call(self.port, "/api/data", "PUT", big, token=tok)
+        self.assertEqual(st, 200)
+        st, plain, raw = get()
+        self.assertEqual((st, plain["Content-Encoding"]), (200, None))
+        st, packed, body = get(Accept_Encoding="gzip, deflate, br")
+        self.assertEqual((st, packed["Content-Encoding"], packed["Vary"]),
+                         (200, "gzip", "Accept-Encoding"))
+        self.assertLess(len(body), len(raw) // 5)
+        self.assertEqual(gzip.decompress(body), raw)
+        self.assertEqual(json.loads(raw)["etag"], saved["ETag"])
+        self.assertEqual(plain["ETag"], saved["ETag"])
+        st, h, body = get(If_None_Match=saved["ETag"])
+        self.assertEqual((st, body, h["ETag"], h["Cache-Control"]),
+                         (304, b"", saved["ETag"], "no-store"))
+        self.assertEqual(get(If_None_Match="otra")[0], 200)
+        call(self.port, "/api/data", "PUT", VALID_DATA, token=tok)
+        self.assertEqual(get(If_None_Match=saved["ETag"])[0], 200, "ha cambiado")
+        # Un conflicto trae el libro entero: también comprimido.
+        call(self.port, "/api/data", "PUT", big, token=tok)
+        c.request("PUT", "/api/data", json.dumps(VALID_DATA), {
+            "Authorization": "Bearer " + tok, "If-Match": "vieja", "Accept-Encoding": "gzip"})
+        r = c.getresponse()
+        self.assertEqual((r.status, r.headers["Content-Encoding"]), (409, "gzip"))
+        self.assertEqual(len(json.loads(gzip.decompress(r.read()))["server"]["entries"]), 60)
+
+    def test_medio_emoji_no_impide_guardar(self):
+        """D-130: la mitad de un emoji, recortado al importar, daba un 500 y la
+        app reintentaba sin fin sin guardar ya ningún cambio."""
+        tok = mkuser(self.port, "emoji")
+
+        def put(desc):
+            body = json.dumps(dict(VALID_DATA, entries=[dict(VALID_DATA["entries"][0], desc="X")]))
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            c.request("PUT", "/api/data", body.replace('"desc": "X"', '"desc": "%s"' % desc),
+                      {"Authorization": "Bearer " + tok})
+            st = c.getresponse().status
+            c.close()
+            self.assertEqual(st, 200, desc)
+            return call(self.port, "/api/data", token=tok)[2]["data"]["entries"][0]["desc"]
+        self.assertEqual(put(r"Cena \ud83c"), "Cena \ufffd")
+        self.assertEqual(put(r"\udf55 cena \uD83C\u0041"), "\ufffd cena \ufffdA")
+        self.assertEqual(put(r"\ud83c\ud83c\udf55"), "\ufffd\U0001f355")
+        # Un emoji entero, escapado o no, y una barra escrita a mano no cambian.
+        self.assertEqual(put(r"\ud83c\udf55 y \ud83C\uDF55"), "\U0001f355 y \U0001f355")
+        self.assertEqual(put(r"\\ud83c \\\\ud83c \u00e9\n"), "\\ud83c \\\\ud83c \u00e9\n")
+        st, _, data = call(self.port, "/api/me", "PUT", {"name": "Ana \ud83c"}, token=tok)
+        self.assertEqual((st, data["user"]["name"]), (200, "Ana \ufffd"))
+
     def test_put_repara_etag_desincronizado(self):
         """D-01: una columna etag vacía (fila antigua) se repara sin 409."""
         tok = mkuser(self.port, "etagrepair")

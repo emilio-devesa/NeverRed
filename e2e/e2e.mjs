@@ -346,10 +346,11 @@ async function savingScenarios(cdp, app, dataDir) {
   assert((await onServer()).entries.filter(e => e.desc.startsWith('Lenta')).length === 2, 'falta una edición');
 
   // Un conflicto real sigue avisando; se conserva lo propio.
-  await js(`nrFetch('/api/data').then(r => r.json()).then(({ data }) => {
-    data.entries[0].desc = 'Desde otro equipo';
+  const elsewhere = desc => js(`nrFetch('/api/data').then(r => r.json()).then(({ data }) => {
+    data.entries[0].desc = ${JSON.stringify(desc)};
     return nrFetch('/api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
   })`);
+  await elsewhere('Desde otro equipo');
   await addEntry('Conflicto');
   await cdp.waitFor(visible('conflictBar'), 'conflicto real');
   // D-81: recargar, seguir editando sin decidir y recargar otra vez no lo olvida.
@@ -365,6 +366,19 @@ async function savingScenarios(cdp, app, dataDir) {
   // D-98: lo del otro equipo queda en el historial, aunque ya haya copia de esta hora.
   const [copied] = await js('nrFetch("/api/data/snapshots").then(r => r.json()).then(d => d.snapshots)');
   assert(copied.reason === 'conflict', `no se guardó antes lo del otro equipo: ${copied.reason}`);
+
+  // D-103: el aviso dice qué cambia y «Recargar» deja en el historial lo que descarta.
+  await elsewhere('Otra vez desde el otro');
+  await addEntry('Descartado');
+  await cdp.waitFor(visible('conflictBar'), 'segundo conflicto');
+  assert((await js('document.getElementById("conflictText").textContent')).includes('Solo en este navegador: 1 asiento.'), 'no resume las diferencias');
+  await js('document.getElementById("btnConflictReload").click()');
+  await cdp.waitFor(`!(${visible('conflictBar')})`, 'recargar lo del servidor');
+  await synced();
+  assert(!(await onServer()).entries.some(e => e.desc === 'Descartado'), 'recargar ha subido lo descartado');
+  const [discarded] = await versions();
+  assert(discarded.reason === 'conflict' && discarded.id !== copied.id, 'no se guardó antes lo que se descarta');
+  assert((await js(`nrFetch('/api/data/snapshots/${discarded.id}/download').then(r => r.text())`)).includes('Descartado'), 'la copia no es la de este navegador');
 
   // D-97: borrado desde otro equipo; al recargar se pregunta antes de volver a subirlo.
   await js(`nrFetch('/api/data', { method: 'DELETE', headers: { 'Content-Type': 'application/json' },

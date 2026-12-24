@@ -28,8 +28,12 @@ USER_TABLES_KEPT = ("audit_log",)
 
 def etag_of(data):
     """ETag canónico de los datos contables (misma forma que el frontal)."""
-    return hashlib.sha256(
-        json.dumps(data, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:32]
+    return etag_of_text(json.dumps(data, ensure_ascii=False, sort_keys=True))
+
+
+def etag_of_text(payload):
+    """El de unos datos ya serializados con `money.dump_blob` (D-110)."""
+    return hashlib.sha256(payload.encode()).hexdigest()[:32]
 
 
 # ---------------- Base de datos ----------------

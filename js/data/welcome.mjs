@@ -1,6 +1,7 @@
 /* NeverRed — asistente de bienvenida (usuario nuevo sin asientos). */
-import { AMOUNT_HELP, MAX_AMOUNT, TOO_BIG } from '../core/document.mjs';
+import { AMOUNT_HELP, isAmountText, MAX_AMOUNT, TOO_BIG } from '../core/document.mjs';
 import { NR } from '../core/nr.mjs';
+import { clip } from '../core/util.mjs';
 import { t } from '../i18n/i18n.mjs';
 
 /** Líneas del asiento de apertura, siempre cuadradas. Si las deudas superan al
@@ -30,16 +31,20 @@ export function createWelcome(ctx) {
       if (!ctx.state.user.name) ctx.state.user.name = 'contable';
       ctx.save(); ctx.closeModal(welcomeModal); ctx.renderAll();
     });
-    document.getElementById('btnStartWelcome').addEventListener('click', () => {
-      // Un importe ilegible llega vacío: no se da por cero (D-106).
-      if (['wCash', 'wBank', 'wDebt'].some(id => document.getElementById(id).validity?.badInput)) {
-        ctx.showAlert(t(AMOUNT_HELP), t('Asiento de apertura'));
+    document.getElementById('btnStartWelcome').addEventListener('click', async () => {
+      // Lo que no se puede guardar tal cual se corrige: ni se da por cero (D-106)
+      // ni se redondea (D-109).
+      const wrong = ['wCash', 'wBank', 'wDebt'].map(id => document.getElementById(id))
+        .find(el => el.validity?.badInput || (el.value.trim() && !isAmountText(el.value.trim())));
+      if (wrong) {
+        await ctx.showAlert(t(AMOUNT_HELP), t('Asiento de apertura'));
+        wrong.focus();
         return;
       }
       const { accFor } = ctx.views.journal;
       ctx.state.user.name = document.getElementById('wName').value.trim() || 'contable';
       // D-91: el nombre se perdía al volver a entrar; ahora va a la cuenta.
-      if (ctx.state.user.name !== ctx.currentUser.name) ctx.settings.rename(ctx.state.user.name.slice(0, 40));
+      if (ctx.state.user.name !== ctx.currentUser.name) ctx.settings.rename(clip(ctx.state.user.name, 40));
       ctx.state.user.currency = document.getElementById('wCurrency').value;
       const lines = openingLines({
         cash: document.getElementById('wCash').value,

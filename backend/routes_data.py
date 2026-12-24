@@ -19,18 +19,16 @@ from money import (
     parse_json,
     parse_json_exact,
 )
-from schema import db, etag_of
+from schema import db, etag_of, etag_of_text
 
 # Snapshots de datos (P-F2): copia automática del blob anterior como mucho una
 # vez por hora, además de las explícitas antes de importar y de restaurar.
-# Topes: 20 copias y 5 MB por usuario, 64 MB en total para el servidor. El
-# snapshot más reciente de cada usuario se conserva aunque supere el tope (una
-# sola copia no se puede dividir); el tope global puede podar copias de otros
-# usuarios y está documentado en README/docs/ops.
+# Topes: 20 copias y 5 MB por usuario; el más reciente de cada uno se conserva
+# aunque supere el tope (una sola copia no se puede dividir). El de todo el
+# servidor se aplica aparte, en accounts.sweep_snapshots (D-102).
 SNAPSHOT_INTERVAL = 3600
 SNAPSHOT_KEEP = 20
 SNAPSHOT_BYTES = 5 * 1024 * 1024
-SNAPSHOT_GLOBAL_BYTES = 64 * 1024 * 1024
 
 
 # ---------------- Snapshots de datos (P-F2) ----------------
@@ -46,7 +44,7 @@ def _snapshot_meta(row):
 
 
 def _prune_snapshots(con, user_id):
-    """Aplica los topes de retención. Los más recientes mandan."""
+    """Aplica los topes de retención de un usuario. Los más recientes mandan."""
     rows = con.execute(
         "SELECT id, length(CAST(data AS BLOB)) AS size FROM data_snapshots"
         " WHERE user_id = ? ORDER BY created_at DESC, id DESC", (user_id,)
@@ -59,37 +57,6 @@ def _prune_snapshots(con, user_id):
             drop.append(row["id"])
             continue
         kept += row["size"]
-    if drop:
-        con.executemany("DELETE FROM data_snapshots WHERE id = ?", [(i,) for i in drop])
-    total = con.execute(
-        "SELECT COALESCE(SUM(length(CAST(data AS BLOB))), 0) FROM data_snapshots").fetchone()[0]
-    if total <= SNAPSHOT_GLOBAL_BYTES:
-        return
-    # Tope global (S-41): la versión más reciente de cada usuario no se toca y
-    # se recorta primero a quien más ocupa, empezando por sus copias más
-    # antiguas. Antes se conservaban las más recientes de toda la tabla, y unas
-    # pocas cuentas podían borrar el historial entero de las demás.
-    rows = con.execute(
-        "SELECT id, user_id, length(CAST(data AS BLOB)) AS size FROM data_snapshots"
-        " ORDER BY created_at DESC, id DESC").fetchall()
-    used, spare = {}, {}
-    for row in rows:
-        uid = row["user_id"]
-        if uid in used:
-            spare[uid].append(row)  # de la más reciente a la más antigua
-        else:
-            used[uid], spare[uid] = 0, []
-        used[uid] += row["size"]
-    drop = []
-    while total > SNAPSHOT_GLOBAL_BYTES:
-        users = [u for u in spare if spare[u]]
-        if not users:
-            break  # solo quedan las más recientes de cada usuario
-        uid = max(users, key=lambda u: used[u])
-        row = spare[uid].pop()
-        drop.append(row["id"])
-        used[uid] -= row["size"]
-        total -= row["size"]
     if drop:
         con.executemany("DELETE FROM data_snapshots WHERE id = ?", [(i,) for i in drop])
 
@@ -131,6 +98,19 @@ def _read_blob(payload):
         raise DataUnreadable(DATA_UNREADABLE) from exc
 
 
+def _is_readable(row):
+    """¿Se puede leer el libro guardado? Si su texto da el ETag anotado, es el
+    que escribió este servidor tras validarlo: interpretarlo otra vez en cada
+    guardado costaba más que guardar (D-110)."""
+    if isinstance(row["data"], str) and etag_of_text(row["data"]) == row["etag"]:
+        return True
+    try:
+        _read_blob(row["data"])
+        return True
+    except DataUnreadable:
+        return False
+
+
 def _raw_etag(row):
     """ETag de una fila ilegible: el guardado o, si falta, el del texto."""
     return row["etag"] or etag_of(row["data"])
@@ -168,6 +148,10 @@ class DataRoutes:
         row = con.execute(
             "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
         ).fetchone()
+        if row and row["etag"] and self._etag_matches(
+                self.headers.get("If-None-Match"), row["etag"]):
+            con.close()
+            return self._send_not_modified(row["etag"])
         data, etag = {}, etag_of({})
         try:
             if row:
@@ -181,10 +165,12 @@ class DataRoutes:
             self._extra = {"ETag": _raw_etag(row)}
             return self._send_json(500, {
                 "error": str(exc), "code": "data_unreadable",
-                "snapshot": snapshot})
+                "etag": _raw_etag(row), "snapshot": snapshot})
         con.close()
         self._extra = {"ETag": etag}
-        self._send_json(200, {"data": data})
+        # También en el cuerpo: un proxy que comprime cambia o quita la cabecera,
+        # y sin la versión exacta el siguiente guardado sería un conflicto (D-129).
+        self._send_json(200, {"data": data, "etag": etag}, compress=True)
 
     def _api_diagnose(self):
         """Diagnóstico de solo lectura de los datos del usuario autenticado."""
@@ -217,7 +203,7 @@ class DataRoutes:
             return self._send_json(400, {"error": str(exc)})
         payload = dump_blob(blob)
         size = len(payload.encode("utf-8"))
-        new_etag = etag_of(blob)
+        new_etag = etag_of_text(payload)
         want = self.headers.get("If-Match")
         now = int(time.time())
         con = db()
@@ -235,13 +221,10 @@ class DataRoutes:
                 "error": "Tu libro ocupa %d KB y el máximo de este servidor es %d KB. "
                          "No se ha guardado." % (size // 1024, limit // 1024),
                 "code": "quota"})
-        if previous is not None:
-            try:
-                _read_blob(previous["data"])
-            except DataUnreadable as exc:
-                con.close()
-                return self._send_json(
-                    500, {"error": str(exc), "code": "data_unreadable"})
+        if previous is not None and not _is_readable(previous):
+            con.close()
+            return self._send_json(
+                500, {"error": DATA_UNREADABLE, "code": "data_unreadable"})
         try:
             # Copia automática (AD-14): el estado que se va a sobrescribir,
             # como mucho una vez por hora. Si el PUT acaba en conflicto, el
@@ -290,14 +273,14 @@ class DataRoutes:
                                 return self._send_json(409, {
                                     "error": "Tus datos cambiaron en otro lugar."
                                              " Recarga o confirma sobrescribir.",
-                                    "server": current, "etag": cur_etag})
+                                    "server": current, "etag": cur_etag}, compress=True)
                             con.commit()
                         else:
                             self._extra = {"ETag": cur_etag}
                             return self._send_json(409, {
                                 "error": "Tus datos cambiaron en otro lugar."
                                          " Recarga o confirma sobrescribir.",
-                                "server": current, "etag": cur_etag})
+                                "server": current, "etag": cur_etag}, compress=True)
                 else:
                     con.commit()
             else:
@@ -328,20 +311,40 @@ class DataRoutes:
 
     def _api_snapshot_create(self):
         """Copia explícita del estado actual antes de pisarlo: al importar
-        (RC-19) o al resolver un conflicto a favor de este equipo (D-98)."""
+        (RC-19) o al resolver un conflicto a favor de este equipo (D-98). Con
+        `data`, de lo que ese equipo va a descartar, que aquí no está (D-103)."""
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
-        body = self._read_json() or {}
+        body = self._read_json(exact=True) or {}
         if not isinstance(body, dict):
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
         reason = str(body.get("reason") or "import").strip().lower()
         if reason not in ("import", "conflict"):
             return self._send_json(400, {"error": "Motivo de copia no válido."})
+        sent = None
+        if "data" in body:
+            # Las mismas reglas y la misma cuota que al guardar.
+            err = validate_data(body["data"])
+            if not err:
+                try:
+                    sent = dump_blob(api_data_to_blob(body["data"]))
+                except AmountError as exc:
+                    err = str(exc)
+            if err:
+                return self._send_json(400, {"error": err})
         con = db()
         row = con.execute(
             "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
         ).fetchone()
+        if sent:
+            size, stored = [len(text.encode("utf-8"))
+                            for text in (sent, row["data"] if row else "")]
+            if config.USER_MAX_BYTES and size > max(config.USER_MAX_BYTES, stored):
+                con.close()
+                return self._send_json(413, {
+                    "error": "La copia no cabe en el historial.", "code": "quota"})
+            row = {"data": sent, "etag": None}
         now = int(time.time())
         snap_id = _take_snapshot(con, user["id"], reason,
                                  row["data"] if row else None,
@@ -419,7 +422,7 @@ class DataRoutes:
         elif cur is not None:
             _take_snapshot(con, user["id"], "restore", cur["data"], cur["etag"], now)
         payload = dump_blob(blob)
-        new_etag = etag_of(blob)  # ETag nuevo: el anterior deja de ser válido (RC-21)
+        new_etag = etag_of_text(payload)  # el anterior deja de ser válido (RC-21)
         if cur is None:
             # Sin fila previa el ETag de referencia es el de un estado vacío.
             res = con.execute(
@@ -479,7 +482,7 @@ class DataRoutes:
         self._extra = {
             "Content-Disposition":
                 'attachment; filename="neverred-version-%s.json"' % stamp}
-        self._send_json(200, body)
+        self._send_json(200, body, compress=True)
 
     def _api_delete_data(self):
         """«Borrar todo» (RC-18): datos y snapshots se borran juntos o nada.

@@ -152,10 +152,6 @@ test('D-106: un importe que el navegador no puede leer se señala y no se descar
   assert.deepEqual(ctx.state.entries[0].lines, [line('casa', 10, 0), line('banco', 0, 10)]);
 });
 
-// ---- U-30, U-31: el plan base en otro idioma ----
-/** Nombres sin nada en común con los españoles, como en japonés. */
-const foreign = () => BASE_ACCOUNTS.map(a => ({ ...a, id: 'c' + a.code, name: 'N' + a.code, archived: false }));
-
 /** Formulario del asiento con las líneas dadas; el fake-dom no interpreta el HTML. */
 function fillEntry($, desc, ...lines) {
   const rows = lines.map(([id, debit, credit]) => {
@@ -185,6 +181,43 @@ test('D-125: corregir un asiento no cuenta como crear otro', async () => {
   }
 });
 
+test('D-105: si el asiento que se edita se ha borrado en otro equipo, se dice y no se pierde', async () => {
+  const { $, ctx } = open({ entries: [spend('e1', '2026-12-02', 700)], seq: 5 });
+  await press($, 'diarioList', { edit: 'e1' });
+  assert.equal($('entryTitle').textContent, 'Editar asiento');
+  $('entryDate').value = '2026-12-02';
+  fillEntry($, 'Alquiler', ['casa', 710, 0], ['banco', 0, 710]);
+  ctx.state.entries = []; // el libro se ha recargado con el formulario abierto
+  $('btnSaveEntry').click();
+  assert.equal(ctx.saves, 0);
+  assert.equal($('entryModal').hidden, false, 'se ha cerrado sin guardar');
+  assert.match($('entryError').textContent, /ya no existe: se ha borrado desde otro dispositivo/);
+  assert.equal($('entryTitle').textContent, 'Nuevo asiento');
+  $('btnSaveEntry').click();
+  assert.deepEqual(ctx.state.entries, [{ id: 'nuevo1', n: 5, date: '2026-12-02', desc: 'Alquiler', lines: [line('casa', 710, 0), line('banco', 0, 710)] }]);
+});
+
+test('D-105: una cuenta borrada en otro equipo no se cambia por otra ni se descarta su línea', () => {
+  const { $, ctx } = open({});
+  $('btnNewEntry').click();
+  const [first, second] = fillEntry($, 'Compra', ['casa', 10, 0], ['banco', 0, 10]);
+  ctx.state.accounts = ctx.state.accounts.filter(a => a.id !== 'casa');
+  $('btnSaveEntry').click();
+  assert.match($('entryError').textContent, /Elige una cuenta en cada línea con importe/);
+  assert.match(first.innerHTML, /^<option value="">Cuenta eliminada<\/option>/);
+  assert.equal(second.innerHTML, '', 'la que sigue existiendo no se toca');
+  first.value = ''; // lo que elige el navegador
+  $('btnSaveEntry').click();
+  assert.deepEqual([ctx.saves, ctx.state.entries.length], [0, 0]);
+  first.value = 'comida';
+  $('btnSaveEntry').click();
+  assert.deepEqual(ctx.state.entries[0].lines, [line('comida', 10, 0), line('banco', 0, 10)]);
+});
+
+// ---- U-30, U-31: el plan base en otro idioma ----
+/** Nombres sin nada en común con los españoles, como en japonés. */
+const foreign = () => BASE_ACCOUNTS.map(a => ({ ...a, id: 'c' + a.code, name: 'N' + a.code, archived: false }));
+
 test('U-31: los accesos rápidos aciertan con la cuenta en cualquier idioma', () => {
   const { $, ctx, created } = open({ accounts: foreign() });
   const proposal = id => { $(id).click(); return created.slice(-2).map(tr => /value="(\w+)" selected/.exec(tr.innerHTML)[1]); };
@@ -209,6 +242,13 @@ test('U-30: el asiento de apertura va a sus cuentas en cualquier idioma', () => 
   assert.equal(ctx.state.entries.length, 0, 'D-106: un importe ilegible no es un cero');
   assert.match(ctx.alerts.pop().message, /Cada importe admite/);
   $('wBank').validity = { badInput: false };
+  for (const wrong of ['10.999', '-50', '99999999999999']) { // D-109: ni se redondea ni se da por cero
+    $('wDebt').value = wrong;
+    $('btnStartWelcome').click();
+    assert.equal(ctx.state.entries.length + ctx.saves, 0, wrong);
+    assert.match(ctx.alerts.pop().message, /no puede ser negativo/);
+  }
+  $('wDebt').value = '50';
   $('btnStartWelcome').click();
   assert.deepEqual(ctx.state.entries[0].lines,
     [line('c570', 100, 0), line('c572', 1000, 0), line('c520', 0, 50), line('c101', 0, 1050)]);

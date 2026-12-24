@@ -170,6 +170,17 @@ class DiscoTest(Base):
         self.assertEqual((st, data["ok"], data["disk"]), (200, True, "ok"))
 
 
+class EstadoDeLaCopiaTest(Base):
+    def test_health_dice_como_fue_la_ultima_copia(self):
+        """D-101: un fallo de la copia diaria solo se veía en el registro."""
+        self.assertNotIn("backup", self.call("GET", "/api/health")[1], "sin copias automáticas")
+        with mock.patch.object(server, "BACKUP_DIR", "/copias"):
+            for state in ("pending", "ok", "failed"):
+                with mock.patch.object(backup, "state", state):
+                    st, data = self.call("GET", "/api/health")
+                self.assertEqual((st, data["ok"], data["backup"]), (200, True, state))
+
+
 class VerificarCopiaTest(Base):
     def make_copy(self):
         token = self.register("copia-%d@t.local" % time.time_ns())

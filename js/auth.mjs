@@ -400,11 +400,13 @@ export function createAuth(ctx) {
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         if (body.code !== 'data_unreadable') return 'failed';
-        damaged = { snapshot: body.snapshot, etag: res.headers.get('ETag') };
+        damaged = { snapshot: body.snapshot, etag: body.etag || res.headers.get('ETag') };
         return 'damaged';
       }
-      ctx.sync.etag = res.headers.get('ETag');
-      server = (await res.json()).data || {};
+      // La versión, del cuerpo: un proxy que comprime cambia la cabecera (D-129).
+      const body = await res.json();
+      ctx.sync.etag = body.etag || res.headers.get('ETag');
+      server = body.data || {};
     } catch { return 'failed'; }
     // Aquí hay contabilidad y en el servidor no: pudo borrarse desde otro equipo.
     // Subirla sola desharía el borrado, así que también se decide (D-97).
