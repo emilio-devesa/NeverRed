@@ -235,6 +235,12 @@ async function stop(child) {
   if (child.exitCode === null) child.kill('SIGKILL');
 }
 
+/** U-29: ¿está este diálogo por delante de todo lo demás? */
+const onTop = (cdp, id) => cdp.evaluate(`(() => {
+  const r = document.querySelector('#${id} .modal').getBoundingClientRect();
+  return !!document.elementFromPoint(r.x + r.width / 2, r.y + 20)?.closest('#${id}');
+})()`);
+
 function consoleErrors(cdp) {
   // El sondeo de sesión del arranque devuelve 401 antes del registro: es
   // esperado. El resto de errores sí cuenta.
@@ -356,6 +362,21 @@ async function savingScenarios(cdp, app, dataDir) {
   assert((await diary()).includes('Sin decidir'), 'se ha perdido la edición propia');
   await js('document.getElementById("btnConflictKeep").click()');
   await synced();
+  // D-98: lo del otro equipo queda en el historial, aunque ya haya copia de esta hora.
+  const [copied] = await js('nrFetch("/api/data/snapshots").then(r => r.json()).then(d => d.snapshots)');
+  assert(copied.reason === 'conflict', `no se guardó antes lo del otro equipo: ${copied.reason}`);
+
+  // D-97: borrado desde otro equipo; al recargar se pregunta antes de volver a subirlo.
+  await js(`nrFetch('/api/data', { method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ current: ${JSON.stringify(PASSWORD)} }) })`);
+  await reload();
+  await cdp.waitFor(visible('conflictBar'), 'pregunta con el servidor vacío');
+  assert((await js('document.getElementById("conflictText").textContent')).includes('no hay ninguna contabilidad tuya'), 'no explica que el servidor está vacío');
+  await sleep(1200);
+  assert(!(await onServer()).entries, 'lo borrado ha vuelto al servidor sin preguntar');
+  await js('document.getElementById("btnConflictKeep").click()');
+  await synced();
+  assert((await onServer()).entries.some(e => e.desc === 'Sin decidir'), 'no se ha subido la copia elegida');
 
   // D-29 y D-31: plantilla mensual nueva y borrado de una cuenta que solo usa ella.
   await js('document.querySelector("#diarioList [data-monthly]").click()');
@@ -411,6 +432,7 @@ async function savingScenarios(cdp, app, dataDir) {
   await sleep(300);
   await cdp.waitFor(`document.getElementById('confirmModal') && ${visible('confirmModal')}`, 'aviso de datos dañados');
   assert((await js('document.getElementById("confirmText").textContent')).includes('dañados'), 'no explica el daño');
+  assert(await onTop(cdp, 'confirmModal'), 'la pregunta de los datos dañados queda tapada por el acceso');
   await js('document.getElementById("confirmOk").click()');
   await cdp.waitFor('document.getElementById("authOverlay").hidden', 'entrada tras restaurar');
   await js('document.getElementById("btnSkipWelcome").click()');
@@ -427,6 +449,8 @@ async function savingScenarios(cdp, app, dataDir) {
   await importFile(copy);
   await accept('Sustituirá');
   await cdp.waitFor(visible('authOverlay'), 'acceso tras caducar');
+  await cdp.waitFor(visible('msgModal'), 'aviso de sesión caducada');
+  assert(await onTop(cdp, 'msgModal'), 'el aviso de sesión caducada queda tapado por el acceso');
   await dismiss();
   assert(!await js('document.body.textContent.includes("Secreto visible")'), 'quedan asientos en la página');
   assert(await js('localStorage.getItem("neverred_v1:local") === null'), 'queda una copia sin dueño');
@@ -630,6 +654,77 @@ async function interfaceScenario(cdp) {
   }
   await cdp.send('Emulation.clearDeviceMetricsOverride');
   await js('document.getElementById("tab-inicio").click()');
+}
+
+/** U-28 y U-36: con teclado y ratón de verdad, el foco no se pierde al repintar
+ *  y el dibujo de un icono también es su botón. */
+async function focusScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  const press = async (key, code, text) => {
+    for (const type of ['keyDown', 'keyUp']) {
+      await cdp.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, ...(text && type === 'keyDown' ? { text } : {}) });
+    }
+  };
+  const tab = () => press('Tab', 9), enter = () => press('Enter', 13, '\r');
+  const type = async text => { await js('document.activeElement.select()'); await cdp.send('Input.insertText', { text }); };
+  const focused = (sel, i) => js(`document.activeElement === document.querySelectorAll(${JSON.stringify(sel)})[${i}]`);
+  const where = () => js('(() => { const el = document.activeElement; return `${el.tagName} ${el.id || el.className} ${JSON.stringify({ ...el.dataset })}`; })()');
+
+  // 60 asientos este mes: el diario enseña 50.
+  await js(`fetch('/api/data').then(r => r.json()).then(({ data }) => {
+    const [bank, food] = ['Activo', 'Gasto'].map(type => data.accounts.find(a => a.type === type && !a.archived).id);
+    const now = new Date(), date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+    data.entries = Array.from({ length: 60 }, (_, i) => ({ id: 'foco' + i, n: i + 1, date, desc: 'Foco ' + i,
+      lines: [{ accountId: food, debit: 1, credit: 0 }, { accountId: bank, debit: 0, credit: 1 }] }));
+    Object.assign(data, { seq: 61, budgets: {}, recurring: [] });
+    return fetch('/api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  }).then(r => { if (!r.ok) throw new Error(r.status); })`);
+  await cdp.send('Page.reload');
+  await sleep(300);
+  await cdp.waitFor('document.readyState === "complete" && document.getElementById("authOverlay")?.hidden === true', 'entrada');
+  await js('document.getElementById("tab-diario").click(); document.getElementById("btnDiarioMore").focus()');
+  await enter();
+  assert(await focused('#diarioList .entry', 50), `«Mostrar más» pierde el foco: ${await where()}`);
+  await js('document.querySelectorAll("#diarioList [data-del]")[2].focus()');
+  const next = await js('document.querySelectorAll("#diarioList .entry")[3].textContent');
+  await enter();
+  await cdp.waitFor('!document.getElementById("confirmModal").hidden', 'confirmación con el teclado');
+  await tab();
+  await enter();
+  await cdp.waitFor('document.querySelectorAll("#diarioList .entry").length === 59', 'asiento eliminado');
+  assert(await focused('#diarioList .entry', 2) && await js('document.activeElement.textContent') === next,
+    `eliminar un asiento pierde el foco: ${await where()}`);
+
+  // Presupuestos: Tab lanza el cambio y sigue a la casilla siguiente.
+  await js('document.getElementById("tab-presupuestos").click(); document.querySelector("#budgetsBox input").focus()');
+  await type('120');
+  await tab();
+  assert(await focused('#budgetsBox input', 1), `cambiar un límite pierde el foco: ${await where()}`);
+  assert(await js('document.querySelector("#budgetsBox .budget-row").textContent.includes("120,00") && !document.querySelector("#budgetsBox .budget-note").hidden'),
+    'el límite nuevo no se ve');
+  for (const [i, limit] of ['120', ''].entries()) { // con límite anterior y sin él
+    await js(`document.querySelectorAll('#budgetsBox input')[${i}].focus()`);
+    await type('1e');
+    await tab();
+    await cdp.waitFor('!document.getElementById("msgModal").hidden', 'aviso del límite ilegible');
+    await enter();
+    assert(await focused('#budgetsBox input', i) && await js(`document.activeElement.value === '${limit}' && !document.activeElement.validity.badInput`),
+      `tras el aviso no se vuelve a la casilla con su límite: ${await where()}`);
+  }
+
+  // Cuentas: el clic cae en el dibujo del lápiz, y archivar no pierde el sitio.
+  await js('document.getElementById("tab-cuentas").click(); document.querySelector("[data-acc-edit] svg").scrollIntoView({ block: "center" })');
+  const [x, y] = await js('(() => { const r = document.querySelector("[data-acc-edit] svg").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()');
+  for (const event of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type: event, x, y, button: 'left', clickCount: 1 });
+  assert(!await js('document.getElementById("accountModal").hidden'), 'el dibujo del icono no responde al clic');
+  await press('Escape', 27);
+  const used = '#accountsList [data-acc-del][aria-label^="Archivar"]';
+  const at = await js(`(() => { const b = document.querySelector('${used}'); b.focus(); return [...document.querySelectorAll('#accountsList .acc-row')].indexOf(b.closest('.acc-row')); })()`);
+  await enter();
+  assert(await focused('#accountsList .acc-row', at), `archivar una cuenta pierde el foco: ${await where()}`);
+  await cdp.waitFor('document.getElementById("syncBadge").textContent === "✓ sincronizado"', 'sincronizado', 20000);
+  await js('document.getElementById("tab-inicio").click()');
+  await js(`window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }`); // lo borró la recarga
 }
 
 /** D-75: cerrar la sesión no impide abrir la app sin conexión. */
@@ -1031,6 +1126,7 @@ async function run() {
     await archivedScenario(cdp);
     await importScenario(cdp);
     await interfaceScenario(cdp);
+    await focusScenario(cdp);
     await privacyScenarios(cdp, dataDir);
 
     // Salida: vuelve el acceso, el fondo queda inerte y el foco entra dentro.
@@ -1041,6 +1137,13 @@ async function run() {
     await cdp.waitFor(
       'document.activeElement && !!document.activeElement.closest("#authOverlay")',
       'foco dentro del acceso tras salir');
+    // S-67: las contraseñas escritas antes no sirven para volver a entrar.
+    assert(await cdp.evaluate('[...document.querySelectorAll("input[type=password]")].every(el => !el.value)'),
+      'queda una contraseña escrita tras cerrar la sesión');
+    // U-29: el diálogo de recuperar la contraseña sale por delante del acceso.
+    await cdp.evaluate('document.getElementById("linkReset").click()');
+    assert(await onTop(cdp, 'resetModal'), 'recuperar la contraseña queda tapado por el acceso');
+    await cdp.evaluate('document.getElementById("btnCancelReset").click()');
 
     const errors = consoleErrors(cdp);
     assert(errors.length === 0, `errores de consola:\n${errors.join('\n')}`);

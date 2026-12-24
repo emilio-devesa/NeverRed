@@ -9,6 +9,7 @@ const { createSettings } = await import('../../js/ui/settings.mjs');
 const { createToolsView } = await import('../../js/views/tools.mjs');
 const { createJournalView } = await import('../../js/views/journal.mjs');
 const { createAuth } = await import('../../js/auth.mjs');
+const { useTable } = await import('../../js/i18n/i18n.mjs');
 
 function open() {
   const { $ } = installDom();
@@ -135,6 +136,23 @@ test('D-70: Mercado no da por hecho lo que el servidor rechaza', async () => {
     await $('btnMarketKeyDel').handlers.click();
     assert.match(ctx.alerts[0].message, expected);
     assert.equal($('marketKeySet').hidden, false, 'dice que ya no hay clave');
+  }
+});
+
+test('U-32: al caducar la sesión, Mercado no añade un error propio en ningún idioma', async () => {
+  for (const [lang, table] of [['es', null], ['en', { 'sesión': 'session' }]]) {
+    const { $ } = installDom();
+    document.querySelector = () => $('tab');
+    useTable(lang, table);
+    const ctx = makeCtx();
+    createToolsView(ctx).bind();
+    globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
+    $('marketKeyInput').value = 'CLAVE';
+    $('marketSymbol').value = 'AAA';
+    for (const id of ['btnMarketKeyDel', 'btnMarketKeySave', 'btnMarketAdd']) await $(id).handlers.click();
+    await $('marketList').handlers.click({ target: { dataset: { del: 'AAA' } } });
+    useTable('es', null);
+    assert.deepEqual([ctx.alerts, $('marketKeyError').textContent, $('marketError').textContent], [[], '', ''], lang);
   }
 });
 

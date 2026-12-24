@@ -790,7 +790,6 @@
 "Evolución de {symbol}": "Динамика {symbol}",
 "Evolución de la cotización": "Динамика котировки",
 "sin datos": "нет данных",
-"sesión": "сессия",
 "Error {code} del servidor.": "Ошибка сервера {code}.",
 "Cuota Alpha Vantage: {left} de {limit} peticiones disponibles hoy (conteo aproximado de esta instalación; se renueva a diario).": "Квота Alpha Vantage: доступно {left} из {limit} запросов сегодня (приблизительный подсчёт этой установки; обновляется ежедневно).",
 "Reintentar": "Повторить",

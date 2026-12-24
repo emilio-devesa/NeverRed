@@ -22,7 +22,7 @@ function makeElement(id) {
     setAttribute(k, v) { this.attributes[k] = v; },
     removeAttribute(k) { delete this.attributes[k]; },
     getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }),
-    focus() {}, click() { return this.handlers.click && this.handlers.click({ target: this }); },
+    focus() {}, contains: () => false, click() { return this.handlers.click && this.handlers.click({ target: this }); },
     appendChild() {}, remove() {},
   };
 }

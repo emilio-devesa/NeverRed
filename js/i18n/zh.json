@@ -720,7 +720,6 @@
 "Evolución de {symbol}": "{symbol} 走势",
 "Evolución de la cotización": "价格走势",
 "sin datos": "无数据",
-"sesión": "交易日",
 "Error {code} del servidor.": "服务器错误 {code}。",
 "Cuota Alpha Vantage: {left} de {limit} peticiones disponibles hoy (conteo aproximado de esta instalación; se renueva a diario).": "Alpha Vantage 配额：今天 {limit} 次请求中还可用 {left} 次（本安装的大致计数，每日重置）。",
 "Reintentar": "重试",

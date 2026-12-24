@@ -720,7 +720,6 @@
 "Evolución de {symbol}": "{symbol} の推移",
 "Evolución de la cotización": "株価の推移",
 "sin datos": "データなし",
-"sesión": "取引日",
 "Error {code} del servidor.": "サーバーエラー {code}。",
 "Cuota Alpha Vantage: {left} de {limit} peticiones disponibles hoy (conteo aproximado de esta instalación; se renueva a diario).": "Alpha Vantage の利用枠：本日 {limit} 回中 {left} 回利用可能（このインストールでの概算、毎日更新）。",
 "Reintentar": "再試行",

@@ -720,7 +720,6 @@
 "Evolución de {symbol}": "{symbol} over time",
 "Evolución de la cotización": "Price over time",
 "sin datos": "no data",
-"sesión": "session",
 "Error {code} del servidor.": "Server error {code}.",
 "Cuota Alpha Vantage: {left} de {limit} peticiones disponibles hoy (conteo aproximado de esta instalación; se renueva a diario).": "Alpha Vantage quota: {left} of {limit} requests available today (approximate count for this installation; renewed daily).",
 "Reintentar": "Retry",

@@ -720,7 +720,6 @@
 "Evolución de {symbol}": "Andamento di {symbol}",
 "Evolución de la cotización": "Andamento della quotazione",
 "sin datos": "nessun dato",
-"sesión": "seduta",
 "Error {code} del servidor.": "Errore {code} del server.",
 "Cuota Alpha Vantage: {left} de {limit} peticiones disponibles hoy (conteo aproximado de esta instalación; se renueva a diario).": "Quota Alpha Vantage: {left} di {limit} richieste disponibili oggi (conteggio approssimativo di questa installazione; si rinnova ogni giorno).",
 "Reintentar": "Riprova",

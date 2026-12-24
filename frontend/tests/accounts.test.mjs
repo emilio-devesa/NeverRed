@@ -126,6 +126,15 @@ test('D-46: archivar y restaurar devuelve la cuenta sin cambiar los totales', as
   assert.equal(ctx.saves, 2);
 });
 
+test('U-28: el clic sobre el dibujo del icono vale como el del botón', async () => {
+  const { $ } = open({});
+  $('accountModal').hidden = true;
+  const button = { dataset: { accEdit: 'casa' } };
+  await $('accountsList').handlers.click({ target: { dataset: {}, closest: sel => (sel === 'button' ? button : null) } });
+  assert.equal($('accountModal').hidden, false);
+  assert.equal($('accName').value, 'casa');
+});
+
 test('D-106: un importe que el navegador no puede leer se señala y no se descarta', () => {
   const { $, ctx } = open({});
   $('btnNewEntry').click();

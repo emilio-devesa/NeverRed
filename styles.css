@@ -236,6 +236,8 @@ input, select {
   padding: 9px 10px; border-radius: 10px; font-size: 14px;
 }
 input:focus, select:focus, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Fila que recibe el foco al quitar la que lo tenía (U-36). */
+main [tabindex="-1"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--red); }
 input[readonly] { background: none; color: var(--muted); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
@@ -284,6 +286,7 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color:
 .month-nav > :last-child { justify-self: end; }
 .month-mid { text-align: center; grid-column: 2; }
 .month-mid strong { white-space: nowrap; }
+.btn[aria-disabled="true"],
 .month-nav .btn:disabled { color: var(--muted); opacity: .55; cursor: default; }
 
 /* ---------------- Tablas ---------------- */

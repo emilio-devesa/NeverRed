@@ -720,7 +720,6 @@
 "Evolución de {symbol}": "Entwicklung von {symbol}",
 "Evolución de la cotización": "Kursentwicklung",
 "sin datos": "keine Daten",
-"sesión": "Handelstag",
 "Error {code} del servidor.": "Serverfehler {code}.",
 "Cuota Alpha Vantage: {left} de {limit} peticiones disponibles hoy (conteo aproximado de esta instalación; se renueva a diario).": "Alpha-Vantage-Kontingent: {left} von {limit} Abfragen heute verfügbar (ungefähre Zählung dieser Installation; wird täglich erneuert).",
 "Reintentar": "Erneut versuchen",
