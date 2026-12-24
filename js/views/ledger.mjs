@@ -1,6 +1,6 @@
 /* NeverRed — mayor: movimientos y saldo por cuenta. */
 import { NR } from '../core/nr.mjs';
-import { byCode, chartWidth, todayISO } from '../core/util.mjs';
+import { byCode, chartWidth, paintList, todayISO } from '../core/util.mjs';
 import { t } from '../i18n/i18n.mjs';
 
 // Un libro de años son decenas de miles de filas: se pintan las últimas (D-76).
@@ -48,8 +48,8 @@ export function createLedgerView(ctx) {
     document.getElementById('mayorName').textContent = `${acc.code} · ${acc.name}`;
     document.getElementById('mayorBalance').textContent = ctx.fmt(r.final);
     document.getElementById('mayorNature').textContent = `${t(acc.type)} · ${NR.DEBIT_NATURE.has(acc.type) ? t('deudora') : t('acreedora')}`;
-    document.getElementById('mayorTable').querySelector('tbody').innerHTML =
-      head + rows.join('') || `<tr><td colspan="6" class="muted">${t('Sin movimientos en esta cuenta.')}</td></tr>`;
+    paintList(document.getElementById('mayorTable').querySelector('tbody'),
+      head + rows.join('') || `<tr><td colspan="6" class="muted">${t('Sin movimientos en esta cuenta.')}</td></tr>`);
     renderChart(acc, r.movs.length || r.inicial);
     document.getElementById('mayorMonthNav').hidden = !mayorMonthly;
     document.getElementById('mayorViewToggle').textContent = mayorMonthly ? t('Vista global') : t('Vista mensual');

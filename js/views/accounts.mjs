@@ -1,7 +1,7 @@
 /* NeverRed — cuentas, presupuestos y modal de cuenta. */
 import { NR } from '../core/nr.mjs';
 import { isAmountText } from '../core/document.mjs';
-import { applyDynamicStyles, setFieldError } from '../core/util.mjs';
+import { applyDynamicStyles, paintList, setFieldError } from '../core/util.mjs';
 import { BASE_ACCOUNTS } from '../core/constants.mjs';
 import { fmtPct } from '../core/format.mjs';
 import { t } from '../i18n/i18n.mjs';
@@ -29,7 +29,7 @@ export function createAccountsView(ctx) {
 
   function renderAccounts() {
     const tot = ctx.totalsByAccount();
-    document.getElementById('accountsList').innerHTML = TYPES.map(type => {
+    paintList(document.getElementById('accountsList'), TYPES.map(type => {
       const accs = ctx.state.accounts.filter(a => a.type === type && !a.archived);
       const rows = accs.map(a => {
         const used = isUsed(a.id);
@@ -39,7 +39,7 @@ export function createAccountsView(ctx) {
           <button class="btn ghost small icon" type="button" data-acc-del="${ctx.esc(a.id)}" title="${used ? t('Tiene movimientos o plantillas: se archivará') : t('Eliminar')}" aria-label="${ctx.esc(used ? t('Archivar {name}', { name: a.name }) : t('Eliminar {name}', { name: a.name }))}">${used ? ICON.archive : ICON.trash}</button></span></div>`;
       }).join('') || `<p class="muted small">${t('Sin cuentas.')}</p>`;
       return `<div class="acc-group"><h3>${t(type)}</h3>${rows}</div>`;
-    }).join('') + archivedGroup(tot);
+    }).join('') + archivedGroup(tot));
   }
 
   /** Archivar solo oculta la cuenta de los selectores: se puede deshacer (D-46). */
@@ -53,16 +53,18 @@ export function createAccountsView(ctx) {
           <button class="btn ghost small" type="button" data-acc-restore="${ctx.esc(a.id)}" title="${t('Volver a mostrarla en los selectores')}">${t('Restaurar')}</button></div>`).join('')}</div>`;
   }
 
-  function renderBudgets() {
+  /** `inPlace`, tras cambiar un límite: textos y barras nuevos con las mismas
+   *  casillas. El cambio llega cuando Tab ya ha elegido la siguiente; si esta se
+   *  recreara, el foco volvería al principio de la página (U-36). */
+  function renderBudgets(inPlace) {
     const spent = NR.monthlySpend(ctx.state.accounts, ctx.state.entries, NR.currentMonth());
     const currency = ctx.esc((ctx.state.user && ctx.state.user.currency) || 'EUR');
     const gastos = ctx.state.accounts.filter(a => a.type === 'Gasto' && !a.archived);
     // B2: parte del mes ya pasada, como raya en cada barra (ritmo lineal).
     const pace = Math.round(NR.monthPace(NR.currentMonth(), ctx.todayISO()) * 1000) / 10;
     const anyLimit = gastos.some(a => NR.budgetStatus(spent[a.id], ctx.state.budgets[a.id]).level !== 'none');
-    const note = anyLimit
-      ? `<p class="muted small budget-note">${ctx.esc(t('La raya vertical marca la parte del mes que ya ha pasado ({pct}). Supone un gasto repartido por igual: un pago grande a principio de mes, como el alquiler, adelanta la barra sin que vayas mal.', { pct: fmtPct(pace) }))}</p>` : '';
-    document.getElementById('budgetsBox').innerHTML = gastos.length ? note + gastos.map(a => {
+    const note = `<p class="muted small budget-note"${anyLimit ? '' : ' hidden'}>${ctx.esc(t('La raya vertical marca la parte del mes que ya ha pasado ({pct}). Supone un gasto repartido por igual: un pago grande a principio de mes, como el alquiler, adelanta la barra sin que vayas mal.', { pct: fmtPct(pace) }))}</p>`;
+    const html = gastos.length ? note + gastos.map(a => {
       const s = spent[a.id];
       const b = Number(ctx.state.budgets[a.id]) || 0;
       const { pct, level } = NR.budgetStatus(s, b);
@@ -84,7 +86,20 @@ export function createAccountsView(ctx) {
         <input type="number" min="0" step="0.01" placeholder="${t('Límite ({currency})', { currency })}" value="${b || ''}" data-budget="${ctx.esc(a.id)}" title="${t('Límite mensual en {currency}', { currency })}" aria-label="${ctx.esc(t('Límite mensual de {name} en {currency}', { name: a.name, currency }))}" />
       </div>`;
     }).join('') : `<p class="muted">${t('No hay cuentas de gasto.')}</p>`;
-    applyDynamicStyles(document.getElementById('budgetsBox'));
+    const box = document.getElementById('budgetsBox');
+    const rows = [...box.querySelectorAll('.budget-row')];
+    if (inPlace && rows.length && rows.length === gastos.length) {
+      const next = document.createElement('div');
+      next.innerHTML = html;
+      box.querySelector('.budget-note').hidden = !anyLimit;
+      next.querySelectorAll('.budget-row').forEach((row, i) => {
+        const [name, bar, input] = row.children;
+        rows[i].children[0].replaceWith(name);
+        rows[i].children[1].replaceWith(bar);
+        rows[i].children[2].value = input.value;
+      });
+    } else box.innerHTML = html;
+    applyDynamicStyles(box);
   }
 
   function openAccountModal(editId) {
@@ -101,7 +116,8 @@ export function createAccountsView(ctx) {
 
   function bind() {
     document.getElementById('accountsList').addEventListener('click', async ev => {
-      const ed = ev.target.dataset.accEdit, del = ev.target.dataset.accDel, back = ev.target.dataset.accRestore;
+      // El clic puede caer en el dibujo del icono y no en el botón (U-28).
+      const { accEdit: ed, accDel: del, accRestore: back } = (ev.target.closest('button') || ev.target).dataset;
       if (ed) openAccountModal(ed);
       if (back) {
         ctx.accById(back).archived = false;
@@ -124,20 +140,31 @@ export function createAccountsView(ctx) {
       }
     });
 
-    document.getElementById('budgetsBox').addEventListener('change', ev => {
+    const budgetsBox = document.getElementById('budgetsBox');
+    function rejectLimit(input) {
+      // Vuelve al límite anterior. Un texto ilegible ya vale '': ponerle '' no lo
+      // borraría en todos los navegadores, así que antes pasa por 0.
+      input.value = 0;
+      renderBudgets(true);
+      input.focus(); // al cerrar el aviso se vuelve a esta casilla
+      ctx.showAlert(t('El límite admite como máximo dos decimales, no puede ser negativo ni pasar de 9.999.999.999.999,99. Se conserva el anterior.'), t('Presupuesto'));
+    }
+    // Sin límite anterior, escribir algo ilegible no es un «cambio» para el
+    // navegador: el valor sigue siendo ''. Se mira al salir de la casilla (D-106).
+    budgetsBox.addEventListener('focusout', ev => { if (ev.target.validity?.badInput) rejectLimit(ev.target); });
+    budgetsBox.addEventListener('change', ev => {
       const id = ev.target.dataset.budget;
       if (!id) return;
       const raw = String(ev.target.value ?? '').trim();
       // Un texto que no es un número llega vacío: no es lo mismo que borrarlo.
       if (ev.target.validity?.badInput || (raw && !isAmountText(raw))) {
-        renderBudgets(); // vuelve al límite anterior
-        ctx.showAlert(t('El límite admite como máximo dos decimales, no puede ser negativo ni pasar de 9.999.999.999.999,99. Se conserva el anterior.'), t('Presupuesto'));
+        rejectLimit(ev.target);
         return;
       }
       const v = ctx.round2(raw);
       if (v > 0) ctx.state.budgets[id] = v;
       else delete ctx.state.budgets[id];
-      ctx.save(); renderBudgets(); ctx.views.dashboard.render();
+      ctx.save(); renderBudgets(true); ctx.views.dashboard.render();
     });
 
     document.getElementById('btnNewAccount').addEventListener('click', () => openAccountModal());

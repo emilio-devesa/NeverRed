@@ -720,7 +720,6 @@
 "Evolución de {symbol}": "{symbol} の推移",
 "Evolución de la cotización": "株価の推移",
 "sin datos": "データなし",
-"sesión": "取引日",
 "Error {code} del servidor.": "サーバーエラー {code}。",
 "Cuota Alpha Vantage: {left} de {limit} peticiones disponibles hoy (conteo aproximado de esta instalación; se renueva a diario).": "Alpha Vantage の利用枠：本日 {limit} 回中 {left} 回利用可能（このインストールでの概算、毎日更新）。",
 "Reintentar": "再試行",
@@ -965,5 +964,10 @@
 "2. Qué es NeverRed": "2. NeverRed とは",
 "NeverRed, en <0>[DIRECCIÓN WEB DEL SERVICIO]</0>, lo presta <1>[NOMBRE O RAZÓN SOCIAL]</1>, con NIF <2>[NIF]</2>. Contacto: <3>[CONTACTO]</3>.": "<0>[サービスのURL]</0> の NeverRed は <1>[氏名または名称]</1>（税番号 <2>[税番号]</2>）が提供します。連絡先：<3>[連絡先]</3>。",
 "1. Quién presta el servicio": "1. サービス提供者",
-"Condiciones de uso — NeverRed": "利用規約 — NeverRed"
+"Condiciones de uso — NeverRed": "利用規約 — NeverRed",
+"⚠︎ En el servidor no hay ninguna contabilidad tuya: puede que la borraras desde otro dispositivo. Elige qué copia conservar.": "⚠︎ サーバーにあなたの帳簿がありません。別の端末で削除した可能性があります。どちらのコピーを残すか選んでください。",
+"El servidor no tiene ninguna contabilidad: se descartará la copia de este navegador y empezarás con un libro vacío. Si no la borraste tú, cancela y elige «Mantener los míos».": "サーバーに帳簿がありません。このブラウザーのコピーは破棄され、空の帳簿から始まります。自分で削除した覚えがない場合は、キャンセルして「自分のものを残す」を選んでください。",
+"Empezar de cero": "最初から始める",
+"No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "サーバーにあるデータのコピーを先に保存できなかったため、何も上書きしていません。変更はこのブラウザーに残っています。もう一度お試しください。",
+"Antes de resolver un conflicto": "競合の解決前"
 }

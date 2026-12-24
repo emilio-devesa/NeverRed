@@ -1,5 +1,51 @@
 # NeverRed — Historial de cambios
 
+## v2.16.1 — Autoapagado, conflictos y teclado
+No cambia la contabilidad, el formato de los datos, la base de datos ni la
+telemetría.
+
+- **Autoapagado del escritorio:** NeverRed ya no se apaga con su pestaña abierta
+  detrás de otra. El navegador frena las pestañas ocultas y el servidor las daba
+  por cerradas. Ahora la página avisa cuando se oculta y cuando se cierra, y el
+  servidor se apaga unos 20 segundos después de cerrar la última. Si una página
+  deja de dar señales sin despedirse (el navegador ha fallado o la ha congelado),
+  espera 2 minutos, o una hora si estaba oculta; en macOS, «Salir» la cierra al
+  momento. Suspender el equipo tampoco la apaga.
+- **«Borrar todo» desde otro dispositivo:** un navegador que aún guardaba el
+  libro lo volvía a subir solo y deshacía el borrado. Ahora pregunta qué copia
+  conservar, y quedarse con el libro vacío pide confirmación.
+- **Conflictos entre dispositivos:** al elegir «Mantener los míos», lo que había
+  en el servidor pasa antes al historial, aunque ya hubiera una copia de esa
+  hora. Si no se puede guardar, no se sobrescribe nada.
+- **Cuentas en otros idiomas:** la bienvenida y los accesos rápidos buscaban las
+  cuentas por su nombre en español. En inglés, por ejemplo, el saldo del banco
+  iba a la caja y la transferencia proponía la misma cuenta en los dos lados.
+  Ahora mandan el código del plan base y el tipo de la cuenta. Los asientos de
+  apertura ya creados no se tocan: si el tuyo está mal, edítalo en el diario.
+- **Importes ilegibles:** lo que el navegador no entiende como número (por
+  ejemplo, `1e`) se trataba como una casilla vacía y la línea se descartaba sin
+  avisar. Ahora se rechaza y se explica en los asientos, en la bienvenida y en
+  los presupuestos.
+- **Cerrar la sesión:** la contraseña se quedaba escrita en el acceso y un clic
+  en «Entrar» volvía a abrir la cuenta. Ahora se borra al entrar y al salir, y no
+  queda ningún diálogo abierto.
+- **Pantalla de acceso:** recuperar la contraseña, «Trabajar sin conexión» y los
+  avisos de sesión caducada o de datos dañados salían detrás de ella y no se
+  veían.
+- **Teclado y lectores de pantalla:** quitar, archivar o mover un elemento de una
+  lista, «Mostrar más» y cambiar un límite de presupuesto ya no devuelven el foco
+  al principio de la página.
+- **Cuentas:** los botones de editar, archivar y eliminar responden también al
+  pulsar sobre el dibujo.
+- **Mercado:** con la sesión caducada y la interfaz en otro idioma ya no sale un
+  error sin sentido.
+- **Plantillas mensuales:** una fecha imposible en un fichero importado, como el
+  año 1, ya no bloquea la aplicación.
+- **API:** `PUT /api/data` con `If-Match` responde `409` si los datos se han
+  borrado entretanto; antes los volvía a crear. `POST /api/data/snapshots` admite
+  el motivo `conflict`, y `POST /api/ping`, los campos opcionales `hidden` y
+  `closing`.
+
 ## v2.16.0 — Registro y servidor más seguros
 No cambia la contabilidad, el formato de los datos, la base de datos ni la
 telemetría. En la app de escritorio solo se nota en la actualización de Linux.

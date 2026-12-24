@@ -236,6 +236,8 @@ input, select {
   padding: 9px 10px; border-radius: 10px; font-size: 14px;
 }
 input:focus, select:focus, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Fila que recibe el foco al quitar la que lo tenía (U-36). */
+main [tabindex="-1"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--red); }
 input[readonly] { background: none; color: var(--muted); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
@@ -284,6 +286,7 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color:
 .month-nav > :last-child { justify-self: end; }
 .month-mid { text-align: center; grid-column: 2; }
 .month-mid strong { white-space: nowrap; }
+.btn[aria-disabled="true"],
 .month-nav .btn:disabled { color: var(--muted); opacity: .55; cursor: default; }
 
 /* ---------------- Tablas ---------------- */
@@ -391,6 +394,9 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
   padding: 20px; width: min(720px, 100%); max-height: 90vh; overflow: auto;
 }
 .modal.small { width: min(440px, 100%); }
+/* Los que pueden salir con la pantalla de acceso delante. El resto queda por
+   debajo: enseñaría datos de una sesión ya cerrada (U-29). */
+#resetModal, #msgModal, #confirmModal, #promptModal { z-index: 110; }
 .modal-actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
 .lines td input, .lines td select { width: 100%; }
 .lines td:nth-child(2), .lines td:nth-child(3) { width: 130px; }
@@ -401,7 +407,7 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 /* Aviso de versión nueva (D-92): por encima de los diálogos, porque suele
    aparecer justo cuando hay uno abierto. */
 .update-notice {
-  position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 60;
+  position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 120;
   width: fit-content; max-width: 560px; margin: 0 auto;
   display: flex; gap: 12px; align-items: center;
   padding: 10px 14px; background: var(--panel); color: var(--text);

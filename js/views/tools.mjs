@@ -1,6 +1,6 @@
 /* NeverRed — herramientas: mercado (Alpha Vantage) y simuladores locales. */
 import { NR } from '../core/nr.mjs';
-import { chartWidth, monthStarts, niceTicks, prepareCanvas, setFieldError, themeColor } from '../core/util.mjs';
+import { chartWidth, monthStarts, niceTicks, paintList, prepareCanvas, setFieldError, themeColor } from '../core/util.mjs';
 import { fmtTick } from '../core/format.mjs';
 import { selectTab, tabKeys } from '../ui/nav.mjs';
 import { EXPENSE_COLOR, GAIN_COLOR, INCOME_COLOR, SIM_DEFAULTS } from '../core/constants.mjs';
@@ -85,7 +85,7 @@ export function createToolsView(ctx) {
   async function marketFetch(path, opts) {
     const res = await fetch(ctx.api(path), { headers: ctx.authHeaders(), ...(opts || {}) });
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401) { ctx.endSession(true); throw new Error(t('sesión')); }
+    if (res.status === 401) { ctx.endSession(true); throw Object.assign(new Error('401'), { session: true }); }
     if (!res.ok) throw Object.assign(new Error(t(data.error) || t('Error {code} del servidor.', { code: res.status })), { retryAfter: data.retry_after });
     return data;
   }
@@ -109,7 +109,7 @@ export function createToolsView(ctx) {
       marketLoaded = true;
       ctx.track('mercado_consultado');
     } catch (e) {
-      if (mine !== marketSession || e.message === 'sesión') return;
+      if (mine !== marketSession || e.session) return;
       marketTickers = [];
       marketError = why(e);
     }
@@ -142,7 +142,7 @@ export function createToolsView(ctx) {
     const pending = marketTickers.filter(tk => tk.last == null);
     const note = tk => (marketNotes[tk.symbol]
       ? `<p class="muted small ticker-note" role="status">⚠︎ ${ctx.esc(marketNotes[tk.symbol])}</p>` : '');
-    list.innerHTML = (marketError
+    paintList(list, (marketError
       ? `<p class="error">No se ha podido cargar Mercado. ${ctx.esc(marketError)}</p><button class="btn ghost small" data-market-retry="1" type="button">${t('Reintentar')}</button>`
       : (!marketLoaded ? `<p class="muted">${t('Cargando…')}</p>`
         : (!marketTickers.length ? `<p class="muted">${t('Sin valores. Añade tu primer ticker arriba (p. ej. AAPL).')}</p>` : ''))) +
@@ -160,8 +160,8 @@ export function createToolsView(ctx) {
             <span class="${tcls}">${TREND_ARROW[tk.trend] || ''} ${pct} (${t(TREND_WORD[tk.trend] || '')})</span>
             <span class="muted small">${ctx.esc(t('cierre: {value}', { value: ctx.fmtNum(tk.last) }))} · ${ctx.esc(marketWhen(tk.cached_at))}${tk.stale ? (isQueued(tk.symbol) ? t(' · se renueva en breve') : t(' · desactualizado')) : ''}</span>
             <span class="spacer"></span>
-            <button class="btn ghost small" data-move="up" data-sym="${ctx.esc(tk.symbol)}" type="button" title="${t('Subir')}" aria-label="${ctx.esc(t('Subir {symbol}', { symbol: tk.symbol }))}" ${idx <= 0 ? 'disabled' : ''}>↑</button>
-            <button class="btn ghost small" data-move="down" data-sym="${ctx.esc(tk.symbol)}" type="button" title="${t('Bajar')}" aria-label="${ctx.esc(t('Bajar {symbol}', { symbol: tk.symbol }))}" ${idx >= marketTickers.length - 1 ? 'disabled' : ''}>↓</button>
+            <button class="btn ghost small" data-move="up" data-sym="${ctx.esc(tk.symbol)}" type="button" title="${t('Subir')}" aria-label="${ctx.esc(t('Subir {symbol}', { symbol: tk.symbol }))}" aria-disabled="${idx <= 0}">↑</button>
+            <button class="btn ghost small" data-move="down" data-sym="${ctx.esc(tk.symbol)}" type="button" title="${t('Bajar')}" aria-label="${ctx.esc(t('Bajar {symbol}', { symbol: tk.symbol }))}" aria-disabled="${idx >= marketTickers.length - 1}">↓</button>
             <button class="btn ghost small" data-refresh="${ctx.esc(tk.symbol)}" type="button">${t('Actualizar')}</button>
             <button class="btn ghost small" data-del="${ctx.esc(tk.symbol)}" type="button">${t('Quitar')}</button>
           </div>${note(tk)}
@@ -176,7 +176,7 @@ export function createToolsView(ctx) {
             </tbody></table>
           </details>
         </div>`;
-      }).join('');
+      }).join(''));
     // Las series viajan aparte y solo con la vista visible: abrir Herramientas
     // no gasta cuota si todo está en caché, y editar asientos no repinta.
     // Las ya descargadas se repintan desde memoria (sin red).
@@ -246,7 +246,7 @@ export function createToolsView(ctx) {
       if (i >= 0) marketTickers[i] = { ...marketTickers[i], last: h.last, change_pct: h.change_pct, trend: h.trend, min: h.min, max: h.max, points: h.points, cached_at: h.cached_at, stale: h.stale };
       renderMarket();
     } catch (e) {
-      if (mine !== marketSession || e.message === 'sesión') return;
+      if (mine !== marketSession || e.session) return;
       if (e.retryAfter) { queueRenewal(symbol, !!force, e.retryAfter); return; }
       // Si ya había una serie, se conserva y se explica por qué no cambia.
       if (marketSeries[symbol]) marketDrawn[symbol] = true;
@@ -270,7 +270,7 @@ export function createToolsView(ctx) {
     try {
       await marketFetch('/api/market/order', { method: 'PUT', body: JSON.stringify({ order }) });
     } catch (e) {
-      if (mine !== marketSession || e.message === 'sesión') return;
+      if (mine !== marketSession || e.session) return;
       sortBy(before); // lo que se ve es lo que hay guardado
       renderMarket();
       setFieldError(err, t('No se ha guardado el orden. ') + why(e));
@@ -293,19 +293,19 @@ export function createToolsView(ctx) {
     if (r) parts.push(tn(r, '{n} mes', '{n} meses'));
     return parts.length === 2 ? t('{a} y {b}', { a: parts[0], b: parts[1] }) : (parts[0] || tn(0, '{n} mes', '{n} meses'));
   }
-  function renderSimRows(listId) {
+  function renderSimRows(listId, gone) {
     const loan = listId === 'loanExtras';
     const lbl = (loan
       ? { month: N_('Mes de la amortización {n}'), amount: N_('Importe de la amortización {n}'), remove: N_('Quitar la amortización {n}') }
       : { month: N_('Mes de la retirada {n}'), amount: N_('Importe de la retirada {n}'), remove: N_('Quitar la retirada {n}') });
-    document.getElementById(listId).innerHTML = simRows[listId].map((r, i) => `<div class="sim-row${loan ? ' sim-row-3' : ''}">
+    paintList(document.getElementById(listId), simRows[listId].map((r, i) => `<div class="sim-row${loan ? ' sim-row-3' : ''}">
         <label>${t('Mes')}<input type="number" min="1" step="1" value="${ctx.esc(r.month)}" data-i="${i}" data-f="month" aria-label="${t(lbl.month, { n: i + 1 })}" /></label>
         <label>${t('Importe')}<input type="number" min="0.01" step="100" value="${ctx.esc(r.amount)}" data-i="${i}" data-f="amount" aria-label="${t(lbl.amount, { n: i + 1 })}" /></label>
         ${loan ? `<label>${t('Reduce')}<select data-i="${i}" data-f="mode" aria-label="${t('Qué reduce la amortización {n}', { n: i + 1 })}">
           <option value="cuota"${r.mode === 'cuota' ? ' selected' : ''}>${t('la cuota')}</option>
           <option value="plazo"${r.mode === 'plazo' ? ' selected' : ''}>${t('el plazo')}</option></select></label>` : ''}
         <button class="btn ghost small" type="button" data-remove="${i}" aria-label="${t(lbl.remove, { n: i + 1 })}">${t('Quitar')}</button>
-      </div>`).join('');
+      </div>`).join(''), gone);
   }
 
   /** Una fila a medio rellenar no cuenta (aún se está escribiendo): se pasa
@@ -530,7 +530,7 @@ export function createToolsView(ctx) {
         for (const symbol of Object.keys(marketNotes)) delete marketDrawn[symbol];
         marketNotes = {};
         renderMarket();
-      } catch (e) { setFieldError(err, why(e)); }
+      } catch (e) { if (!e.session) setFieldError(err, why(e)); }
     });
     document.getElementById('btnMarketKeyDel').addEventListener('click', async () => {
       if (!await ctx.showConfirm(t('¿Quitar la clave de Alpha Vantage de este servidor? Los tickers se conservan.'), { title: t('Clave de Alpha Vantage'), ok: t('Quitar clave'), okClass: 'btn primary' })) return;
@@ -539,7 +539,7 @@ export function createToolsView(ctx) {
         marketConfigured = false;
         renderMarket();
       } catch (e) {
-        if (e.message !== 'sesión') ctx.showAlert(t('La clave no se ha quitado. ') + why(e), t('Clave de Alpha Vantage'));
+        if (!e.session) ctx.showAlert(t('La clave no se ha quitado. ') + why(e), t('Clave de Alpha Vantage'));
       }
     });
     document.getElementById('btnMarketAdd').addEventListener('click', async () => {
@@ -558,7 +558,7 @@ export function createToolsView(ctx) {
         }
         updateQuota();
         renderMarket();
-      } catch (e) { setFieldError(err, why(e)); }
+      } catch (e) { if (!e.session) setFieldError(err, why(e)); }
     });
     document.getElementById('marketList').addEventListener('click', async ev => {
       const mv = ev.target.dataset.move;
@@ -580,7 +580,7 @@ export function createToolsView(ctx) {
         setFieldError(err, '');
         try { await marketFetch('/api/market/tickers?symbol=' + encodeURIComponent(del), { method: 'DELETE' }); }
         catch (e) {
-          if (e.message !== 'sesión') setFieldError(err, `No se ha quitado ${del}. ` + why(e));
+          if (!e.session) setFieldError(err, `No se ha quitado ${del}. ` + why(e));
           return;
         }
         marketTickers = marketTickers.filter(t => t.symbol !== del);
@@ -663,7 +663,8 @@ export function createToolsView(ctx) {
         const del = ev.target.dataset && ev.target.dataset.remove;
         if (del === undefined) return;
         rows().splice(Number(del), 1);
-        renderSimRows(listId);
+        renderSimRows(listId, true);
+        if (!rows().length) document.getElementById(addId).focus(); // no queda fila que enfocar
         now();
       });
     }

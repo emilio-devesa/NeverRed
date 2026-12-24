@@ -111,6 +111,30 @@ export function applyDynamicStyles(root) {
   });
 }
 
+const ROWS = '.entry, .acc-row, .ticker-card, .sim-row, :scope > tr';
+
+/** Cambia el contenido de una lista sin que el teclado pierda el sitio (U-36).
+ *  El foco vuelve al mismo control (mismo id o mismos `data-*`). Si ya no está,
+ *  va a la fila que ocupa su lugar y no a su botón: con Intro mantenido,
+ *  «Quitar» borraría una tras otra. `gone`: se ha quitado la fila del control y
+ *  las siguientes han heredado su número. */
+export function paintList(box, html, gone) {
+  const active = document.activeElement;
+  if (!active || active === box || !box.contains(active)) { box.innerHTML = html; return; }
+  const rows = () => [...box.querySelectorAll(ROWS)];
+  const key = el => el.id || JSON.stringify(el.dataset);
+  const before = rows(), was = key(active);
+  const own = before.findIndex(r => r.contains(active));
+  const at = own < 0 ? before.length : own; // fuera de las filas, va detrás: «Mostrar más»
+  box.innerHTML = html;
+  const now = rows();
+  const same = gone || was === '{}' ? null
+    : [...box.querySelectorAll('a, button, input, select, summary')].find(el => key(el) === was);
+  const to = (own < 0 && now[at]) || same || now[Math.min(at, now.length - 1)] || box;
+  if (to !== same) to.tabIndex = -1;
+  to.focus();
+}
+
 /** Ancho lógico de un gráfico: el del hueco que lo contiene, entre `min` y
  *  `max`. Así la letra no encoge en el móvil (un gráfico de 640 unidades en
  *  340 px dejaba los rótulos en 5 px). Sin medida (vista oculta), `max`. */

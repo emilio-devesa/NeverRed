@@ -181,7 +181,11 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   (30 por defecto) o, antes, tras `NEVERRED_SESSION_IDLE_DAYS` días sin uso
   (7 por defecto).
 - **Autoapagado** (modo `.app`): `NEVERRED_QUIT_WHEN_IDLE=1` apaga el
-  servidor al cerrar la última pestaña (`NEVERRED_IDLE_TIMEOUT`, 20 s).
+  servidor `NEVERRED_IDLE_TIMEOUT` segundos (20) después de cerrar la última
+  pestaña. Una pestaña oculta sigue contando como abierta, aunque el navegador
+  frene sus latidos. Si una página deja de dar señales sin despedirse (el
+  navegador ha fallado o la ha congelado), el servidor se apaga a los 2 minutos,
+  o a la hora si estaba oculta.
 - **Auditoría**: `audit_log` registra accesos, cambios de clave, resets y borrados.
 - **Rate-limit**: máx. 10 intentos por IP cada 10 min (`NEVERRED_RATE_MAX/WINDOW`)
   y 50 por cuenta, vengan de donde vengan. Entrar, registrarse, confirmar el
@@ -322,8 +326,9 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   resumen, pide confirmación y exige poder guardar antes una copia, así que
   necesita conexión con el servidor.
 - **Historial de versiones**: el servidor guarda copias del estado anterior
-  (una automática por hora como máximo, otra al importar y otra antes de
-  restaurar). Desde el menú de tu cuenta → Historial puedes descargarlas o restaurarlas con
+  (una automática por hora como máximo, otra al importar, otra al conservar los
+  cambios de este navegador en un conflicto y otra antes de restaurar). Desde el
+  menú de tu cuenta → Historial puedes descargarlas o restaurarlas con
   confirmación. Se conservan 20 por usuario y 5 MB por usuario; el total del
   servidor se limita a 64 MB. «Borrar todo» vacía también el historial.
 - **Accesibilidad**: objetivo WCAG 2.1 AAA en los pares de contraste críticos
@@ -446,10 +451,10 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | GET | `/api/sessions` | Sesiones propias (sin exponer tokens) |
 | POST | `/api/sessions/rotate` | Cierra todas las sesiones salvo la actual |
 | GET | `/api/data` | Datos contables del usuario (importes en decimal). Si lo guardado está dañado, `500` con `code: "data_unreadable"` |
-| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes). `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` y hace crecer el libro |
+| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes). Con `If-Match`, `409` si otro dispositivo ha guardado o borrado los datos entretanto. `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` y hace crecer el libro |
 | DELETE | `/api/data` | Borra todos tus datos contables y tu historial de versiones |
 | GET | `/api/data/snapshots` | Metadatos del historial (fecha, motivo, tamaño; sin el blob) |
-| POST | `/api/data/snapshots` | `{reason: "import"}` copia explícita del estado actual antes de importar |
+| POST | `/api/data/snapshots` | `{reason}` copia explícita del estado actual antes de importar (`"import"`) o de sobrescribirlo al resolver un conflicto (`"conflict"`) |
 | POST | `/api/data/snapshots/<id>/restore` | Restaura esa versión; exige `If-Match` con el ETag vigente y guarda antes la actual |
 | GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en el mismo JSON decimal que el export |
 | GET | `/api/diagnose` | Diagnóstico de integridad de tus datos (solo lectura) |
@@ -461,7 +466,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/market/order` | `{order}` guarda tu orden personalizado de tickers (lista de tus símbolos) |
 | DELETE | `/api/market/tickers?symbol=X` | Quita un ticker (la serie en caché se conserva) |
 | GET | `/api/market/history?symbol=X` | Serie diaria de cierre (~100 sesiones; sin ajustar, la ajustada es premium) + mín/máx/variación + dividendos/splits (`&refresh=1` fuerza descarga) |
-| POST | `/api/ping` | `{tab}` latido de pestaña para el autoapagado (sin auth) |
+| POST | `/api/ping` | `{tab, hidden, closing}` latido de pestaña para el autoapagado (sin auth). `hidden` y `closing` son opcionales: `true` si está oculta o se está cerrando |
 | GET | `/api/health` | Salud del servicio → `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}` (usado por Docker; `terms` es la versión de las condiciones que exige el registro, o `0`). `disk` es `"low"` con menos de 500 MB libres junto a la BD; en el servicio público (`NEVERRED_VERIFY_EMAIL=1`) responde entonces `503` con `ok: false` |
 | POST | `/api/telemetry` | Telemetría opt-in (solo conteos; 403 sin consentimiento) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |

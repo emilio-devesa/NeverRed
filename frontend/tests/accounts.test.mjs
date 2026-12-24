@@ -6,6 +6,8 @@ import { installDom, makeCtx, line, account, NR } from './fake-dom.mjs';
 const { createDashboardView } = await import('../../js/views/dashboard.mjs');
 const { createJournalView } = await import('../../js/views/journal.mjs');
 const { createAccountsView } = await import('../../js/views/accounts.mjs');
+const { createWelcome } = await import('../../js/data/welcome.mjs');
+const { BASE_ACCOUNTS } = await import('../../js/core/constants.mjs');
 
 const ledger = await import('../../js/views/ledger.mjs');
 
@@ -20,16 +22,16 @@ const accounts = () => [account('banco', 'Activo'), account('casa', 'Gasto'), ac
 const spend = (id, date, amount) => ({ id, n: 1, date, desc: 'Alquiler', lines: [line('casa', amount, 0), line('banco', 0, amount)] });
 
 function open(state) {
-  const { $ } = installDom();
+  const { $, created } = installDom();
   const ctx = makeCtx({ accounts: accounts(), ...state });
   ctx.views.journal = createJournalView(ctx);
   ctx.views.dashboard = createDashboardView(ctx);
   ctx.views.accounts = createAccountsView(ctx);
   ctx.views.journal.bind();
   ctx.views.accounts.bind();
-  return { $, ctx };
+  return { $, ctx, created };
 }
-const press = ($, box, dataset) => $(box).handlers.click({ target: { dataset } });
+const press = ($, box, dataset) => $(box).handlers.click({ target: { dataset, closest() { return this; } } });
 
 test('D-40: crear la plantilla y generar no duplica el mes de origen', () => {
   const { $, ctx } = open({ entries: [spend('e1', '2026-12-02', 700)], seq: 2 });
@@ -77,7 +79,7 @@ test('D-44: una devolución mayor que el gasto no da un porcentaje negativo', ()
 
 test('D-45: el límite no se redondea: con más de dos decimales se rechaza', () => {
   const { $, ctx } = open({ budgets: { casa: 50 } });
-  const write = value => $('budgetsBox').handlers.change({ target: { dataset: { budget: 'casa' }, value } });
+  const write = value => $('budgetsBox').handlers.change({ target: { dataset: { budget: 'casa' }, value, focus() {} } });
   for (const bad of ['12.345', '-3', '1e3', '99999999999999']) {
     write(bad);
     assert.deepEqual(ctx.state.budgets, { casa: 50 }, bad);
@@ -122,6 +124,65 @@ test('D-46: archivar y restaurar devuelve la cuenta sin cambiar los totales', as
   ctx.views.accounts.renderBudgets();
   assert.match($('budgetsBox').innerHTML, /data-budget="casa"/);
   assert.equal(ctx.saves, 2);
+});
+
+test('U-28: el clic sobre el dibujo del icono vale como el del botón', async () => {
+  const { $ } = open({});
+  $('accountModal').hidden = true;
+  const button = { dataset: { accEdit: 'casa' } };
+  await $('accountsList').handlers.click({ target: { dataset: {}, closest: sel => (sel === 'button' ? button : null) } });
+  assert.equal($('accountModal').hidden, false);
+  assert.equal($('accName').value, 'casa');
+});
+
+test('D-106: un importe que el navegador no puede leer se señala y no se descarta', () => {
+  const { $, ctx } = open({});
+  $('btnNewEntry').click();
+  const cell = (value, badInput = false) => ({ value, validity: { badInput } });
+  const row = (id, debit, credit) => ({ querySelector: () => ({ value: id }), querySelectorAll: () => [debit, credit] });
+  // El tercero está mal escrito: el campo llega vacío, con badInput.
+  const rows = [row('casa', cell('10'), cell('')), row('banco', cell(''), cell('10')), row('comida', cell('', true), cell(''))];
+  $('entryLines').querySelectorAll = sel => (sel === 'tr' ? rows : []);
+  $('entryDesc').value = 'Compra';
+  $('btnSaveEntry').click();
+  assert.equal(ctx.state.entries.length, 0, 'se ha guardado sin la línea ilegible');
+  assert.match($('entryError').textContent, /Cada importe admite/);
+  rows[2] = row('comida', cell(''), cell('')); // una línea vacía sí se descarta
+  $('btnSaveEntry').click();
+  assert.deepEqual(ctx.state.entries[0].lines, [line('casa', 10, 0), line('banco', 0, 10)]);
+});
+
+// ---- U-30, U-31: el plan base en otro idioma ----
+/** Nombres sin nada en común con los españoles, como en japonés. */
+const foreign = () => BASE_ACCOUNTS.map(a => ({ ...a, id: 'c' + a.code, name: 'N' + a.code, archived: false }));
+
+test('U-31: los accesos rápidos aciertan con la cuenta en cualquier idioma', () => {
+  const { $, ctx, created } = open({ accounts: foreign() });
+  const proposal = id => { $(id).click(); return created.slice(-2).map(tr => /value="(\w+)" selected/.exec(tr.innerHTML)[1]); };
+  assert.deepEqual(proposal('btnQuickIncome'), ['c572', 'c700']);
+  assert.deepEqual(proposal('btnQuickExpense'), ['c601', 'c572']);
+  assert.deepEqual(proposal('btnQuickTransfer'), ['c573', 'c572']);
+  // Sin cuenta de ahorro, nunca la misma en el debe y en el haber.
+  ctx.accById('c573').archived = true;
+  assert.deepEqual(proposal('btnQuickTransfer'), ['c570', 'c572']);
+  // Con un plan propio, sin esos códigos, sigue valiendo el nombre.
+  ctx.state.accounts = [account('caja', 'Activo'), account('naranja', 'Activo', { name: 'Ahorro naranja' }), account('norte', 'Activo', { name: 'Banco Norte' })];
+  assert.deepEqual(proposal('btnQuickTransfer'), ['naranja', 'norte']);
+});
+
+test('U-30: el asiento de apertura va a sus cuentas en cualquier idioma', () => {
+  const { $, ctx } = open({ accounts: foreign() });
+  ctx.settings = { rename() {} };
+  createWelcome(ctx).bind();
+  for (const [id, value] of [['wCash', '100'], ['wBank', '1000'], ['wDebt', '50'], ['wCurrency', 'EUR']]) $(id).value = value;
+  $('wBank').validity = { badInput: true };
+  $('btnStartWelcome').click();
+  assert.equal(ctx.state.entries.length, 0, 'D-106: un importe ilegible no es un cero');
+  assert.match(ctx.alerts.pop().message, /Cada importe admite/);
+  $('wBank').validity = { badInput: false };
+  $('btnStartWelcome').click();
+  assert.deepEqual(ctx.state.entries[0].lines,
+    [line('c570', 100, 0), line('c572', 1000, 0), line('c520', 0, 50), line('c101', 0, 1050)]);
 });
 
 // ---- D-73: meses sin generar ----

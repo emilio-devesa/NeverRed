@@ -2,7 +2,7 @@
  * La cookie HttpOnly manda: el JavaScript nunca guarda ni envía el token. */
 import { NR } from './core/nr.mjs';
 import { KNOWN_KEY, STORAGE_KEY, isDemoUser } from './core/constants.mjs';
-import { fingerprint, payloadOf, repairDocument, validateDocument } from './core/document.mjs';
+import { fingerprint, hasLedger, payloadOf, repairDocument, validateDocument } from './core/document.mjs';
 import { esc, readJson, setFieldError } from './core/util.mjs';
 import { loadBucket } from './core/telemetry.mjs';
 import { currentLang, t } from './i18n/i18n.mjs';
@@ -225,10 +225,17 @@ export function createAuth(ctx) {
     document.getElementById(signup ? 'regName' : 'regEmail').focus();
   }
 
+  /** Ninguna contraseña se queda escrita en la página: tras cerrar la sesión, un
+   *  clic en «Entrar» volvía a abrir la cuenta (S-67). */
+  function forgetPasswords() {
+    for (const el of document.querySelectorAll('input[type="password"]')) el.value = '';
+  }
+
   function startSession(user) {
     // La cookie HttpOnly manda; el token nunca se guarda en JS. Se limpia el
     // resto de `neverred_session` que pudieran dejar versiones anteriores.
     ctx.currentUser = user;
+    forgetPasswords();
     rememberKnown(user);
     try { localStorage.removeItem('neverred_session'); } catch {}
     ctx.views.journal.clearFilters();
@@ -320,6 +327,8 @@ export function createAuth(ctx) {
   }
 
   function endSession(preserveLocal) {
+    ctx.dialogs.closeAll();
+    forgetPasswords();
     // En un cierre explícito no queda rastro local. Ante una sesión caducada
     // (401) con cambios sin sincronizar se conserva la copia para recuperarla
     // tras volver a entrar; solo se descarta si no hay nada pendiente.
@@ -397,6 +406,11 @@ export function createAuth(ctx) {
       ctx.sync.etag = res.headers.get('ETag');
       server = (await res.json()).data || {};
     } catch { return 'failed'; }
+    // Aquí hay contabilidad y en el servidor no: pudo borrarse desde otro equipo.
+    // Subirla sola desharía el borrado, así que también se decide (D-97).
+    if (!ctx.store.hasOfflinePending() && !hasLedger(server) && hasLedger(ctx.store.cachedState())) {
+      ctx.store.markOfflinePending();
+    }
     // Cambios sin confirmar: la copia local manda. Si el servidor sigue en la
     // versión de la que parte (o tiene un envío de aquí cuya respuesta se
     // perdió), se sube sola; si no, se pide una decisión explícita.
@@ -419,8 +433,7 @@ export function createAuth(ctx) {
         ctx.store.clearOfflinePending(); // marca huérfana: no hay copia local que proteger
       }
     }
-    const hasServerData = server && ((server.accounts || []).length || (server.entries || []).length);
-    if (hasServerData) {
+    if (hasLedger(server)) {
       const notes = [];
       repairDocument(server, notes);
       ctx.state.accounts = server.accounts || [];
@@ -432,22 +445,15 @@ export function createAuth(ctx) {
       if (notes.length) { repaired = notes; ctx.save(); }
     } else {
       // Usuario sin datos en la BD: NUNCA hereda la contabilidad de otro usuario.
-      // 1) caché local propia (si este usuario ya usó este navegador),
-      let cached = null;
-      try { cached = JSON.parse(localStorage.getItem(ctx.store.userKey()) || 'null'); } catch { cached = null; }
-      if (cached && ((cached.accounts || []).length || (cached.entries || []).length)) {
-        ctx.state = repairDocument(cached);
+      // 1) migración única del formato anterior a usuarios (solo el primer usuario la reclama),
+      // 2) o plan base vacío: el usuario empieza su propia contabilidad de cero.
+      const legacy = ctx.store.readLegacy();
+      if (hasLedger(legacy)) {
+        ctx.state = repairDocument(legacy);
+        try { localStorage.removeItem(STORAGE_KEY); } catch {}
       } else {
-        // 2) migración única del formato anterior a usuarios (solo el primer usuario la reclama),
-        // 3) o plan base vacío: el usuario empieza su propia contabilidad de cero.
-        const legacy = ctx.store.readLegacy();
-        if (legacy && ((legacy.accounts || []).length || (legacy.entries || []).length)) {
-          ctx.state = repairDocument(legacy);
-          try { localStorage.removeItem(STORAGE_KEY); } catch {}
-        } else {
-          ctx.state = ctx.store.freshState(ctx.currentUser.name);
-          firstEntry = true;
-        }
+        ctx.state = ctx.store.freshState(ctx.currentUser.name);
+        firstEntry = true;
       }
       ctx.state.user = { name: ctx.currentUser.name, currency: (ctx.state.user && ctx.state.user.currency) || 'EUR' };
       if (!ctx.state.budgets || typeof ctx.state.budgets !== 'object') ctx.state.budgets = {};
@@ -502,7 +508,9 @@ export function createAuth(ctx) {
     ctx.sync.conflict = null;
     ctx.sync.refreshBadge();
     let loadMs = null; // desde que empezó la carga hasta el primer pintado
+    const user = ctx.currentUser;
     ctx.telemetry.loadConsent().then(() => {
+      if (ctx.currentUser !== user) return; // ya se ha salido: nada se abre sobre el acceso
       ctx.track('app_opened');
       // Idioma de la interfaz (2.15.0): el servidor guarda uno al día por cuenta.
       ctx.track('idioma_' + currentLang());
@@ -795,6 +803,7 @@ export function createAuth(ctx) {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) { setFieldError(err, t(data.error) || t('No se pudo completar.')); return; }
         ctx.closeModal(resetModal);
+        forgetPasswords();
         resetToken = null;
         try { history.replaceState(null, '', location.pathname); } catch {}
         setAuthTab('login');

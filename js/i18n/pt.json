@@ -720,7 +720,6 @@
 "Evolución de {symbol}": "Evolução de {symbol}",
 "Evolución de la cotización": "Evolução da cotação",
 "sin datos": "sem dados",
-"sesión": "sessão",
 "Error {code} del servidor.": "Erro {code} do servidor.",
 "Cuota Alpha Vantage: {left} de {limit} peticiones disponibles hoy (conteo aproximado de esta instalación; se renueva a diario).": "Quota Alpha Vantage: {left} de {limit} pedidos disponíveis hoje (contagem aproximada desta instalação; renova-se diariamente).",
 "Reintentar": "Tentar de novo",
@@ -965,5 +964,10 @@
 "2. Qué es NeverRed": "2. O que é o NeverRed",
 "NeverRed, en <0>[DIRECCIÓN WEB DEL SERVICIO]</0>, lo presta <1>[NOMBRE O RAZÓN SOCIAL]</1>, con NIF <2>[NIF]</2>. Contacto: <3>[CONTACTO]</3>.": "O NeverRed, em <0>[ENDEREÇO WEB DO SERVIÇO]</0>, é prestado por <1>[NOME OU DENOMINAÇÃO SOCIAL]</1>, com NIF <2>[NIF]</2>. Contacto: <3>[CONTACTO]</3>.",
 "1. Quién presta el servicio": "1. Quem presta o serviço",
-"Condiciones de uso — NeverRed": "Condições de utilização — NeverRed"
+"Condiciones de uso — NeverRed": "Condições de utilização — NeverRed",
+"⚠︎ En el servidor no hay ninguna contabilidad tuya: puede que la borraras desde otro dispositivo. Elige qué copia conservar.": "⚠︎ No servidor não há nenhuma contabilidade tua: talvez a tenhas apagado noutro dispositivo. Escolhe que cópia manter.",
+"El servidor no tiene ninguna contabilidad: se descartará la copia de este navegador y empezarás con un libro vacío. Si no la borraste tú, cancela y elige «Mantener los míos».": "O servidor não tem nenhuma contabilidade: a cópia deste navegador será descartada e começarás com um livro vazio. Se não foste tu que a apagaste, cancela e escolhe «Manter as minhas».",
+"Empezar de cero": "Começar do zero",
+"No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "Não foi possível guardar antes uma cópia do que está no servidor, por isso nada foi substituído. As tuas alterações continuam neste navegador: tenta novamente.",
+"Antes de resolver un conflicto": "Antes de resolver um conflito"
 }

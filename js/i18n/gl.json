@@ -720,7 +720,6 @@
 "Evolución de {symbol}": "Evolución de {symbol}",
 "Evolución de la cotización": "Evolución da cotización",
 "sin datos": "sen datos",
-"sesión": "sesión",
 "Error {code} del servidor.": "Erro {code} do servidor.",
 "Cuota Alpha Vantage: {left} de {limit} peticiones disponibles hoy (conteo aproximado de esta instalación; se renueva a diario).": "Cota Alpha Vantage: {left} de {limit} peticións dispoñibles hoxe (conta aproximada desta instalación; renóvase a diario).",
 "Reintentar": "Reintentar",
@@ -965,5 +964,10 @@
 "2. Qué es NeverRed": "2. Que é NeverRed",
 "NeverRed, en <0>[DIRECCIÓN WEB DEL SERVICIO]</0>, lo presta <1>[NOMBRE O RAZÓN SOCIAL]</1>, con NIF <2>[NIF]</2>. Contacto: <3>[CONTACTO]</3>.": "NeverRed, en <0>[ENDEREZO WEB DO SERVIZO]</0>, préstao <1>[NOME OU RAZÓN SOCIAL]</1>, con NIF <2>[NIF]</2>. Contacto: <3>[CONTACTO]</3>.",
 "1. Quién presta el servicio": "1. Quen presta o servizo",
-"Condiciones de uso — NeverRed": "Condicións de uso — NeverRed"
+"Condiciones de uso — NeverRed": "Condicións de uso — NeverRed",
+"⚠︎ En el servidor no hay ninguna contabilidad tuya: puede que la borraras desde otro dispositivo. Elige qué copia conservar.": "⚠︎ No servidor non hai ningunha contabilidade túa: pode que a borrases desde outro dispositivo. Escolle que copia conservar.",
+"El servidor no tiene ninguna contabilidad: se descartará la copia de este navegador y empezarás con un libro vacío. Si no la borraste tú, cancela y elige «Mantener los míos».": "O servidor non ten ningunha contabilidade: descartarase a copia deste navegador e comezarás cun libro baleiro. Se non a borraches ti, cancela e escolle «Manter os meus».",
+"Empezar de cero": "Comezar de cero",
+"No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "Non se puido gardar antes unha copia do que hai no servidor, así que non se sobrescribiu nada. Os teus cambios seguen neste navegador: téntao de novo.",
+"Antes de resolver un conflicto": "Antes de resolver un conflito"
 }

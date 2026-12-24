@@ -433,6 +433,37 @@ class SnapshotsCase(unittest.TestCase):
         self.assertTrue(db_rows(
             "SELECT 1 FROM audit_log WHERE action = 'wipe'"))
 
+    def test_lo_borrado_no_vuelve_desde_otro_equipo(self):
+        """D-97: un equipo que aún tiene la versión anterior a «Borrar todo»
+        recibe un conflicto; antes su guardado volvía a crear el libro."""
+        token = mkuser(self.port, "resucita")
+        old = self.put(token, data_with("uno"))[1]["ETag"]
+        st, _, _ = call(self.port, "/api/data", "DELETE",
+                        {"current": "secreta123"}, token=token)
+        self.assertEqual(st, 200)
+        st, headers, body = self.put(token, data_with("uno"), etag=old)
+        self.assertEqual(st, 409)
+        self.assertEqual((body["server"], body["etag"]), ({}, server.etag_of({})))
+        self.assertEqual(headers["ETag"], server.etag_of({}))
+        self.assertEqual(call(self.port, "/api/data", token=token)[2]["data"], {})
+        # Quien parte del libro vacío sí puede empezar otro.
+        self.assertEqual(self.put(token, data_with("nuevo"), etag=body["etag"])[0], 200)
+
+    def test_copia_antes_de_resolver_un_conflicto(self):
+        """D-98: se guarda lo que se va a pisar aunque ya haya copia esa hora."""
+        token = mkuser(self.port, "conserva")
+        for text in ("uno", "dos", "tres"):
+            self.put(token, data_with(text))
+        st, _, body = call(self.port, "/api/data/snapshots", "POST",
+                           {"reason": "conflict"}, token=token)
+        self.assertEqual(st, 200)
+        self.assertIn("snapshot", body)
+        snaps = self.snapshots(token)
+        self.assertEqual([s["reason"] for s in snaps], ["conflict", "auto"])
+        _, _, kept = call(self.port, "/api/data/snapshots/%d/download" % snaps[0]["id"],
+                          token=token)
+        self.assertEqual(kept["entries"][0]["desc"], "tres")
+
     def test_borrado_de_cuenta_purga_snapshots(self):
         token = mkuser(self.port, "cuenta")
         self.put(token, data_with("uno"))

@@ -720,7 +720,6 @@
 "Evolución de {symbol}": "Andamento di {symbol}",
 "Evolución de la cotización": "Andamento della quotazione",
 "sin datos": "nessun dato",
-"sesión": "seduta",
 "Error {code} del servidor.": "Errore {code} del server.",
 "Cuota Alpha Vantage: {left} de {limit} peticiones disponibles hoy (conteo aproximado de esta instalación; se renueva a diario).": "Quota Alpha Vantage: {left} di {limit} richieste disponibili oggi (conteggio approssimativo di questa installazione; si rinnova ogni giorno).",
 "Reintentar": "Riprova",
@@ -965,5 +964,10 @@
 "2. Qué es NeverRed": "2. Che cos’è NeverRed",
 "NeverRed, en <0>[DIRECCIÓN WEB DEL SERVICIO]</0>, lo presta <1>[NOMBRE O RAZÓN SOCIAL]</1>, con NIF <2>[NIF]</2>. Contacto: <3>[CONTACTO]</3>.": "NeverRed, su <0>[INDIRIZZO WEB DEL SERVIZIO]</0>, è fornito da <1>[NOME O RAGIONE SOCIALE]</1>, con codice fiscale <2>[CODICE FISCALE]</2>. Contatto: <3>[CONTATTO]</3>.",
 "1. Quién presta el servicio": "1. Chi presta il servizio",
-"Condiciones de uso — NeverRed": "Condizioni d’uso — NeverRed"
+"Condiciones de uso — NeverRed": "Condizioni d’uso — NeverRed",
+"⚠︎ En el servidor no hay ninguna contabilidad tuya: puede que la borraras desde otro dispositivo. Elige qué copia conservar.": "⚠︎ Sul server non c’è nessuna contabilità tua: forse l’hai eliminata da un altro dispositivo. Scegli quale copia mantenere.",
+"El servidor no tiene ninguna contabilidad: se descartará la copia de este navegador y empezarás con un libro vacío. Si no la borraste tú, cancela y elige «Mantener los míos».": "Sul server non c’è nessuna contabilità: la copia di questo browser verrà scartata e inizierai con un libro vuoto. Se non l’hai eliminata tu, annulla e scegli «Mantieni le mie».",
+"Empezar de cero": "Ricomincia da zero",
+"No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "Non è stato possibile salvare prima una copia di ciò che c’è sul server, quindi non è stato sovrascritto nulla. Le tue modifiche restano in questo browser: riprova.",
+"Antes de resolver un conflicto": "Prima di risolvere un conflitto"
 }

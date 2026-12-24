@@ -720,7 +720,6 @@
 "Evolución de {symbol}": "{symbol} 走势",
 "Evolución de la cotización": "价格走势",
 "sin datos": "无数据",
-"sesión": "交易日",
 "Error {code} del servidor.": "服务器错误 {code}。",
 "Cuota Alpha Vantage: {left} de {limit} peticiones disponibles hoy (conteo aproximado de esta instalación; se renueva a diario).": "Alpha Vantage 配额：今天 {limit} 次请求中还可用 {left} 次（本安装的大致计数，每日重置）。",
 "Reintentar": "重试",
@@ -965,5 +964,10 @@
 "2. Qué es NeverRed": "2. NeverRed 是什么",
 "NeverRed, en <0>[DIRECCIÓN WEB DEL SERVICIO]</0>, lo presta <1>[NOMBRE O RAZÓN SOCIAL]</1>, con NIF <2>[NIF]</2>. Contacto: <3>[CONTACTO]</3>.": "<0>[服务网址]</0> 上的 NeverRed 由 <1>[姓名或公司名称]</1>（税号 <2>[税号]</2>）提供。联系方式：<3>[联系方式]</3>。",
 "1. Quién presta el servicio": "1. 谁提供服务",
-"Condiciones de uso — NeverRed": "使用条款 — NeverRed"
+"Condiciones de uso — NeverRed": "使用条款 — NeverRed",
+"⚠︎ En el servidor no hay ninguna contabilidad tuya: puede que la borraras desde otro dispositivo. Elige qué copia conservar.": "⚠︎ 服务器上没有你的账簿：你可能在其他设备上删除了它。请选择保留哪个副本。",
+"El servidor no tiene ninguna contabilidad: se descartará la copia de este navegador y empezarás con un libro vacío. Si no la borraste tú, cancela y elige «Mantener los míos».": "服务器上没有账簿：此浏览器中的副本将被丢弃，你将从空账簿开始。如果不是你删除的，请取消并选择“保留我的”。",
+"Empezar de cero": "从头开始",
+"No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "未能先保存服务器上数据的副本，因此没有覆盖任何内容。你的更改仍在此浏览器中：请重试。",
+"Antes de resolver un conflicto": "解决冲突前"
 }

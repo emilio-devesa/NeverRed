@@ -6,6 +6,7 @@ export function reasonLabel(reason) {
   const labels = {
     auto: t('Automática'),
     import: t('Antes de importar'),
+    conflict: t('Antes de resolver un conflicto'),
     restore: t('Antes de restaurar'),
     damaged: t('Datos dañados'),
     wipe: t('Antes de borrar todo'),

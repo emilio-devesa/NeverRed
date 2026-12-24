@@ -1,10 +1,9 @@
 /* NeverRed — diario, plantillas recurrentes y modal de asiento. */
 import { NR } from '../core/nr.mjs';
-import { isAmountText } from '../core/document.mjs';
-import { byCode, isCalendarDate, setFieldError } from '../core/util.mjs';
+import { ACCOUNT_ROLES } from '../core/constants.mjs';
+import { AMOUNT_HELP, isAmountText } from '../core/document.mjs';
+import { byCode, isCalendarDate, paintList, setFieldError } from '../core/util.mjs';
 import { t, tn } from '../i18n/i18n.mjs';
-
-const AMOUNT_HELP = () => t('Cada importe admite como máximo dos decimales y no puede pasar de 9.999.999.999.999,99.');
 
 export function createJournalView(ctx) {
   const DIARIO_PAGE = 50;
@@ -53,13 +52,13 @@ export function createJournalView(ctx) {
 
   function renderRecurring() {
     const list = ctx.state.recurring || [];
-    document.getElementById('recurringList').innerHTML = list.length ? list.map(r => {
+    paintList(document.getElementById('recurringList'), list.length ? list.map(r => {
       const tot = ctx.entryTotal({ lines: r.lines });
       return `<div class="acc-row"><span>↻ ${ctx.esc(t('día {day}', { day: r.day }))}</span><span>${ctx.esc(r.desc)}</span>
         <span class="bal">${ctx.fmt(tot.d)}</span>
         <span class="muted small">${r.lastRun ? 'generado ' + ctx.esc(r.lastRun) : 'pendiente'}</span>
         <button class="btn ghost small" data-rec-del="${ctx.esc(r.id)}">${t('Quitar')}</button></div>`;
-    }).join('') : `<p class="muted small">${t('Sin plantillas. Usa “↻ Mensual” en cualquier asiento.')}</p>`;
+    }).join('') : `<p class="muted small">${t('Sin plantillas. Usa “↻ Mensual” en cualquier asiento.')}</p>`);
   }
 
   function makeMonthly(id) {
@@ -100,13 +99,13 @@ export function createJournalView(ctx) {
     if (q) list = list.filter(e => String(e.desc ?? '').toLowerCase().includes(q) ||
       e.lines.some(l => (ctx.accById(l.accountId)?.name || '').toLowerCase().includes(q)));
     const { page, rest } = NR.paginate(list, diarioShown);
-    document.getElementById('diarioList').innerHTML = list.length ? page.map(entryCard).join('') +
+    paintList(document.getElementById('diarioList'), list.length ? page.map(entryCard).join('') +
       (rest ? `<button class="btn ghost" id="btnDiarioMore" type="button">${t('Mostrar más ({n} restantes)', { n: rest })}</button>` : '')
       : (base.length
         ? `<p class="muted">${t('Sin resultados. Prueba con otro filtro o crea un asiento nuevo.')}</p>`
         : (rangeActive
           ? `<p class="muted">${t('Sin asientos en este rango.')}</p>`
-          : `<p class="muted">${t('Este mes no tiene asientos todavía.')}</p>`));
+          : `<p class="muted">${t('Este mes no tiene asientos todavía.')}</p>`)));
     if (rangeActive) {
       labelEl.textContent = NR.rangeLabel(from, to);
       prevBtn.hidden = nextBtn.hidden = true;
@@ -139,7 +138,12 @@ export function createJournalView(ctx) {
   }
 
   function firstOf(type) { return ctx.state.accounts.find(a => a.type === type && !a.archived)?.id || ''; }
-  function findAccByName(part) { return ctx.state.accounts.find(a => !a.archived && a.name.toLowerCase().includes(part))?.id || ''; }
+  /** Cuenta para un papel (ver ACCOUNT_ROLES) o, si no hay, la primera del tipo. */
+  function accFor(role, except) {
+    const [code, type, word] = ACCOUNT_ROLES[role];
+    const usable = ctx.state.accounts.filter(a => a.type === type && !a.archived && a.id !== except);
+    return (usable.find(a => String(a.code) === code) || usable.find(a => a.name.toLowerCase().includes(word)) || usable[0])?.id || '';
+  }
 
   function addLine(accountId, debit, credit) {
     const tr = document.createElement('tr');
@@ -147,7 +151,11 @@ export function createJournalView(ctx) {
       <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${debit || ''}" aria-label="${t('Debe')}" aria-describedby="entryError" /></td>
       <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${credit || ''}" aria-label="${t('Haber')}" aria-describedby="entryError" /></td>
       <td><button class="btn ghost small" title="${t('Quitar línea')}">✕</button></td>`;
-    tr.querySelector('button').addEventListener('click', () => { tr.remove(); nameLines(); updateTotals(); });
+    tr.querySelector('button').addEventListener('click', () => {
+      const next = tr.nextElementSibling || tr.previousElementSibling;
+      tr.remove(); nameLines(); updateTotals();
+      (next ? next.querySelector('select') : document.getElementById('btnAddLine')).focus(); // U-36
+    });
     tr.querySelectorAll('input,select').forEach(el => el.addEventListener('input', updateTotals));
     document.getElementById('entryLines').appendChild(tr);
     nameLines();
@@ -172,6 +180,8 @@ export function createJournalView(ctx) {
   }
 
   function amountInput(el) {
+    // Lo que el navegador no entiende llega vacío: no es una línea sin importe (D-106).
+    if (el.validity?.badInput) return { cents: 0, ok: false };
     const raw = String(el.value ?? '').trim();
     if (!raw) return { cents: 0, ok: true };
     if (!isAmountText(raw)) return { cents: 0, ok: false };
@@ -213,7 +223,7 @@ export function createJournalView(ctx) {
     document.getElementById('totalDebe').textContent = ctx.fmt(d);
     document.getElementById('totalHaber').textContent = ctx.fmt(h);
     if (lines.some(l => l.invalid)) {
-      entryError(AMOUNT_HELP(), amountFields());
+      entryError(t(AMOUNT_HELP), amountFields());
       return;
     }
     // Sin ningún importe todavía no hay nada que corregir: el formulario
@@ -321,25 +331,28 @@ export function createJournalView(ctx) {
     document.getElementById('btnAddLine').addEventListener('click', () => addLine(firstOf('Activo'), '', ''));
     document.getElementById('btnQuickIncome').addEventListener('click', () => openEntryModal({
       desc: t('Nómina del mes'),
-      lines: [{ accountId: findAccByName('banco') || firstOf('Activo'), debit: 1500, credit: 0 },
-              { accountId: findAccByName('sueldo') || firstOf('Ingreso'), debit: 0, credit: 1500 }],
+      lines: [{ accountId: accFor('bank'), debit: 1500, credit: 0 },
+              { accountId: accFor('salary'), debit: 0, credit: 1500 }],
     }));
     document.getElementById('btnQuickExpense').addEventListener('click', () => openEntryModal({
       desc: t('Compra supermercado'),
-      lines: [{ accountId: findAccByName('comida') || firstOf('Gasto'), debit: 60, credit: 0 },
-              { accountId: findAccByName('banco') || firstOf('Activo'), debit: 0, credit: 60 }],
+      lines: [{ accountId: accFor('food'), debit: 60, credit: 0 },
+              { accountId: accFor('bank'), debit: 0, credit: 60 }],
     }));
-    document.getElementById('btnQuickTransfer').addEventListener('click', () => openEntryModal({
-      desc: t('Transferencia a ahorros'),
-      lines: [{ accountId: findAccByName('ahorro') || firstOf('Activo'), debit: 200, credit: 0 },
-              { accountId: findAccByName('principal') || firstOf('Activo'), debit: 0, credit: 200 }],
-    }));
+    document.getElementById('btnQuickTransfer').addEventListener('click', () => {
+      const bank = accFor('bank');
+      openEntryModal({
+        desc: t('Transferencia a ahorros'),
+        lines: [{ accountId: accFor('savings', bank) || bank, debit: 200, credit: 0 },
+                { accountId: bank, debit: 0, credit: 200 }],
+      });
+    });
     document.getElementById('btnSaveEntry').addEventListener('click', () => {
       const date = document.getElementById('entryDate').value || ctx.todayISO();
       const desc = document.getElementById('entryDesc').value.trim();
       const rawLines = readLines();
       if (rawLines.some(l => l.invalid)) {
-        entryError(AMOUNT_HELP(), amountFields());
+        entryError(t(AMOUNT_HELP), amountFields());
         return;
       }
       const lines = rawLines.filter(l => l.accountId && (l.debit > 0 || l.credit > 0))
@@ -385,7 +398,7 @@ export function createJournalView(ctx) {
   return {
     reset,
     render, bind, setMonth, jumpToMonth, clearFilters: clearDiarioFilters,
-    firstOf, findAccByName,
+    accFor,
     get month() { return diarioMonth; },
   };
 }

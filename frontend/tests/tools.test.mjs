@@ -138,6 +138,20 @@ test('D-58: al guardar una clave nueva se vuelve a intentar lo que falló', asyn
   assert.match(list(), /cierre: 120,00/);
 });
 
+test('U-36: las flechas de los extremos no se desactivan, porque perderían el foco', async () => {
+  tickers = ['A', 'B'].map(ticker);
+  api['/api/market/history'] = symbol => [200, history(symbol, 120)];
+  api['/api/market/order'] = () => [200, { ok: true }];
+  await enter();
+  const arrows = () => [...list().matchAll(/data-move="(\w+)" data-sym="(\w+)"[^>]*aria-disabled="(\w+)"/g)].map(m => m.slice(1).join(' '));
+  assert.deepEqual(arrows(), ['up A true', 'down A false', 'up B false', 'down B true']);
+  assert.doesNotMatch(list(), /\sdisabled/);
+  await click({ move: 'up', sym: 'A' }); // ya es el primero: no hace nada
+  assert.deepEqual(arrows(), ['up A true', 'down A false', 'up B false', 'down B true']);
+  await click({ move: 'down', sym: 'A' });
+  assert.deepEqual(arrows(), ['up B true', 'down B false', 'up A false', 'down A true']);
+});
+
 test('El área bajo la línea lleva el color de la tendencia de cada valor', async () => {
   tickers = [ticker('A'), ticker('B')];
   api['/api/market/history'] = symbol => [200, symbol === 'A' ? history('A', 120) : history('B', 80, { trend: 'down', change_pct: -20 })];

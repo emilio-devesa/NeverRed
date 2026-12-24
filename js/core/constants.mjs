@@ -26,6 +26,19 @@ export const BASE_ACCOUNTS = [
   { code: '604', name: 'Salud', type: 'Gasto' },
 ];
 
+/** Cuentas del plan base que buscan el asistente y los accesos rápidos: código,
+ *  tipo y palabra del nombre. Manda el código, porque el nombre cambia con el
+ *  idioma (U-30, U-31); la palabra sirve a quien lleva sus propios códigos. */
+export const ACCOUNT_ROLES = {
+  cash: ['570', 'Activo', 'efectivo'],
+  bank: ['572', 'Activo', 'banco'],
+  savings: ['573', 'Activo', 'ahorro'],
+  card: ['520', 'Pasivo', 'tarjeta'],
+  capital: ['101', 'Patrimonio', 'capital'],
+  salary: ['700', 'Ingreso', 'sueldo'],
+  food: ['601', 'Gasto', 'comida'],
+};
+
 /** Demo: desde la 2.14 cada visitante tiene una cuenta temporal propia en
  *  este dominio reservado (S-48). `demo@neverred.local` era la cuenta
  *  compartida de versiones anteriores. */
