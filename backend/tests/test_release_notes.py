@@ -38,6 +38,16 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertNotIn("http://servidor:8000", out)
         self.assertIn("Caddy", out)
 
+    def test_ninguna_guia_publica_el_puerto_en_toda_la_red(self):
+        """S-65: tras Caddy, un puerto abierto a la red se salta el HTTPS y, con
+        NEVERRED_TRUST_PROXY=1, deja inventarse la IP de los límites."""
+        guides = [ROOT / n for n in ("README.md", "compose.yaml", "Caddyfile")]
+        guides += sorted((ROOT / "docs" / "ops").glob("*.md"))
+        for path in guides:
+            text = path.read_text(encoding="utf-8")
+            self.assertEqual(re.findall(r".*(?<!127\.0\.0\.1:)\b8000:8000.*", text), [], path.name)
+        self.assertIn('- "127.0.0.1:8000:8000"', (ROOT / "compose.yaml").read_text(encoding="utf-8"))
+
     def test_imagen_y_enlace_de_la_version(self):
         """La imagen se publica sin la «v» del tag; con ella, `docker run` falla."""
         out = subprocess.run(

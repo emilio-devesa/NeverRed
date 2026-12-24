@@ -183,7 +183,8 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   Cambiar la contraseña y eliminar la cuenta admiten 10 fallos por usuario.
   Tras un proxy (Caddy, Docker) todos los clientes se ven como una sola IP:
   activa `NEVERRED_TRUST_PROXY=1` **solo** si el proxy es de tu confianza
-  (Caddy ya envía `X-Forwarded-For`) para que el límite distinga clientes.
+  (Caddy ya envía `X-Forwarded-For`) y no se puede llegar al servidor sin pasar
+  por él: quien entre directamente podría inventarse su IP y saltarse el límite.
   El servidor toma el **último** valor de `X-Forwarded-For`, el que escribe el
   proxy que tiene delante: confía en un solo salto. Con varios proxies en
   cadena (p. ej. una CDN y luego Caddy), haz que el último reemplace la
@@ -482,9 +483,14 @@ docker compose up -d --build
 ```
 
 - La BD vive en el volumen (`/data/neverred.db` vía `NEVERRED_DB`) y sobrevive a rebuilds.
-- ⚠️ El ejemplo publica en claro solo en localhost. Para exponerlo, cambia
-  a `-p 8000:8000` y pon delante Caddy/TLS (ver `Caddyfile`) o configura
-  `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`. No lo expongas directo a Internet.
+- ⚠️ El ejemplo publica el puerto solo en localhost. **Déjalo así también para
+  abrirlo a Internet**, con Caddy delante en el mismo equipo (ver `Caddyfile`) y
+  `-e NEVERRED_TRUST_PROXY=1`. Si lo publicas en todas las interfaces, se podrá
+  entrar sin cifrar y sin pasar por Caddy (ni por `ufw`: los puertos que abre
+  Docker no pasan por él), y quien entre por ahí podrá inventarse su IP para
+  saltarse los límites de intentos. Solo tiene sentido si es NeverRed quien
+  habla TLS (`NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`), y entonces **sin**
+  `NEVERRED_TRUST_PROXY`.
 - Variables: `HOST` (por defecto `0.0.0.0` en Docker), `PORT`, `NEVERRED_DB`.
 - La imagen usa `python:3.12-slim`, usuario no-root y un healthcheck contra
   `/api/health` que respeta el `PORT` y el TLS configurados.

@@ -45,6 +45,11 @@ NEVERRED_USER_MAX_BYTES=5242880  # 5 MB por libro (por defecto con VERIFY_EMAIL)
 `/claves` y `/copias` son volúmenes aparte de `/data`, que hay que añadir al
 `compose.yaml` del servidor.
 
+- Publica el contenedor solo en `127.0.0.1:8000`, como hace `compose.yaml`. Con
+  `NEVERRED_TRUST_PROXY=1`, quien llegue al puerto sin pasar por Caddy puede
+  inventarse su IP y saltarse los límites; y los puertos que abre Docker no pasan
+  por `ufw`. Compruébalo desde otro equipo: `curl http://<dominio>:8000` no debe
+  responder.
 - Sin `NEVERRED_SMTP_HOST` o `NEVERRED_APP_URL`, el servidor **no arranca** con
   `NEVERRED_VERIFY_EMAIL=1` ni con `NEVERRED_INACTIVE_DAYS`.
 - `secret.key` cifra las claves de Alpha Vantage. Guárdala aparte de las
