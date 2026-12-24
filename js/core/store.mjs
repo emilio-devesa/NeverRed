@@ -38,6 +38,12 @@ export function createStore({ baseAccounts, newId }) {
   const pendingKey = () => STORAGE_KEY + ':pending:' + (currentUser ? currentUser.id : 'local');
   const owner = newId();
   let copySize = 0; // longitud de la última copia que escribió esta pestaña
+  // Sin «Recuérdame», la copia solo dura lo que tardan en subirse los cambios (S-61).
+  const forgets = () => !!currentUser && currentUser.remember === false;
+  function dropCopy() {
+    copySize = 0;
+    try { localStorage.removeItem(userKey()); } catch {}
+  }
 
   // La 2.9.1 podía dejar una copia sin dueño al caducar la sesión (S-18).
   try {
@@ -59,6 +65,7 @@ export function createStore({ baseAccounts, newId }) {
   function hasOfflinePending() { try { return localStorage.getItem(offlineKey()) === '1'; } catch { return false; } }
   function clearOfflinePending() {
     try { localStorage.removeItem(offlineKey()); localStorage.removeItem(pendingKey()); } catch {}
+    if (forgets()) dropCopy();
   }
   /** Quita la marca solo si la puso esta pestaña: la de otra sigue protegida. */
   function clearOwnPending() {
@@ -83,20 +90,32 @@ export function createStore({ baseAccounts, newId }) {
   /**
    * Guarda la copia local. Sin usuario no escribe nada: no habría de quién.
    * Si no cabe se elimina la anterior: una copia atrasada sería peor que ninguna,
-   * porque al volver a entrar pasaría por la buena (D-66).
+   * porque al volver a entrar pasaría por la buena (D-66). `synced`: es lo que ya
+   * tiene el servidor, así que solo se guarda si se pidió recordar (S-61).
    */
-  function persist() {
+  function persist({ synced = false } = {}) {
     if (!currentUser) return false;
+    if (synced && forgets()) { dropCopy(); return true; }
     try {
       const copy = JSON.stringify(state);
       localStorage.setItem(userKey(), copy);
       copySize = copy.length;
       return true;
     } catch {
-      copySize = 0;
-      try { localStorage.removeItem(userKey()); } catch {}
+      dropCopy();
       return false;
     }
+  }
+  /** La sesión ha caducado: fuera las copias que ya están en el servidor (S-61).
+   *  Las que tienen cambios sin subir esperan a que su usuario vuelva a entrar. */
+  function dropSyncedCopies() {
+    try {
+      const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+      for (const key of keys) {
+        const id = key.startsWith(STORAGE_KEY + ':') ? key.slice(STORAGE_KEY.length + 1) : '';
+        if (/^\d+$/.test(id) && localStorage.getItem(STORAGE_KEY + ':offline:' + id) !== '1') localStorage.removeItem(key);
+      }
+    } catch {}
   }
   /** true la primera vez que la copia de este usuario no cabe en el navegador. */
   function firstMisfit() {
@@ -126,5 +145,6 @@ export function createStore({ baseAccounts, newId }) {
     canResume,
     firstMisfit,
     persist,
+    dropSyncedCopies,
   };
 }

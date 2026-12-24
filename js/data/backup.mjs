@@ -196,7 +196,7 @@ export function createBackup(ctx) {
     if (res.kind === 'conflict') { await tell(CONFLICT_HELP()); return; }
     ctx.state = next;
     if (res.kind === 'ok') {
-      ctx.store.persist();
+      ctx.store.persist({ synced: true });
       ctx.sync.markSynced();
       ctx.renderAll();
       await tell(t('Datos importados correctamente.'));

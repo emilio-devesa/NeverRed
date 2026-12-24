@@ -105,7 +105,9 @@ python3 backend/server.py
 Abre entonces **http://127.0.0.1:8000** y entra: lo primero es el inicio
 de sesión (con casilla **Recuérdame** y lista de usuarios de ese
 navegador: avatar, nombre y correo enmascarado; un clic y solo pide la
-contraseña, al estilo macOS).
+contraseña, al estilo macOS). En un equipo compartido, desmárcala: el navegador no
+guarda tu nombre ni tu correo, y tampoco una copia de tu libro salvo los cambios
+que aún no han llegado al servidor.
 Opciones del servidor: `python3 backend/server.py --port 8001 --host 127.0.0.1`.
 El servidor escucha en localhost por defecto; para exponerlo en red, ponlo
 detrás de Caddy/TLS (ver [Despliegue](#despliegue)) en lugar de abrirlo en claro.
@@ -181,7 +183,8 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
 - **Sesiones**: listado propio y rotación (`GET /api/sessions`,
   `POST /api/sessions/rotate`). Caducan a los `NEVERRED_SESSION_DAYS` días
   (30 por defecto) o, antes, tras `NEVERRED_SESSION_IDLE_DAYS` días sin uso
-  (7 por defecto).
+  (7 por defecto). Sin **Recuérdame** duran como mucho un día y se cierran con
+  el navegador.
 - **Autoapagado** (modo `.app`): `NEVERRED_QUIT_WHEN_IDLE=1` apaga el
   servidor `NEVERRED_IDLE_TIMEOUT` segundos (20) después de cerrar la última
   pestaña. Una pestaña oculta sigue contando como abierta, aunque el navegador
@@ -464,7 +467,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/reset-confirm` | `{token, new}` completa la recuperación |
 | POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión; se borra a las 4 h. `503` si hay demasiadas a la vez |
 | DELETE | `/api/account` | Elimina el usuario y todos sus datos |
-| GET | `/api/me` | Usuario de la sesión actual + `last_export` (última copia) |
+| GET | `/api/me` | Usuario de la sesión actual + `last_export` (última copia). `user.remember` es `false` si se entró sin «Recuérdame» (también en las respuestas que abren sesión) |
 | PUT | `/api/me` | `{name}` cambia el nombre de la cuenta; `{lang}` (2.15.0), el idioma de la app y de los correos (`es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` o `ru`; 400 con otro) |
 | POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
 | GET | `/api/sessions` | Sesiones propias (sin exponer tokens) |

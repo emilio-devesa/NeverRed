@@ -339,6 +339,34 @@ test('sesión caducada: se conserva la copia y la sesión siguiente no hereda na
   assert.ok(![...disk.keys()].some(k => k.endsWith(':local')), 'S-18: copia sin dueño');
 });
 
+test('S-61: sin «Recuérdame», la copia dura lo que tardan en subirse los cambios', async () => {
+  for (const remember of [false, true]) {
+    disk.clear();
+    server = makeServer();
+    const tab = makeTab(server);
+    const { store, sync } = tab;
+    store.currentUser = { id: 7, name: 'Prueba', remember };
+    const copy = () => names(store.cachedState() || {});
+    store.persist({ synced: true }); // lo que acaba de llegar del servidor
+    assert.equal(!!store.cachedState(), remember);
+    server.mode = 'down';
+    tab.edit('a');
+    await until(() => /reintentando/.test(badge()), 'corte de red');
+    assert.deepEqual(copy(), ['a'], 'lo que no está en el servidor no se puede perder');
+    assert.ok(store.canResume('v0', null), 'al recargar se sube solo');
+    server.mode = 'ok'; server.delay = 30;
+    handlers.online();
+    await until(() => server.active === 1, 'envío');
+    tab.edit('b'); // con el anterior en camino
+    await until(() => server.version === 1, 'primer guardado');
+    assert.deepEqual(copy(), ['a', 'b'], 'falta por subir la segunda edición');
+    await until(() => !sync.hasUnsaved(), 'todo guardado');
+    assert.deepEqual(copy(), remember ? ['a', 'b'] : []);
+    assert.ok(!store.hasOfflinePending());
+    sync.reset();
+  }
+});
+
 test('S-18: la copia sin dueño de la 2.9.1 se elimina al arrancar', () => {
   disk.set('neverred_v1:local', '{"entries":[1]}');
   makeTab(server);

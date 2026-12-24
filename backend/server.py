@@ -703,7 +703,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         now = int(time.time())
         con = db()
         row = con.execute(
-            "SELECT u.*, s.last_seen AS session_last_seen "
+            "SELECT u.*, s.last_seen AS session_last_seen,"
+            " s.expires_at - s.created_at AS session_seconds "
             "FROM sessions s JOIN users u ON u.id = s.user_id "
             "WHERE s.token_hash = ? AND s.expires_at > ? AND s.last_seen > ?",
             (token_hash(token), now, now - SESSION_IDLE_DAYS * 86400),

@@ -27,6 +27,7 @@ _tmp.close()
 os.environ["NEVERRED_DB"] = _tmp.name
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import config  # noqa: E402
 import server  # noqa: E402
 import auditlog  # noqa: E402
 import mail  # noqa: E402
@@ -1041,6 +1042,21 @@ class ServerCase(unittest.TestCase):
                         {"email": "rm@t.local", "password": "secreta123"})
         self.assertEqual(st, 200)
         self.assertIn("Max-Age=2592000", h.get("Set-Cookie", ""))  # 30 días
+
+    def test_el_navegador_sabe_si_se_recuerda(self):
+        """S-61: sin saberlo, se quedaba siempre con el nombre, el correo y el libro."""
+        mkuser(self.port, "recuerda")
+        body = {"email": "recuerda@t.local", "password": "secreta123"}
+        for extra, expected in (({}, True), ({"remember": True}, True), ({"remember": False}, False)):
+            _, _, data = call(self.port, "/api/login", "POST", dict(body, **extra))
+            _, _, me = call(self.port, "/api/me", token=data["token"])  # también al recargar
+            self.assertEqual((data["user"]["remember"], me["user"]["remember"]), (expected,) * 2, extra)
+        _, _, demo = call(self.port, "/api/demo", "POST")
+        self.assertIs(demo["user"]["remember"], False)
+        with unittest.mock.patch.object(config, "SESSION_DAYS", 1):  # sesiones de un día como mucho
+            _, _, data = call(self.port, "/api/login", "POST", body)
+            _, _, me = call(self.port, "/api/me", token=data["token"])
+            self.assertEqual((data["user"]["remember"], me["user"]["remember"]), (False, False))
 
     def test_ping_y_poda(self):
         # El mapa de pestañas solo se usa con autoapagado; el test lo activa.

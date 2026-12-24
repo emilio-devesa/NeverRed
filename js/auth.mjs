@@ -83,7 +83,8 @@ export function createAuth(ctx) {
     if (isDemoUser(user)) return; // la demo es temporal: no se recuerda
     try {
       const list = knownUsers().filter(u => u.email !== user.email);
-      list.unshift({ id: user.id, name: user.name, email: user.email });
+      // Sin «Recuérdame» no se guarda, y si ya estaba se quita (S-61).
+      if (ctx.currentUser.remember !== false) list.unshift({ id: user.id, name: user.name, email: user.email });
       localStorage.setItem(KNOWN_KEY, JSON.stringify(list.slice(0, 8)));
     } catch {}
   }
@@ -464,7 +465,7 @@ export function createAuth(ctx) {
       await ctx.sync.syncToServer();
       if (!ctx.currentUser) return 'unauthorized';
     }
-    ctx.store.persist();
+    ctx.store.persist({ synced: !ctx.store.hasOfflinePending() });
     return 'ok';
   }
 
@@ -674,6 +675,7 @@ export function createAuth(ctx) {
       endSessionKeepOverlay();
       return;
     }
+    if (me.status === 401) ctx.store.dropSyncedCopies();
     await ensureFreshShell(h || {});
     if (resetToken) {
       // El token ya está en memoria: sácalo de la URL para que no quede en el

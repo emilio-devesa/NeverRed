@@ -316,6 +316,38 @@ test('D-117: con una versión nueva se entra con la copia guardada; sin service 
   }
 });
 
+test('S-61: sin «Recuérdame» no quedan el nombre ni el correo en el navegador', async () => {
+  disk.clear();
+  const { ctx, auth } = setup();
+  const known = () => JSON.parse(disk.get(KNOWN_KEY) || '[]').map(u => u.email);
+  const enter = remember => { ctx.currentUser = { id: 7, name: 'Ana', email: 'ana@t.local', remember }; auth.rememberKnown(ctx.currentUser); };
+  enter(false);
+  assert.deepEqual(known(), []);
+  enter(true);
+  assert.deepEqual(known(), ['ana@t.local']);
+  enter(undefined); // un servidor anterior a la 2.17 no lo dice
+  assert.deepEqual(known(), ['ana@t.local']);
+  enter(false); // desmarcarla también olvida lo que ya se recordaba
+  assert.deepEqual(known(), []);
+});
+
+test('S-61: al caducar la sesión se borran las copias ya subidas, y solo esas', async () => {
+  const copies = {
+    'neverred_v1:7': '{"entries":[1]}', 'neverred_v1:nofit:7': '1',
+    'neverred_v1:8': '{"entries":[2]}', 'neverred_v1:offline:8': '1', 'neverred_v1:pending:8': '{}',
+    neverred_v1: '{"accounts":[],"entries":[3]}', neverred_lang: 'gl', 'neverred_v1x:9': 'de otra aplicación',
+  };
+  for (const [status, gone] of [[401, ['neverred_v1:7']], [503, []], [429, []]]) {
+    disk.clear();
+    for (const [k, v] of Object.entries(copies)) disk.set(k, v);
+    const { auth } = setup();
+    server({}, { '/api/me': () => [status, {}] });
+    await auth.boot();
+    assert.deepEqual(Object.keys(copies).filter(k => !disk.has(k)), gone, `estado ${status}`);
+  }
+  disk.clear();
+});
+
 test('S-49: condiciones pendientes se aceptan antes de entrar', async () => {
   const { $, ctx, auth } = setup();
   let entered = 0;

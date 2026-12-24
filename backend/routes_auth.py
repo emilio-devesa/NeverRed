@@ -136,6 +136,15 @@ def send_verification(con, user, now):
 
 
 class AuthRoutes:
+    def _open_session(self, code, row, remember=True):
+        """Abre la sesión y responde con ella. Sin «Recuérdame» dura como mucho un
+        día y la cookie se va al cerrar el navegador, que tampoco guarda quién
+        entró ni su libro (S-61)."""
+        days = config.SESSION_DAYS if remember else 1
+        token = self._new_session(row["id"], days)
+        self._set_session_cookie(token, days if remember else 0)
+        self._send_json(code, {"token": token, "user": dict(public_user(row), remember=days > 1)})
+
     def _api_register(self):
         if not config.REGISTRATION_ENABLED:
             return self._send_json(403, {"error": "El registro está cerrado en este servidor."})
@@ -178,10 +187,7 @@ class AuthRoutes:
         user = con.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         con.close()
         audit("register", user_id, email)
-        remember = body.get("remember", True) is not False
-        token = self._new_session(user_id, config.SESSION_DAYS if remember else 1)
-        self._set_session_cookie(token, config.SESSION_DAYS if remember else 0)
-        self._send_json(201, {"token": token, "user": public_user(user)})
+        self._open_session(201, user, body.get("remember", True) is not False)
 
     def _account_fields(self, body):
         """(nombre, contraseña cifrada, condiciones, fecha, idioma) de una cuenta
@@ -252,9 +258,7 @@ class AuthRoutes:
         if not used or row is None:
             return self._send_json(400, invalid)
         audit("email_verified", row["id"])
-        token = self._new_session(row["id"], config.SESSION_DAYS)
-        self._set_session_cookie(token, config.SESSION_DAYS)
-        self._send_json(200, {"token": token, "user": public_user(row)})
+        self._open_session(200, row)
 
     def _api_login(self):
         if self._ip_limited("entrar"):
@@ -304,10 +308,7 @@ class AuthRoutes:
         audit("login", user["id"])
         self._ip_refund("entrar")
         ratelimit.rate_refund(ratelimit.account_key(email))
-        remember = body.get("remember", True) is not False
-        token = self._new_session(user["id"], config.SESSION_DAYS if remember else 1)
-        self._set_session_cookie(token, config.SESSION_DAYS if remember else 0)
-        self._send_json(200, {"token": token, "user": public_user(user)})
+        self._open_session(200, user, body.get("remember", True) is not False)
 
     def _api_password(self):
         user = self._auth_user()
@@ -377,8 +378,9 @@ class AuthRoutes:
         row = con.execute("SELECT last_export FROM user_flags WHERE user_id = ?",
                           (user["id"],)).fetchone()
         con.close()
-        self._send_json(200, {"user": public_user(user),
-                              "last_export": row["last_export"] if row else 0})
+        self._send_json(200, {
+            "user": dict(public_user(user), remember=user["session_seconds"] > 86400),
+            "last_export": row["last_export"] if row else 0})
 
     def _api_rename(self):
         """Cambia el nombre de la cuenta (N-9) o su idioma (2.15.0). El correo
@@ -543,6 +545,4 @@ class AuthRoutes:
             con.close()
         audit("demo", user_id)
         # Sesión de navegador: se cierra con él, y la cuenta caduca igualmente.
-        token = self._new_session(user_id, 1)
-        self._set_session_cookie(token, 0)
-        self._send_json(200, {"token": token, "user": public_user(user)})
+        self._open_session(200, user, remember=False)
