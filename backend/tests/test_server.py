@@ -989,6 +989,37 @@ class ServerCase(unittest.TestCase):
             self.assertGreaterEqual(server.prune_tabs(), 1)
             self.assertEqual(server.prune_tabs(now=time.time() + 3600), 0)
 
+    def test_pestana_callada_no_es_pestana_cerrada(self):
+        """D-113: en segundo plano el navegador frena los latidos a uno por
+        minuto o menos; antes el servidor se apagaba a los 20 s de silencio."""
+        with unittest.mock.patch.object(server, "QUIT_WHEN_IDLE", True), \
+                unittest.mock.patch.object(server, "_start_ts", 0):
+            def ping(tab=None, **extra):
+                if tab is None:  # otra carga, y es la única abierta
+                    with server._tabs_lock:
+                        server._tabs.clear()
+                st, _, _ = call(self.port, "/api/ping", "POST", dict(extra, tab=tab or "x"))
+                self.assertEqual(st, 200)
+                return time.time()
+
+            now = ping(hidden=True)
+            self.assertFalse(server.idle_due(now + 1800, now + 1795), "oculta media hora")
+            now = ping()
+            self.assertFalse(server.idle_due(now + 90, now + 85), "bloqueada por un diálogo del navegador")
+            self.assertTrue(server.idle_due(now + 180, now + 175), "el navegador se ha cerrado sin avisar")
+            ping(hidden=True, closing=True)
+            ping("abc", hidden=True)
+            ping("abc", hidden=True, closing=True)
+            now = ping("abc", hidden=True)  # se cruzó con la despedida
+            self.assertFalse(server.idle_due(now + 10, now + 5), "puede ser una recarga")
+            self.assertTrue(server.idle_due(now + 30, now + 25), "cerrada")
+            now = ping()
+            # El equipo ha estado suspendido ocho horas: la pestaña sigue ahí.
+            self.assertFalse(server.idle_due(now + 8 * 3600, now + 5), "suspensión")
+            self.assertFalse(server.idle_due(now + 8 * 3600 + 5, now + 8 * 3600))
+            now = ping(hidden=True)
+            self.assertTrue(server.idle_due(now + 3660, now + 3655), "sin noticias en una hora")
+
     def test_ping_sin_autopagado_no_acumula(self):
         # Sin autoapagado (Docker), los latidos no deben ocupar memoria.
         with unittest.mock.patch.object(server, "QUIT_WHEN_IDLE", False):

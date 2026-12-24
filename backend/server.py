@@ -58,12 +58,20 @@ SESSION_TOUCH_SECONDS = 300
 SESSION_CLEANUP_SECONDS = 300
 
 
-# Latidos de pestaña para el autoapagado (lo activa el lanzador de macOS con
-# NEVERRED_QUIT_WHEN_IDLE=1): cada pestaña late cada 10 s; sin latidos durante
-# IDLE_TIMEOUT segundos y tras 60 s de arranque, el servidor se apaga solo.
+# Latidos de pestaña para el autoapagado (lo activan los lanzadores de
+# escritorio con NEVERRED_QUIT_WHEN_IDLE=1): cada pestaña late cada 10 s y avisa
+# al cerrarse. IDLE_TIMEOUT segundos después de cerrar la última, y tras 60 s de
+# arranque, el servidor se apaga solo.
 QUIT_WHEN_IDLE = os.environ.get("NEVERRED_QUIT_WHEN_IDLE") == "1"
 IDLE_TIMEOUT = int(os.environ.get("NEVERRED_IDLE_TIMEOUT", "20"))
-_tabs = {}
+# Una pestaña callada no es una pestaña cerrada (D-113). El navegador frena los
+# temporizadores de las ocultas: Chrome a uno por minuto y Safari hasta a 20 s
+# por cada página oculta que tenga. Estos plazos son para la que desaparece sin
+# despedirse, por ejemplo si el navegador falla.
+VISIBLE_TIMEOUT = max(120, IDLE_TIMEOUT)
+HIDDEN_TIMEOUT = max(3600, IDLE_TIMEOUT)
+IDLE_CHECK_SECONDS = 5
+_tabs = {}  # página -> (instante en que deja de contar, ¿se ha despedido?)
 _tabs_lock = threading.Lock()
 _had_tabs = False
 _start_ts = int(time.time())
@@ -130,8 +138,10 @@ def cleanup_sessions(con, now):
 MAX_TABS = int(os.environ.get("NEVERRED_MAX_TABS", "64"))
 
 
-def tab_seen(tab):
-    """Registra el latido de una pestaña (id único por sessionStorage).
+def tab_seen(tab, hidden=False, closing=False):
+    """Registra el latido de una página abierta, que dice si está oculta o
+    cerrándose. Cada carga tiene su identificador: después de despedirse, un
+    latido suyo que llegue tarde no cuenta (D-113).
 
     Solo se guarda si el autoapagado por inactividad está activo: sin él nadie
     lee el mapa y almacenar cada latido sería memoria sin uso (y sin cota, ya
@@ -144,34 +154,52 @@ def tab_seen(tab):
         return
     now = time.time()
     with _tabs_lock:
+        if _tabs.get(tab, (0, False))[1]:
+            return
         if tab not in _tabs and len(_tabs) >= MAX_TABS:
-            for t in [t for t, ts in _tabs.items() if now - ts > IDLE_TIMEOUT]:
+            for t in [t for t, (end, _) in _tabs.items() if now > end]:
                 del _tabs[t]
             if len(_tabs) >= MAX_TABS:
                 return  # tope duro: se ignora el latido, no se expulsa a nadie
-        _tabs[tab] = now
+        wait = (IDLE_TIMEOUT if closing else
+                HIDDEN_TIMEOUT if hidden else VISIBLE_TIMEOUT)
+        _tabs[tab] = (now + wait, closing)
         _had_tabs = True
 
 
 def prune_tabs(now=None):
-    """Elimina pestañas sin latido reciente. Devuelve cuántas quedan vivas."""
+    """Elimina las pestañas que ya no cuentan. Devuelve cuántas quedan vivas."""
     now = now if now is not None else time.time()
     with _tabs_lock:
-        for t in [t for t, ts in _tabs.items() if now - ts > IDLE_TIMEOUT]:
+        for t in [t for t, (end, _) in _tabs.items() if now > end]:
             del _tabs[t]
         return len(_tabs)
 
 
+def idle_due(now, last):
+    """¿Hubo pestañas y ya no queda ninguna? `last` es la comprobación anterior."""
+    if now - last > 12 * IDLE_CHECK_SECONDS:
+        # El equipo ha estado suspendido: nadie ha podido latir y al despertar
+        # las pestañas siguen ahí (D-113).
+        with _tabs_lock:
+            for t, (end, closed) in _tabs.items():
+                _tabs[t] = (end + now - last, closed)
+    return _had_tabs and now - _start_ts > 60 and prune_tabs(now) == 0
+
+
 def idle_sweep(server):
-    """Hilo vigilante: apaga el servidor si hubo pestañas y ya no queda ninguna."""
+    """Hilo vigilante: apaga el servidor al quedarse sin pestañas."""
+    last = time.time()
     while True:
-        time.sleep(5)
+        time.sleep(IDLE_CHECK_SECONDS)
         if not QUIT_WHEN_IDLE:
             return
-        if _had_tabs and time.time() - _start_ts > 60 and prune_tabs() == 0:
+        now = time.time()
+        if idle_due(now, last):
             print("[neverred] Sin pestañas: apagando.")
             server.shutdown()
             return
+        last = now
 
 
 
@@ -594,7 +622,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         tab = str(body.get("tab") or "")[:64]
         if not tab:
             return self._send_json(400, {"error": "Falta el identificador de pestaña."})
-        tab_seen(tab)
+        tab_seen(tab, hidden=body.get("hidden") is True,
+                 closing=body.get("closing") is True)
         self._send_json(200, {"ok": True})
 
 

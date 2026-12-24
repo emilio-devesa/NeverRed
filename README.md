@@ -181,7 +181,11 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   (30 por defecto) o, antes, tras `NEVERRED_SESSION_IDLE_DAYS` días sin uso
   (7 por defecto).
 - **Autoapagado** (modo `.app`): `NEVERRED_QUIT_WHEN_IDLE=1` apaga el
-  servidor al cerrar la última pestaña (`NEVERRED_IDLE_TIMEOUT`, 20 s).
+  servidor `NEVERRED_IDLE_TIMEOUT` segundos (20) después de cerrar la última
+  pestaña. Una pestaña oculta sigue contando como abierta, aunque el navegador
+  frene sus latidos. Si una página deja de dar señales sin despedirse (el
+  navegador ha fallado o la ha congelado), el servidor se apaga a los 2 minutos,
+  o a la hora si estaba oculta.
 - **Auditoría**: `audit_log` registra accesos, cambios de clave, resets y borrados.
 - **Rate-limit**: máx. 10 intentos por IP cada 10 min (`NEVERRED_RATE_MAX/WINDOW`)
   y 50 por cuenta, vengan de donde vengan. Entrar, registrarse, confirmar el
@@ -461,7 +465,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/market/order` | `{order}` guarda tu orden personalizado de tickers (lista de tus símbolos) |
 | DELETE | `/api/market/tickers?symbol=X` | Quita un ticker (la serie en caché se conserva) |
 | GET | `/api/market/history?symbol=X` | Serie diaria de cierre (~100 sesiones; sin ajustar, la ajustada es premium) + mín/máx/variación + dividendos/splits (`&refresh=1` fuerza descarga) |
-| POST | `/api/ping` | `{tab}` latido de pestaña para el autoapagado (sin auth) |
+| POST | `/api/ping` | `{tab, hidden, closing}` latido de pestaña para el autoapagado (sin auth). `hidden` y `closing` son opcionales: `true` si está oculta o se está cerrando |
 | GET | `/api/health` | Salud del servicio → `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}` (usado por Docker; `terms` es la versión de las condiciones que exige el registro, o `0`). `disk` es `"low"` con menos de 500 MB libres junto a la BD; en el servicio público (`NEVERRED_VERIFY_EMAIL=1`) responde entonces `503` con `ok: false` |
 | POST | `/api/telemetry` | Telemetría opt-in (solo conteos; 403 sin consentimiento) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |

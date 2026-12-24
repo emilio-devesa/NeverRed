@@ -31,7 +31,8 @@ packaging/windows/
   `127.0.0.1:8000` (puerto configurado). Con `HOST=127.0.0.1` no salta el
   firewall de Windows en la primera ejecución.
 - **Autoapagado:** paridad con macOS: `NEVERRED_QUIT_WHEN_IDLE=1` + latidos
-  (`/api/ping`); 20 s tras cerrar la última pestaña se apaga todo.
+  (`/api/ping`); 20 s tras cerrar la última pestaña se apaga todo. Una pestaña
+  oculta sigue contando como abierta.
 - **Vigía padre-hijo:** sin `trap` de señales (no existen en Windows), el
   hijo `--serve` vigila al launcher y muere con él (`process_alive` vía
   `OpenProcess`/`os.kill(pid, 0)`).

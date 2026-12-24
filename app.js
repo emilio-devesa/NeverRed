@@ -203,20 +203,28 @@ if ('serviceWorker' in navigator) {
 requestPersistence();
 
 // Latido de pestaña: el servidor apaga todo al cerrar la última (modo .app).
-// Cada pestaña tiene id propio (sessionStorage); las demás pestañas del
-// navegador no laten y no se ven afectadas.
-let tabId = null;
-try { tabId = sessionStorage.getItem('neverred_tab'); } catch { tabId = null; }
-if (!tabId) { tabId = uid(); try { sessionStorage.setItem('neverred_tab', tabId); } catch {} }
+// Cada carga de la página tiene su identificador. Oculta, el navegador frena los
+// latidos: se lo dice al servidor para que espere más, y se despide al cerrarse
+// (D-113).
+let tabId = uid();
+let closing = false;
 function pingTab() {
   try {
     fetch(ctx.api('/api/ping'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tab: tabId }),
+      body: JSON.stringify({ tab: tabId, hidden: document.hidden, closing }),
       keepalive: true,
     }).catch(() => {});
   } catch {}
 }
 pingTab();
 setInterval(pingTab, 10000);
+document.addEventListener('visibilitychange', pingTab);
+window.addEventListener('pagehide', () => { closing = true; pingTab(); });
+window.addEventListener('pageshow', ev => {
+  if (!ev.persisted) return; // vuelta con «Atrás»: el identificador anterior ya se despidió
+  tabId = uid();
+  closing = false;
+  pingTab();
+});
