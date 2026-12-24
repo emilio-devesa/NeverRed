@@ -969,5 +969,7 @@
 "El servidor no tiene ninguna contabilidad: se descartará la copia de este navegador y empezarás con un libro vacío. Si no la borraste tú, cancela y elige «Mantener los míos».": "サーバーに帳簿がありません。このブラウザーのコピーは破棄され、空の帳簿から始まります。自分で削除した覚えがない場合は、キャンセルして「自分のものを残す」を選んでください。",
 "Empezar de cero": "最初から始める",
 "No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "サーバーにあるデータのコピーを先に保存できなかったため、何も上書きしていません。変更はこのブラウザーに残っています。もう一度お試しください。",
-"Antes de resolver un conflicto": "競合の解決前"
+"Antes de resolver un conflicto": "競合の解決前",
+"La demo no puede enviar los datos a mano.": "デモではデータを手動で送信できません。",
+"Se acaban de enviar. Espera un minuto.": "送信したばかりです。1分お待ちください。"
 }

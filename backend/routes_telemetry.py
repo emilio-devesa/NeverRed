@@ -4,13 +4,12 @@ La clase se mezcla en el `Handler` de server.py, que aporta la sesión, la
 respuesta JSON, la auditoría y los límites de intentos.
 """
 import json
-import os
 import time
 
-from money import parse_json
+from demo import is_demo_email
+from ratelimit import rate_limited
 from schema import CONSENT_NOTICE, db
 from telemetry import (
-    SINK_LOCAL,
     TELEMETRY_DAYS,
     TELEMETRY_SINK,
     TELEMETRY_TOKEN,
@@ -20,8 +19,14 @@ from telemetry import (
     forward_once,
     forward_state,
     identity_status,
-    relay_ingest,
 )
+
+
+# Topes de S-54: cualquier cuenta con el consentimiento dado, también una demo,
+# podía llenar la tabla a 100 eventos por petición y forzar envíos sin parar.
+EVENTS_PER_DAY = 2000     # por cuenta; un día de mucho uso son unos cientos
+BATCHES_PER_IP = 600      # por ventana de 10 min; cada pestaña manda uno cada 30 s
+FORWARD_NOW_EVERY = 60    # segundos entre envíos a mano, para toda la instalación
 
 
 class TelemetryRoutes:
@@ -31,6 +36,8 @@ class TelemetryRoutes:
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
+        if self._ip_limited("uso", BATCHES_PER_IP):
+            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         con = db()
         row = con.execute("SELECT enabled FROM telemetry_consent WHERE user_id = ?",
                           (user["id"],)).fetchone()
@@ -45,6 +52,9 @@ class TelemetryRoutes:
         if err:
             con.close()
             return self._send_json(400, {"error": err})
+        if rate_limited("eventos:%d" % user["id"], EVENTS_PER_DAY, 86400, len(events)):
+            con.close()
+            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         now = int(time.time())
         events = enrich_events(con, user, events, now)
         con.executemany(
@@ -118,41 +128,14 @@ class TelemetryRoutes:
                               "enroll": ident if not TELEMETRY_TOKEN else "legacy",
                               "enrolled": ident == "approved" or bool(TELEMETRY_TOKEN)})
 
-    def _api_ingest_relay(self, endpoint="ingest"):
-        # Las betas sin tailnet envían aquí (URL pública); se reenvía tal cual
-        # al sink local, que revalida bearer/firma + allowlist. Destino fijo a
-        # localhost: sin SSRF posible. Con rate-limit anti-spam.
-        if self._ip_limited("telemetria"):
-            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
-        if not 0 < self._length <= 1_000_000:
-            return self._send_json(400, {"error": "Cuerpo inválido."})
-        raw = self._read_body() or b""
-        try:
-            parse_json(raw.decode("utf-8"))
-        except Exception:
-            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        code, resp = relay_ingest(
-            raw, self.headers.get("Authorization") or "",
-            os.environ.get("NEVERRED_SINK_LOCAL", "").rstrip("/") or SINK_LOCAL,
-            endpoint)
-        if code == 502:
-            return self._send_json(502, {"error": "Receptor no disponible; se reintentará."})
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(resp)))
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self._cors_headers()
-        self.end_headers()
-        self.wfile.write(resp)
-
-    def _api_enroll_relay(self):
-        # Enrolamiento hacia el sink local (mismo canal que la ingesta).
-        return self._api_ingest_relay("enroll")
-
     def _api_forward_now(self):
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
+        if is_demo_email(user["email"]):
+            return self._send_json(403, {"error": "La demo no puede enviar los datos a mano."})
+        if rate_limited("envio", 1, FORWARD_NOW_EVERY):
+            return self._send_json(429, {"error": "Se acaban de enviar. Espera un minuto."})
         try:
             status = forward_once(force=True)
         except Exception:

@@ -1194,6 +1194,40 @@ class ServerCase(unittest.TestCase):
         self.assertEqual((n, m), (0, 0))
 
 
+    def test_telemetria_con_tope_por_cuenta_y_por_ip(self):
+        """S-54: cualquier cuenta podía llenar la tabla a 100 eventos por petición."""
+        import ratelimit
+        import routes_telemetry as rt
+        toks = [mkuser(self.port, "tope%d" % i) for i in range(2)]
+        for tok in toks:
+            call(self.port, "/api/telemetry-consent", "PUT", {"enabled": True}, token=tok)
+            self.addCleanup(call, self.port, "/api/account", "DELETE", {"current": "secreta123"}, tok)
+        send = {"events": [{"event": "vista_diario"}] * 100}
+        self.addCleanup(ratelimit._rate.clear)
+        with unittest.mock.patch.object(rt, "EVENTS_PER_DAY", 250):
+            got = [call(self.port, "/api/telemetry", "POST", send, token=toks[0])[0] for _ in range(4)]
+            self.assertEqual(got, [200, 200, 429, 429])
+            self.assertEqual(call(self.port, "/api/telemetry", "POST", send, token=toks[1])[0], 200,
+                             "el tope de una cuenta no afecta a otra")
+        ratelimit._rate.clear()
+        with unittest.mock.patch.object(rt, "BATCHES_PER_IP", 2):
+            got = [call(self.port, "/api/telemetry", "POST", send, token=tok)[0] for tok in toks * 2]
+        self.assertEqual(got, [200, 200, 429, 429])
+
+    def test_envio_a_mano_con_pausa_y_sin_la_demo(self):
+        """S-54: cualquiera, también una demo, forzaba envíos al receptor sin parar."""
+        import ratelimit
+        import routes_telemetry as rt
+        ratelimit._rate.clear()
+        self.addCleanup(ratelimit._rate.clear)
+        toks = [mkuser(self.port, "envio%d" % i) for i in range(2)]
+        demo = call(self.port, "/api/demo", "POST")[2]["token"]
+        forced = []
+        with unittest.mock.patch.object(rt, "forward_once", lambda force: forced.append(force) or {"sent": True}):
+            self.assertEqual(call(self.port, "/api/telemetry-forward", "POST", token=demo)[0], 403)
+            got = [call(self.port, "/api/telemetry-forward", "POST", token=tok)[0] for tok in toks]
+        self.assertEqual((got, forced), ([200, 429], [True]))
+
     def test_telemetria_213_hitos_y_eventos_del_servidor(self):
         import telemetry
         tok = mkuser(self.port, "t213")
@@ -1207,9 +1241,13 @@ class ServerCase(unittest.TestCase):
             self.assertEqual(st, 400, name)
         batch = {"events": [{"event": "app_opened"}, {"event": "hito_primer_asiento"},
                             {"event": "pwa_instalada"}, {"event": "pwa_instalada"}]}
-        for _ in range(2):  # dos aperturas el mismo día
-            st, _, _ = call(self.port, "/api/telemetry", "POST", batch, token=tok)
-            self.assertEqual(st, 200)
+        reads = []
+        real = telemetry.book_event
+        with unittest.mock.patch.object(telemetry, "book_event", lambda d: reads.append(1) or real(d)):
+            for _ in range(2):  # dos aperturas el mismo día
+                st, _, _ = call(self.port, "/api/telemetry", "POST", batch, token=tok)
+                self.assertEqual(st, 200)
+        self.assertEqual(len(reads), 1, "el libro se lee una vez al día (D-114)")
         con = server.db()
         uid = con.execute("SELECT id FROM users WHERE email = 't213@t.local'").fetchone()[0]
         got = dict(con.execute("SELECT event, COUNT(*) FROM telemetry_events WHERE user_id = ?"

@@ -654,8 +654,6 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         ("POST", "/api/sessions/rotate"): "_api_sessions_rotate",
         ("POST", "/api/ping"): "_api_ping",
         ("POST", "/api/telemetry"): "_api_telemetry",
-        ("POST", "/api/telemetry-ingest"): "_api_ingest_relay",
-        ("POST", "/api/telemetry-enroll"): "_api_enroll_relay",
         ("POST", "/api/telemetry-forward"): "_api_forward_now",
         ("POST", "/api/demo"): "_api_demo",
         ("POST", "/api/data/snapshots"): "_api_snapshot_create",
@@ -744,9 +742,9 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         return self._dispatch("DELETE")
 
     def end_headers(self):  # noqa: N802 - firma de la stdlib
-        # Privacidad, en un solo punto para TODA respuesta (API, estáticos,
-        # OPTIONS y relays): la app es local y no debe fugarse nada por
-        # referer; los permisos del navegador se cierran explícitamente.
+        # Privacidad, en un solo punto para TODA respuesta (API, estáticos y
+        # OPTIONS): la app es local y no debe fugarse nada por referer; los
+        # permisos del navegador se cierran explícitamente.
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Permissions-Policy",
                          "camera=(), microphone=(), geolocation=()")

@@ -969,5 +969,7 @@
 "El servidor no tiene ninguna contabilidad: se descartará la copia de este navegador y empezarás con un libro vacío. Si no la borraste tú, cancela y elige «Mantener los míos».": "Auf dem Server gibt es keine Buchhaltung: Die Kopie in diesem Browser wird verworfen und du beginnst mit einem leeren Buch. Wenn du sie nicht selbst gelöscht hast, brich ab und wähle „Meine behalten“.",
 "Empezar de cero": "Von vorn beginnen",
 "No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "Vorher konnte keine Kopie der Daten auf dem Server gespeichert werden, deshalb wurde nichts überschrieben. Deine Änderungen sind weiterhin in diesem Browser: Versuche es erneut.",
-"Antes de resolver un conflicto": "Vor dem Lösen eines Konflikts"
+"Antes de resolver un conflicto": "Vor dem Lösen eines Konflikts",
+"La demo no puede enviar los datos a mano.": "Die Demo kann die Daten nicht von Hand senden.",
+"Se acaban de enviar. Espera un minuto.": "Sie wurden gerade gesendet. Warte eine Minute."
 }

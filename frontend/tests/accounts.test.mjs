@@ -156,6 +156,35 @@ test('D-106: un importe que el navegador no puede leer se señala y no se descar
 /** Nombres sin nada en común con los españoles, como en japonés. */
 const foreign = () => BASE_ACCOUNTS.map(a => ({ ...a, id: 'c' + a.code, name: 'N' + a.code, archived: false }));
 
+/** Formulario del asiento con las líneas dadas; el fake-dom no interpreta el HTML. */
+function fillEntry($, desc, ...lines) {
+  const rows = lines.map(([id, debit, credit]) => {
+    const select = { value: id, innerHTML: '', setAttribute() {} };
+    const cells = [debit, credit].map(value => ({ value: String(value || ''), validity: { badInput: false }, setAttribute() {} }));
+    return { select, querySelector: () => select, querySelectorAll: () => cells };
+  });
+  $('entryLines').querySelectorAll = sel => (sel === 'tr' ? rows : []);
+  $('entryDesc').value = desc;
+  return rows.map(r => r.select);
+}
+
+test('D-125: corregir un asiento no cuenta como crear otro', async () => {
+  for (const [isDemo, extra] of [[false, 'hito_primer_asiento'], [true, 'demo_asiento_creado']]) {
+    const { $, ctx } = open({ entries: [spend('e1', '2026-12-02', 700)], seq: 2 });
+    ctx.isDemo = isDemo;
+    await press($, 'diarioList', { edit: 'e1' });
+    fillEntry($, 'Alquiler corregido', ['casa', 710, 0], ['banco', 0, 710]);
+    $('btnSaveEntry').click();
+    assert.deepEqual([ctx.state.entries.length, ctx.state.entries[0].desc, ctx.saves], [1, 'Alquiler corregido', 1]);
+    assert.deepEqual(ctx.tracked, []);
+    $('btnNewEntry').click();
+    fillEntry($, 'Compra', ['comida', 5, 0], ['banco', 0, 5]);
+    $('btnSaveEntry').click();
+    assert.equal(ctx.state.entries.length, 2);
+    assert.deepEqual(ctx.tracked.map(([name]) => name), ['asiento_creado', extra]);
+  }
+});
+
 test('U-31: los accesos rápidos aciertan con la cuenta en cualquier idioma', () => {
   const { $, ctx, created } = open({ accounts: foreign() });
   const proposal = id => { $(id).click(); return created.slice(-2).map(tr => /value="(\w+)" selected/.exec(tr.innerHTML)[1]); };

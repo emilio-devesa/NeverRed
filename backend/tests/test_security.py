@@ -141,7 +141,6 @@ class IntentosTest(Base):
             "/api/reset-request": {"email": "nadie@t.local"},
             "/api/reset-confirm": {"token": "x", "new": "nueva-clave-1"},
             "/api/demo": {},
-            "/api/telemetry-ingest": [],
         }
         for spent, body in actions.items():
             with self.subTest(spent):

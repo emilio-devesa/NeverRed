@@ -413,7 +413,7 @@ backend/auth.py           — contraseñas y usuarios públicos
 backend/validation.py     — validación y reparación de los datos contables
 backend/market.py         — proxy Alpha Vantage y caché por símbolo
 backend/static.py         — lista blanca, ETag/gzip y estáticos
-backend/telemetry.py      — store, forward y relay de telemetría
+backend/telemetry.py      — store y forward de telemetría
 backend/backup.py         — copias de la BD con retención
 backend/money.py          — importes exactos (céntimos) y formato de datos
 backend/integrity.py      — diagnóstico compartido (duplicados, descuadres…)

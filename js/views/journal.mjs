@@ -376,11 +376,12 @@ export function createJournalView(ctx) {
       const isNew = !editingEntryId;
       ctx.save(); ctx.closeModal(entryModal);
       jumpToMonth(NR.monthKey(date)); ctx.renderAll();
+      if (!isNew) return; // corregir un asiento no es crear otro (D-125)
       ctx.track('asiento_creado', { n_lineas: lines.length });
       // La demo sigue contando en asiento_creado (como hasta 2.12.0); esto
       // permite restarla. El servidor guarda solo el primer hito de cada cuenta.
       if (ctx.isDemo) ctx.track('demo_asiento_creado');
-      else if (isNew) ctx.track('hito_primer_asiento');
+      else ctx.track('hito_primer_asiento');
     });
 
     ctx.dialogs.guardModal(entryModal, () => formText() !== openedForm);
