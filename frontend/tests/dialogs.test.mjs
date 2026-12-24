@@ -1,6 +1,7 @@
 // Diálogos simultáneos, Escape y acciones que fallan (D-69, D-70 y U-12).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { installDom, makeCtx, account, line } from './fake-dom.mjs';
 
 const { createDialogs } = await import('../../js/ui/dialogs.mjs');
@@ -135,6 +136,26 @@ test('D-70: Mercado no da por hecho lo que el servidor rechaza', async () => {
     assert.match(ctx.alerts[0].message, expected);
     assert.equal($('marketKeySet').hidden, false, 'dice que ya no hay clave');
   }
+});
+
+test('U-29: al terminar la sesión no queda nada abierto y lo que no se contestó es un «no»', async () => {
+  const { $, dialogs } = open();
+  dialogs.openModal($('entryModal'));
+  const answers = [dialogs.showConfirm('¿Eliminar?'), dialogs.showPrompt('Contraseña'), dialogs.showAlert('Aviso')];
+  dialogs.closeAll();
+  assert.deepEqual(await Promise.all(answers), [false, null, undefined]);
+  for (const id of ['entryModal', 'msgModal', 'confirmModal', 'promptModal']) assert.equal($(id).hidden, true, id);
+  dialogs.showAlert('Tu sesión ha caducado');
+  assert.equal($('msgModal').hidden, false, 'el aviso siguiente se queda esperando');
+});
+
+test('U-29: sobre el acceso se ven sus diálogos y no los que enseñan datos', () => {
+  const css = readFileSync(new URL('../../styles.css', import.meta.url), 'utf8');
+  const layer = sel => Number(new RegExp(`(?:^|[,}\\s])${sel}(?:\\s*,[^{}]*)?\\s*\\{[^}]*z-index:\\s*(\\d+)`, 'm').exec(css)[1]);
+  const access = layer('\\.auth-overlay');
+  for (const id of ['resetModal', 'msgModal', 'confirmModal', 'promptModal']) assert.ok(layer('#' + id) > access, id);
+  assert.ok(layer('\\.modal-backdrop') < access);
+  assert.ok(layer('\\.update-notice') > layer('#msgModal'), 'el aviso de versión queda tapado');
 });
 
 // U-27: Safari salta botones con Tab, así que la trampa de foco no puede

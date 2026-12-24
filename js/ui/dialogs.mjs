@@ -94,6 +94,19 @@ export function createDialogs() {
     if (waiting.length) start(waiting.shift());
   }
 
+  /** Fin de la sesión: no queda nada abierto detrás ni delante del acceso, y una
+   *  pregunta sin contestar cuenta como «no» (U-29). */
+  function closeAll() {
+    const unanswered = current ? [current, ...waiting.splice(0)] : [];
+    current = null;
+    for (const m of document.querySelectorAll('.modal-backdrop')) {
+      m.hidden = true;
+      modalReturnFocus.delete(m);
+    }
+    syncInert();
+    for (const { modal, resolve } of unanswered) resolve(modal === confirmModal ? false : (modal === promptModal ? null : undefined));
+  }
+
   function showAlert(message, title = t('Aviso')) {
     return ask(msgModal, () => {
       document.getElementById('msgTitle').textContent = title;
@@ -188,7 +201,7 @@ export function createDialogs() {
 
   return {
     authOverlay, msgModal, confirmModal, promptModal,
-    openModal, closeModal, setBackgroundInert, registerModal, guardModal,
+    openModal, closeModal, closeAll, setBackgroundInert, registerModal, guardModal,
     showAlert, showConfirm, showPrompt, closeDialog,
   };
 }

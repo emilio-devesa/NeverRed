@@ -225,10 +225,17 @@ export function createAuth(ctx) {
     document.getElementById(signup ? 'regName' : 'regEmail').focus();
   }
 
+  /** Ninguna contraseña se queda escrita en la página: tras cerrar la sesión, un
+   *  clic en «Entrar» volvía a abrir la cuenta (S-67). */
+  function forgetPasswords() {
+    for (const el of document.querySelectorAll('input[type="password"]')) el.value = '';
+  }
+
   function startSession(user) {
     // La cookie HttpOnly manda; el token nunca se guarda en JS. Se limpia el
     // resto de `neverred_session` que pudieran dejar versiones anteriores.
     ctx.currentUser = user;
+    forgetPasswords();
     rememberKnown(user);
     try { localStorage.removeItem('neverred_session'); } catch {}
     ctx.views.journal.clearFilters();
@@ -320,6 +327,8 @@ export function createAuth(ctx) {
   }
 
   function endSession(preserveLocal) {
+    ctx.dialogs.closeAll();
+    forgetPasswords();
     // En un cierre explícito no queda rastro local. Ante una sesión caducada
     // (401) con cambios sin sincronizar se conserva la copia para recuperarla
     // tras volver a entrar; solo se descarta si no hay nada pendiente.
@@ -499,7 +508,9 @@ export function createAuth(ctx) {
     ctx.sync.conflict = null;
     ctx.sync.refreshBadge();
     let loadMs = null; // desde que empezó la carga hasta el primer pintado
+    const user = ctx.currentUser;
     ctx.telemetry.loadConsent().then(() => {
+      if (ctx.currentUser !== user) return; // ya se ha salido: nada se abre sobre el acceso
       ctx.track('app_opened');
       // Idioma de la interfaz (2.15.0): el servidor guarda uno al día por cuenta.
       ctx.track('idioma_' + currentLang());
@@ -792,6 +803,7 @@ export function createAuth(ctx) {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) { setFieldError(err, t(data.error) || t('No se pudo completar.')); return; }
         ctx.closeModal(resetModal);
+        forgetPasswords();
         resetToken = null;
         try { history.replaceState(null, '', location.pathname); } catch {}
         setAuthTab('login');

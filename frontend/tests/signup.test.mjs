@@ -264,3 +264,23 @@ test('S-49: condiciones pendientes se aceptan antes de entrar', async () => {
   assert.equal($('termsBox').hidden, true);
   assert.equal(entered, 2);
 });
+
+test('S-67: ninguna contraseña se queda escrita al entrar ni al cerrar la sesión', async () => {
+  const { $, ctx, auth } = setup();
+  const nothing = () => {};
+  const view = new Proxy({}, { get: () => nothing });
+  Object.assign(ctx, { views: new Proxy({}, { get: () => view }), sync: { reset: nothing }, telemetry: { reset: nothing },
+    history: { reset: nothing }, csv: { reset: nothing },
+    store: { userKey: () => 'k', hasOfflinePending: () => false, clearOfflinePending: nothing, freshState: () => ({}) } });
+  ctx.dialogs.closeAll = nothing;
+  server({});
+  const fields = ['loginPassword', 'quickPassword', 'regPassword', 'resetNew'].map($);
+  document.querySelectorAll = sel => (sel === 'input[type="password"]' ? fields : []);
+  const typed = () => fields.map(f => f.value).join('');
+  for (const step of [() => auth.startSession({ id: 1, name: 'Ana', email: 'ana@t.local' }), () => auth.endSession()]) {
+    for (const f of fields) f.value = 'secreta123';
+    step();
+    assert.equal(typed(), '');
+  }
+  await settle();
+});
