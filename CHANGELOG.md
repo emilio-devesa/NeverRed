@@ -1,5 +1,40 @@
 # NeverRed — Historial de cambios
 
+## v2.16.0 — Registro y servidor más seguros
+No cambia la contabilidad, el formato de los datos, la base de datos ni la
+telemetría. En la app de escritorio solo se nota en la actualización de Linux.
+
+- **Registro del servicio público** (`NEVERRED_VERIFY_EMAIL=1`): son dos pasos.
+  Primero solo se pide el correo; el enlace que llega abre el formulario con el
+  nombre, la contraseña y las condiciones, y ahí se crea la cuenta. Antes,
+  cualquiera podía registrarse con el correo de otra persona y su contraseña
+  valía en cuanto esa persona confirmaba la cuenta. El correo de confirmación
+  sale en el idioma de la pantalla, no siempre en español. Las cuentas sin
+  confirmar de la 2.15 siguen valiendo: al abrir el enlace se elige otra
+  contraseña.
+- **API:** con confirmación del correo, `POST /api/register` solo usa `email` y
+  `lang`, y `POST /api/verify` con `{token}` a secas ya no abre sesión: responde
+  `{pending: true, email}`. Para crear la cuenta hay que enviar además `name`,
+  `password` y `terms`. Sin confirmación (escritorio y servidores propios) no
+  cambia nada.
+- **Servidor detrás de un proxy:** el cuerpo de una petición rechazada o con la
+  longitud ambigua ya no puede pasar por otra petición de la misma conexión. Lo
+  que no se entiende de una sola manera (`Transfer-Encoding`, `Content-Length`
+  repetido o no numérico, cabeceras mal formadas) se rechaza y cierra la
+  conexión.
+- **Memoria:** pedir un mismo fichero estático con rutas distintas (`//`, `./`)
+  llenaba la memoria sin iniciar sesión. Ahora responden `404`.
+- **Límites por IP:** entrar, registrarse, confirmar el correo, recuperar la
+  contraseña y abrir la demo llevan cada uno su cuenta, así que agotar una no
+  bloquea las demás. El tope de 5 cuentas nuevas al día se cambia con
+  `NEVERRED_REGISTER_PER_IP_DAY`.
+- **Actualización en Linux:** antes de instalar se comprueba que el paquete
+  lleva dentro la versión anunciada, como ya se hacía en macOS y Windows. Una
+  versión antigua con su firma auténtica ya no puede pasar por nueva.
+- **Documentación:** detrás de Caddy, el puerto de Docker se publica solo en
+  `127.0.0.1`. El README aconsejaba abrirlo a toda la red. Si tu servidor sigue
+  aquel consejo, cámbialo.
+
 ## v2.15.1 — Inicio reordenado
 No cambia la contabilidad, el formato de los datos, la API ni la telemetría.
 
