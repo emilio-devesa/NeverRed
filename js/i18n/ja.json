@@ -971,5 +971,7 @@
 "No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "サーバーにあるデータのコピーを先に保存できなかったため、何も上書きしていません。変更はこのブラウザーに残っています。もう一度お試しください。",
 "Antes de resolver un conflicto": "競合の解決前",
 "La demo no puede enviar los datos a mano.": "デモではデータを手動で送信できません。",
-"Se acaban de enviar. Espera un minuto.": "送信したばかりです。1分お待ちください。"
+"Se acaban de enviar. Espera un minuto.": "送信したばかりです。1分お待ちください。",
+"Demasiadas peticiones a la vez desde tu red. Inténtalo de nuevo en unos segundos.": "お使いのネットワークからの同時リクエストが多すぎます。数秒後にもう一度お試しください。",
+"Esta copia de NeverRed solo se puede abrir desde este equipo.": "この NeverRed はこのコンピューターからのみ開けます。"
 }

@@ -29,7 +29,8 @@ def _validate_lines(lines, ids):
     for l in lines:
         if not isinstance(l, dict):
             return 0, 0, "Línea de asiento inválida."
-        if l.get("accountId") not in ids:
+        # Una lista o un objeto no se pueden buscar en `ids`: era un 500 (D-99).
+        if not isinstance(l.get("accountId"), str) or l["accountId"] not in ids:
             return 0, 0, "Línea con cuenta desconocida."
         try:
             db = cents_of(l.get("debit", 0))

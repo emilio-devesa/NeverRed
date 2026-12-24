@@ -1051,5 +1051,7 @@
 "No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "Не удалось сначала сохранить копию данных с сервера, поэтому ничего не перезаписано. Ваши изменения остались в этом браузере: попробуйте ещё раз.",
 "Antes de resolver un conflicto": "Перед разрешением конфликта",
 "La demo no puede enviar los datos a mano.": "В демо нельзя отправить данные вручную.",
-"Se acaban de enviar. Espera un minuto.": "Данные только что отправлены. Подождите минуту."
+"Se acaban de enviar. Espera un minuto.": "Данные только что отправлены. Подождите минуту.",
+"Demasiadas peticiones a la vez desde tu red. Inténtalo de nuevo en unos segundos.": "Слишком много одновременных запросов из вашей сети. Повторите через несколько секунд.",
+"Esta copia de NeverRed solo se puede abrir desde este equipo.": "Эту копию NeverRed можно открыть только на этом компьютере."
 }

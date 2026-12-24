@@ -126,7 +126,9 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
 - La BD se crea sola en `backend/neverred.db` (tablas `users`, `sessions`, `user_data`).
 - Las contraseñas **nunca** se guardan en texto plano: hash PBKDF2-HMAC-SHA256 con sal aleatoria.
 - Las sesiones usan token aleatorio con caducidad de 30 días, servido en
-  **cookie `HttpOnly` + `SameSite=Lax`** (`Secure` con TLS). En la BD solo se
+  **cookie `HttpOnly` + `SameSite=Lax`** (con HTTPS, `Secure` y con el nombre
+  `__Host-nr_session`, que ningún otro subdominio puede poner; sin él,
+  `nr_session`). En la BD solo se
   guarda el **hash SHA-256** del token; el valor en claro vive en la cookie.
   El token nunca se expone al JavaScript del frontal.
 - **Recuperar contraseña**: enlace de un solo uso (1 h) por correo con SMTP
@@ -204,7 +206,10 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   llena se olvida la IP más antigua en vez de bloquear a todos.
 - **CORS restringido** al mismo origen, y las escrituras que lanza otra web se
   rechazan con `403`. Los programas que no son un navegador no se ven afectados.
-- **Conexiones**: 256 simultáneas como máximo; las siguientes reciben `503`.
+  La app de escritorio solo atiende a `127.0.0.1`, `localhost` y `::1`: así, una
+  web que apunte su dominio a tu equipo recibe `421` en vez de tus datos.
+- **Conexiones**: 256 simultáneas como máximo, y 128 de un mismo cliente (una IP,
+  o una red IPv6 /64); las siguientes reciben `503`.
   Las contraseñas se comprueban como mucho de una en una por núcleo (PBKDF2
   ocupa un núcleo entero); quien espera más de 5 s recibe `503` y los
   guardados no pasan por ese tope. Cifras medidas en `docs/ops/produccion.md`.

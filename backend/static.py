@@ -138,7 +138,9 @@ class StaticMixin:
                 self.send_header("Content-Security-Policy",
                                  "default-src 'self'; script-src 'self'; style-src 'self'; "
                                  "img-src 'self' data:; object-src 'none'; "
-                                 "base-uri 'self'; frame-ancestors 'self'")
+                                 "base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
+                # Otra web que abra la app no conserva una referencia a su ventana (S-60).
+                self.send_header("Cross-Origin-Opener-Policy", "same-origin")
             if self.close_connection:
                 self.send_header("Connection", "close")
 

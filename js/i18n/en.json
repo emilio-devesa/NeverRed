@@ -971,5 +971,7 @@
 "No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "A copy of what is on the server could not be saved first, so nothing has been overwritten. Your changes are still in this browser: try again.",
 "Antes de resolver un conflicto": "Before resolving a conflict",
 "La demo no puede enviar los datos a mano.": "The demo can't send the data manually.",
-"Se acaban de enviar. Espera un minuto.": "They have just been sent. Wait a minute."
+"Se acaban de enviar. Espera un minuto.": "They have just been sent. Wait a minute.",
+"Demasiadas peticiones a la vez desde tu red. Inténtalo de nuevo en unos segundos.": "Too many requests at once from your network. Try again in a few seconds.",
+"Esta copia de NeverRed solo se puede abrir desde este equipo.": "This copy of NeverRed can only be opened from this computer."
 }

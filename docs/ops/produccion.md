@@ -149,7 +149,10 @@ núcleos con Python 3.9:
   peticiones recibían `500 database is locked`. Desde 2.14.0 es de 30 s
   (`DB_BUSY_SECONDS` en `backend/schema.py`): ningún error, y la petición más
   lenta tarda unos 11 s. El frontal espera hasta 60 s cada guardado.
-- Además, como mucho 256 conexiones a la vez; las siguientes reciben `503`.
+- Además, como mucho 256 conexiones a la vez, y 128 peticiones a la vez de una
+  misma IP; las siguientes reciben `503`. Las cabeceras de una petición tienen
+  20 s para llegar y el cuerpo, 1 KB/s como mínimo. El `Caddyfile` del
+  repositorio pone sus propios plazos delante.
 - **Repetir la medición en el servidor de destino** antes de abrir y anotar
   aquí las cifras:
 

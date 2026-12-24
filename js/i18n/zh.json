@@ -971,5 +971,7 @@
 "No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "未能先保存服务器上数据的副本，因此没有覆盖任何内容。你的更改仍在此浏览器中：请重试。",
 "Antes de resolver un conflicto": "解决冲突前",
 "La demo no puede enviar los datos a mano.": "演示账户不能手动发送数据。",
-"Se acaban de enviar. Espera un minuto.": "刚刚已发送。请等一分钟。"
+"Se acaban de enviar. Espera un minuto.": "刚刚已发送。请等一分钟。",
+"Demasiadas peticiones a la vez desde tu red. Inténtalo de nuevo en unos segundos.": "来自你的网络的同时请求过多。请几秒后重试。",
+"Esta copia de NeverRed solo se puede abrir desde este equipo.": "这份 NeverRed 只能从本机打开。"
 }

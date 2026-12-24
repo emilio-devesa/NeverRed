@@ -971,5 +971,7 @@
 "No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "Non se puido gardar antes unha copia do que hai no servidor, así que non se sobrescribiu nada. Os teus cambios seguen neste navegador: téntao de novo.",
 "Antes de resolver un conflicto": "Antes de resolver un conflito",
 "La demo no puede enviar los datos a mano.": "A demo non pode enviar os datos a man.",
-"Se acaban de enviar. Espera un minuto.": "Acaban de enviarse. Agarda un minuto."
+"Se acaban de enviar. Espera un minuto.": "Acaban de enviarse. Agarda un minuto.",
+"Demasiadas peticiones a la vez desde tu red. Inténtalo de nuevo en unos segundos.": "Demasiadas peticións á vez desde a túa rede. Inténtao de novo nuns segundos.",
+"Esta copia de NeverRed solo se puede abrir desde este equipo.": "Esta copia de NeverRed só se pode abrir desde este equipo."
 }
