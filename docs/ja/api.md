@@ -42,13 +42,13 @@ description: HTTP エンドポイント、セッションによる認証、マ�
 
 | メソッド | パス | 説明 |
 |---|---|---|
-| POST | `/api/register` | `{name, email, password}`（2.15.0 から任意の `lang` も）→ `201 {token, user}`（既に存在すれば 409）。`NEVERRED_VERIFY_EMAIL=1` では常に `202 {pending: true}` でセッションなし：リンクはメールで届きます。`/api/health` のバージョンを持つ `terms` も必要です（ない場合は `code: "terms"` 付きの 400） |
-| POST | `/api/verify` | 確認リンクの `{token}` → `200 {token, user}` でセッションを開始 |
+| POST | `/api/register` | `{name, email, password}`（2.15.0 から任意の `lang` も）→ `201 {token, user}`（既に存在すれば 409）。`NEVERRED_VERIFY_EMAIL=1` では `{email, lang}` だけが使われ、応答は常に `202 {pending: true}` でセッションなし：リンクはメールで届きます |
+| POST | `/api/verify` | 確認リンクの `{token}` → `200 {pending: true, email}`。何も変更しません。`{token, name, password, terms}`（任意の `lang` も）を送ると、そのデータでアカウントを作成 → `200 {token, user}` でセッションを開始。`terms` は `/api/health` のバージョンです。リンクが無効なら `code: "link"`、利用条件がなければ `code: "terms"` 付きの 400 |
 | POST | `/api/terms` | `{version}` で現行の利用条件に同意。`user.terms_required` にそのバージョンが入っているときに求められます（現行でなくなっていれば 409） |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}`（失敗時は 401、制限時は 429。メールが未確認なら `code: "unverified"` 付きの 403 で、リンクを再送します） |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}`（失敗時は 401、制限時は 429。2.16.0 より前の未確認アカウントなら `code: "unverified"` 付きの 403 で、リンクを再送します） |
 | POST | `/api/logout` | 現在のセッションを終了 |
 | POST | `/api/password` | `{current, new}` でパスワードを変更し、ほかのセッションを終了 |
-| POST | `/api/reset-request` | `{email}` に再設定リンク（1 時間）を送信 |
+| POST | `/api/reset-request` | `{email}` に再設定リンク（1 時間）を送信。未確認のアカウントには作成用のリンクを送信 |
 | POST | `/api/reset-confirm` | `{token, new}` で再設定を完了 |
 | POST | `/api/demo` | 登録なしで自分専用の一時的なデモ（`user.demo: true`）を作成し、セッションを開始。4 時間後に削除されます。同時に多すぎる場合は `503` |
 | DELETE | `/api/account` | ユーザーとそのすべてのデータを削除（内部のイベントログにも痕跡を残しません） |

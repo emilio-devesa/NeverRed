@@ -42,13 +42,13 @@ Sesión en cookie `HttpOnly`; para scripts tamén se acepta `Authorization: Bear
 
 | Método | Ruta | Descrición |
 |---|---|---|
-| POST | `/api/register` | `{name, email, password}` (e, desde a 2.15.0, `lang` opcional) → `201 {token, user}` (409 se existe). Con `NEVERRED_VERIFY_EMAIL=1`, sempre `202 {pending: true}` e sen sesión: a ligazón chega por correo; tamén esixe `terms` coa versión de `/api/health` (400 con `code: "terms"` se falta) |
-| POST | `/api/verify` | `{token}` da ligazón de confirmación → `200 {token, user}` e abre sesión |
+| POST | `/api/register` | `{name, email, password}` (e, desde a 2.15.0, `lang` opcional) → `201 {token, user}` (409 se existe). Con `NEVERRED_VERIFY_EMAIL=1` só contan `{email, lang}` e a resposta é sempre `202 {pending: true}`, sen sesión: a ligazón chega por correo |
+| POST | `/api/verify` | `{token}` da ligazón de confirmación → `200 {pending: true, email}`, sen cambiar nada. Con `{token, name, password, terms}` (e `lang` opcional) crea a conta con eses datos → `200 {token, user}` e abre sesión. `terms` é a versión de `/api/health`. 400 con `code: "link"` se a ligazón non vale e con `code: "terms"` se faltan as condicións |
 | POST | `/api/terms` | `{version}` acepta as condicións vixentes; pídense cando `user.terms_required` trae a súa versión (409 se xa non é a vixente) |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 se falla, 429 con límite; 403 con `code: "unverified"` se o correo aínda non está confirmado, e reenvíase a ligazón) |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 se falla, 429 con límite; 403 con `code: "unverified"` nunha conta sen confirmar anterior á 2.16.0, e reenvíase a ligazón) |
 | POST | `/api/logout` | Pecha a sesión actual |
 | POST | `/api/password` | `{current, new}` cambia o contrasinal e pecha as demais sesións |
-| POST | `/api/reset-request` | `{email}` envía unha ligazón de recuperación (1 h) |
+| POST | `/api/reset-request` | `{email}` envía unha ligazón de recuperación (1 h); a unha conta sen confirmar, a ligazón para creala |
 | POST | `/api/reset-confirm` | `{token, new}` completa a recuperación |
 | POST | `/api/demo` | Crea unha demo propia e temporal (`user.demo: true`) e abre sesión, sen rexistro; bórrase ás 4 h. `503` se hai demasiadas á vez |
 | DELETE | `/api/account` | Borra o usuario e todos os seus datos (tamén sen rastro no rexistro interno de eventos) |

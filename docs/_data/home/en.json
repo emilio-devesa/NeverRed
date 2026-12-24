@@ -1,5 +1,5 @@
 {
- "badge": "v2.15.1 · released and signed",
+ "badge": "v2.16.0 · released and signed",
  "h1a": "Double-entry personal accounting.",
  "h1b": "Never in the red.",
  "lead": "Every euro has two sides: where it comes from and where it goes. If <strong>debit = credit</strong>, you will never be in the red without knowing it. Simple to start, rigorous to keep up.",
@@ -158,9 +158,9 @@
  "n_title": "Latest versions.",
  "n_lead": "A quick look at what has changed. The full history is in the CHANGELOG.",
  "news": [
+  "Safer sign-up and server: on a public service, you first confirm your email and then choose your password. On Linux, the update checks that the package is the announced version. Your data does not change.",
   "A reordered home view: shortcuts at the top, backup and budget alerts below them, and the latest entries with their debit and credit and an Edit button. Your data does not change.",
-  "Ten languages: the app, the legal texts and the emails in Spanish, Galician, English, Portuguese, German, French, Italian, Japanese, Chinese and Russian. Your account remembers the language, and numbers and dates follow it. Your data does not change.",
-  "New charts: where your money goes, savings rate, from income to savings, a daily spending calendar and the balance trend in the Ledger, each with its table. Changes from the previous month on Home and an accessibility review on mobile. No changes to your data."
+  "Ten languages: the app, the legal texts and the emails in Spanish, Galician, English, Portuguese, German, French, Italian, Japanese, Chinese and Russian. Your account remembers the language, and numbers and dates follow it. Your data does not change."
  ],
  "see_release": "See the release →",
  "all_title": "Everything new",

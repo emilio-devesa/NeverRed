@@ -1,5 +1,5 @@
 {
- "badge": "v2.15.1 · publicada e asinada",
+ "badge": "v2.16.0 · publicada e asinada",
  "h1a": "Contabilidade persoal por partida dobre.",
  "h1b": "Nunca en vermello.",
  "lead": "Cada euro ten dúas caras: de onde vén e a onde vai. Se <strong>debe = haber</strong>, nunca estarás en vermello sen sabelo. Sinxela para comezar, rigorosa para manter.",
@@ -158,9 +158,9 @@
  "n_title": "Últimas versións.",
  "n_lead": "Un repaso rápido ao que cambiou. O historial completo está no CHANGELOG.",
  "news": [
+  "Rexistro e servidor máis seguros: nun servizo público, primeiro confirmas o teu correo e despois elixes o contrasinal. En Linux, a actualización comproba que o paquete é a versión anunciada. Os teus datos non cambian.",
   "Inicio reordenado: os atallos arriba, os avisos de copia e de orzamentos debaixo, e os últimos asentos co seu debe e o seu haber e un botón Editar. Os teus datos non cambian.",
-  "Dez idiomas: a aplicación, os textos legais e os correos en español, galego, inglés, portugués, alemán, francés, italiano, xaponés, chinés e ruso. A conta lembra o idioma; números e datas seguen. Os teus datos non cambian.",
-  "Gráficos novos: en que se vai o diñeiro, taxa de aforro, do ingreso ao aforro, calendario do gasto diario e evolución do saldo no Maior, coa súa táboa ao lado. Cambios fronte ao mes anterior en Inicio e repaso de accesibilidade no móbil. Sen cambios nos teus datos."
+  "Dez idiomas: a aplicación, os textos legais e os correos en español, galego, inglés, portugués, alemán, francés, italiano, xaponés, chinés e ruso. A conta lembra o idioma; números e datas seguen. Os teus datos non cambian."
  ],
  "see_release": "Ver a release →",
  "all_title": "Todas as novidades",

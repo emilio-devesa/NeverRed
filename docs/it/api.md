@@ -42,13 +42,13 @@ Sessione in un cookie `HttpOnly`; per gli script si accetta anche `Authorization
 
 | Metodo | Percorso | Descrizione |
 |---|---|---|
-| POST | `/api/register` | `{name, email, password}` (e, dalla 2.15.0, `lang` facoltativo) → `201 {token, user}` (409 se esiste). Con `NEVERRED_VERIFY_EMAIL=1`, sempre `202 {pending: true}` e senza sessione: il link arriva per email; richiede anche `terms` con la versione di `/api/health` (400 con `code: "terms"` se manca) |
-| POST | `/api/verify` | `{token}` del link di conferma → `200 {token, user}` e apre una sessione |
+| POST | `/api/register` | `{name, email, password}` (e, dalla 2.15.0, `lang` facoltativo) → `201 {token, user}` (409 se esiste). Con `NEVERRED_VERIFY_EMAIL=1` contano solo `{email, lang}` e la risposta è sempre `202 {pending: true}`, senza sessione: il link arriva per email |
+| POST | `/api/verify` | `{token}` del link di conferma → `200 {pending: true, email}`, senza cambiare nulla. Con `{token, name, password, terms}` (e `lang` facoltativo) crea l’account con quei dati → `200 {token, user}` e apre una sessione. `terms` è la versione di `/api/health`. 400 con `code: "link"` se il link non è valido e con `code: "terms"` se mancano le condizioni |
 | POST | `/api/terms` | `{version}` accetta le condizioni in vigore; vengono richieste quando `user.terms_required` porta la loro versione (409 se non è più in vigore) |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 se fallisce, 429 con il limite; 403 con `code: "unverified"` se l’email non è ancora confermata, e il link viene reinviato) |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 se fallisce, 429 con il limite; 403 con `code: "unverified"` per un account non confermato precedente alla 2.16.0, e il link viene reinviato) |
 | POST | `/api/logout` | Chiude la sessione corrente |
 | POST | `/api/password` | `{current, new}` cambia la password e chiude le altre sessioni |
-| POST | `/api/reset-request` | `{email}` invia un link di recupero (1 h) |
+| POST | `/api/reset-request` | `{email}` invia un link di recupero (1 h); a un account non confermato, il link per crearlo |
 | POST | `/api/reset-confirm` | `{token, new}` completa il recupero |
 | POST | `/api/demo` | Crea una demo propria e temporanea (`user.demo: true`) e apre una sessione, senza registrazione; viene cancellata dopo 4 h. `503` se ce ne sono troppe contemporaneamente |
 | DELETE | `/api/account` | Elimina l’utente e tutti i suoi dati (anche senza traccia nel registro interno degli eventi) |

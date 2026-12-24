@@ -1,5 +1,5 @@
 {
- "badge": "v2.15.1 · publicada e assinada",
+ "badge": "v2.16.0 · publicada e assinada",
  "h1a": "Contabilidade pessoal por partidas dobradas.",
  "h1b": "Nunca no vermelho.",
  "lead": "Cada euro tem duas faces: de onde vem e para onde vai. Se <strong>débito = crédito</strong>, nunca estarás no vermelho sem saberes. Simples para começar, rigorosa para manter.",
@@ -158,9 +158,9 @@
  "n_title": "Últimas versões.",
  "n_lead": "Um resumo rápido do que mudou. O histórico completo está no CHANGELOG.",
  "news": [
-  "Início reorganizado: os atalhos em cima, os avisos de cópia e de orçamentos por baixo, e os últimos lançamentos com o seu débito e crédito e um botão Editar. Os seus dados não mudam.",
-  "Dez idiomas: a aplicação, os textos legais e os e-mails em espanhol, galego, inglês, português, alemão, francês, italiano, japonês, chinês e russo. A conta lembra o idioma; números e datas seguem-no. Os seus dados não mudam.",
-  "Gráficos novos: para onde vai o dinheiro, taxa de poupança, do rendimento à poupança, calendário da despesa diária e evolução do saldo no Razão, cada um com a sua tabela. Variações face ao mês anterior no Início e revisão de acessibilidade no telemóvel. Sem alterações nos teus dados."
+  "Registo e servidor mais seguros: num serviço público, primeiro confirmas o teu email e depois escolhes a palavra-passe. No Linux, a atualização verifica se o pacote é a versão anunciada. Os teus dados não mudam.",
+  "Início reorganizado: os atalhos em cima, os avisos de cópia e de orçamentos por baixo, e os últimos lançamentos com o seu débito e crédito e um botão Editar. Os teus dados não mudam.",
+  "Dez idiomas: a aplicação, os textos legais e os emails em espanhol, galego, inglês, português, alemão, francês, italiano, japonês, chinês e russo. A conta lembra o idioma; números e datas seguem-no. Os teus dados não mudam."
  ],
  "see_release": "Ver a release →",
  "all_title": "Todas as novidades",

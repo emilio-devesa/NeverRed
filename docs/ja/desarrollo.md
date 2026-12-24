@@ -53,7 +53,7 @@ description: NeverRed のコード構成、テスト、リリースの手順。
   - `server.py` — HTTP サーバー（Handler、ルート表、セッション）と起動
   - `routes_auth.py`、`routes_data.py`、`routes_market.py`、`routes_telemetry.py` — アカウント、データ、マーケット、テレメトリーのルート
   - `ratelimit.py`、`auditlog.py`、`mail.py`、`mail_i18n.py` — 試行回数の制限、監査ログ、各ユーザーの言語でのアカウントメール
-  - `config.py` — パス、ディレクトリ、そして **唯一のバージョン**（現在 `2.15.1`）
+  - `config.py` — パス、ディレクトリ、そして **唯一のバージョン**（現在 `2.16.0`）
   - `schema.py` — SQLite 接続（WAL、外部キー）、スキーマ、マイグレーション
   - `auth.py` — パスワード（PBKDF2）とユーザー
   - `validation.py` — 帳簿データの検証と修復（フロントエンドと同じ規則）

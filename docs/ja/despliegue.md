@@ -32,9 +32,9 @@ description: Docker、Python を使う VPS、環境変数、バックアップ�
 
 ## Docker {#docker}
 
-イメージはタグごとに Release ワークフローがビルドして公開します（`ghcr.io/emilio-devesa/neverred:2.15.1`、`:2.15` と `:latest` も）。付属の `compose.yaml` も使えます：`docker compose up -d --build`。データベースはボリュームに保持されます。
+イメージはタグごとに Release ワークフローがビルドして公開します（`ghcr.io/emilio-devesa/neverred:2.16.0`、`:2.16` と `:latest` も）。付属の `compose.yaml` も使えます：`docker compose up -d --build`。データベースはボリュームに保持されます。
 
-この例はあなたのパソコンでのみ待ち受けます。別のパソコンからアクセスするには、前段に TLS 付きのプロキシを置いてください。ポートを平文で公開しないでください。
+この例はあなたのパソコンでのみ待ち受けます。別のパソコンからアクセスするには、前段に TLS 付きのプロキシを置いてください。ポートを平文で公開しないでください。Caddy の背後でもポートは `127.0.0.1` のままにしてください。ネットワーク全体に公開すると、暗号化なしで、Caddy も `ufw` も通らずにアクセスできてしまいます。
 
 ## 一般的な VPS {#vps}
 
@@ -49,17 +49,18 @@ description: Docker、Python を使う VPS、環境変数、バックアップ�
 | `NEVERRED_TLS_CERT`, `NEVERRED_TLS_KEY` | — | 直接 HTTPS |
 | `NEVERRED_SESSION_DAYS` | `30` | セッションの有効期間 |
 | `NEVERRED_SESSION_IDLE_DAYS` | `7` | 無操作による失効 |
-| `NEVERRED_TRUST_PROXY` | — | プロキシ（Caddy、nginx）が信頼できる場合のみ `1`。その場合、制限は実際の IP（`X-Forwarded-For` の最後の値）に対して行われます |
+| `NEVERRED_TRUST_PROXY` | — | プロキシ（Caddy、nginx）が信頼でき、かつそれを通らずにサーバーへ到達できない場合のみ `1`。その場合、制限は実際の IP（`X-Forwarded-For` の最後の値）に対して行われます |
 | `NEVERRED_METRICS` | — | `1` = リクエストごとのレイテンシー指標（コンソールに JSON）。`NEVERRED_LOG_FILE` でファイルに書き出します。本文と `/api/ping` は含みません |
 | `NEVERRED_ALPHA_VANTAGE_KEY` | — | ツール → マーケット用のサーバーのキー（各ユーザーも自分のキーを保存できます） |
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = 最後のタブを閉じたらサーバーを停止（macOS の `.app` モード） |
 | `NEVERRED_IDLE_TIMEOUT` | `20` | 停止までの、信号がない秒数 |
-| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | 総当たり攻撃への対策。IPv6 の /64 ネットワークは 1 クライアントとして数えます |
+| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | 総当たり攻撃への対策（IP ごと、かつログイン・登録・パスワード再設定などの操作ごと）。IPv6 の /64 ネットワークは 1 クライアントとして数えます |
 | `NEVERRED_BACKUP_DIR` | — | サーバーがデータベースを毎日コピーするフォルダー（14 件保持）。データベースのボリュームやディスクの外が望ましい |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | パスワード再設定のメール。SMTP がなければリンクは送られません |
 | `NEVERRED_DEBUG` | — | `1` = SMTP がない場合、再設定リンクをコンソールに表示。ローカル利用専用 |
 | `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | メール内のリンク |
-| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = 公開サービス：登録時のメール確認、利用条件への同意、帳簿ごとの容量制限。起動には SMTP と `NEVERRED_APP_URL` が必要 |
+| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = 公開サービス：アカウント作成前のメール確認、利用条件への同意、帳簿ごとの容量制限。起動には SMTP と `NEVERRED_APP_URL` が必要 |
+| `NEVERRED_REGISTER_PER_IP_DAY` | `5` | `NEVERRED_VERIFY_EMAIL=1` のとき、IP ごとの 1 日あたりの新規アカウント数（`0` = 制限なし）。多くのユーザーが同じ IP を共有する場合は増やしてください |
 | `NEVERRED_USER_MAX_BYTES` | `0`（`NEVERRED_VERIFY_EMAIL=1` では 5 MB） | 各ユーザーの帳簿の最大サイズ。超える保存は、帳簿が大きくなる場合にのみ拒否されます |
 | `NEVERRED_INACTIVE_DAYS` | `0`（なし） | ログインがない日数。過ぎるとメールで知らせ、その 30 日後までに誰もログインしなければアカウントを削除します |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | データベースの隣の `secret.key` | データベース内の Alpha Vantage キーを暗号化する鍵。バックアップのボリュームの外に保管してください |

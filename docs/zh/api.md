@@ -42,13 +42,13 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/register` | `{name, email, password}`（从 2.15.0 起还有可选的 `lang`）→ `201 {token, user}`（已存在则 409）。在 `NEVERRED_VERIFY_EMAIL=1` 时始终返回 `202 {pending: true}` 且不建立会话：链接通过邮件发送；还需要带有 `/api/health` 版本的 `terms`（缺少时返回带 `code: "terms"` 的 400） |
-| POST | `/api/verify` | 确认链接中的 `{token}` → `200 {token, user}` 并建立会话 |
+| POST | `/api/register` | `{name, email, password}`（从 2.15.0 起还有可选的 `lang`）→ `201 {token, user}`（已存在则 409）。在 `NEVERRED_VERIFY_EMAIL=1` 时只使用 `{email, lang}`，始终返回 `202 {pending: true}` 且不建立会话：链接通过邮件发送 |
+| POST | `/api/verify` | 确认链接中的 `{token}` → `200 {pending: true, email}`，不做任何更改。提交 `{token, name, password, terms}`（以及可选的 `lang`）则用这些数据创建账户 → `200 {token, user}` 并建立会话。`terms` 是 `/api/health` 中的版本。链接无效时返回带 `code: "link"` 的 400，缺少条款时返回带 `code: "terms"` 的 400 |
 | POST | `/api/terms` | `{version}` 接受现行条款；当 `user.terms_required` 带有其版本时需要接受（如果已不是现行版本则返回 409） |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}`（失败返回 401，限流时返回 429；如果邮箱尚未确认，返回带 `code: "unverified"` 的 403，并重新发送链接） |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}`（失败返回 401，限流时返回 429；如果是 2.16.0 之前尚未确认的账户，返回带 `code: "unverified"` 的 403，并重新发送链接） |
 | POST | `/api/logout` | 结束当前会话 |
 | POST | `/api/password` | `{current, new}` 修改密码并结束其他会话 |
-| POST | `/api/reset-request` | `{email}` 发送找回链接（1 小时） |
+| POST | `/api/reset-request` | `{email}` 发送找回链接（1 小时）；对尚未确认的账户，发送用于创建账户的链接 |
 | POST | `/api/reset-confirm` | `{token, new}` 完成找回 |
 | POST | `/api/demo` | 无需注册，创建一个属于自己的临时演示（`user.demo: true`）并建立会话；4 小时后删除。同时存在过多时返回 `503` |
 | DELETE | `/api/account` | 删除用户及其所有数据（内部事件日志中也不留痕迹） |

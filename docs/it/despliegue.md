@@ -32,9 +32,9 @@ description: Docker, VPS con Python, variabili d’ambiente e backup.
 
 ## Docker {#docker}
 
-L’immagine la costruisce e la pubblica il workflow di Release a ogni tag (`ghcr.io/emilio-devesa/neverred:2.15.1`, anche come `:2.15` e `:latest`). Puoi anche usare il `compose.yaml` incluso: `docker compose up -d --build`. Il database resta nel volume.
+L’immagine la costruisce e la pubblica il workflow di Release a ogni tag (`ghcr.io/emilio-devesa/neverred:2.16.0`, anche come `:2.16` e `:latest`). Puoi anche usare il `compose.yaml` incluso: `docker compose up -d --build`. Il database resta nel volume.
 
-L’esempio ascolta solo sul tuo computer. Per accedere da un altro, metti davanti un proxy con TLS: non esporre la porta in chiaro.
+L’esempio ascolta solo sul tuo computer. Per accedere da un altro, metti davanti un proxy con TLS: non esporre la porta in chiaro. Lascia la porta su `127.0.0.1` anche dietro Caddy: pubblicata su tutta la rete, si potrebbe entrare senza cifratura e senza passare da lui (né da `ufw`).
 
 ## VPS classico {#vps}
 
@@ -49,17 +49,18 @@ Servi sempre in **HTTPS**: dietro Caddy con TLS automatico (esempio in `Caddyfil
 | `NEVERRED_TLS_CERT`, `NEVERRED_TLS_KEY` | — | HTTPS diretto |
 | `NEVERRED_SESSION_DAYS` | `30` | Durata delle sessioni |
 | `NEVERRED_SESSION_IDLE_DAYS` | `7` | Scadenza per inattività |
-| `NEVERRED_TRUST_PROXY` | — | `1` solo se il tuo proxy (Caddy, nginx) è affidabile: allora il limite si applica sull’IP reale, l’ultimo valore di `X-Forwarded-For` |
+| `NEVERRED_TRUST_PROXY` | — | `1` solo se il tuo proxy (Caddy, nginx) è affidabile e nessuno può raggiungere il server senza passare da lui: allora il limite si applica sull’IP reale, l’ultimo valore di `X-Forwarded-For` |
 | `NEVERRED_METRICS` | — | `1` = metriche di latenza per richiesta (JSON in console); `NEVERRED_LOG_FILE` le scrive in un file. Senza corpi e senza `/api/ping` |
 | `NEVERRED_ALPHA_VANTAGE_KEY` | — | Chiave del server per Strumenti → Mercato (ogni utente può anche salvare la propria) |
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = ferma il server quando si chiude l’ultima scheda (modalità `.app` di macOS) |
 | `NEVERRED_IDLE_TIMEOUT` | `20` | Secondi senza segnali prima di fermarsi |
-| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Protezione dalla forza bruta. Una rete IPv6 /64 conta come un solo client |
+| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Protezione dalla forza bruta, per IP e per azione (accedere, registrarsi, recuperare la password…). Una rete IPv6 /64 conta come un solo client |
 | `NEVERRED_BACKUP_DIR` | — | Cartella in cui il server fa una copia giornaliera del database (ne tiene 14). Meglio fuori dal volume o dal disco del database |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Email di recupero. Senza SMTP non si invia alcun link |
 | `NEVERRED_DEBUG` | — | `1` = senza SMTP, mostra il link di recupero in console. Solo per uso locale |
 | `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | Link nelle email |
-| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = servizio pubblico: confermare l’email alla registrazione, accettare le condizioni e quota per libro. Richiede SMTP e `NEVERRED_APP_URL` per avviarsi |
+| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = servizio pubblico: confermare l’email prima di creare l’account, accettare le condizioni e quota per libro. Richiede SMTP e `NEVERRED_APP_URL` per avviarsi |
+| `NEVERRED_REGISTER_PER_IP_DAY` | `5` | Nuovi account per IP e giorno con `NEVERRED_VERIFY_EMAIL=1` (`0` = senza limite). Aumentalo se molti utenti condividono lo stesso IP |
 | `NEVERRED_USER_MAX_BYTES` | `0` (5 MB con `NEVERRED_VERIFY_EMAIL=1`) | Dimensione massima del libro di ogni utente. Un salvataggio che la supera viene rifiutato solo se fa crescere il libro |
 | `NEVERRED_INACTIVE_DAYS` | `0` (mai) | Giorni senza accesso dopo i quali si avvisa per email; l’account viene eliminato 30 giorni dopo se nessuno accede |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` accanto al database | Chiave che cifra le chiavi di Alpha Vantage nel database. Tienila fuori dal volume dei backup |

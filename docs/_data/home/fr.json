@@ -1,5 +1,5 @@
 {
- "badge": "v2.15.1 · publiée et signée",
+ "badge": "v2.16.0 · publiée et signée",
  "h1a": "Comptabilité personnelle en partie double.",
  "h1b": "Jamais dans le rouge.",
  "lead": "Chaque euro a deux faces : d’où il vient et où il va. Si <strong>débit = crédit</strong>, tu ne seras jamais dans le rouge sans le savoir. Simple pour commencer, rigoureuse pour durer.",
@@ -158,9 +158,9 @@
  "n_title": "Dernières versions.",
  "n_lead": "Un rapide tour de ce qui a changé. L’historique complet est dans le CHANGELOG.",
  "news": [
-  "Accueil réorganisé : les raccourcis en haut, les rappels de sauvegarde et de budgets en dessous, et les dernières écritures avec leur débit et leur crédit et un bouton Modifier. Vos données ne changent pas.",
-  "Dix langues : l’application, les textes juridiques et les e-mails en espagnol, galicien, anglais, portugais, allemand, français, italien, japonais, chinois et russe. Le compte retient la langue ; nombres et dates la suivent. Vos données ne changent pas.",
-  "Nouveaux graphiques : où part l’argent, taux d’épargne, du revenu à l’épargne, calendrier des dépenses quotidiennes et évolution du solde dans le Grand livre, chacun avec son tableau. Variations par rapport au mois précédent dans Accueil et revue d’accessibilité sur mobile. Aucun changement dans tes données."
+  "Inscription et serveur plus sûrs : sur un service public, tu confirmes d’abord ton e-mail, puis tu choisis ton mot de passe. Sous Linux, la mise à jour vérifie que le paquet est bien la version annoncée. Tes données ne changent pas.",
+  "Accueil réorganisé : les raccourcis en haut, les rappels de sauvegarde et de budgets en dessous, et les dernières écritures avec leur débit et leur crédit et un bouton Modifier. Tes données ne changent pas.",
+  "Dix langues : l’application, les textes juridiques et les e-mails en espagnol, galicien, anglais, portugais, allemand, français, italien, japonais, chinois et russe. Le compte retient la langue ; nombres et dates la suivent. Tes données ne changent pas."
  ],
  "see_release": "Voir la release →",
  "all_title": "Toutes les nouveautés",

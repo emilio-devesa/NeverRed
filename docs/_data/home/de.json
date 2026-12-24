@@ -1,5 +1,5 @@
 {
- "badge": "v2.15.1 · veröffentlicht und signiert",
+ "badge": "v2.16.0 · veröffentlicht und signiert",
  "h1a": "Private Buchhaltung mit doppelter Buchführung.",
  "h1b": "Nie im Minus.",
  "lead": "Jeder Euro hat zwei Seiten: woher er kommt und wohin er geht. Wenn <strong>Soll = Haben</strong>, rutschst du nie ins Minus, ohne es zu merken. Einfach für den Anfang, gründlich auf Dauer.",
@@ -158,9 +158,9 @@
  "n_title": "Neueste Versionen.",
  "n_lead": "Ein kurzer Überblick über die Änderungen. Der vollständige Verlauf steht im CHANGELOG.",
  "news": [
-  "Neu geordnete Startseite: oben die Schnellzugriffe, darunter die Hinweise zu Sicherung und Budgets, und die letzten Buchungen mit Soll und Haben und einer Taste Bearbeiten. Ihre Daten ändern sich nicht.",
-  "Zehn Sprachen: die App, die Rechtstexte und die E-Mails auf Spanisch, Galicisch, Englisch, Portugiesisch, Deutsch, Französisch, Italienisch, Japanisch, Chinesisch und Russisch. Das Konto merkt sich die Sprache; Zahlen und Daten folgen ihr. Ihre Daten ändern sich nicht.",
-  "Neue Diagramme: wofür das Geld draufgeht, Sparquote, vom Einkommen zum Sparen, Kalender der täglichen Ausgaben und Saldenverlauf im Hauptbuch, jeweils mit Tabelle. Veränderungen zum Vormonat auf der Startseite und eine Barrierefreiheitsprüfung auf dem Handy. Keine Änderungen an deinen Daten."
+  "Mehr Sicherheit bei Registrierung und Server: In einem öffentlichen Dienst bestätigst du zuerst deine E-Mail-Adresse und wählst danach das Passwort. Unter Linux prüft das Update, ob das Paket die angekündigte Version ist. Deine Daten ändern sich nicht.",
+  "Neu geordnete Startseite: oben die Schnellzugriffe, darunter die Hinweise zu Sicherung und Budgets, und die letzten Buchungen mit Soll und Haben und einer Taste Bearbeiten. Deine Daten ändern sich nicht.",
+  "Zehn Sprachen: die App, die Rechtstexte und die E-Mails auf Spanisch, Galicisch, Englisch, Portugiesisch, Deutsch, Französisch, Italienisch, Japanisch, Chinesisch und Russisch. Das Konto merkt sich die Sprache; Zahlen und Daten folgen ihr. Deine Daten ändern sich nicht."
  ],
  "see_release": "Release ansehen →",
  "all_title": "Alle Neuigkeiten",

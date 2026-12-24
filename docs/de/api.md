@@ -42,13 +42,13 @@ Sitzung im `HttpOnly`-Cookie; für Skripte wird auch `Authorization: Bearer` akz
 
 | Methode | Pfad | Beschreibung |
 |---|---|---|
-| POST | `/api/register` | `{name, email, password}` (und seit 2.15.0 optional `lang`) → `201 {token, user}` (409, wenn es existiert). Mit `NEVERRED_VERIFY_EMAIL=1` immer `202 {pending: true}` und ohne Sitzung: Der Link kommt per E-Mail; außerdem ist `terms` mit der Version aus `/api/health` nötig (400 mit `code: "terms"`, wenn es fehlt) |
-| POST | `/api/verify` | `{token}` aus dem Bestätigungslink → `200 {token, user}` und öffnet eine Sitzung |
+| POST | `/api/register` | `{name, email, password}` (und seit 2.15.0 optional `lang`) → `201 {token, user}` (409, wenn es existiert). Mit `NEVERRED_VERIFY_EMAIL=1` zählen nur `{email, lang}`, und die Antwort ist immer `202 {pending: true}` ohne Sitzung: Der Link kommt per E-Mail |
+| POST | `/api/verify` | `{token}` aus dem Bestätigungslink → `200 {pending: true, email}`, ohne etwas zu ändern. Mit `{token, name, password, terms}` (und optional `lang`) wird das Konto mit diesen Daten erstellt → `200 {token, user}` und eine Sitzung geöffnet. `terms` ist die Version aus `/api/health`. 400 mit `code: "link"`, wenn der Link ungültig ist, und mit `code: "terms"`, wenn die Bedingungen fehlen |
 | POST | `/api/terms` | `{version}` nimmt die geltenden Bedingungen an; sie werden verlangt, wenn `user.terms_required` ihre Version enthält (409, wenn sie nicht mehr gilt) |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 bei Fehler, 429 beim Rate-Limit; 403 mit `code: "unverified"`, wenn die E-Mail noch nicht bestätigt ist, und der Link wird erneut gesendet) |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 bei Fehler, 429 beim Rate-Limit; 403 mit `code: "unverified"` bei einem unbestätigten Konto von vor 2.16.0, und der Link wird erneut gesendet) |
 | POST | `/api/logout` | Beendet die aktuelle Sitzung |
 | POST | `/api/password` | `{current, new}` ändert das Passwort und beendet die anderen Sitzungen |
-| POST | `/api/reset-request` | `{email}` sendet einen Wiederherstellungslink (1 h) |
+| POST | `/api/reset-request` | `{email}` sendet einen Wiederherstellungslink (1 h); an ein unbestätigtes Konto den Link zum Erstellen |
 | POST | `/api/reset-confirm` | `{token, new}` schließt die Wiederherstellung ab |
 | POST | `/api/demo` | Legt eine eigene, vorübergehende Demo an (`user.demo: true`) und öffnet eine Sitzung, ohne Registrierung; sie wird nach 4 h gelöscht. `503`, wenn es zu viele gleichzeitig gibt |
 | DELETE | `/api/account` | Löscht den Nutzer und alle seine Daten (auch spurlos im internen Ereignisprotokoll) |

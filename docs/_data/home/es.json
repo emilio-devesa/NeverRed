@@ -1,5 +1,5 @@
 {
- "badge": "v2.15.1 · publicada y firmada",
+ "badge": "v2.16.0 · publicada y firmada",
  "h1a": "Contabilidad personal por partida doble.",
  "h1b": "Nunca en rojo.",
  "lead": "Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.",
@@ -158,9 +158,9 @@
  "n_title": "Últimas versiones.",
  "n_lead": "Un repaso rápido a lo que ha cambiado. El historial completo está en el CHANGELOG.",
  "news": [
+  "Registro y servidor más seguros: en un servicio público, primero confirmas tu correo y después eliges la contraseña. En Linux, la actualización comprueba que el paquete es la versión anunciada. Tus datos no cambian.",
   "Inicio reordenado: los accesos rápidos arriba, los avisos de copia y de presupuestos debajo, y los últimos asientos con su debe y su haber y un botón Editar. Tus datos no cambian.",
-  "Diez idiomas: la aplicación, los textos legales y los correos en español, galego, inglés, portugués, alemán, francés, italiano, japonés, chino y ruso. La cuenta recuerda el idioma; números y fechas lo siguen. Tus datos no cambian.",
-  "Gráficos nuevos: en qué se va el dinero, tasa de ahorro, del ingreso al ahorro, calendario del gasto diario y evolución del saldo en el Mayor, con su tabla al lado. Cambios frente al mes anterior en Inicio y repaso de accesibilidad en el móvil. Sin cambios en tus datos."
+  "Diez idiomas: la aplicación, los textos legales y los correos en español, galego, inglés, portugués, alemán, francés, italiano, japonés, chino y ruso. La cuenta recuerda el idioma; números y fechas lo siguen. Tus datos no cambian."
  ],
  "see_release": "Ver la release →",
  "all_title": "Todas las novedades",

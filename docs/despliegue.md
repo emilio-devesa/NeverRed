@@ -30,9 +30,9 @@ description: Docker, VPS con Python, variables de entorno y copias de seguridad.
 
 ## Docker {#docker}
 
-La imagen la construye y publica el workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.15.1`, con también `:2.15` y `:latest`). También puedes usar el `compose.yaml` incluido: `docker compose up -d --build`. La base de datos persiste en el volumen.
+La imagen la construye y publica el workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.16.0`, con también `:2.16` y `:latest`). También puedes usar el `compose.yaml` incluido: `docker compose up -d --build`. La base de datos persiste en el volumen.
 
-El ejemplo solo escucha en tu equipo. Para acceder desde otro, pon delante un proxy con TLS: no expongas el puerto en claro.
+El ejemplo solo escucha en tu equipo. Para acceder desde otro, pon delante un proxy con TLS: no expongas el puerto en claro. Deja el puerto en `127.0.0.1` también detrás de Caddy: publicado en toda la red se podría entrar sin cifrar y sin pasar por él (ni por `ufw`).
 
 ## VPS clásico {#vps}
 
@@ -47,17 +47,18 @@ Sirve siempre por **HTTPS**: tras Caddy con TLS automático (ejemplo en `Caddyfi
 | `NEVERRED_TLS_CERT`, `NEVERRED_TLS_KEY` | — | HTTPS directo |
 | `NEVERRED_SESSION_DAYS` | `30` | Caducidad de sesiones |
 | `NEVERRED_SESSION_IDLE_DAYS` | `7` | Caducidad por inactividad |
-| `NEVERRED_TRUST_PROXY` | — | `1` solo si tu proxy (Caddy, nginx) es de confianza: hace el rate-limit por la IP real, el último valor de `X-Forwarded-For` |
+| `NEVERRED_TRUST_PROXY` | — | `1` solo si tu proxy (Caddy, nginx) es de confianza y nadie puede llegar al servidor sin pasar por él: hace el rate-limit por la IP real, el último valor de `X-Forwarded-For` |
 | `NEVERRED_METRICS` | — | `1` = métricas de latencia por petición (JSON por consola); `NEVERRED_LOG_FILE` las escribe a fichero. Sin cuerpos y sin `/api/ping` |
 | `NEVERRED_ALPHA_VANTAGE_KEY` | — | Clave del servidor para Herramientas → Mercado (cada usuario también puede guardar la suya) |
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = apaga el servidor al cerrar la última pestaña (modo `.app` macOS) |
 | `NEVERRED_IDLE_TIMEOUT` | `20` | Segundos sin latidos antes de apagar |
-| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Anti fuerza bruta. Una red IPv6 /64 cuenta como un cliente |
+| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Anti fuerza bruta, por IP y por acción (entrar, registrarse, recuperar la contraseña…). Una red IPv6 /64 cuenta como un cliente |
 | `NEVERRED_BACKUP_DIR` | — | Carpeta donde el servidor hace una copia de la BD al día (conserva 14). Mejor fuera del volumen o el disco de la BD |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Correos de recuperación. Sin SMTP no se envía ningún enlace |
 | `NEVERRED_DEBUG` | — | `1` = sin SMTP, muestra el enlace de recuperación en la consola. Solo para uso local |
 | `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | Enlaces del correo |
-| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = servicio público: confirmar el correo al registrarse, aceptar las condiciones y cuota por libro. Exige SMTP y `NEVERRED_APP_URL` para arrancar |
+| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = servicio público: confirmar el correo antes de crear la cuenta, aceptar las condiciones y cuota por libro. Exige SMTP y `NEVERRED_APP_URL` para arrancar |
+| `NEVERRED_REGISTER_PER_IP_DAY` | `5` | Cuentas nuevas por IP y día con `NEVERRED_VERIFY_EMAIL=1` (`0` = sin tope). Súbelo si muchos usuarios salen por la misma IP |
 | `NEVERRED_USER_MAX_BYTES` | `0` (5 MB con `NEVERRED_VERIFY_EMAIL=1`) | Tamaño máximo del libro de cada usuario. Un guardado que lo supera se rechaza solo si hace crecer el libro |
 | `NEVERRED_INACTIVE_DAYS` | `0` (nunca) | Días sin entrar tras los que se avisa por correo; la cuenta se borra 30 días después si nadie entra |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` junto a la BD | Clave que cifra las claves de Alpha Vantage en la BD. Guárdala fuera del volumen de las copias |

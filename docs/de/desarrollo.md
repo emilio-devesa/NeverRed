@@ -53,7 +53,7 @@ Ohne Abhängigkeiten von Dritten: Python-Stdlib im Backend und reines JS im Fron
   - `server.py` — HTTP-Server (Handler, Routentabelle, Sitzungen) und Start
   - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — Routen für Konto, Daten, Markt und Telemetrie
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — Begrenzung der Versuche, Audit-Protokoll und E-Mails des Kontos in der Sprache jedes Nutzers
-  - `config.py` — Pfade, Verzeichnisse und die **einzige Version** (derzeit `2.15.1`)
+  - `config.py` — Pfade, Verzeichnisse und die **einzige Version** (derzeit `2.16.0`)
   - `schema.py` — SQLite-Verbindung (WAL, FKs), Schema und Migrationen
   - `auth.py` — Passwörter (PBKDF2) und Nutzer
   - `validation.py` — Prüfung und Reparatur der Buchhaltungsdaten (dieselben Regeln wie im Frontend)

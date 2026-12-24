@@ -32,9 +32,9 @@ description: Docker, VPS com Python, variáveis de ambiente e cópias de seguran
 
 ## Docker {#docker}
 
-A imagem é construída e publicada pelo workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.15.1`, também como `:2.15` e `:latest`). Também podes usar o `compose.yaml` incluído: `docker compose up -d --build`. A base de dados persiste no volume.
+A imagem é construída e publicada pelo workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.16.0`, também como `:2.16` e `:latest`). Também podes usar o `compose.yaml` incluído: `docker compose up -d --build`. A base de dados persiste no volume.
 
-O exemplo só escuta no teu computador. Para lhe aceder a partir de outro, põe à frente um proxy com TLS: não exponhas a porta em texto simples.
+O exemplo só escuta no teu computador. Para lhe aceder a partir de outro, põe à frente um proxy com TLS: não exponhas a porta em texto simples. Deixa a porta em `127.0.0.1` também atrás do Caddy: publicada em toda a rede, seria possível entrar sem cifra e sem passar por ele (nem pelo `ufw`).
 
 ## VPS clássico {#vps}
 
@@ -49,17 +49,18 @@ Serve sempre por **HTTPS**: atrás do Caddy com TLS automático (exemplo em `Cad
 | `NEVERRED_TLS_CERT`, `NEVERRED_TLS_KEY` | — | HTTPS direto |
 | `NEVERRED_SESSION_DAYS` | `30` | Validade das sessões |
 | `NEVERRED_SESSION_IDLE_DAYS` | `7` | Expiração por inatividade |
-| `NEVERRED_TRUST_PROXY` | — | `1` só se o teu proxy (Caddy, nginx) for de confiança: então o limite aplica-se ao IP real, o último valor de `X-Forwarded-For` |
+| `NEVERRED_TRUST_PROXY` | — | `1` só se o teu proxy (Caddy, nginx) for de confiança e ninguém puder chegar ao servidor sem passar por ele: então o limite aplica-se ao IP real, o último valor de `X-Forwarded-For` |
 | `NEVERRED_METRICS` | — | `1` = métricas de latência por pedido (JSON na consola); `NEVERRED_LOG_FILE` escreve-as num ficheiro. Sem corpos e sem `/api/ping` |
 | `NEVERRED_ALPHA_VANTAGE_KEY` | — | Chave do servidor para Ferramentas → Mercado (cada utilizador também pode guardar a sua) |
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = para o servidor ao fechar o último separador (modo `.app` de macOS) |
 | `NEVERRED_IDLE_TIMEOUT` | `20` | Segundos sem sinais antes de parar |
-| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Proteção contra força bruta. Uma rede IPv6 /64 conta como um só cliente |
+| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Proteção contra força bruta, por IP e por ação (entrar, registar-se, recuperar a palavra-passe…). Uma rede IPv6 /64 conta como um só cliente |
 | `NEVERRED_BACKUP_DIR` | — | Pasta onde o servidor faz uma cópia diária da base de dados (guarda 14). De preferência fora do volume ou do disco da base de dados |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Emails de recuperação. Sem SMTP não se envia nenhuma ligação |
 | `NEVERRED_DEBUG` | — | `1` = sem SMTP, mostra a ligação de recuperação na consola. Só para uso local |
 | `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | Ligações nos emails |
-| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = serviço público: confirmar o email no registo, aceitar as condições e quota por livro. Exige SMTP e `NEVERRED_APP_URL` para arrancar |
+| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = serviço público: confirmar o email antes de criar a conta, aceitar as condições e quota por livro. Exige SMTP e `NEVERRED_APP_URL` para arrancar |
+| `NEVERRED_REGISTER_PER_IP_DAY` | `5` | Contas novas por IP e dia com `NEVERRED_VERIFY_EMAIL=1` (`0` = sem limite). Aumenta-o se muitos utilizadores saírem pelo mesmo IP |
 | `NEVERRED_USER_MAX_BYTES` | `0` (5 MB com `NEVERRED_VERIFY_EMAIL=1`) | Tamanho máximo do livro de cada utilizador. Uma gravação que o ultrapasse só é recusada se fizer crescer o livro |
 | `NEVERRED_INACTIVE_DAYS` | `0` (nunca) | Dias sem entrar após os quais se avisa por email; a conta é eliminada 30 dias depois se ninguém entrar |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` junto à base de dados | Chave que cifra as chaves da Alpha Vantage na base de dados. Guarda-a fora do volume das cópias |
