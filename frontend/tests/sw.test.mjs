@@ -149,8 +149,8 @@ describe('service worker', () => {
   function visit(env, url, { client, page = false, net, wait = 0 } = {}) {
     const asked = [];
     env.sandbox.fetch = req => { asked.push(req.url); return net(); };
-    // Lo que tardan los 3 s no se espera de verdad: `wait` ms.
-    env.sandbox.setTimeout = (fn, ms, ...args) => { env.waited = ms; const timer = setTimeout(fn, wait, ...args); timer.unref(); return timer; };
+    // Los 3 s no se esperan de verdad: son `wait` ms o, con Infinity, no llegan.
+    env.sandbox.setTimeout = (fn, ms, ...args) => { env.waited = ms; return wait === Infinity ? 0 : setTimeout(fn, wait, ...args); };
     let done;
     env.listeners.fetch[0]({
       request: { url: env.abs(url), method: 'GET', mode: page ? 'navigate' : 'cors' },
@@ -197,7 +197,7 @@ describe('service worker', () => {
     await install(env);
     const html = env.store.get(env.abs('/index.html'));
     const down = async () => { throw new Error('sin red'); };
-    assert.equal((await visit(env, '/index.html', { client: 'a', page: true, net: down, wait: 60000 })).res, html);
+    assert.equal((await visit(env, '/index.html', { client: 'a', page: true, net: down, wait: Infinity })).res, html);
     assert.equal((await visit(env, '/app.js', { client: 'a', net: () => assert.fail('mezcla') })).res, env.store.get(env.abs('/app.js')));
     // Una página que no está guardada, o un navegador que no dice cuál abre: como siempre.
     const slow = response(), late = () => new Promise(r => setTimeout(r, 20, slow));

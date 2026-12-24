@@ -15,6 +15,7 @@ globalThis.localStorage = {
   key: i => [...disk.keys()][i] ?? null, get length() { return disk.size; },
 };
 globalThis.sessionStorage = globalThis.localStorage;
+globalThis.navigator ??= {}; // Node 20 no lo define
 globalThis.history = { replaceState() {} };
 // Los manejadores de envío no devuelven su promesa: se espera a que acabe.
 const settle = () => new Promise(r => setTimeout(r, 10));
