@@ -14,6 +14,7 @@ globalThis.document = {
   },
 };
 globalThis.window = { addEventListener(t, f) { handlers[t] = f; } };
+globalThis.navigator ??= {}; // Node 20 no lo define
 const disk = new Map();
 globalThis.localStorage = {
   getItem: k => disk.get(k) ?? null, setItem: (k, v) => disk.set(k, String(v)), removeItem: k => disk.delete(k),
@@ -33,6 +34,12 @@ async function until(fn, label) {
 function makeServer() {
   const s = { data: {}, version: 0, mode: 'ok', delay: 0, puts: [], active: 0, maxActive: 0, etag: 'v0' };
   s.commit = body => { s.data = JSON.parse(JSON.stringify(body)); s.etag = 'v' + ++s.version; };
+  s.copies = []; // lo que «Mantener los míos» deja antes en el historial (D-98)
+  s.snapshot = async reason => {
+    if (s.mode !== 'ok') return s.mode === 'down' ? 'offline' : Number(s.mode);
+    s.copies.push([reason, names(s.data)]);
+    return null;
+  };
   const reply = (status, body) => ({
     ok: status < 300, status, headers: { get: h => (h === 'ETag' ? s.etag : null) }, json: async () => body,
   });
@@ -57,15 +64,16 @@ function makeServer() {
   return s;
 }
 
-function makeTab(server, { slow } = {}) {
+function makeTab(server, { slow, base = [] } = {}) {
   const alerts = [];
   const tracked = [];
   let n = 0;
-  const store = createStore({ baseAccounts: [], newId: () => 't' + Math.random() + n++ });
+  const store = createStore({ baseAccounts: base, newId: () => 't' + Math.random() + n++ });
   store.currentUser = { id: 7, name: 'Prueba' };
   store.state = { user: { name: '', currency: 'EUR' }, accounts: [], entries: [], seq: 1, budgets: {}, recurring: [] };
   const sync = createSync({
-    store, api: p => p, authHeaders: x => ({ ...x }), dialogs: { showAlert: m => alerts.push(m) },
+    store, api: p => p, authHeaders: x => ({ ...x }), snapshot: reason => server.snapshot(reason),
+    dialogs: { showAlert: m => alerts.push(m), showConfirm: async () => tab.answer },
     onUnauthorized: () => { tab.loggedOut = true; sync.reset(); store.currentUser = null; },
     renderAll() {}, track: e => tracked.push(e), delays: slow || { debounce: 5, retry: 10, retryMax: 40 },
   });
@@ -173,6 +181,54 @@ test('«Mantener los míos» sin red conserva la marca de pendiente', async () =
   await document.getElementById('btnConflictKeep').handlers.click();
   assert.ok(tab.store.hasOfflinePending());
   tab.sync.reset();
+});
+
+test('D-98: «Mantener los míos» deja antes en el historial lo del servidor; si no puede, no lo pisa', async () => {
+  const tab = makeTab(server);
+  server.commit({ accounts: [{ name: 'otra' }] });
+  tab.edit('a');
+  await until(conflictVisible, 'barra de conflicto');
+  const keep = document.getElementById('btnConflictKeep').handlers.click;
+  for (const mode of ['down', '500']) {
+    server.mode = mode;
+    await keep();
+    assert.ok(conflictVisible(), 'el conflicto se dio por resuelto');
+    assert.match(tab.alerts.pop(), /no se ha sobrescrito nada/);
+  }
+  server.mode = 'ok';
+  assert.deepEqual(names(server.data), ['otra']);
+  await Promise.all([keep(), keep()]); // un doble clic no deja dos copias
+  assert.deepEqual(server.copies, [['conflict', ['otra']]]);
+  assert.deepEqual(names(server.data), ['a']);
+});
+
+test('D-97: si se ha borrado todo desde otro equipo, se pregunta antes de volver a subirlo', async () => {
+  const tab = makeTab(server, { base: [{ code: '570', name: 'Caja', type: 'Activo' }] });
+  tab.edit('a');
+  await until(() => !tab.sync.hasUnsaved(), 'sincronización');
+  server.commit({});
+  tab.edit('b');
+  await until(conflictVisible, 'barra de conflicto');
+  assert.match(document.getElementById('conflictText').textContent, /no hay ninguna contabilidad tuya/);
+  const reload = document.getElementById('btnConflictReload').handlers.click;
+  tab.answer = false;
+  await reload();
+  assert.ok(conflictVisible(), 'se ha descartado el libro sin confirmarlo');
+  assert.deepEqual(names(tab.store.state), ['a', 'b']);
+  tab.answer = true;
+  await reload();
+  await until(() => !tab.sync.hasUnsaved(), 'guardado');
+  assert.deepEqual(names(server.data), ['Caja'], 'no empieza con el plan base');
+});
+
+test('D-97: al volver la conexión, un servidor sin datos no recibe la copia sin preguntar', async () => {
+  const tab = makeTab(server);
+  tab.sync.offline = true;
+  tab.edit('a');
+  await until(conflictVisible, 'pregunta al reconectar');
+  assert.equal(server.puts.length, 0, 'se ha subido sin preguntar');
+  await document.getElementById('btnConflictKeep').handlers.click();
+  assert.deepEqual(names(server.data), ['a']);
 });
 
 test('un rechazo nombra al culpable, avisa una vez y no da nada por guardado', async () => {
@@ -297,7 +353,7 @@ test('D-50: recargar tras un conflicto aplica la divisa del servidor', async () 
     const server = makeServer();
     const tab = makeTab(server);
     tab.sync.etag = server.etag;
-    tab.sync.conflict = { server: { accounts: [], entries: [], seq: 1, currency: theirs }, etag: server.etag };
+    tab.sync.conflict = { server: { accounts: [{ name: 'Caja' }], entries: [], seq: 1, currency: theirs }, etag: server.etag };
     elements.get('btnConflictReload').handlers.click();
     assert.equal(tab.store.state.user.currency, expected);
   }

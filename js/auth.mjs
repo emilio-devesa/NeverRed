@@ -2,7 +2,7 @@
  * La cookie HttpOnly manda: el JavaScript nunca guarda ni envía el token. */
 import { NR } from './core/nr.mjs';
 import { KNOWN_KEY, STORAGE_KEY, isDemoUser } from './core/constants.mjs';
-import { fingerprint, payloadOf, repairDocument, validateDocument } from './core/document.mjs';
+import { fingerprint, hasLedger, payloadOf, repairDocument, validateDocument } from './core/document.mjs';
 import { esc, readJson, setFieldError } from './core/util.mjs';
 import { loadBucket } from './core/telemetry.mjs';
 import { currentLang, t } from './i18n/i18n.mjs';
@@ -397,6 +397,11 @@ export function createAuth(ctx) {
       ctx.sync.etag = res.headers.get('ETag');
       server = (await res.json()).data || {};
     } catch { return 'failed'; }
+    // Aquí hay contabilidad y en el servidor no: pudo borrarse desde otro equipo.
+    // Subirla sola desharía el borrado, así que también se decide (D-97).
+    if (!ctx.store.hasOfflinePending() && !hasLedger(server) && hasLedger(ctx.store.cachedState())) {
+      ctx.store.markOfflinePending();
+    }
     // Cambios sin confirmar: la copia local manda. Si el servidor sigue en la
     // versión de la que parte (o tiene un envío de aquí cuya respuesta se
     // perdió), se sube sola; si no, se pide una decisión explícita.
@@ -419,8 +424,7 @@ export function createAuth(ctx) {
         ctx.store.clearOfflinePending(); // marca huérfana: no hay copia local que proteger
       }
     }
-    const hasServerData = server && ((server.accounts || []).length || (server.entries || []).length);
-    if (hasServerData) {
+    if (hasLedger(server)) {
       const notes = [];
       repairDocument(server, notes);
       ctx.state.accounts = server.accounts || [];
@@ -432,22 +436,15 @@ export function createAuth(ctx) {
       if (notes.length) { repaired = notes; ctx.save(); }
     } else {
       // Usuario sin datos en la BD: NUNCA hereda la contabilidad de otro usuario.
-      // 1) caché local propia (si este usuario ya usó este navegador),
-      let cached = null;
-      try { cached = JSON.parse(localStorage.getItem(ctx.store.userKey()) || 'null'); } catch { cached = null; }
-      if (cached && ((cached.accounts || []).length || (cached.entries || []).length)) {
-        ctx.state = repairDocument(cached);
+      // 1) migración única del formato anterior a usuarios (solo el primer usuario la reclama),
+      // 2) o plan base vacío: el usuario empieza su propia contabilidad de cero.
+      const legacy = ctx.store.readLegacy();
+      if (hasLedger(legacy)) {
+        ctx.state = repairDocument(legacy);
+        try { localStorage.removeItem(STORAGE_KEY); } catch {}
       } else {
-        // 2) migración única del formato anterior a usuarios (solo el primer usuario la reclama),
-        // 3) o plan base vacío: el usuario empieza su propia contabilidad de cero.
-        const legacy = ctx.store.readLegacy();
-        if (legacy && ((legacy.accounts || []).length || (legacy.entries || []).length)) {
-          ctx.state = repairDocument(legacy);
-          try { localStorage.removeItem(STORAGE_KEY); } catch {}
-        } else {
-          ctx.state = ctx.store.freshState(ctx.currentUser.name);
-          firstEntry = true;
-        }
+        ctx.state = ctx.store.freshState(ctx.currentUser.name);
+        firstEntry = true;
       }
       ctx.state.user = { name: ctx.currentUser.name, currency: (ctx.state.user && ctx.state.user.currency) || 'EUR' };
       if (!ctx.state.budgets || typeof ctx.state.budgets !== 'object') ctx.state.budgets = {};

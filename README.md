@@ -326,8 +326,9 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   resumen, pide confirmación y exige poder guardar antes una copia, así que
   necesita conexión con el servidor.
 - **Historial de versiones**: el servidor guarda copias del estado anterior
-  (una automática por hora como máximo, otra al importar y otra antes de
-  restaurar). Desde el menú de tu cuenta → Historial puedes descargarlas o restaurarlas con
+  (una automática por hora como máximo, otra al importar, otra al conservar los
+  cambios de este navegador en un conflicto y otra antes de restaurar). Desde el
+  menú de tu cuenta → Historial puedes descargarlas o restaurarlas con
   confirmación. Se conservan 20 por usuario y 5 MB por usuario; el total del
   servidor se limita a 64 MB. «Borrar todo» vacía también el historial.
 - **Accesibilidad**: objetivo WCAG 2.1 AAA en los pares de contraste críticos
@@ -450,10 +451,10 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | GET | `/api/sessions` | Sesiones propias (sin exponer tokens) |
 | POST | `/api/sessions/rotate` | Cierra todas las sesiones salvo la actual |
 | GET | `/api/data` | Datos contables del usuario (importes en decimal). Si lo guardado está dañado, `500` con `code: "data_unreadable"` |
-| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes). `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` y hace crecer el libro |
+| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes). Con `If-Match`, `409` si otro dispositivo ha guardado o borrado los datos entretanto. `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` y hace crecer el libro |
 | DELETE | `/api/data` | Borra todos tus datos contables y tu historial de versiones |
 | GET | `/api/data/snapshots` | Metadatos del historial (fecha, motivo, tamaño; sin el blob) |
-| POST | `/api/data/snapshots` | `{reason: "import"}` copia explícita del estado actual antes de importar |
+| POST | `/api/data/snapshots` | `{reason}` copia explícita del estado actual antes de importar (`"import"`) o de sobrescribirlo al resolver un conflicto (`"conflict"`) |
 | POST | `/api/data/snapshots/<id>/restore` | Restaura esa versión; exige `If-Match` con el ETag vigente y guarda antes la actual |
 | GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en el mismo JSON decimal que el export |
 | GET | `/api/diagnose` | Diagnóstico de integridad de tus datos (solo lectura) |

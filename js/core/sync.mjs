@@ -1,13 +1,13 @@
 /* NeverRed — guardado, sincronización y trabajo sin conexión (A-04.1).
  * La copia local nunca se borra si hay cambios pendientes; un 409 obliga a
  * decidir explícitamente qué copia se conserva. */
-import { fingerprint, payloadOf, repairDocument, validateDocument } from './document.mjs';
+import { fingerprint, hasLedger, payloadOf, repairDocument, validateDocument } from './document.mjs';
 import { saveBucket } from './telemetry.mjs';
 import { t } from '../i18n/i18n.mjs';
 
 const DEFAULT_DELAYS = { debounce: 800, retry: 2000, retryMax: 60000, request: 60000 };
 
-export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, renderAll, track, delays }) {
+export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, renderAll, snapshot, track, delays }) {
   const wait = { ...DEFAULT_DELAYS, ...delays };
   let saveTimer = null;
   let retryTimer = null;
@@ -337,10 +337,14 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     } catch {}
   }
 
-  /** Muestra la barra de conflicto con un texto concreto (409 o copia offline). */
+  /** Muestra la barra de conflicto con un texto concreto (409 o copia offline).
+   *  Un servidor sin nada tiene el suyo: se pudo borrar todo desde otro equipo. */
   function showConflict(text) {
-    const t = document.getElementById('conflictText');
-    if (t) t.textContent = text;
+    const el = document.getElementById('conflictText');
+    if (el) {
+      el.textContent = conflictData && !hasLedger(conflictData.server)
+        ? t('⚠︎ En el servidor no hay ninguna contabilidad tuya: puede que la borraras desde otro dispositivo. Elige qué copia conservar.') : text;
+    }
     document.getElementById('conflictBar').hidden = false;
   }
 
@@ -366,12 +370,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       const res = await fetch(api('/api/data'), { headers: authHeaders() });
       if (res.status === 401) { onUnauthorized(true); return null; }
       if (!res.ok) return null;
-      const data = (await res.json()).data || {};
-      return {
-        data,
-        etag: res.headers.get('ETag'),
-        hasData: !!((data.accounts || []).length || (data.entries || []).length),
-      };
+      return { data: (await res.json()).data || {}, etag: res.headers.get('ETag') };
     } catch { return null; }
   }
 
@@ -384,14 +383,8 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     const info = await fetchServerData();
     if (!info || !offlineMode) return; // sigue sin conexión (o ya no hace falta)
     serverEtag = info.etag;
-    if (!info.hasData) {
-      // Servidor sin datos: no hay nada que pisar, se sube sin preguntar.
-      leaveOffline();
-      revision++;
-      await syncToServer();
-      renderAll();
-      return;
-    }
+    // También se pregunta si el servidor no tiene nada: puede haberse borrado
+    // desde otro equipo, y subir esta copia desharía el borrado (D-97).
     markPending();
     conflictData = { server: info.data, etag: info.etag };
     showConflict(t('Hay conexión, pero tu copia local se hizo sin conexión. Elige qué copia conservar.'));
@@ -399,9 +392,18 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   }
 
   function bind() {
-    document.getElementById('btnConflictReload').addEventListener('click', () => {
-      if (!conflictData) return;
-      const s = repairDocument(conflictData.server);
+    document.getElementById('btnConflictReload').addEventListener('click', async () => {
+      const chosen = conflictData;
+      if (!chosen) return;
+      const empty = !hasLedger(chosen.server);
+      if (empty) {
+        // Aquí recargar es descartar el libro entero: se confirma (D-97).
+        const sure = await dialogs.showConfirm(t('El servidor no tiene ninguna contabilidad: se descartará la copia de este navegador y empezarás con un libro vacío. Si no la borraste tú, cancela y elige «Mantener los míos».'), {
+          title: t('Recargar esos datos'), ok: t('Empezar de cero'),
+        });
+        if (!sure || conflictData !== chosen) return;
+      }
+      const s = empty ? store.freshState('') : repairDocument(chosen.server);
       const state = store.state;
       state.accounts = s.accounts || [];
       state.entries = s.entries || [];
@@ -415,8 +417,20 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       leaveOffline();
       save(); renderAll();
     });
+    let keeping = false; // un doble clic dejaría dos copias en el historial
     document.getElementById('btnConflictKeep').addEventListener('click', async () => {
-      if (!conflictData) return;
+      const chosen = conflictData;
+      if (!chosen || keeping) return;
+      // Lo del servidor pasa antes al historial, aunque ya haya copia de esa
+      // hora (D-98). Si no se puede guardar, no se pisa nada.
+      keeping = true;
+      const failure = await snapshot('conflict');
+      keeping = false;
+      if (conflictData !== chosen) return; // la sesión ha caducado entretanto
+      if (failure) {
+        dialogs.showAlert(t('No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.'), t('Mantener los míos'));
+        return;
+      }
       // Se sobrescribe exactamente la copia que se ha mostrado: si vuelve a
       // cambiar entretanto, se pregunta otra vez.
       serverEtag = conflictData.etag || null;

@@ -1045,5 +1045,10 @@
 "2. Qué es NeverRed": "2. Что такое NeverRed",
 "NeverRed, en <0>[DIRECCIÓN WEB DEL SERVICIO]</0>, lo presta <1>[NOMBRE O RAZÓN SOCIAL]</1>, con NIF <2>[NIF]</2>. Contacto: <3>[CONTACTO]</3>.": "NeverRed по адресу <0>[ВЕБ-АДРЕС СЕРВИСА]</0> предоставляет <1>[ИМЯ ИЛИ НАИМЕНОВАНИЕ]</1>, налоговый номер <2>[НАЛОГОВЫЙ НОМЕР]</2>. Контакт: <3>[КОНТАКТ]</3>.",
 "1. Quién presta el servicio": "1. Кто предоставляет услугу",
-"Condiciones de uso — NeverRed": "Условия использования — NeverRed"
+"Condiciones de uso — NeverRed": "Условия использования — NeverRed",
+"⚠︎ En el servidor no hay ninguna contabilidad tuya: puede que la borraras desde otro dispositivo. Elige qué copia conservar.": "⚠︎ На сервере нет вашей бухгалтерии: возможно, вы удалили её с другого устройства. Выберите, какую копию оставить.",
+"El servidor no tiene ninguna contabilidad: se descartará la copia de este navegador y empezarás con un libro vacío. Si no la borraste tú, cancela y elige «Mantener los míos».": "На сервере нет бухгалтерии: копия в этом браузере будет удалена, и вы начнёте с пустой книги. Если её удалили не вы, отмените и выберите «Оставить мои».",
+"Empezar de cero": "Начать заново",
+"No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "Не удалось сначала сохранить копию данных с сервера, поэтому ничего не перезаписано. Ваши изменения остались в этом браузере: попробуйте ещё раз.",
+"Antes de resolver un conflicto": "Перед разрешением конфликта"
 }

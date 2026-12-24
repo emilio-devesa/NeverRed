@@ -261,8 +261,8 @@ class DataRoutes:
                     row = con.execute(
                         "SELECT data, etag FROM user_data WHERE user_id=?",
                         (user["id"],)).fetchone()
-                    if row is None:
-                        # Sin fila previa no hay conflicto posible: se crea.
+                    if row is None and want == etag_of({}):
+                        # La cuenta no tiene datos y el cliente parte de ahí.
                         con.execute(
                             "INSERT INTO user_data"
                             " (user_id, data, updated_at, etag) VALUES (?,?,?,?)",
@@ -270,12 +270,14 @@ class DataRoutes:
                         con.commit()
                     else:
                         con.rollback()
+                        # Sin fila es que se borró todo desde otro equipo:
+                        # crearla devolvería el libro borrado (D-97).
                         try:
-                            stored = json.loads(row["data"])
+                            stored = json.loads(row["data"]) if row else {}
                             current = blob_to_api(stored)
                         except Exception:
                             stored, current = {}, {}
-                        cur_etag = row["etag"] or etag_of(stored)
+                        cur_etag = (row["etag"] if row else None) or etag_of(stored)
                         if cur_etag == want:
                             # La columna etag estaba desincronizada (fila
                             # antigua): se repara comparando el dato real.
@@ -325,7 +327,8 @@ class DataRoutes:
         self._send_json(200, {"snapshots": [_snapshot_meta(r) for r in rows]})
 
     def _api_snapshot_create(self):
-        """Copia explícita del estado actual (importación, RC-19)."""
+        """Copia explícita del estado actual antes de pisarlo: al importar
+        (RC-19) o al resolver un conflicto a favor de este equipo (D-98)."""
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
@@ -333,7 +336,7 @@ class DataRoutes:
         if not isinstance(body, dict):
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
         reason = str(body.get("reason") or "import").strip().lower()
-        if reason != "import":
+        if reason not in ("import", "conflict"):
             return self._send_json(400, {"error": "Motivo de copia no válido."})
         con = db()
         row = con.execute(

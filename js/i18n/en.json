@@ -965,5 +965,10 @@
 "2. Qué es NeverRed": "2. What NeverRed is",
 "NeverRed, en <0>[DIRECCIÓN WEB DEL SERVICIO]</0>, lo presta <1>[NOMBRE O RAZÓN SOCIAL]</1>, con NIF <2>[NIF]</2>. Contacto: <3>[CONTACTO]</3>.": "NeverRed, at <0>[SERVICE WEB ADDRESS]</0>, is provided by <1>[NAME OR COMPANY NAME]</1>, tax ID <2>[TAX ID]</2>. Contact: <3>[CONTACT]</3>.",
 "1. Quién presta el servicio": "1. Who provides the service",
-"Condiciones de uso — NeverRed": "Terms of use — NeverRed"
+"Condiciones de uso — NeverRed": "Terms of use — NeverRed",
+"⚠︎ En el servidor no hay ninguna contabilidad tuya: puede que la borraras desde otro dispositivo. Elige qué copia conservar.": "⚠︎ There are no books of yours on the server: you may have deleted them from another device. Choose which copy to keep.",
+"El servidor no tiene ninguna contabilidad: se descartará la copia de este navegador y empezarás con un libro vacío. Si no la borraste tú, cancela y elige «Mantener los míos».": "The server has no books: the copy in this browser will be discarded and you will start with an empty ledger. If you did not delete them yourself, cancel and choose “Keep mine”.",
+"Empezar de cero": "Start from scratch",
+"No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "A copy of what is on the server could not be saved first, so nothing has been overwritten. Your changes are still in this browser: try again.",
+"Antes de resolver un conflicto": "Before resolving a conflict"
 }

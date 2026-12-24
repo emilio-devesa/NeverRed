@@ -25,6 +25,10 @@ export function isAmountText(raw) {
 
 const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
+/** ¿Hay contabilidad? Una cuenta recién creada, o con todo borrado, no tiene
+ *  cuentas ni asientos. */
+export const hasLedger = doc => !!doc && !!((doc.accounts || []).length || (doc.entries || []).length);
+
 /** Documento que se envía en el PUT a partir del estado en memoria. */
 export function payloadOf(state) {
   return {

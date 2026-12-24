@@ -965,5 +965,10 @@
 "2. Qué es NeverRed": "2. Was NeverRed ist",
 "NeverRed, en <0>[DIRECCIÓN WEB DEL SERVICIO]</0>, lo presta <1>[NOMBRE O RAZÓN SOCIAL]</1>, con NIF <2>[NIF]</2>. Contacto: <3>[CONTACTO]</3>.": "NeverRed unter <0>[WEBADRESSE DES DIENSTES]</0> wird von <1>[NAME ODER FIRMA]</1> bereitgestellt, Steuernummer <2>[STEUERNUMMER]</2>. Kontakt: <3>[KONTAKT]</3>.",
 "1. Quién presta el servicio": "1. Wer den Dienst erbringt",
-"Condiciones de uso — NeverRed": "Nutzungsbedingungen — NeverRed"
+"Condiciones de uso — NeverRed": "Nutzungsbedingungen — NeverRed",
+"⚠︎ En el servidor no hay ninguna contabilidad tuya: puede que la borraras desde otro dispositivo. Elige qué copia conservar.": "⚠︎ Auf dem Server gibt es keine Buchhaltung von dir: Vielleicht hast du sie auf einem anderen Gerät gelöscht. Wähle, welche Kopie du behalten möchtest.",
+"El servidor no tiene ninguna contabilidad: se descartará la copia de este navegador y empezarás con un libro vacío. Si no la borraste tú, cancela y elige «Mantener los míos».": "Auf dem Server gibt es keine Buchhaltung: Die Kopie in diesem Browser wird verworfen und du beginnst mit einem leeren Buch. Wenn du sie nicht selbst gelöscht hast, brich ab und wähle „Meine behalten“.",
+"Empezar de cero": "Von vorn beginnen",
+"No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.": "Vorher konnte keine Kopie der Daten auf dem Server gespeichert werden, deshalb wurde nichts überschrieben. Deine Änderungen sind weiterhin in diesem Browser: Versuche es erneut.",
+"Antes de resolver un conflicto": "Vor dem Lösen eines Konflikts"
 }

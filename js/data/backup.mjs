@@ -138,11 +138,11 @@ export function createBackup(ctx) {
 
   /** Guarda en el historial el estado del servidor (RC-19). Devuelve null si la
    *  copia está hecha; si no, 'session', 'offline' o el código del error. */
-  async function takeSnapshot() {
+  async function takeSnapshot(reason = 'import') {
     try {
       const res = await fetch(ctx.api('/api/data/snapshots'), {
         method: 'POST', headers: ctx.authHeaders(),
-        body: JSON.stringify({ reason: 'import' }),
+        body: JSON.stringify({ reason }),
       });
       if (res.ok) return null;
       if (res.status === 401) { ctx.endSession(true); return 'session'; }
