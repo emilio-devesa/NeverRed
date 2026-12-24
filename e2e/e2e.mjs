@@ -346,10 +346,11 @@ async function savingScenarios(cdp, app, dataDir) {
   assert((await onServer()).entries.filter(e => e.desc.startsWith('Lenta')).length === 2, 'falta una edición');
 
   // Un conflicto real sigue avisando; se conserva lo propio.
-  await js(`nrFetch('/api/data').then(r => r.json()).then(({ data }) => {
-    data.entries[0].desc = 'Desde otro equipo';
+  const elsewhere = desc => js(`nrFetch('/api/data').then(r => r.json()).then(({ data }) => {
+    data.entries[0].desc = ${JSON.stringify(desc)};
     return nrFetch('/api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
   })`);
+  await elsewhere('Desde otro equipo');
   await addEntry('Conflicto');
   await cdp.waitFor(visible('conflictBar'), 'conflicto real');
   // D-81: recargar, seguir editando sin decidir y recargar otra vez no lo olvida.
@@ -363,8 +364,22 @@ async function savingScenarios(cdp, app, dataDir) {
   await js('document.getElementById("btnConflictKeep").click()');
   await synced();
   // D-98: lo del otro equipo queda en el historial, aunque ya haya copia de esta hora.
-  const [copied] = await js('nrFetch("/api/data/snapshots").then(r => r.json()).then(d => d.snapshots)');
+  const versions = () => js('nrFetch("/api/data/snapshots").then(r => r.json()).then(d => d.snapshots)');
+  const [copied] = await versions();
   assert(copied.reason === 'conflict', `no se guardó antes lo del otro equipo: ${copied.reason}`);
+
+  // D-103: el aviso dice qué cambia y «Recargar» deja en el historial lo que descarta.
+  await elsewhere('Otra vez desde el otro');
+  await addEntry('Descartado');
+  await cdp.waitFor(visible('conflictBar'), 'segundo conflicto');
+  assert((await js('document.getElementById("conflictText").textContent')).includes('Solo en este navegador: 1 asiento.'), 'no resume las diferencias');
+  await js('document.getElementById("btnConflictReload").click()');
+  await cdp.waitFor(`!(${visible('conflictBar')})`, 'recargar lo del servidor');
+  await synced();
+  assert(!(await onServer()).entries.some(e => e.desc === 'Descartado'), 'recargar ha subido lo descartado');
+  const [discarded] = await versions();
+  assert(discarded.reason === 'conflict' && discarded.id !== copied.id, 'no se guardó antes lo que se descarta');
+  assert((await js(`nrFetch('/api/data/snapshots/${discarded.id}/download').then(r => r.text())`)).includes('Descartado'), 'la copia no es la de este navegador');
 
   // D-97: borrado desde otro equipo; al recargar se pregunta antes de volver a subirlo.
   await js(`nrFetch('/api/data', { method: 'DELETE', headers: { 'Content-Type': 'application/json' },
@@ -477,16 +492,36 @@ async function savingScenarios(cdp, app, dataDir) {
   data = await onServer();
   assert(data.entries.length === 1 && data.entries[0].lines.length === 3, 'falta el asiento de apertura');
   await addEntry('Justo antes de salir');
-  await js('document.getElementById("btnLogout").click()');
-  await cdp.waitFor(visible('authOverlay'), 'salida');
-  await js(`(() => {
-    document.getElementById('loginEmail').value = '${email}';
-    document.getElementById('loginPassword').value = ${JSON.stringify(PASSWORD)};
-    document.getElementById('formLogin').requestSubmit();
-  })()`);
-  await cdp.waitFor('document.getElementById("authOverlay").hidden', 'nueva entrada');
-  await js('document.getElementById("tab-diario").click()');
+  const signInAgain = async remember => {
+    await js('document.getElementById("btnLogout").click()');
+    await cdp.waitFor(visible('authOverlay'), 'salida');
+    await js(`(() => {
+      document.getElementById('loginEmail').value = '${email}';
+      document.getElementById('loginPassword').value = ${JSON.stringify(PASSWORD)};
+      document.getElementById('loginRemember').checked = ${remember};
+      document.getElementById('formLogin').requestSubmit();
+    })()`);
+    await cdp.waitFor('document.getElementById("authOverlay").hidden', 'nueva entrada');
+    await js('document.getElementById("tab-diario").click()');
+  };
+  await signInAgain(false);
   assert((await diary()).includes('Justo antes de salir'), 'salir perdió el último asiento');
+
+  // S-61: sin «Recuérdame», el navegador solo guarda lo que aún no se ha subido.
+  const { id } = await js('nrFetch("/api/me").then(r => r.json()).then(d => d.user)');
+  const traces = () => js(`[!!localStorage.getItem('neverred_v1:${id}'), (localStorage.getItem('neverred_known_users') || '').includes('${email}')].join()`);
+  await synced();
+  assert(await traces() === 'false,false', `sin recordar queda (libro, correo): ${await traces()}`);
+  await js('nrNet.mode = "down"');
+  await addEntry('Sin recordar');
+  assert(await traces() === 'true,false', `sin red, y sin recordar, queda (libro, correo): ${await traces()}`);
+  await js('nrNet.mode = "ok"');
+  await synced();
+  assert(await traces() === 'false,false', `una vez subido queda (libro, correo): ${await traces()}`);
+  await reload();
+  assert((await diary()).includes('Sin recordar'), 'sin copia local, recargar ha perdido el asiento');
+  await signInAgain(true);
+  assert(await traces() === 'true,true', `al recordar queda (libro, correo): ${await traces()}`);
   await js(`window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }`);
   // Los 401, 409 y 500 de este recorrido son provocados.
   cdp.errors = cdp.errors.filter(text => !/status of (401|409|500)/.test(text));

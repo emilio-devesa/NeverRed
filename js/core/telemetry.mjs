@@ -85,8 +85,9 @@ export function createTelemetry({ api, authHeaders, getCurrentUser, dialogs }) {
     const saved = await setConsent(enabled);
     dialogs.closeModal(consentModal);
     if (!saved && getCurrentUser()) {
-      await dialogs.showAlert(t('No se ha podido guardar tu respuesta. El registro de uso sigue ') +
-        (on ? 'activado' : 'desactivado') + '. Puedes cambiarlo en el pie → Telemetría.', t('Telemetría'));
+      await dialogs.showAlert(on
+        ? t('No se ha podido guardar tu respuesta: el registro de uso sigue activado. Puedes cambiarlo en el menú de tu cuenta → Telemetría.')
+        : t('No se ha podido guardar tu respuesta: el registro de uso sigue desactivado. Puedes cambiarlo en el menú de tu cuenta → Telemetría.'), t('Telemetría'));
     }
   }
 
@@ -122,14 +123,14 @@ export function createTelemetry({ api, authHeaders, getCurrentUser, dialogs }) {
       try {
         const res = await fetch(api('/api/telemetry-forward'), { method: 'POST', headers: authHeaders() });
         const f = await res.json().catch(() => ({}));
-        fwdP.textContent = !res.ok ? 'No se pudo enviar; se reintentará solo.'
+        fwdP.textContent = !res.ok ? (t(f.error) || t('No se pudo enviar; se reintentará solo.'))
           : !f.configured ? t('Sin receptor configurado.')
           : f.consent === false ? t('No se envía nada: el registro de uso está desactivado.')
           : f.discarded ? t('El receptor ha rechazado el lote y se ha descartado.')
           : f.sent ? t('Enviado ✓ (o nada pendiente).')
           : f.enroll === 'pending' ? t('Instalación pendiente de aprobación: todavía no se han enviado datos de uso.')
-          : 'No se pudo enviar; se reintentará solo.';
-      } catch { fwdP.textContent = 'Fallo de envío; se reintentará solo.'; }
+          : t('No se pudo enviar; se reintentará solo.');
+      } catch { fwdP.textContent = t('Fallo de envío; se reintentará solo.'); }
     });
     document.getElementById('telemetryToggle').addEventListener('change', async ev => {
       const toggle = ev.target;

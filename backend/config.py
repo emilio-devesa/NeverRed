@@ -7,12 +7,12 @@ DB_PATH = os.environ.get(
     "NEVERRED_DB",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "neverred.db"),
 )
-VERSION = os.environ.get("NEVERRED_VERSION", "2.16.1")
+VERSION = os.environ.get("NEVERRED_VERSION", "2.17.0")
 # Identificador de la carcasa (assets del frontal), independiente de VERSION.
-# Debe coincidir con NEVERRED_BUILD en app.js y con styles.css?v= en
-# index.html; /api/health lo publica para detectar carcasas mezcladas (RC-05).
+# Debe coincidir con NEVERRED_BUILD en app.js, con styles.css?v= en index.html y
+# con CACHE en sw.js; /api/health lo publica para detectar carcasas mezcladas (RC-05).
 # Súbelo al cambiar cualquier asset de la carcasa (ver docs/ops/releases.md).
-SHELL = "2026-12-24.3"
+SHELL = "2026-12-24.4"
 
 # Ambas puertas están abiertas por defecto; en un servidor expuesto se pueden
 # cerrar. Cerrar el registro no afecta a las cuentas que ya existen.
@@ -34,6 +34,9 @@ REGISTER_PER_IP_DAY = int(os.environ.get("NEVERRED_REGISTER_PER_IP_DAY", "5"))
 # seguir editando y borrando.
 USER_MAX_BYTES = int(os.environ.get(
     "NEVERRED_USER_MAX_BYTES", str(5 * 1024 * 1024) if VERIFY_EMAIL else "0"))
+# Tamaño del historial de versiones de todo el servidor (S-41, D-102). 0 = sin
+# tope. Aparte, cada usuario tiene el suyo: 20 versiones y 5 MB (routes_data).
+SNAPSHOT_TOTAL_BYTES = int(os.environ.get("NEVERRED_SNAPSHOT_TOTAL_MB", "1024")) * 1024 * 1024
 # Demo: una cuenta temporal por visitante (S-48), borrada a las 4 horas.
 DEMO_TTL = 4 * 3600
 DEMO_MAX = 1000                 # demos vivas a la vez; por encima, 503

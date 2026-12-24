@@ -1,7 +1,7 @@
 /* NeverRed — historial de versiones del servidor (P-F2).
  * Lista, descarga y restaura los snapshots que crea el backend; restaurar
  * exige confirmación y guarda antes una copia del estado actual. */
-import { t } from '../i18n/i18n.mjs';
+import { currentLocale, t } from '../i18n/i18n.mjs';
 export function reasonLabel(reason) {
   const labels = {
     auto: t('Automática'),
@@ -18,7 +18,7 @@ export function snapshotSize(bytes) {
   const n = Number(bytes) || 0;
   if (n < 1024) return n + ' B';
   if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
-  return (n / (1024 * 1024)).toFixed(1).replace('.', ',') + ' MB';
+  return new Intl.NumberFormat(currentLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(n / (1024 * 1024)) + ' MB';
 }
 
 export function createHistory(ctx) {
@@ -26,7 +26,7 @@ export function createHistory(ctx) {
   const modal = document.getElementById('historyModal');
 
   function fmtWhen(ts) {
-    return new Date(ts * 1000).toLocaleString('es-ES',
+    return new Date(ts * 1000).toLocaleString(currentLocale(),
       { dateStyle: 'short', timeStyle: 'short' });
   }
 

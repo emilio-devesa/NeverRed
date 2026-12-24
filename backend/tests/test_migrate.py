@@ -291,6 +291,22 @@ class MigrateCase(unittest.TestCase):
         self.assertEqual(result["entries"][1]["lines"][0]["debit"], 100)
         self.assertEqual([e["id"] for e in result["entries"]], ["e1", "e1-r2"])
 
+    def test_bd_danada_no_se_migra(self):
+        """D-101: la copia previa se niega a dar por buena una BD dañada."""
+        tmp, path = make_db({n: CLEAN for n in range(1, 400)})
+        con = sqlite3.connect(path)
+        page = con.execute("PRAGMA page_size").fetchone()[0]
+        con.close()
+        with open(path, "r+b") as f:
+            f.seek(page * 5)
+            f.write(b"\x55" * page)
+        before = digest(path)
+        with self.assertRaises(SystemExit) as ctx:
+            self.run_cli("--db", path, "--apply")
+        self.assertIn("no se migra", str(ctx.exception))
+        self.assertEqual(digest(path), before)
+        self.assertEqual(os.listdir(os.path.join(tmp, "backups")), [])
+
     def test_bd_inexistente(self):
         with mock.patch.object(
                 sys, "argv",

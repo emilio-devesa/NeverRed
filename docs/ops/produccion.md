@@ -41,6 +41,7 @@ NEVERRED_SECRET_KEY_FILE=/claves/secret.key   # fuera del volumen de datos
 NEVERRED_BACKUP_DIR=/copias      # copia diaria local (14); además, la externa
 NEVERRED_USER_MAX_BYTES=5242880  # 5 MB por libro (por defecto con VERIFY_EMAIL)
 NEVERRED_REGISTER_PER_IP_DAY=5   # cuentas nuevas por IP y día (0 = sin tope)
+NEVERRED_SNAPSHOT_TOTAL_MB=1024  # historial de versiones de todo el servidor
 ```
 
 `/claves` y `/copias` son volúmenes aparte de `/data`, que hay que añadir al
@@ -53,12 +54,18 @@ NEVERRED_REGISTER_PER_IP_DAY=5   # cuentas nuevas por IP y día (0 = sin tope)
   responder.
 - `NEVERRED_REGISTER_PER_IP_DAY`: súbelo si muchos usuarios salen por la misma IP
   (una oficina, una universidad, una red móvil). Una red IPv6 /64 cuenta como una.
+- `NEVERRED_SNAPSHOT_TOTAL_MB`: cada usuario puede llegar a 5 MB de historial, así
+  que con 1 GB caben enteros los de unos 200 que lo llenen. Por encima, cada hora
+  se quitan las versiones más antiguas de quien más ocupa; todos conservan al
+  menos la última. Súbelo según crezca el servicio y el disco.
 - Sin `NEVERRED_SMTP_HOST` o `NEVERRED_APP_URL`, el servidor **no arranca** con
   `NEVERRED_VERIFY_EMAIL=1` ni con `NEVERRED_INACTIVE_DAYS`.
 - `secret.key` cifra las claves de Alpha Vantage. Guárdala aparte de las
   copias de la BD (otro volumen montado en `/claves`) y haz copia de ella por
   separado. Si se pierde, cada usuario vuelve a escribir su clave; los libros
-  no se ven afectados.
+  no se ven afectados. Si está vacía, recortada o dañada, el servidor lo avisa al
+  arrancar y sigue funcionando sin las claves de Mercado: mira el registro
+  después de moverla o restaurarla.
 - La demo (`NEVERRED_DEMO`) y el registro (`NEVERRED_REGISTRATION`) siguen
   abiertos por defecto. La demo crea cuentas temporales de 4 horas, como mucho
   1000 a la vez.
@@ -123,6 +130,11 @@ el navegador verán el aviso de conflicto al volver.
   responde `503 {"ok": false, "disk": "low"}` cuando quedan menos de 500 MB
   libres junto a la BD: con el disco lleno no se puede guardar nada. El
   `HEALTHCHECK` de Docker también lo marca como averiado.
+- **Copia diaria:** con `NEVERRED_BACKUP_DIR`, `/api/health` dice en `backup` cómo
+  fue la última: `ok`, `failed` o `pending` (aún sin hacer). Un fallo no cambia el
+  `200`, porque el servicio sigue funcionando: haz que el monitor avise también si
+  la respuesta contiene `"backup": "failed"`. Si es porque la BD está dañada, no se
+  borra ninguna copia anterior.
 - **Disco:** además, una alarma del sistema al 80 % de uso, para tener margen.
 - **Registros:** `docker compose logs`. Buscar `500`, `database is locked`,
   `No se pudo enviar` y `La copia de seguridad automática ha fallado`.
@@ -149,7 +161,10 @@ núcleos con Python 3.9:
   peticiones recibían `500 database is locked`. Desde 2.14.0 es de 30 s
   (`DB_BUSY_SECONDS` en `backend/schema.py`): ningún error, y la petición más
   lenta tarda unos 11 s. El frontal espera hasta 60 s cada guardado.
-- Además, como mucho 256 conexiones a la vez; las siguientes reciben `503`.
+- Además, como mucho 256 conexiones a la vez, y 128 peticiones a la vez de una
+  misma IP; las siguientes reciben `503`. Las cabeceras de una petición tienen
+  20 s para llegar y el cuerpo, 1 KB/s como mínimo. El `Caddyfile` del
+  repositorio pone sus propios plazos delante.
 - **Repetir la medición en el servidor de destino** antes de abrir y anotar
   aquí las cifras:
 

@@ -5,14 +5,17 @@ import assert from 'node:assert/strict';
 import { installDom, makeCtx } from './fake-dom.mjs';
 
 const { createAuth } = await import('../../js/auth.mjs');
+const { createStore } = await import('../../js/core/store.mjs');
 const { createLanguage } = await import('../../js/ui/language.mjs');
 const { isDemoUser, KNOWN_KEY } = await import('../../js/core/constants.mjs');
 
 const disk = new Map();
 globalThis.localStorage = {
   getItem: k => disk.get(k) ?? null, setItem: (k, v) => disk.set(k, String(v)), removeItem: k => disk.delete(k),
+  key: i => [...disk.keys()][i] ?? null, get length() { return disk.size; },
 };
 globalThis.sessionStorage = globalThis.localStorage;
+globalThis.navigator ??= {}; // Node 20 no lo define
 globalThis.history = { replaceState() {} };
 // Los manejadores de envío no devuelven su promesa: se espera a que acabe.
 const settle = () => new Promise(r => setTimeout(r, 10));
@@ -22,6 +25,7 @@ function setup(location = { search: '', hash: '', pathname: '/' }) {
   const { $ } = installDom();
   const ctx = makeCtx();
   ctx.dialogs = { registerModal() {}, authOverlay: $('authOverlay') };
+  ctx.store = createStore({ baseAccounts: [], newId: ctx.uid });
   const auth = createAuth(ctx);
   return { $, ctx, auth };
 }
@@ -225,6 +229,124 @@ test('S-49: un servidor con condiciones y sin confirmación las pide al registra
   $('regTerms').checked = true;
   await submit($, 'formRegister');
   assert.equal(net.to('/api/register')[0].terms, 1);
+});
+
+test('D-111: al abrir con sesión, cada dato se pide una vez y sin hacer cola', async () => {
+  const { $, ctx, auth } = setup();
+  const seen = [], waiting = [], banner = [];
+  Object.assign(ctx, {
+    build: 'x', views: { tools: { resetMarket() {}, resetSimulators() {} } },
+    backup: { refreshBackupBanner: known => { banner.push(known); } }, language: { onEnter() {} },
+    store: { hasOfflinePending: () => false, cachedState: () => null, persist() {} },
+    sync: { refreshBadge() {}, hasUnsaved: () => false, pendingConflict: null },
+    telemetry: { loadConsent: () => new Promise(() => {}), asked: true },
+  });
+  const answers = {
+    '/api/health': { version: '2.17.0', build: 'x', terms: 0 },
+    '/api/me': { user: { id: 7, name: 'Ana', email: 'ana@t.local' }, last_export: 1234 },
+    '/api/data': { data: { accounts: [{ id: 'a', code: '570', name: 'Caja', type: 'Activo' }], entries: [], seq: 1 }, etag: '"v1"' },
+  };
+  globalThis.fetch = url => new Promise(done => {
+    seen.push(url);
+    waiting.push(() => done({ ok: true, status: 200, headers: { get: () => null }, json: async () => answers[url] }));
+  });
+  ctx.currentUser = null;
+  const booted = auth.boot();
+  // Cada viaje: se responde a la vez a todo lo que se ha pedido hasta entonces.
+  const trips = [];
+  for (let i = 0; i < 6; i++) {
+    const batch = waiting.splice(0);
+    if (batch.length) trips.push(seen.splice(0));
+    batch.forEach(answer => answer());
+    await settle();
+  }
+  await booted;
+  assert.deepEqual(trips, [['/api/health', '/api/me'], ['/api/data']]);
+  assert.deepEqual(banner, [1234], 'la fecha de la última copia ya se sabe');
+  assert.equal(ctx.sync.etag, '"v1"');
+  assert.equal($('authOverlay').hidden, true);
+});
+
+test('D-111: sin servidor se ofrece reintentar, y un 401 no es estar sin servidor', async () => {
+  for (const [me, retry, note] of [[null, true, /Sin conexión con el servidor/], [{ ok: false, status: 401 }, false, /Inicia sesión/]]) {
+    const { $, auth } = setup();
+    globalThis.fetch = async url => {
+      if (me && url === '/api/me') return me;
+      throw new Error('sin red'); // con el 401, solo falla /api/health
+    };
+    await auth.boot();
+    assert.equal($('btnRetryBackend').hidden, !retry);
+    assert.match($('authBackendNote').textContent, note);
+    assert.equal($('authOverlay').hidden, false);
+  }
+});
+
+test('D-117: con una versión nueva se entra con la copia guardada; sin service worker se recarga, una vez', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const wait = ms => new Promise(r => setTimeout(r, ms, 'espera'));
+  try {
+    for (const controller of [{}, null]) {
+      let reloads = 0;
+      const { ctx, auth } = setup({ search: '', hash: '', pathname: '/', reload() { reloads++; } });
+      ctx.build = 'vieja';
+      sessionStorage.removeItem('nr_fresh');
+      const done = [];
+      const reg = {
+        update: async () => { done.push('buscar'); },
+        // Con el service worker al mando, el navegador espera a que acabe la instalación.
+        unregister: () => { done.push('quitar'); return controller ? new Promise(() => {}) : Promise.resolve(true); },
+      };
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true, value: { serviceWorker: { controller, getRegistration: async () => reg, getRegistrations: async () => [reg] } },
+      });
+      globalThis.window ??= globalThis;
+      const first = await Promise.race([auth.ensureFreshShell({ build: 'nueva' }), wait(50)]);
+      if (controller) {
+        assert.notEqual(first, 'espera', 'no deja entrar hasta que se instala la versión nueva');
+        assert.deepEqual([done, reloads], [['buscar'], 0]);
+      } else {
+        assert.deepEqual([first, done, reloads], ['espera', ['buscar', 'quitar'], 1]);
+        assert.notEqual(await Promise.race([auth.ensureFreshShell({ build: 'nueva' }), wait(50)]), 'espera');
+        assert.equal(reloads, 1, 'recarga sin fin');
+      }
+      await auth.ensureFreshShell({ build: 'vieja' });
+      assert.equal(sessionStorage.getItem('nr_fresh'), null);
+    }
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', original);
+  }
+});
+
+test('S-61: sin «Recuérdame» no quedan el nombre ni el correo en el navegador', async () => {
+  disk.clear();
+  const { ctx, auth } = setup();
+  const known = () => JSON.parse(disk.get(KNOWN_KEY) || '[]').map(u => u.email);
+  const enter = remember => { ctx.currentUser = { id: 7, name: 'Ana', email: 'ana@t.local', remember }; auth.rememberKnown(ctx.currentUser); };
+  enter(false);
+  assert.deepEqual(known(), []);
+  enter(true);
+  assert.deepEqual(known(), ['ana@t.local']);
+  enter(undefined); // un servidor anterior a la 2.17 no lo dice
+  assert.deepEqual(known(), ['ana@t.local']);
+  enter(false); // desmarcarla también olvida lo que ya se recordaba
+  assert.deepEqual(known(), []);
+});
+
+test('S-61: al caducar la sesión se borran las copias ya subidas, y solo esas', async () => {
+  const copies = {
+    'neverred_v1:7': '{"entries":[1]}', 'neverred_v1:nofit:7': '1',
+    'neverred_v1:8': '{"entries":[2]}', 'neverred_v1:offline:8': '1', 'neverred_v1:pending:8': '{}',
+    neverred_v1: '{"accounts":[],"entries":[3]}', neverred_lang: 'gl', 'neverred_v1x:9': 'de otra aplicación',
+  };
+  for (const [status, gone] of [[401, ['neverred_v1:7']], [503, []], [429, []]]) {
+    disk.clear();
+    for (const [k, v] of Object.entries(copies)) disk.set(k, v);
+    const { auth } = setup();
+    server({}, { '/api/me': () => [status, {}] });
+    await auth.boot();
+    assert.deepEqual(Object.keys(copies).filter(k => !disk.has(k)), gone, `estado ${status}`);
+  }
+  disk.clear();
 });
 
 test('S-49: condiciones pendientes se aceptan antes de entrar', async () => {

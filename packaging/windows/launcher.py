@@ -28,8 +28,8 @@ import urllib.request
 # comprueba selftest.py) tienen que venir embebidos en el exe o fallarán
 # con ModuleNotFoundError (p. ej. "No module named 'json'" observado en
 # Windows 11).
-# Los módulos ya importados arriba no se repiten; socket/socketserver entren
-# solos por ser dependencias de http.server.
+# Los módulos ya importados arriba no se repiten; socketserver entra solo por
+# ser dependencia de http.server.
 import argparse  # noqa: F401
 import base64  # noqa: F401
 import calendar  # noqa: F401
@@ -42,6 +42,7 @@ import gzip  # noqa: F401
 import hashlib  # noqa: F401
 import hmac  # noqa: F401
 import http.server  # noqa: F401
+import io  # noqa: F401
 import ipaddress  # noqa: F401
 import json  # noqa: F401
 import logging  # noqa: F401
@@ -52,6 +53,7 @@ import random  # noqa: F401
 import secrets  # noqa: F401
 import shutil  # noqa: F401
 import smtplib  # noqa: F401
+import socket  # noqa: F401
 import sqlite3  # noqa: F401
 import ssl  # noqa: F401
 import tempfile  # noqa: F401

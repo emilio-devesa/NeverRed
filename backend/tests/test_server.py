@@ -27,6 +27,7 @@ _tmp.close()
 os.environ["NEVERRED_DB"] = _tmp.name
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import config  # noqa: E402
 import server  # noqa: E402
 import auditlog  # noqa: E402
 import mail  # noqa: E402
@@ -671,6 +672,71 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(results.count(200), 1, results)
         self.assertEqual(results.count(409), n - 1, results)
 
+    def test_el_libro_va_comprimido_y_con_su_version(self):
+        """D-110 y D-129: gzip si el cliente lo admite, 304 si ya lo tiene, y la
+        versión también en el cuerpo, donde ningún proxy la cambia."""
+        tok = mkuser(self.port, "comprimido")
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        self.addCleanup(c.close)
+
+        def get(**headers):
+            c.request("GET", "/api/data", headers=dict(
+                {k.replace("_", "-"): v for k, v in headers.items()},
+                Authorization="Bearer " + tok))
+            r = c.getresponse()
+            return r.status, r.headers, r.read()
+        st, h, body = get(Accept_Encoding="gzip")
+        self.assertEqual((st, h["Content-Encoding"]), (200, None), "vacío no merece la pena")
+        big = dict(VALID_DATA, entries=[dict(VALID_DATA["entries"][0], id="e%d" % i)
+                                        for i in range(60)])
+        st, saved, _ = call(self.port, "/api/data", "PUT", big, token=tok)
+        self.assertEqual(st, 200)
+        st, plain, raw = get()
+        self.assertEqual((st, plain["Content-Encoding"]), (200, None))
+        st, packed, body = get(Accept_Encoding="gzip, deflate, br")
+        self.assertEqual((st, packed["Content-Encoding"], packed["Vary"]),
+                         (200, "gzip", "Accept-Encoding"))
+        self.assertLess(len(body), len(raw) // 5)
+        self.assertEqual(gzip.decompress(body), raw)
+        self.assertEqual(json.loads(raw)["etag"], saved["ETag"])
+        self.assertEqual(plain["ETag"], saved["ETag"])
+        st, h, body = get(If_None_Match=saved["ETag"])
+        self.assertEqual((st, body, h["ETag"], h["Cache-Control"]),
+                         (304, b"", saved["ETag"], "no-store"))
+        self.assertEqual(get(If_None_Match="otra")[0], 200)
+        call(self.port, "/api/data", "PUT", VALID_DATA, token=tok)
+        self.assertEqual(get(If_None_Match=saved["ETag"])[0], 200, "ha cambiado")
+        # Un conflicto trae el libro entero: también comprimido.
+        call(self.port, "/api/data", "PUT", big, token=tok)
+        c.request("PUT", "/api/data", json.dumps(VALID_DATA), {
+            "Authorization": "Bearer " + tok, "If-Match": "vieja", "Accept-Encoding": "gzip"})
+        r = c.getresponse()
+        self.assertEqual((r.status, r.headers["Content-Encoding"]), (409, "gzip"))
+        self.assertEqual(len(json.loads(gzip.decompress(r.read()))["server"]["entries"]), 60)
+
+    def test_medio_emoji_no_impide_guardar(self):
+        """D-130: la mitad de un emoji, recortado al importar, daba un 500 y la
+        app reintentaba sin fin sin guardar ya ningún cambio."""
+        tok = mkuser(self.port, "emoji")
+
+        def put(desc):
+            body = json.dumps(dict(VALID_DATA, entries=[dict(VALID_DATA["entries"][0], desc="X")]))
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            c.request("PUT", "/api/data", body.replace('"desc": "X"', '"desc": "%s"' % desc),
+                      {"Authorization": "Bearer " + tok})
+            st = c.getresponse().status
+            c.close()
+            self.assertEqual(st, 200, desc)
+            return call(self.port, "/api/data", token=tok)[2]["data"]["entries"][0]["desc"]
+        self.assertEqual(put(r"Cena \ud83c"), "Cena \ufffd")
+        self.assertEqual(put(r"\udf55 cena \uD83C\u0041"), "\ufffd cena \ufffdA")
+        self.assertEqual(put(r"\ud83c\ud83c\udf55"), "\ufffd\U0001f355")
+        # Un emoji entero, escapado o no, y una barra escrita a mano no cambian.
+        self.assertEqual(put(r"\ud83c\udf55 y \ud83C\uDF55"), "\U0001f355 y \U0001f355")
+        self.assertEqual(put(r"\\ud83c \\\\ud83c \u00e9\n"), "\\ud83c \\\\ud83c \u00e9\n")
+        st, _, data = call(self.port, "/api/me", "PUT", {"name": "Ana \ud83c"}, token=tok)
+        self.assertEqual((st, data["user"]["name"]), (200, "Ana \ufffd"))
+
     def test_put_repara_etag_desincronizado(self):
         """D-01: una columna etag vacía (fila antigua) se repara sin 409."""
         tok = mkuser(self.port, "etagrepair")
@@ -977,13 +1043,28 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertIn("Max-Age=2592000", h.get("Set-Cookie", ""))  # 30 días
 
+    def test_el_navegador_sabe_si_se_recuerda(self):
+        """S-61: sin saberlo, se quedaba siempre con el nombre, el correo y el libro."""
+        mkuser(self.port, "recuerda")
+        body = {"email": "recuerda@t.local", "password": "secreta123"}
+        for extra, expected in (({}, True), ({"remember": True}, True), ({"remember": False}, False)):
+            _, _, data = call(self.port, "/api/login", "POST", dict(body, **extra))
+            _, _, me = call(self.port, "/api/me", token=data["token"])  # también al recargar
+            self.assertEqual((data["user"]["remember"], me["user"]["remember"]), (expected,) * 2, extra)
+        _, _, demo = call(self.port, "/api/demo", "POST")
+        self.assertIs(demo["user"]["remember"], False)
+        with unittest.mock.patch.object(config, "SESSION_DAYS", 1):  # sesiones de un día como mucho
+            _, _, data = call(self.port, "/api/login", "POST", body)
+            _, _, me = call(self.port, "/api/me", token=data["token"])
+            self.assertEqual((data["user"]["remember"], me["user"]["remember"]), (False, False))
+
     def test_ping_y_poda(self):
         # El mapa de pestañas solo se usa con autoapagado; el test lo activa.
         with unittest.mock.patch.object(server, "QUIT_WHEN_IDLE", True):
             with server._tabs_lock:
                 server._tabs.clear()
-            st, _, _ = call(self.port, "/api/ping", "POST", {"tab": "abc"})
-            self.assertEqual(st, 200)
+            st, _, body = call(self.port, "/api/ping", "POST", {"tab": "abc"})
+            self.assertEqual((st, body["quit_when_idle"]), (200, True))
             st, _, _ = call(self.port, "/api/ping", "POST", {})
             self.assertEqual(st, 400)
             self.assertGreaterEqual(server.prune_tabs(), 1)
@@ -1026,7 +1107,9 @@ class ServerCase(unittest.TestCase):
             with server._tabs_lock:
                 server._tabs.clear()
             for i in range(5):
-                call(self.port, "/api/ping", "POST", {"tab": "t%d" % i})
+                _, _, body = call(self.port, "/api/ping", "POST", {"tab": "t%d" % i})
+                # La página deja de enviarlos: nadie los lee (D-112).
+                self.assertIs(body["quit_when_idle"], False)
             self.assertEqual(server.prune_tabs(), 0)
 
     def test_mapa_rate_acotado(self):
@@ -1194,6 +1277,40 @@ class ServerCase(unittest.TestCase):
         self.assertEqual((n, m), (0, 0))
 
 
+    def test_telemetria_con_tope_por_cuenta_y_por_ip(self):
+        """S-54: cualquier cuenta podía llenar la tabla a 100 eventos por petición."""
+        import ratelimit
+        import routes_telemetry as rt
+        toks = [mkuser(self.port, "tope%d" % i) for i in range(2)]
+        for tok in toks:
+            call(self.port, "/api/telemetry-consent", "PUT", {"enabled": True}, token=tok)
+            self.addCleanup(call, self.port, "/api/account", "DELETE", {"current": "secreta123"}, tok)
+        send = {"events": [{"event": "vista_diario"}] * 100}
+        self.addCleanup(ratelimit._rate.clear)
+        with unittest.mock.patch.object(rt, "EVENTS_PER_DAY", 250):
+            got = [call(self.port, "/api/telemetry", "POST", send, token=toks[0])[0] for _ in range(4)]
+            self.assertEqual(got, [200, 200, 429, 429])
+            self.assertEqual(call(self.port, "/api/telemetry", "POST", send, token=toks[1])[0], 200,
+                             "el tope de una cuenta no afecta a otra")
+        ratelimit._rate.clear()
+        with unittest.mock.patch.object(rt, "BATCHES_PER_IP", 2):
+            got = [call(self.port, "/api/telemetry", "POST", send, token=tok)[0] for tok in toks * 2]
+        self.assertEqual(got, [200, 200, 429, 429])
+
+    def test_envio_a_mano_con_pausa_y_sin_la_demo(self):
+        """S-54: cualquiera, también una demo, forzaba envíos al receptor sin parar."""
+        import ratelimit
+        import routes_telemetry as rt
+        ratelimit._rate.clear()
+        self.addCleanup(ratelimit._rate.clear)
+        toks = [mkuser(self.port, "envio%d" % i) for i in range(2)]
+        demo = call(self.port, "/api/demo", "POST")[2]["token"]
+        forced = []
+        with unittest.mock.patch.object(rt, "forward_once", lambda force: forced.append(force) or {"sent": True}):
+            self.assertEqual(call(self.port, "/api/telemetry-forward", "POST", token=demo)[0], 403)
+            got = [call(self.port, "/api/telemetry-forward", "POST", token=tok)[0] for tok in toks]
+        self.assertEqual((got, forced), ([200, 429], [True]))
+
     def test_telemetria_213_hitos_y_eventos_del_servidor(self):
         import telemetry
         tok = mkuser(self.port, "t213")
@@ -1207,9 +1324,13 @@ class ServerCase(unittest.TestCase):
             self.assertEqual(st, 400, name)
         batch = {"events": [{"event": "app_opened"}, {"event": "hito_primer_asiento"},
                             {"event": "pwa_instalada"}, {"event": "pwa_instalada"}]}
-        for _ in range(2):  # dos aperturas el mismo día
-            st, _, _ = call(self.port, "/api/telemetry", "POST", batch, token=tok)
-            self.assertEqual(st, 200)
+        reads = []
+        real = telemetry.book_event
+        with unittest.mock.patch.object(telemetry, "book_event", lambda d: reads.append(1) or real(d)):
+            for _ in range(2):  # dos aperturas el mismo día
+                st, _, _ = call(self.port, "/api/telemetry", "POST", batch, token=tok)
+                self.assertEqual(st, 200)
+        self.assertEqual(len(reads), 1, "el libro se lee una vez al día (D-114)")
         con = server.db()
         uid = con.execute("SELECT id FROM users WHERE email = 't213@t.local'").fetchone()[0]
         got = dict(con.execute("SELECT event, COUNT(*) FROM telemetry_events WHERE user_id = ?"

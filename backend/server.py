@@ -14,11 +14,14 @@ Uso:
 
 La base de datos se crea automaticamente en backend/neverred.db.
 """
+import gzip
+import io
 import json
 import os
 import re
 import secrets
 import shutil
+import socket
 import sqlite3  # re-export histórico para tests
 import ssl
 import threading
@@ -26,10 +29,12 @@ import time
 import traceback
 from email.errors import FirstHeaderLineIsContinuationDefect, MissingHeaderBodySeparatorDefect
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
+import backup
 import config
 import mail
+import secretbox
 from auditlog import AUDIT_DAYS, audit
 from auth import ServerBusy, token_hash
 from config import BASE_DIR, DB_PATH, SHELL, VERSION  # BASE_DIR se re-exporta para tests
@@ -45,7 +50,7 @@ from routes_data import (  # SNAPSHOT_INTERVAL y _last_valid_snapshot: para test
 from routes_market import MarketRoutes
 from routes_telemetry import TelemetryRoutes
 from schema import db, etag_of, init_db  # etag_of se re-exporta para tests
-from static import MIME, StaticMixin  # MIME se re-exporta para tests
+from static import GZIP_MIN_BYTES, MIME, StaticMixin  # MIME se re-exporta para tests
 from telemetry import TELEMETRY_SINK, forward_loop
 
 # Caducidad por inactividad: el token muere si no se usa en este plazo,
@@ -93,7 +98,7 @@ def log_metric(method, path, status, elapsed_ms, user_id=None):
         "status": status,
         "ms": round(elapsed_ms, 1),
         "user_id": user_id,
-    }, ensure_ascii=False, sort_keys=True)
+    }, sort_keys=True)  # en ASCII: la ruta la escribe el cliente (S-59)
     if _log:
         _log.info(line)
     else:
@@ -204,11 +209,83 @@ def idle_sweep(server):
 
 
 
+# Carpeta de la copia diaria (N-8); vacía = sin copias automáticas.
+BACKUP_DIR = os.environ.get("NEVERRED_BACKUP_DIR", "").strip()
 SESSION_COOKIE = "nr_session"
 COOKIE_SECURE = False  # se activa al servir por TLS (ver main)
 
 
 # ---------------- Servidor HTTP ----------------
+class _TimedSocket(io.RawIOBase):
+    """El socket de una conexión, con un plazo para cada parte de la petición.
+
+    El `timeout` de la stdlib vale para cada lectura suelta: quien mandaba un byte
+    de vez en cuando ocupaba un hilo sin fin (S-55). Aquí las cabeceras tienen un
+    plazo en total y el cuerpo, uno por bloque: lo lento pero vivo (1 KB/s) acaba.
+    Al responder pasaba lo contrario: `sendall` cuenta ese plazo para la respuesta
+    entera, y un libro grande no se podía descargar con mala conexión (D-128).
+    """
+    HEADER_SECONDS = 20
+    BLOCK = 16 * 1024
+
+    def __init__(self, sock, timeout):
+        self._sock = sock
+        self._timeout = timeout
+        self.wait_request()
+
+    def readable(self):
+        return True
+
+    def writable(self):
+        return True
+
+    def wait_request(self):
+        """Lo siguiente es otra petición: su plazo empieza con el primer byte."""
+        self._until, self._in_body = None, False
+
+    def start_body(self):
+        self._until, self._in_body, self._block = time.monotonic() + self._timeout, True, 0
+
+    def readinto(self, buf):
+        wait = self._timeout
+        if self._until is not None:
+            wait = min(wait, self._until - time.monotonic())
+            if wait <= 0:
+                raise socket.timeout("la petición tarda demasiado en llegar")
+        self._sock.settimeout(wait)
+        n = self._sock.recv_into(buf)
+        if self._in_body:
+            self._block += n
+            if self._block >= self.BLOCK:
+                self.start_body()
+        elif self._until is None:
+            self._until = time.monotonic() + self.HEADER_SECONDS
+        return n
+
+    def write(self, data):
+        with memoryview(data) as view:
+            for i in range(0, len(view), self.BLOCK):
+                self._sock.settimeout(self._timeout)
+                self._sock.sendall(view[i:i + self.BLOCK])
+            return len(view)
+
+
+# Lo que no se escribe tal cual en el registro: con ESC o CSI, una ruta podía
+# mover el cursor o borrar líneas en el terminal de quien lo mira (S-59).
+_LOG_ESCAPES = {c: "\\x%02x" % c for c in (*range(0x20), *range(0x7F, 0xA0))}
+
+
+# Escapes de JSON: un par (un emoji), medio par o cualquier otro.
+_ESCAPES_RE = re.compile(r"\\(?:u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}"
+                         r"|(u[dD][89a-fA-F][0-9a-fA-F]{2})|.)", re.S)
+
+
+def _whole_text(text):
+    """JSON sin medios emojis: uno recortado por la mitad no es texto y no se
+    puede guardar ni devolver. Era un 500, y la app reintentaba sin fin (D-130)."""
+    return _ESCAPES_RE.sub(lambda m: "\\ufffd" if m.group(1) else m.group(0), text)
+
+
 class _HeaderLines:
     """Da a la stdlib las líneas de cabecera y anota si alguna lleva un CR suelto:
     ella lo toma por fin de línea y un proxy no, y cada uno vería cabeceras
@@ -238,14 +315,20 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
     # HTTP/1.1 permite keep-alive; todas las respuestas van con Content-Length
     # (o son 204/304 sin cuerpo) para que el framing sea inequívoco.
     protocol_version = "HTTP/1.1"
-    # Corta clientes que no terminan de enviar cabeceras/cuerpo (slowloris).
+    # Segundos de espera de la conexión; los plazos en total, en _TimedSocket.
     timeout = 15
+
+    def setup(self):
+        self.connection = self.request
+        self._io = self.wfile = _TimedSocket(self.connection, self.timeout)
+        self.rfile = io.BufferedReader(self._io)
 
     def log_message(self, fmt, *args):  # noqa: A002 - firma de la stdlib
         if args and "/api/ping" in str(args[0]):
             return  # los latidos cada 10 s no ensucian el log
         # Un enlace de recuperación no debe quedar utilizable en el log (S-26).
         line = re.sub(r"([?&]reset=)[^&\s\"]+", r"\1***", "[neverred] " + fmt % args)
+        line = line.translate(_LOG_ESCAPES)
         if _log:
             _log.info(line)
         else:
@@ -262,6 +345,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         self._headers_started = False
         self._status_code = 0
         self._user_id = None
+        self._client = None  # cliente contado en Server.enter, si hay proxy
+        self._io.wait_request()
         started = time.perf_counter()
         try:
             super().handle_one_request()
@@ -284,6 +369,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
             else:
                 self.close_connection = True
         finally:
+            if self._client:
+                self.server.leave(self._client)
             if METRICS and self.command and self.path and self._status_code:
                 path = urlparse(self.path).path
                 if path != "/api/ping":
@@ -295,7 +382,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         """Tras leer las cabeceras, exige que esté claro dónde acaba la petición
         (S-52). Si no, un proxy que reutilice la conexión podría ver el final en
         otro sitio y mezclar las peticiones de dos usuarios: se responde un
-        error, no se lee nada más y se cierra."""
+        error, no se lee nada más y se cierra. Igual con las que vienen para otro
+        servidor (S-58) o de quien ya ocupa demasiado (S-55)."""
         source = self.rfile
         self.rfile = lines = _HeaderLines(source)
         try:
@@ -303,7 +391,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
                 return False
         finally:
             self.rfile = source
-        error = self._framing_error(lines.bare_cr)
+        error = (self._framing_error(lines.bare_cr) or self._host_error()
+                 or self._crowd_error())
         if error is None:
             return True
         self._body_read = True
@@ -328,6 +417,35 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         if len(values) > 1 or not re.fullmatch(r"[0-9]{1,15}", values[0].strip(" \t")):
             return 400, {"error": "Content-Length no válido."}
         self._length = int(values[0])
+        return None
+
+    def _host_error(self):
+        """En el escritorio, solo peticiones para este equipo (S-58). Una web
+        podía apuntar su dominio a 127.0.0.1 (DNS rebinding) y hablar con la app
+        como si fuera su propio servidor: ahí el Host lleva su nombre. Fuera del
+        escritorio no se mira: cada servidor propio tiene su dominio o su IP."""
+        host = self.headers.get("Host")
+        if not host or not QUIT_WHEN_IDLE \
+                or not self.server.server_address[0].startswith(("127.", "::1")):
+            return None
+        try:
+            name = urlsplit("//" + host.strip()).hostname
+        except ValueError:
+            name = None
+        if name in ("127.0.0.1", "localhost", "::1", urlsplit(mail.APP_URL).hostname):
+            return None
+        return 421, {"error": "Esta copia de NeverRed solo se puede abrir desde este equipo."}
+
+    def _crowd_error(self):
+        """Tras un proxy todas las conexiones son suyas: el tope por cliente de
+        Server se aplica a las peticiones que tiene en curso cada uno (S-55)."""
+        if os.environ.get("NEVERRED_TRUST_PROXY") != "1":
+            return None
+        client = "proxy:" + self.client_ip()
+        if not self.server.enter(client):
+            return 503, {"error": "Demasiadas peticiones a la vez desde tu red. "
+                                  "Inténtalo de nuevo en unos segundos."}
+        self._client = client
         return None
 
     def send_response_only(self, code, message=None):
@@ -376,6 +494,7 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
             self.close_connection = True
             return
         remaining = self._length
+        self._io.start_body()
         while remaining > 0:
             chunk = self.rfile.read(min(remaining, 65536))
             if not chunk:
@@ -475,10 +594,30 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
             # vez): un día de caches quita miles de preflights.
             self.send_header("Access-Control-Max-Age", "86400")
 
-    def _send_json(self, code, obj):
+    def _send_not_modified(self, etag):
+        """304 de la API: el cliente ya tiene esa versión."""
+        self._discard_body()
+        self.send_response(304)
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "no-store")
+        self._cors_headers()
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        self.end_headers()
+
+    def _send_json(self, code, obj, compress=False):
+        """`compress` es para el libro (diez veces menos, D-110). Las demás
+        respuestas son pequeñas, y algunas llevan el token de la sesión."""
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        packed = compress and len(body) >= GZIP_MIN_BYTES and self._accepts_gzip()
+        if packed:
+            body = gzip.compress(body, 6)
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
+        if compress:
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -495,8 +634,13 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         if not getattr(self, "_head", False):
             self.wfile.write(body)
 
+    def _cookie_name(self):
+        """Con HTTPS lleva `__Host-`: el navegador solo admite ese nombre si la pone
+        este mismo servidor, y otro subdominio no puede colar la suya (S-60)."""
+        return ("__Host-" if self._is_https() else "") + SESSION_COOKIE
+
     def _set_session_cookie(self, token, days):
-        parts = ["%s=%s" % (SESSION_COOKIE, token), "Path=/", "HttpOnly", "SameSite=Lax"]
+        parts = ["%s=%s" % (self._cookie_name(), token), "Path=/", "HttpOnly", "SameSite=Lax"]
         if days:
             parts.append("Max-Age=%d" % (days * 86400))
         if self._is_https():
@@ -504,15 +648,18 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         self._cookie = "; ".join(parts)
 
     def _clear_session_cookie(self):
-        self._cookie = "%s=; Path=/; Max-Age=0" % SESSION_COOKIE
+        # Sin `Secure`, el navegador rechazaría también el borrado de `__Host-`.
+        self._cookie = "%s=; Path=/; Max-Age=0%s" % (
+            self._cookie_name(), "; Secure" if self._is_https() else "")
 
     def _current_token(self):
         # Cookie HttpOnly primero; Bearer para scripts (docs/api.md). El token
         # sigue en el cuerpo de login/registro/demo por eso (DP-10, S-43).
+        name = self._cookie_name()
         for part in (self.headers.get("Cookie") or "").split(";"):
             if "=" in part:
                 k, v = part.strip().split("=", 1)
-                if k == SESSION_COOKIE and v:
+                if k == name and v:
                     return v
         auth = self.headers.get("Authorization") or ""
         if auth.startswith("Bearer "):
@@ -523,6 +670,7 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         """El cuerpo, o None si no llegó entero (corte o plazo agotado). En ese
         caso la conexión no se reutiliza: el resto pasaría por otra petición."""
         self._body_read = True
+        self._io.start_body()
         try:
             raw = self.rfile.read(self._length)
         except OSError:
@@ -539,9 +687,10 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         if not raw:
             return None
         try:
+            text = _whole_text(raw.decode("utf-8"))
             if exact:
-                return parse_json_exact(raw.decode("utf-8"))
-            body = parse_json(raw.decode("utf-8"))
+                return parse_json_exact(text)
+            body = parse_json(text)
             # Los handlers leen campos: una lista o un texto no valen (D-74).
             return body if isinstance(body, dict) else None
         except Exception:
@@ -554,7 +703,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         now = int(time.time())
         con = db()
         row = con.execute(
-            "SELECT u.*, s.last_seen AS session_last_seen "
+            "SELECT u.*, s.last_seen AS session_last_seen,"
+            " s.expires_at - s.created_at AS session_seconds "
             "FROM sessions s JOIN users u ON u.id = s.user_id "
             "WHERE s.token_hash = ? AND s.expires_at > ? AND s.last_seen > ?",
             (token_hash(token), now, now - SESSION_IDLE_DAYS * 86400),
@@ -624,7 +774,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
             return self._send_json(400, {"error": "Falta el identificador de pestaña."})
         tab_seen(tab, hidden=body.get("hidden") is True,
                  closing=body.get("closing") is True)
-        self._send_json(200, {"ok": True})
+        # Sin autoapagado nadie lee los latidos: la página deja de enviarlos (D-112).
+        self._send_json(200, {"ok": True, "quit_when_idle": QUIT_WHEN_IDLE})
 
 
     # -- enrutado --
@@ -654,8 +805,6 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         ("POST", "/api/sessions/rotate"): "_api_sessions_rotate",
         ("POST", "/api/ping"): "_api_ping",
         ("POST", "/api/telemetry"): "_api_telemetry",
-        ("POST", "/api/telemetry-ingest"): "_api_ingest_relay",
-        ("POST", "/api/telemetry-enroll"): "_api_enroll_relay",
         ("POST", "/api/telemetry-forward"): "_api_forward_now",
         ("POST", "/api/demo"): "_api_demo",
         ("POST", "/api/data/snapshots"): "_api_snapshot_create",
@@ -707,14 +856,17 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         except OSError:
             low = False  # sin dato no se da por averiado
         down = low and config.VERIFY_EMAIL
-        return self._send_json(
-            503 if down else 200,
-            {"ok": not down, "disk": "low" if low else "ok",
-             "version": VERSION, "build": SHELL,
-             "demo": config.DEMO_ENABLED,
-             "registration": config.REGISTRATION_ENABLED,
-             "verify_email": config.VERIFY_EMAIL,
-             "terms": config.TERMS_VERSION if config.TERMS_REQUIRED else 0})
+        body = {"ok": not down, "disk": "low" if low else "ok",
+                "version": VERSION, "build": SHELL,
+                "demo": config.DEMO_ENABLED,
+                "registration": config.REGISTRATION_ENABLED,
+                "verify_email": config.VERIFY_EMAIL,
+                "terms": config.TERMS_VERSION if config.TERMS_REQUIRED else 0}
+        if BACKUP_DIR:
+            # Para que lo vea el monitor (D-101). No es motivo para un 503: sin la
+            # copia de hoy, el servicio sigue funcionando.
+            body["backup"] = backup.state
+        return self._send_json(503 if down else 200, body)
 
     def do_GET(self):  # noqa: N802 - firma de la stdlib
         return self._dispatch("GET")
@@ -744,12 +896,14 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         return self._dispatch("DELETE")
 
     def end_headers(self):  # noqa: N802 - firma de la stdlib
-        # Privacidad, en un solo punto para TODA respuesta (API, estáticos,
-        # OPTIONS y relays): la app es local y no debe fugarse nada por
-        # referer; los permisos del navegador se cierran explícitamente.
+        # Privacidad, en un solo punto para TODA respuesta (API, estáticos y
+        # OPTIONS): la app es local y no debe fugarse nada por referer; los
+        # permisos del navegador se cierran explícitamente.
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Permissions-Policy",
                          "camera=(), microphone=(), geolocation=()")
+        # Ninguna otra web puede incrustar nada de aquí, ni una imagen (S-60).
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         # HSTS solo si se llega por HTTPS: en HTTP local fijaría https:// en el
         # navegador y rompería el acceso. Sin includeSubDomains/preload para
         # no imponer política a dominios ajenos al despliegue.
@@ -769,7 +923,7 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
 
 class Server(ThreadingHTTPServer):
     # Cada conexión tiene su hilo; daemon para que un cliente lento no impida
-    # cerrar el proceso (el timeout de Handler corta la conexión a los 15 s).
+    # cerrar el proceso (los plazos de _TimedSocket acaban cortándolo).
     daemon_threads = True
     # Backlog por defecto de TCPServer (5) se queda corto en una ráfaga real
     # (p. ej. pestañas arrancando a la vez o reintentos simultáneos): los
@@ -779,15 +933,42 @@ class Server(ThreadingHTTPServer):
     # Tope de hilos: muy por encima de un uso normal (un navegador abre unas
     # seis conexiones), evita que una inundación agote la memoria (S-34).
     MAX_CONNECTIONS = 256
+    # Un mismo cliente ocupa como mucho la mitad (S-55). Es alto a propósito: en
+    # una oficina o tras la pasarela de Docker, muchas personas comparten IP.
+    MAX_PER_CLIENT = 128
     TLS_HANDSHAKE_TIMEOUT = 10
     tls = None  # SSLContext si el servidor termina TLS
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._slots = threading.BoundedSemaphore(self.MAX_CONNECTIONS)
+        self._clients = {}  # cliente -> conexiones (o peticiones, tras un proxy)
+        self._clients_lock = threading.Lock()
+
+    def enter(self, client, limited=True):
+        """Cuenta una conexión más de `client`. False si ya tiene demasiadas."""
+        with self._clients_lock:
+            n = self._clients.get(client, 0)
+            if limited and n >= self.MAX_PER_CLIENT:
+                return False
+            self._clients[client] = n + 1
+            return True
+
+    def leave(self, client):
+        with self._clients_lock:
+            self._clients[client] -= 1
+            if not self._clients[client]:
+                del self._clients[client]
 
     def process_request(self, request, client_address):
-        if not self._slots.acquire(blocking=False):
+        client = client_key(client_address[0])
+        room = self._slots.acquire(blocking=False)
+        # Tras un proxy, su dirección es la de todos: ahí cuenta Handler._crowd_error.
+        if room and not self.enter(
+                client, limited=os.environ.get("NEVERRED_TRUST_PROXY") != "1"):
+            self._slots.release()
+            room = False
+        if not room:
             if self.tls is None:
                 try:
                     request.setblocking(False)  # este es el hilo que acepta
@@ -801,6 +982,7 @@ class Server(ThreadingHTTPServer):
         try:
             super().process_request(request, client_address)
         except BaseException:
+            self.leave(client)
             self._slots.release()
             raise
 
@@ -817,6 +999,7 @@ class Server(ThreadingHTTPServer):
                     return
             super().process_request_thread(request, client_address)
         finally:
+            self.leave(client_key(client_address[0]))
             self._slots.release()
 
 
@@ -856,6 +1039,7 @@ def main():
         except (OSError, ValueError) as e:
             raise SystemExit("[neverred] TLS: certificado o clave no válidos (%s)." % e)
     config.check_public_setup()
+    secretbox.check()
     init_db()
     for p in (DB_PATH, DB_PATH + "-wal", DB_PATH + "-shm", DB_PATH + "-journal"):
         try:
@@ -877,10 +1061,8 @@ def main():
     if QUIT_WHEN_IDLE:
         threading.Thread(target=idle_sweep, args=(srv,), daemon=True).start()
         print("[neverred] Autoapagado activo: sin pestañas durante %ds." % IDLE_TIMEOUT)
-    backup_dir = os.environ.get("NEVERRED_BACKUP_DIR", "").strip()
-    if backup_dir:
-        from backup import backup_loop
-        threading.Thread(target=backup_loop, args=(DB_PATH, backup_dir),
+    if BACKUP_DIR:
+        threading.Thread(target=backup.backup_loop, args=(DB_PATH, BACKUP_DIR),
                          daemon=True).start()
         print("[neverred] Copias automáticas diarias activas (se conservan 14).")
     # Demos y cuentas sin confirmar caducan (S-44, S-48); la primera pasada

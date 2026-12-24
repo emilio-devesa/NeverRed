@@ -22,6 +22,8 @@ _tmp.close()
 os.environ["NEVERRED_DB"] = _tmp.name
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import accounts  # noqa: E402
+import config  # noqa: E402
 import routes_data  # noqa: E402
 import server  # noqa: E402
 import ratelimit  # noqa: E402
@@ -342,6 +344,13 @@ class SnapshotsCase(unittest.TestCase):
         self.assertEqual(st, 400)
 
     # -- retención --
+    def sweep(self):
+        con = server.db()
+        try:
+            return accounts.sweep_snapshots(con)
+        finally:
+            con.close()
+
     def test_retencion_por_usuario(self):
         token = mkuser(self.port, "retencion")
         self.put(token, data_with("base"))
@@ -371,12 +380,15 @@ class SnapshotsCase(unittest.TestCase):
         b = mkuser(self.port, "global_b")
         self.put(a, data_with("uno"))
         self.put(b, data_with("uno"))
-        with unittest.mock.patch.object(routes_data, "SNAPSHOT_GLOBAL_BYTES", 600):
+        with unittest.mock.patch.object(config, "SNAPSHOT_TOTAL_BYTES", 600):
             for _ in range(3):
                 call(self.port, "/api/data/snapshots", "POST",
                      {"reason": "import"}, token=a)
                 call(self.port, "/api/data/snapshots", "POST",
                      {"reason": "import"}, token=b)
+            # Guardar no mide el historial de los demás: espera a la limpieza (D-102).
+            self.assertEqual((len(self.snapshots(a)), len(self.snapshots(b))), (3, 3))
+            self.sweep()
             total = db_rows(
                 "SELECT COALESCE(SUM(length(data)), 0) FROM data_snapshots")[0][0]
             per_user = db_rows(
@@ -393,13 +405,20 @@ class SnapshotsCase(unittest.TestCase):
         self.put(b, data_with("uno"))
         call(self.port, "/api/data/snapshots", "POST", {"reason": "import"}, token=b)
         self.put(a, data_with("x" * 400))
-        with unittest.mock.patch.object(routes_data, "SNAPSHOT_GLOBAL_BYTES", 1500):
-            for _ in range(6):
-                call(self.port, "/api/data/snapshots", "POST",
-                     {"reason": "import"}, token=a)
-        # Recorta primero a quien más ocupa: la copia de B sigue ahí.
-        self.assertEqual(len(self.snapshots(b)), 1)
-        self.assertGreaterEqual(len(self.snapshots(a)), 1)
+        for _ in range(6):
+            call(self.port, "/api/data/snapshots", "POST",
+                 {"reason": "import"}, token=a)
+        call(self.port, "/api/data/snapshots", "POST", {"reason": "import"}, token=b)
+        newest = [s["id"] for s in self.snapshots(a)]
+        total = db_rows("SELECT SUM(length(CAST(data AS BLOB))) FROM data_snapshots")[0][0]
+        for limit in (0, total):  # sin tope, y con sitio de sobra
+            with unittest.mock.patch.object(config, "SNAPSHOT_TOTAL_BYTES", limit):
+                self.assertEqual(self.sweep(), 0)
+        with unittest.mock.patch.object(config, "SNAPSHOT_TOTAL_BYTES", total - 1):
+            self.assertEqual(self.sweep(), 1)
+        # Recorta primero a quien más ocupa, por su copia más antigua.
+        self.assertEqual(len(self.snapshots(b)), 2)
+        self.assertEqual([s["id"] for s in self.snapshots(a)], newest[:-1])
 
     # -- borrado --
     def test_borrado_total_purga_snapshots(self):
@@ -463,6 +482,40 @@ class SnapshotsCase(unittest.TestCase):
         _, _, kept = call(self.port, "/api/data/snapshots/%d/download" % snaps[0]["id"],
                           token=token)
         self.assertEqual(kept["entries"][0]["desc"], "tres")
+
+    def test_lo_que_se_descarta_tambien_va_al_historial(self):
+        """D-103: al recargar, la copia que se pierde solo está en el navegador."""
+        token = mkuser(self.port, "descarta")
+        self.put(token, data_with("servidor"))
+        before = call(self.port, "/api/data", token=token)[2]
+
+        def keep(data, **extra):
+            return call(self.port, "/api/data/snapshots", "POST",
+                        dict({"reason": "conflict", "data": data}, **extra), token=token)
+        self.assertEqual(keep(data_with("navegador"))[0], 200)
+        snaps = self.snapshots(token)
+        self.assertEqual([s["reason"] for s in snaps], ["conflict"])
+        kept = call(self.port, "/api/data/snapshots/%d/download" % snaps[0]["id"], token=token)[2]
+        self.assertEqual(kept["entries"][0]["desc"], "navegador")
+        self.assertEqual(call(self.port, "/api/data", token=token)[2], before)
+        # Se restaura como cualquier otra versión.
+        st, _, _ = call(self.port, "/api/data/snapshots/%d/restore" % snaps[0]["id"],
+                        "POST", token=token, headers={"If-Match": self.etag(token)})
+        self.assertEqual(st, 200)
+        self.assertEqual(call(self.port, "/api/data", token=token)[2]["data"]["entries"][0]["desc"], "navegador")
+        # Las mismas reglas que al guardar; lo rechazado no deja copia.
+        total = len(self.snapshots(token))
+        wrong = data_with("descuadrado")
+        wrong["entries"][0]["lines"][0]["debit"] = 1.999
+        for bad in (wrong, [], None, "x", {"accounts": 3}):
+            st, _, body = keep(bad)
+            self.assertEqual((st, bool(body.get("error"))), (400, True), bad)
+        with unittest.mock.patch.object(routes_data.config, "USER_MAX_BYTES", 300):
+            st, _, body = keep(data_with("x" * 900))
+            self.assertEqual((st, body["code"]), (413, "quota"))
+        self.assertEqual(len(self.snapshots(token)), total)
+        # Un libro vacío no merece copia.
+        self.assertIs(keep({"accounts": [], "entries": []})[2]["created"], False)
 
     def test_borrado_de_cuenta_purga_snapshots(self):
         token = mkuser(self.port, "cuenta")

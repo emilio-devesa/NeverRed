@@ -9,6 +9,7 @@ packaging/windows/README.md ("Pendiente de probar en Windows").
 
 Uso: python3 packaging/windows/selftest.py    (unittest, sin dependencias)
 """
+import http.server
 import os
 import shutil
 import ssl
@@ -16,6 +17,8 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import zipfile
 from unittest import mock
@@ -60,8 +63,8 @@ class CAs(unittest.TestCase):
 
 class Versiones(unittest.TestCase):
     def test_version_oficial(self):
-        self.assertEqual(launcher.config_version(REPO), "2.16.1")
-        self.assertEqual(update_run.read_installed_version(REPO), "2.16.1")
+        self.assertEqual(launcher.config_version(REPO), "2.17.0")
+        self.assertEqual(update_run.read_installed_version(REPO), "2.17.0")
 
     def test_version_otro_arbol(self):
         with tempfile.TemporaryDirectory() as d:
@@ -354,6 +357,69 @@ class _Muerto:
         return 1
 
 
+class Descargas(unittest.TestCase):
+    """D-126: una respuesta a cuentagotas o enorme no acababa nunca."""
+
+    def setUp(self):
+        fin = self.fin = threading.Event()
+
+        class H(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"  # no cierra al terminar: hay que contar
+
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                if self.path == "/gotas":
+                    self.send_response(200)
+                    self.end_headers()
+                    try:
+                        while not fin.wait(0.05):
+                            self.wfile.write(b"x")
+                    except OSError:
+                        pass
+                    self.close_connection = True
+                    return
+                self.send_response(200)
+                self.send_header("Content-Length", "300000")
+                self.end_headers()
+                self.wfile.write(b"z" * 300000)
+                fin.wait(5)
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        srv.daemon_threads = True
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.addCleanup(fin.set)
+        self.url = "http://127.0.0.1:%d" % srv.server_port
+
+    def test_completa_sin_esperar_al_cierre(self):
+        with tempfile.TemporaryDirectory() as d:
+            ruta, inicio = os.path.join(d, "x.zip"), time.monotonic()
+            self.assertEqual(update_run.download(self.url + "/zip", ruta), 300000)
+            self.assertLess(time.monotonic() - inicio, 3)
+            self.assertEqual(os.path.getsize(ruta), 300000)
+
+    def test_plazo_total(self):
+        inicio = time.monotonic()
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(update_run, "DOWNLOAD_SECONDS", 0.5), \
+                self.assertRaises(TimeoutError):
+            update_run.download(self.url + "/gotas", os.path.join(d, "x.zip"))
+        self.assertLess(time.monotonic() - inicio, 3)
+
+    def test_tamano_maximo(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(update_run, "MAX_SMALL", 1000), \
+                mock.patch.object(update_run, "MAX_PACKAGE", 1000):
+            with self.assertRaises(ValueError):
+                update_run.download(self.url + "/zip", os.path.join(d, "x.zip"))
+            if shutil.which("ssh-keygen"):
+                self.assertFalse(update_run.verify_sig(d, os.path.join(d, "x.zip"), self.url + "/zip"))
+                with open(os.path.join(d, "update.log"), encoding="utf-8") as f:
+                    self.assertIn("pesa demasiado", f.read())
+
+
 class ActualizacionCompleta(unittest.TestCase):
     """D-67: do_check() de principio a fin con la etiqueta real (`vX.Y.Z`)."""
 
@@ -368,7 +434,7 @@ class ActualizacionCompleta(unittest.TestCase):
             {"browser_download_url": "https://x.invalid/" + nombre},
             {"browser_download_url": "https://x.invalid/" + nombre + ".sig"}]}
 
-        def descarga(url, dest, timeout=0):
+        def descarga(url, dest):
             shutil.copyfile(zap, dest)
             return 1
         lanzado = []

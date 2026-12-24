@@ -1,9 +1,9 @@
 /* NeverRed — guardado, sincronización y trabajo sin conexión (A-04.1).
  * La copia local nunca se borra si hay cambios pendientes; un 409 obliga a
  * decidir explícitamente qué copia se conserva. */
-import { fingerprint, hasLedger, payloadOf, repairDocument, validateDocument } from './document.mjs';
+import { compareLedgers, fingerprint, hasLedger, payloadOf, repairDocument, validateDocument } from './document.mjs';
 import { saveBucket } from './telemetry.mjs';
-import { t } from '../i18n/i18n.mjs';
+import { t, tn } from '../i18n/i18n.mjs';
 
 const DEFAULT_DELAYS = { debounce: 800, retry: 2000, retryMax: 60000, request: 60000 };
 
@@ -132,7 +132,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       });
       const data = await res.json().catch(() => ({}));
       if (mySession !== session) return { kind: 'stale' };
-      if (res.ok) return { kind: 'ok', etag: res.headers.get('ETag') || data.etag };
+      if (res.ok) return { kind: 'ok', etag: data.etag || res.headers.get('ETag') };
       if (res.status === 401) return { kind: 'unauthorized' };
       if (res.status === 409 && data.server) return { kind: 'conflict', data };
       // Un fallo pasajero del servidor se reintenta; un rechazo, no.
@@ -337,13 +337,27 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     } catch {}
   }
 
+  /** En qué cambian las dos copias: sin ello se elegía a ciegas (D-103). */
+  function differences(server) {
+    const { here, there, changed, other } = compareLedgers(payloadOf(store.state), server);
+    const parts = [
+      here && tn(here, 'Solo en este navegador: {n} asiento.', 'Solo en este navegador: {n} asientos.'),
+      there && tn(there, 'Solo en el servidor: {n} asiento.', 'Solo en el servidor: {n} asientos.'),
+      changed && tn(changed, 'Distinto en cada copia: {n} asiento.', 'Distintos en cada copia: {n} asientos.'),
+      other && t('Cambian las cuentas, los presupuestos, las plantillas o la divisa.'),
+    ].filter(Boolean);
+    return [...parts, t('La copia que descartes quedará en «Historial».')].join(' ');
+  }
+
   /** Muestra la barra de conflicto con un texto concreto (409 o copia offline).
    *  Un servidor sin nada tiene el suyo: se pudo borrar todo desde otro equipo. */
   function showConflict(text) {
     const el = document.getElementById('conflictText');
     if (el) {
-      el.textContent = conflictData && !hasLedger(conflictData.server)
-        ? t('⚠︎ En el servidor no hay ninguna contabilidad tuya: puede que la borraras desde otro dispositivo. Elige qué copia conservar.') : text;
+      const empty = conflictData && !hasLedger(conflictData.server);
+      el.textContent = empty
+        ? t('⚠︎ En el servidor no hay ninguna contabilidad tuya: puede que la borraras desde otro dispositivo. Elige qué copia conservar.')
+        : text + (conflictData ? ' ' + differences(conflictData.server) : '');
     }
     document.getElementById('conflictBar').hidden = false;
   }
@@ -370,7 +384,8 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       const res = await fetch(api('/api/data'), { headers: authHeaders() });
       if (res.status === 401) { onUnauthorized(true); return null; }
       if (!res.ok) return null;
-      return { data: (await res.json()).data || {}, etag: res.headers.get('ETag') };
+      const body = await res.json();
+      return { data: body.data || {}, etag: body.etag || res.headers.get('ETag') };
     } catch { return null; }
   }
 
@@ -392,9 +407,10 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   }
 
   function bind() {
+    let deciding = false; // un doble clic dejaría dos copias en el historial
     document.getElementById('btnConflictReload').addEventListener('click', async () => {
       const chosen = conflictData;
-      if (!chosen) return;
+      if (!chosen || deciding) return;
       const empty = !hasLedger(chosen.server);
       if (empty) {
         // Aquí recargar es descartar el libro entero: se confirma (D-97).
@@ -402,6 +418,18 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
           title: t('Recargar esos datos'), ok: t('Empezar de cero'),
         });
         if (!sure || conflictData !== chosen) return;
+      } else {
+        // Lo de aquí solo está aquí: pasa antes al historial, como lo del
+        // servidor con «Mantener los míos» (D-103).
+        const copied = revision;
+        deciding = true;
+        const failure = await snapshot('conflict', payloadOf(store.state));
+        deciding = false;
+        // La sesión ha caducado o se ha editado entretanto: no se descarta nada.
+        if (conflictData !== chosen || revision !== copied) return;
+        if (failure && (!await dialogs.showConfirm(t('No se ha podido guardar en el historial la copia de este navegador. Si sigues, sus cambios se perderán. Si los necesitas, cancela y expórtalos antes.'), {
+          title: t('Recargar esos datos'), ok: t('Recargar y perderlos'),
+        }) || conflictData !== chosen)) return;
       }
       const s = empty ? store.freshState('') : repairDocument(chosen.server);
       const state = store.state;
@@ -417,15 +445,14 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       leaveOffline();
       save(); renderAll();
     });
-    let keeping = false; // un doble clic dejaría dos copias en el historial
     document.getElementById('btnConflictKeep').addEventListener('click', async () => {
       const chosen = conflictData;
-      if (!chosen || keeping) return;
+      if (!chosen || deciding) return;
       // Lo del servidor pasa antes al historial, aunque ya haya copia de esa
       // hora (D-98). Si no se puede guardar, no se pisa nada.
-      keeping = true;
+      deciding = true;
       const failure = await snapshot('conflict');
-      keeping = false;
+      deciding = false;
       if (conflictData !== chosen) return; // la sesión ha caducado entretanto
       if (failure) {
         dialogs.showAlert(t('No se ha podido guardar antes una copia de lo que hay en el servidor, así que no se ha sobrescrito nada. Tus cambios siguen en este navegador: inténtalo de nuevo.'), t('Mantener los míos'));

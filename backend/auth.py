@@ -13,7 +13,13 @@ import config
 from demo import is_demo_email
 
 
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
+# Una dirección y solo una. Sin comas, comillas, paréntesis ni <>: con «x,ana@y.com»
+# o «x<ana@y.com>» se abría otra cuenta, pero el correo le llegaba a ana@y.com, y
+# así no contaba el tope de envíos por cuenta (S-56). Se mira al registrarse y al
+# enviar; para entrar, las cuentas que ya existen siguen valiendo.
+_ATOM = r'[^\s@<>()\[\],;:\\"\x00-\x1f\x7f'
+EMAIL_RE = re.compile(r"%s]+@(?:%s.]+\.)+%s.]{2,}" % (_ATOM, _ATOM, _ATOM))
+MAX_EMAIL_LEN = 254
 MIN_PASSWORD_LEN = 8
 MAX_PASSWORD_LEN = 256
 PBKDF2_ITERATIONS = 200_000 if os.environ.get("NEVERRED_FAST_HASH") == "1" else 600_000
@@ -84,6 +90,10 @@ def public_user(row):
         # Condiciones nuevas o nunca aceptadas: el frontal las pide al entrar (S-49).
         user["terms_required"] = config.TERMS_VERSION
     return user
+
+
+def email_ok(email):
+    return len(email) <= MAX_EMAIL_LEN and EMAIL_RE.fullmatch(email) is not None
 
 
 def password_ok(pw):

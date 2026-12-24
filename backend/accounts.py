@@ -1,4 +1,4 @@
-"""Limpieza periódica de cuentas temporales (S-44, S-48).
+"""Limpieza periódica de cuentas temporales y del historial (S-44, S-48, D-102).
 
 - Demos: cada visitante tiene su cuenta y se borra a las DEMO_TTL horas.
 - Cuentas sin confirmar el correo: se borran a las VERIFY_TTL horas.
@@ -6,6 +6,7 @@
 - Con NEVERRED_INACTIVE_DAYS, las cuentas sin entrar ese tiempo reciben un
   aviso por correo y se borran INACTIVE_GRACE días después si nadie entra
   (D-94). Sin aviso enviado no se borra nada.
+- El historial de versiones de todo el servidor se recorta a su tope.
 
 Usa el mismo borrado que «Eliminar mi cuenta» (schema.erase_user).
 """
@@ -17,11 +18,20 @@ from demo import DEMO_DOMAIN, DEMO_EMAIL
 from schema import db, erase_user
 
 SWEEP_EVERY = 600
+HISTORY_EVERY = 6  # una de cada seis pasadas: medirlo obliga a leerlo entero
+
+
+def _lock(con):
+    """Reserva la escritura antes de elegir qué borrar: así nadie puede entrar o
+    confirmar su correo entre la elección y el borrado (D-104)."""
+    if not con.in_transaction:
+        con.execute("BEGIN IMMEDIATE")
 
 
 def sweep_accounts(con, now=None):
     """Borra las cuentas caducadas. Devuelve cuántas. No confirma."""
     now = int(time.time()) if now is None else now
+    _lock(con)
     rows = con.execute(
         "SELECT id, email FROM users WHERE email = ?"
         " OR (email LIKE ? AND created_at <= ?)"
@@ -47,13 +57,20 @@ def sweep_inactive(con, now=None, send=None):
     cutoff = now - config.INACTIVE_DAYS * 86400
     grace = config.INACTIVE_GRACE * 86400
     # Borrado: avisada tras su última actividad, y el plazo del aviso ya pasó.
-    gone = con.execute(
-        "SELECT id, email FROM users WHERE email_verified = 1 AND last_active > 0"
-        " AND last_active <= ? AND inactive_warned > last_active AND inactive_warned <= ?",
-        (cutoff, now - grace)).fetchall()
-    for row in gone:
+    # De una en una, para no parar los guardados de los demás.
+    gone = 0
+    while True:
+        _lock(con)
+        row = con.execute(
+            "SELECT id, email FROM users WHERE email_verified = 1 AND last_active > 0"
+            " AND last_active <= ? AND inactive_warned > last_active AND inactive_warned <= ?"
+            " LIMIT 1", (cutoff, now - grace)).fetchone()
+        if row is None:
+            con.commit()
+            break
         erase_user(con, row["id"], row["email"])
         con.commit()
+        gone += 1
     # Aviso: inactiva y sin avisar desde su última actividad. Las demos tienen
     # su propia caducidad.
     due = con.execute(
@@ -71,24 +88,63 @@ def sweep_inactive(con, now=None, send=None):
         con.execute("UPDATE users SET inactive_warned = ? WHERE id = ?", (now, row["id"]))
         con.commit()
         warned += 1
-    return warned, len(gone)
+    return warned, gone
 
 
-def sweep_now():
+def sweep_snapshots(con):
+    """Recorta el historial de todo el servidor a su tope (S-41). La versión más
+    reciente de cada usuario no se toca, y se empieza por quien más ocupa y por
+    sus copias más antiguas. Iba en cada guardado, con la escritura reservada
+    (D-102). Confirma cada borrado. Devuelve cuántas quita."""
+    limit = config.SNAPSHOT_TOTAL_BYTES
+    pages, free, size = (con.execute("PRAGMA " + name).fetchone()[0]
+                         for name in ("page_count", "freelist_count", "page_size"))
+    if not limit or (pages - free) * size <= limit:
+        return 0  # si cabe la base de datos entera, no hace falta medir
+    used, spare, total = {}, {}, 0
+    for row in con.execute(
+            "SELECT id, user_id, length(CAST(data AS BLOB)) AS size FROM data_snapshots"
+            " ORDER BY created_at DESC, id DESC"):
+        uid = row["user_id"]
+        if uid in used:
+            spare[uid].append((row["id"], row["size"]))  # de la más reciente a la más antigua
+        else:
+            used[uid], spare[uid] = 0, []
+        used[uid] += row["size"]
+        total += row["size"]
+    gone = 0
+    while total > limit:
+        users = [uid for uid in spare if spare[uid]]
+        if not users:
+            break  # solo quedan las más recientes de cada usuario
+        uid = max(users, key=used.get)
+        snapshot, size = spare[uid].pop()
+        con.execute("DELETE FROM data_snapshots WHERE id = ?", (snapshot,))
+        con.commit()
+        used[uid] -= size
+        total -= size
+        gone += 1
+    return gone
+
+
+def sweep_now(history=True):
     con = db()
     try:
         n = sweep_accounts(con)
         con.commit()
         sweep_inactive(con)
+        if history:
+            sweep_snapshots(con)
         return n
     finally:
         con.close()
 
 
 def sweep_loop():
+    n = 0
     while True:
         try:
-            sweep_now()
+            sweep_now(history=n % HISTORY_EVERY == 0)
         except Exception as e:  # un fallo puntual no detiene la limpieza
             print("[neverred] Limpieza de cuentas temporales: %s" % e)
         time.sleep(SWEEP_EVERY)

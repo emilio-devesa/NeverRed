@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 globalThis.NR = createRequire(import.meta.url)('../../lib/contabilidad.js');
-const { validateDocument, repairDocument, fingerprint } = await import('../../js/core/document.mjs');
+const { validateDocument, repairDocument, fingerprint, compareLedgers } = await import('../../js/core/document.mjs');
 const { isCalendarDate } = await import('../../js/core/util.mjs');
 const { openingLines } = await import('../../js/data/welcome.mjs');
 const { parseCsv } = await import('../../js/data/csv.mjs');
@@ -51,6 +51,8 @@ const CASES = {
   'línea nula': doc(d => { d.entries[0].lines[0] = null; }),
   'asiento nulo': doc(d => { d.entries[0] = null; }),
   'cuenta desconocida': doc(d => { d.entries[0].lines[0].accountId = 'zz'; }),
+  'cuenta en una lista (D-99)': doc(d => { d.entries[0].lines[0].accountId = ['a1']; }),
+  'cuenta en un objeto (D-99)': doc(d => { d.recurring[0].lines[0].accountId = {}; }),
   'tres decimales': doc(d => { d.entries[0].lines = lines(1.005); }),
   'dos decimales': doc(d => { d.entries[0].lines = lines(0.29); }),
   'importe de texto': doc(d => { d.entries[0].lines = lines('12.50'); }),
@@ -85,6 +87,7 @@ const CASES = {
   'divisa inválida': doc(d => { d.currency = 'euro'; }),
   'divisa null': doc(d => { d.currency = null; }),
   'seq cero': doc(d => { d.seq = 0; }),
+  'seq con exponente (D-99)': doc(d => { d.seq = 1e21; }),
   'presupuesto negativo': doc(d => { d.budgets.a1 = -1; }),
   'presupuesto de texto vacío': doc(d => { d.budgets.a1 = ''; }),
   'presupuestos en lista': doc(d => { d.budgets = []; }),
@@ -112,21 +115,46 @@ const CASES = {
 // Lo que aceptaba la 2.9.2 y ya no: tiene que repararse al cargar.
 const REPAIRABLE = Object.keys(CASES).filter(k => /\(D-63\)|\(D-87\)|D-29/.test(k) && !/alfabeto/.test(k));
 
-test('la interfaz acepta y rechaza lo mismo que validate_data()', () => {
+/** Los dos validadores, el de aquí y el de Python, coinciden en cada caso. */
+function sameVerdict(cases) {
   const out = execFileSync('python3', ['-B', '-c', [
     'import json, sys', 'sys.path.insert(0, "backend")', 'import validation, money',
     'cases = money.parse_json_exact(sys.stdin.read())',
     'print(json.dumps({k: validation.validate_data(v) for k, v in cases.items()}))',
   ].join('\n')], {
-    cwd: ROOT, input: JSON.stringify(CASES), encoding: 'utf8',
+    cwd: ROOT, input: JSON.stringify(cases), encoding: 'utf8', maxBuffer: 1 << 24,
     env: { ...process.env, NEVERRED_DB: path.join(os.tmpdir(), 'nr-sin-usar.db'), NEVERRED_FAST_HASH: '1' },
   });
   const server = JSON.parse(out);
-  for (const [name, value] of Object.entries(CASES)) {
+  for (const [name, value] of Object.entries(cases)) {
     const mine = validateDocument(value);
     assert.equal(mine === null, server[name] === null,
       `«${name}»: interfaz=${mine} · servidor=${server[name]}`);
   }
+}
+
+test('la interfaz acepta y rechaza lo mismo que validate_data()', () => sameVerdict(CASES));
+
+test('D-99: cada campo, con cada valor raro, tiene el mismo veredicto en los dos lados', () => {
+  const ODD = [null, true, 0, 1, -1, 28, 29, 0.1, 1.005, 1e13, 1e21, '', ' ', 'a1', 'zz', 'é', 'x'.repeat(65),
+    '10', '10.50', ' 10 ', '1e2', '-0', '5.', '2024-02-29', '2026-02-29', '0000-01-01', '2026-01', '2026-13',
+    'EUR', 'Activo', [], ['a1'], {}, { a: 1 }];
+  const paths = [];
+  const walk = (node, at) => Object.keys(node).forEach(k => {
+    paths.push([...at, k]);
+    if (node[k] && typeof node[k] === 'object') walk(node[k], [...at, k]);
+  });
+  walk(doc(), []);
+  const cases = {};
+  for (const at of paths) {
+    for (const odd of ODD) {
+      const d = doc();
+      at.slice(0, -1).reduce((o, k) => o[k], d)[at.at(-1)] = odd;
+      cases[`${at.join('.')} = ${JSON.stringify(odd)}`] = d;
+    }
+  }
+  assert.ok(Object.keys(cases).length > 1000);
+  sameVerdict(cases);
 });
 
 test('D-63: lo guardado por versiones anteriores se repara igual en los dos lados', () => {
@@ -203,6 +231,23 @@ test('la huella depende del contenido, no del orden de las claves', () => {
   assert.equal(fingerprint(a), fingerprint(b));
   b.entries[0].lines[0].debit = 10.01;
   assert.notEqual(fingerprint(a), fingerprint(b));
+});
+
+test('D-103: en qué se diferencian dos copias del libro', () => {
+  const none = { here: 0, there: 0, changed: 0, other: false };
+  // Los importes son números aquí y pueden llegar como texto; el número de asiento no cuenta.
+  const theirs = doc(d => { d.entries[0].n = 7; d.entries[0].lines[0] = { credit: '0', debit: '10.00', accountId: 'a1' }; });
+  assert.deepEqual(compareLedgers(doc(), theirs), none);
+  assert.deepEqual(compareLedgers({}, {}), none);
+  const entry = id => ({ ...doc().entries[0], id });
+  const more = (...ids) => doc(d => { d.entries.push(...ids.map(entry)); });
+  assert.deepEqual(compareLedgers(more('x', 'y'), more('z')), { ...none, here: 2, there: 1 });
+  for (const change of [e => { e.date = '2026-01-16'; }, e => { e.desc = 'Otra'; }, e => { e.lines = lines(10.01); }]) {
+    assert.deepEqual(compareLedgers(doc(), doc(d => change(d.entries[0]))), { ...none, changed: 1 });
+  }
+  for (const change of [d => { d.accounts[0].name = 'Efectivo'; }, d => { d.budgets.a1 = 51; }, d => { d.recurring = []; }, d => { d.currency = 'USD'; }]) {
+    assert.deepEqual(compareLedgers(doc(), doc(change)), { ...none, other: true });
+  }
 });
 
 test('isCalendarDate solo acepta días reales', () => {

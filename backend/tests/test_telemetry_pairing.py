@@ -7,17 +7,13 @@ El monitor vive en la rama `telemetry-monitor`: aquí la app habla con
 Uso desde la raíz del repo:
     python3 backend/tests/test_telemetry_pairing.py
 """
-import json
 import os
 import shutil
 import sqlite3
 import sys
 import tempfile
-import threading
 import time
 import unittest
-import urllib.request
-import urllib.error
 
 _tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 _tmp.close()
@@ -33,22 +29,6 @@ import telemetry_common as common  # noqa: E402
 from fake_receiver import FakeReceiver  # noqa: E402
 
 HAVE_SSH = shutil.which("ssh-keygen") is not None
-
-
-def call(port, path, payload):
-    req = urllib.request.Request(
-        "http://127.0.0.1:%d%s" % (port, path), method="POST",
-        data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req) as r:
-            return r.status, json.loads(r.read().decode() or "{}")
-    except urllib.error.HTTPError as e:
-        try:
-            body = json.loads(e.read().decode() or "{}")
-        except Exception:
-            body = {}
-        return e.code, body
 
 
 @unittest.skipUnless(HAVE_SSH, "sin ssh-keygen")
@@ -100,34 +80,6 @@ class ForwardPairingCase(unittest.TestCase):
         self.assertTrue(st["sent"])
         self.assertEqual(st["enroll"], "approved")
         self.assertIn(("vista_diario", 1), self.rx.rows(iid))
-
-
-@unittest.skipUnless(HAVE_SSH, "sin ssh-keygen")
-class EnrollRelayCase(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        server.init_db()
-        cls.rx = FakeReceiver()
-        os.environ["NEVERRED_SINK_LOCAL"] = cls.rx.url
-        from http.server import ThreadingHTTPServer
-        cls.app_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
-        threading.Thread(target=cls.app_srv.serve_forever, daemon=True).start()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.app_srv.shutdown()
-        cls.app_srv.server_close()
-        cls.rx.close()
-        os.environ.pop("NEVERRED_SINK_LOCAL", None)
-
-    def test_enroll_por_relay(self):
-        kd = tempfile.mkdtemp(prefix="nr-keys4-")
-        self.addCleanup(shutil.rmtree, kd, True)
-        _, pub = fwd.ensure_keypair(kd)
-        st, body = call(self.app_srv.server_address[1], "/api/telemetry-enroll",
-                        {"install_id": "r" * 32, "pubkey": pub})
-        self.assertEqual((st, body.get("enroll")), (200, "pending"))
-        self.assertEqual(self.rx.identities["r" * 32], [pub.strip(), "pending"])
 
 
 if __name__ == "__main__":

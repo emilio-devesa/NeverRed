@@ -3,6 +3,10 @@
 /** Clave local histórica (datos de la versión anterior a las cuentas). */
 export const STORAGE_KEY = 'neverred_v1';
 
+/** Lo que se lee como mucho de un archivo que se importa (D-108). El servidor
+ *  admite 10 MB, pero una copia exportada va con sangrías y ocupa el triple. */
+export const MAX_FILE_MB = 50;
+
 /** Colores de los gráficos. Se distinguen entre sí con los tipos habituales de
  *  daltonismo y sobre los dos temas (U-09): `usability.test.mjs` lo comprueba.
  *  Las muestras de la leyenda (`.legend-chip`, styles.css) son las mismas. */

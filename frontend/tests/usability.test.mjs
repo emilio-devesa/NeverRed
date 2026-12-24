@@ -63,7 +63,7 @@ test('U-09: la paleta se distingue con daltonismo en los dos temas', () => {
 
 test('U-09: desde la sexta cuenta se agrupan y ningún color se repite', () => {
   const { $ } = installDom();
-  const svg = { addEventListener() {} };
+  const svg = { addEventListener() {}, setAttribute() {} };
   $('assetsBox').querySelector = () => svg;
   const accounts = [...'abcdefgh'].map(id => account(id, 'Activo'));
   const today = new Date();
@@ -80,6 +80,35 @@ test('U-09: desde la sexta cuenta se agrupan y ningún color se repite', () => {
   // La tabla sigue teniendo todas las cuentas.
   for (const a of accounts) assert.ok(html.includes(`<th scope="col" class="num">${a.name}</th>`));
   assert.doesNotMatch(html, /#e5e7eb/, 'el total no se ve en el tema claro');
+});
+
+test('D-115: un gráfico no tiene un círculo por saldo y la lectura busca el más cercano', () => {
+  const { $ } = installDom();
+  const now = new Date();
+  const day = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - 90 * 86400000).toISOString().slice(0, 10);
+  const entries = [{ id: 'e1', n: 1, date: day, desc: 'x', lines: [line('banco', 100, 0), line('cap', 0, 100)] },
+    { id: 'e2', n: 2, date: day, desc: 'y', lines: [line('hucha', 900, 0), line('cap', 0, 900)] }];
+  const ctx = makeCtx({ accounts: [account('banco', 'Activo'), account('hucha', 'Activo'), account('cap', 'Patrimonio')], entries });
+  ctx.views.accounts = { renderBudgets() {} };
+  const svg = $('assetsBox').querySelector('svg');
+  svg.viewBox = { baseVal: { width: 640, height: 140 } };
+  svg.getBoundingClientRect = () => ({ left: 100, top: 50, width: 1280, height: 280 }); // al doble de su tamaño
+  createReportsView(ctx).render();
+  const html = $('assetsBox').innerHTML;
+  assert.equal((html.match(/<circle/g) || []).length, 4, 'el último de cada línea y la marca del puntero');
+  const read = () => $('assetsReadout').textContent;
+  const at = (x, y) => ({ clientX: 100 + x * 2, clientY: 50 + y * 2 });
+  assert.match(read(), /Patrimonio total: 1000,00|Patrimonio total: 1\.000,00/);
+  svg.handlers.mousemove(at(628, 105)); // abajo a la derecha: la línea de 100
+  assert.match(read(), /banco: 100,00/);
+  svg.handlers.mousemove(at(628, 27)); // un poco por debajo de la de 900
+  assert.match(read(), /hucha: 900,00/);
+  svg.handlers.click(at(57, 0)); // en el móvil se toca; ese día aún no había nada
+  assert.match(read(), /: 0,00/);
+  assert.equal($('assetsBox').querySelector('[data-mark]').attributes.class, 'pt last');
+  svg.handlers.mouseleave();
+  assert.match(read(), /Patrimonio total: 1/);
+  assert.equal($('assetsBox').querySelector('[data-mark]').attributes.class, 'pt');
 });
 
 test('U-10: «↻ Mensual» avisa si la plantilla ya existe', () => {

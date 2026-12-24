@@ -4,7 +4,12 @@
 Servidores locales, BD temporal y certificados generados al vuelo: nada sale
 del equipo. Las del monitor (S-29, S-30) están en la rama `telemetry-monitor`.
 """
+import ast
+import collections
+import contextlib
+import glob
 import http.client
+import io
 import json
 import os
 import shutil
@@ -40,10 +45,17 @@ def serve(srv):
 
 
 def make_cert(folder):
-    cert, key = os.path.join(folder, "c.pem"), os.path.join(folder, "k.pem")
+    """Un certificado de localhost firmado por él mismo y con todo lo que exige
+    Python desde la 3.13; sin esta configuración, cada openssl pone lo suyo."""
+    cert, key, conf = (os.path.join(folder, name) for name in ("c.pem", "k.pem", "c.cnf"))
+    with open(conf, "w") as f:
+        f.write("[req]\nprompt = no\ndistinguished_name = dn\nx509_extensions = ext\n"
+                "[dn]\nCN = localhost\n"
+                "[ext]\nsubjectAltName = DNS:localhost\nsubjectKeyIdentifier = hash\n"
+                "basicConstraints = critical,CA:TRUE\n"
+                "keyUsage = critical,digitalSignature,keyCertSign\n")
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-                    "-keyout", key, "-out", cert, "-days", "2",
-                    "-subj", "/CN=localhost"],
+                    "-keyout", key, "-out", cert, "-days", "2", "-config", conf],
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return cert, key
 
@@ -141,7 +153,6 @@ class IntentosTest(Base):
             "/api/reset-request": {"email": "nadie@t.local"},
             "/api/reset-confirm": {"token": "x", "new": "nueva-clave-1"},
             "/api/demo": {},
-            "/api/telemetry-ingest": [],
         }
         for spent, body in actions.items():
             with self.subTest(spent):
@@ -304,7 +315,50 @@ class OrigenTest(Base):
             self.assertNotIn("Secure", h["Set-Cookie"])
 
 
+    def test_cookie_de_sesion_con_prefijo_en_https(self):
+        """S-60: otro subdominio podía poner su propia cookie de sesión."""
+        self.register("prefijo")
+        body = {"email": "prefijo@t.local", "password": "secreta123"}
+        https, http_ = {"X_Forwarded_Proto": "https"}, {"X_Forwarded_Proto": "http"}
+        with mock.patch.dict(os.environ, {"NEVERRED_TRUST_PROXY": "1"}):
+            _, h, data = self.call("POST", "/api/login", body, **https)
+            name, attrs = h["Set-Cookie"].split("=", 1)
+            self.assertEqual(name, "__Host-nr_session")
+            # Lo que pide el navegador para aceptar ese nombre.
+            self.assertIn("; Secure", attrs)
+            self.assertIn("; Path=/;", attrs)
+            self.assertNotIn("Domain", attrs)
+            new, old = name + "=" + data["token"], "nr_session=" + data["token"]
+            self.assertEqual(self.call("GET", "/api/me", Cookie=new, **https)[0], 200)
+            self.assertEqual(self.call("GET", "/api/me", Cookie=old, **https)[0], 401)
+            self.assertEqual(self.call("GET", "/api/me", Cookie=old, **http_)[0], 200)
+            _, h, _ = self.call("POST", "/api/logout", Cookie=new, **https)
+            self.assertEqual(h["Set-Cookie"], "__Host-nr_session=; Path=/; Max-Age=0; Secure")
+            self.assertEqual(self.call("GET", "/api/me", Cookie=new, **https)[0], 401)
+        _, h, _ = self.call("POST", "/api/login", body)
+        self.assertTrue(h["Set-Cookie"].startswith("nr_session="), "el escritorio usa HTTP")
+
+
 class CorreoTest(Base):
+    def test_el_tiempo_no_dice_quien_tiene_cuenta(self):
+        """S-66: con cuenta, se escribía en la base de datos antes de responder."""
+        self.register("rapida")
+        sent = threading.Event()
+        con = schema.db()
+        con.execute("BEGIN IMMEDIATE")  # otra escritura en curso: esperarla se nota
+        try:
+            with mock.patch.object(mail, "_send_reset_email", lambda to, link: sent.set()):
+                for email in ("rapida@t.local", "nadie@t.local"):
+                    started = time.monotonic()
+                    st, _, body = self.call("POST", "/api/reset-request", {"email": email})
+                    self.assertEqual((st, body), (200, {"ok": True}))
+                    self.assertLess(time.monotonic() - started, 1, email)
+                self.assertFalse(sent.is_set())
+                con.rollback()
+                self.assertTrue(sent.wait(5), "el enlace no llega")
+        finally:
+            con.close()
+
     def test_no_delata_si_la_cuenta_existe(self):
         """S-32: con un SMTP lento, la espera decía qué correos existen."""
         self.register("conocida")
@@ -413,7 +467,7 @@ class NombreTest(Base):
         self.assertEqual(data["user"]["name"], server.DEMO_NAME)
 
 
-class CorreoTest(unittest.TestCase):
+class TextoCorreoTest(unittest.TestCase):
     def test_sin_smtp_el_correo_no_va_al_registro(self):
         """S-42: sin SMTP se escribía la dirección en el registro."""
         printed = []
@@ -442,7 +496,7 @@ class CorreoTest(unittest.TestCase):
             def __getattr__(self, name):
                 return lambda *a, **k: None
 
-            def send_message(self, msg):
+            def send_message(self, msg, to_addrs=None):
                 sent.append(msg.get_content())
         with mock.patch.dict(os.environ, {"NEVERRED_SMTP_HOST": "localhost"}), \
                 mock.patch.object(smtplib, "SMTP", FakeSMTP), \
@@ -484,7 +538,7 @@ class ConexionesTest(Base):
 
     def _all_slots_free(self, srv):
         for _ in range(100):
-            if srv._slots._value == srv.MAX_CONNECTIONS:
+            if srv._slots._value == srv.MAX_CONNECTIONS and not srv._clients:
                 return
             time.sleep(0.05)
         self.fail("quedan huecos sin liberar: %d" % srv._slots._value)
@@ -504,6 +558,154 @@ class ConexionesTest(Base):
             self._all_slots_free(srv)
             self.assertEqual(self.call("GET", "/api/health", port=port)[0], 200)
 
+    def _own_server(self, **limits):
+        for name, value in limits.items():
+            patch = mock.patch.object(server.Server, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        srv = server.Server(("127.0.0.1", 0), server.Handler)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return srv, serve(srv)
+
+    def test_un_equipo_no_ocupa_todas_las_conexiones(self):
+        """S-55: con 256 conexiones paradas, una sola IP dejaba fuera al resto."""
+        srv, port = self._own_server(MAX_CONNECTIONS=8, MAX_PER_CLIENT=2)
+        idle = [socket.create_connection(("127.0.0.1", port)) for _ in range(2)]
+        time.sleep(0.2)
+        self.assertEqual(self.call("GET", "/api/health", port=port)[0], 503)
+        self.assertEqual(srv._slots._value, 6, "la rechazada no ocupa hueco")
+        for s in idle:
+            s.close()
+        self._all_slots_free(srv)
+        self.assertEqual(self.call("GET", "/api/health", port=port)[0], 200)
+
+    def test_tras_un_proxy_se_cuentan_las_peticiones_de_cada_cliente(self):
+        """S-55: ahí todas las conexiones son del proxy. Cuentan las peticiones en
+        curso, y la IP es la que declara el proxy."""
+        head = (b"POST /api/login HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: 192.0.2.1\r\n"
+                b"Content-Length: 9\r\n\r\n{")
+        with mock.patch.dict(os.environ, {"NEVERRED_TRUST_PROXY": "1"}):
+            srv, port = self._own_server(MAX_CONNECTIONS=8, MAX_PER_CLIENT=2)
+            busy = [socket.create_connection(("127.0.0.1", port)) for _ in range(4)]
+            for s in busy[:2]:
+                s.sendall(head)  # a medias: siguen en curso
+            time.sleep(0.2)
+            ask = lambda ip: self.call("GET", "/api/health", port=port, X_Forwarded_For=ip)[0]
+            self.assertEqual((ask("192.0.2.1"), ask("192.0.2.2")), (503, 200))
+            for s in busy:
+                s.close()
+            self._all_slots_free(srv)
+            self.assertEqual(ask("192.0.2.1"), 200)
+
+    def _drip(self, head, seconds=6):
+        """Manda `head` y luego un byte cada 0,1 s. Cuánto tarda el servidor en cerrar."""
+        with socket.create_connection(("127.0.0.1", self.port)) as s:
+            s.settimeout(0.1)
+            s.sendall(head)
+            started = time.time()
+            while time.time() - started < seconds:
+                try:
+                    s.sendall(b"a")
+                    if s.recv(4096) is not None:
+                        break
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
+            return time.time() - started
+
+    def test_gota_a_gota_no_ocupa_un_hilo_sin_fin(self):
+        """S-55: el plazo era por lectura, y con un byte de vez en cuando no vencía."""
+        with mock.patch.object(server.Handler, "timeout", 0.5), \
+                mock.patch.object(server._TimedSocket, "HEADER_SECONDS", 1):
+            for name, head in (
+                    ("cabeceras", b"GET /api/health HTTP/1.1\r\nX: "),
+                    ("cuerpo", b"POST /api/login HTTP/1.1\r\nHost: x\r\nContent-Length: 900\r\n\r\n{"),
+                    ("cuerpo que nadie lee",
+                     b"GET /icon.svg HTTP/1.1\r\nHost: x\r\nContent-Length: 900\r\n\r\n")):
+                with self.subTest(name):
+                    self.assertLess(self._drip(head), 3)
+
+    def test_lento_pero_vivo_termina(self):
+        """S-55 y D-128: una subida o una descarga largas valen mientras avancen,
+        aunque en total pasen del plazo de una lectura."""
+        token = self.register("lento")
+        entries = [{"id": "e%d" % i, "date": "2026-01-15", "desc": "Asiento %d" % i,
+                    "lines": [{"accountId": "a", "debit": 1, "credit": 0},
+                              {"accountId": "a", "debit": 0, "credit": 1}]} for i in range(12000)]
+        ledger = json.dumps({"accounts": [{"id": "a", "code": "572", "name": "Banco",
+                                           "type": "Activo"}], "entries": entries}).encode()
+        auth = b"Host: x\r\nAuthorization: Bearer " + token.encode() + b"\r\nConnection: close\r\n"
+        with mock.patch.object(server.Handler, "timeout", 0.5):
+            started = time.time()
+            with socket.create_connection(("127.0.0.1", self.port), timeout=20) as s:
+                s.sendall(b"PUT /api/data HTTP/1.1\r\n%sContent-Length: %d\r\n\r\n" % (auth, len(ledger)))
+                for i in range(0, len(ledger), len(ledger) // 20):
+                    s.sendall(ledger[i:i + len(ledger) // 20])
+                    time.sleep(0.05)
+                self.assertIn(b" 200 ", s.recv(65536).split(b"\r\n")[0])
+            self.assertGreater(time.time() - started, 1)
+            s = socket.socket()
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 32768)
+            s.settimeout(20)
+            with s:
+                s.connect(("127.0.0.1", self.port))
+                s.sendall(b"GET /api/data HTTP/1.1\r\n" + auth + b"\r\n")
+                started, got = time.time(), b""
+                for chunk in iter(lambda: s.recv(65536), b""):
+                    got += chunk
+                    time.sleep(max(0, len(got) / 1.2e6 - (time.time() - started)))
+        self.assertGreater(time.time() - started, 1)
+        head, _, body = got.partition(b"\r\n\r\n")
+        self.assertIn(b"Content-Length: %d\r\n" % len(body), head)
+        self.assertEqual(len(json.loads(body)["data"]["entries"]), len(entries))
+
+    def test_en_el_escritorio_solo_se_atiende_a_este_equipo(self):
+        """S-58: con DNS rebinding, otra web hablaba con la app como si fuera suya."""
+        def ask(host):
+            con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            try:
+                con.putrequest("GET", "/api/health", skip_host=True)
+                if host is not None:
+                    con.putheader("Host", host)
+                con.endheaders()
+                return con.getresponse().status
+            finally:
+                con.close()
+        own = ("127.0.0.1:%d" % self.port, "localhost:8000", "LOCALHOST", "[::1]:8000", None)
+        foreign = ("malo.example:8000", "127.0.0.1.malo.example", "192.168.1.5", "[::1", "a b")
+        with mock.patch.object(server, "QUIT_WHEN_IDLE", True):
+            self.assertEqual([ask(h) for h in own], [200] * len(own))
+            self.assertEqual([ask(h) for h in foreign], [421] * len(foreign))
+            with mock.patch.object(mail, "APP_URL", "https://malo.example"):
+                self.assertEqual(ask("malo.example:8000"), 200, "el dominio que pone el dueño vale")
+        # En un servidor propio el nombre lo pone cada cual: no se mira.
+        self.assertEqual([ask(h) for h in foreign[:3]], [200] * 3)
+
+    def test_el_registro_no_lleva_caracteres_de_control(self):
+        """S-59: la ruta la escribe el cliente y se imprimía en el terminal."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(server, "METRICS", True), \
+                socket.create_connection(("127.0.0.1", self.port), timeout=10) as s:
+            s.sendall(b"GET /\x1b[2J\x9b31m\x07\x7f HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+            while s.recv(4096):
+                pass
+            time.sleep(0.2)
+        text = out.getvalue()
+        self.assertIn(r"/\x1b[2J\x9b31m\x07\x7f", text)
+        self.assertIn('"event": "http"', text)
+        self.assertEqual([c for c in text if c != "\n" and not c.isprintable()], [])
+
+    def test_cabeceras_frente_a_otras_webs(self):
+        """S-60: ni formularios a otro sitio, ni ventanas compartidas, ni recursos."""
+        page = self.call("GET", "/")[1]
+        self.assertIn("form-action 'self'", page["Content-Security-Policy"])
+        self.assertEqual(page["Cross-Origin-Opener-Policy"], "same-origin")
+        for path in ("/", "/icon.svg", "/api/health", "/no-existe"):
+            self.assertEqual(self.call("GET", path)[1]["Cross-Origin-Resource-Policy"],
+                             "same-origin", path)
+
     def test_tls_a_medias_no_arranca_en_http(self):
         """S-27: con la ruta de la clave mal escrita se servía en claro."""
         for env in ({"NEVERRED_TLS_CERT": __file__},
@@ -517,6 +719,19 @@ class ConexionesTest(Base):
                 self.assertEqual(r.returncode, 1, r.stdout)
                 self.assertIn("TLS", r.stderr)
                 self.assertNotIn("NeverRed en http", r.stdout)
+
+
+class PruebasTapadasTest(unittest.TestCase):
+    def test_ninguna_prueba_tapa_a_otra(self):
+        """Dos clases con el mismo nombre en un fichero: la segunda sustituye a la
+        primera y sus pruebas no se ejecutan (pasó aquí de la 2.12.0 a la 2.16.1)."""
+        for path in glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "*.py")):
+            with open(path, encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+            for scope in [tree] + [n for n in tree.body if isinstance(n, ast.ClassDef)]:
+                names = collections.Counter(n.name for n in scope.body
+                                            if isinstance(n, (ast.ClassDef, ast.FunctionDef)))
+                self.assertEqual([n for n, times in names.items() if times > 1], [], path)
 
 
 def tearDownModule():

@@ -46,6 +46,8 @@ describe('carcasa ESM', () => {
     assert.ok(shell && build && bust);
     assert.equal(build, shell, 'app.js y backend/config.py usan build ids distintos');
     assert.equal(bust, shell, 'styles.css?v= y backend/config.py usan build ids distintos');
+    // Sin caché nueva, una conexión lenta seguiría abriendo la carcasa anterior (D-117).
+    assert.equal(match1(/const CACHE = '([^']+)';/, SW, 'CACHE'), 'neverred-' + shell, 'sw.js no renueva su caché');
     // Las páginas legales (S-49) cargan la misma hoja: mismo identificador.
     for (const page of ['privacidad.html', 'condiciones.html']) {
       assert.equal(match1(/styles\.css\?v=([^"'&]+)/, read(page), page), shell,
@@ -53,6 +55,21 @@ describe('carcasa ESM', () => {
     }
     assert.notEqual(shell, match1(/VERSION = os\.environ\.get\("NEVERRED_VERSION", "([^"]+)"\)/,
       CONFIG, 'VERSION'), 'el build id no debe ser la versión de release');
+  });
+
+  it('D-117: index.html pide de una vez los módulos que se importan al arrancar, ni más ni menos', () => {
+    const graph = [];
+    for (const queue = ['js/main.mjs']; queue.length;) {
+      const file = queue.shift();
+      if (graph.includes(file)) continue;
+      graph.push(file);
+      for (const [, dep] of read(file).matchAll(/^(?:import|export)\b(?:[^'";]*?\bfrom)?\s*['"](\.[^'"]+)['"]/gm)) {
+        queue.push(path.posix.join(path.posix.dirname(file), dep));
+      }
+    }
+    assert.ok(graph.length >= 30, 'el análisis de los import se ha quedado corto');
+    const listed = [...HTML.matchAll(/<link rel="modulepreload" href="([^"]+)" \/>/g)].map(m => m[1]);
+    assert.deepEqual([...listed].sort(), [...graph].sort());
   });
 
   it('el service worker precarga todos los módulos del frontal', () => {

@@ -1,4 +1,4 @@
-"""Telemetría de la app: store, forward y relay.
+"""Telemetría de la app: store y forward.
 
 El catálogo y los validadores viven en telemetry_common (contrato con el
 Monitor); la infraestructura de envío en telemetry_forward. Aquí quedan las
@@ -26,7 +26,6 @@ _CONF_PATH = os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), "telemetry.
 TELEMETRY_SINK, TELEMETRY_TOKEN = _tc.resolve_sink(os.environ, _CONF_PATH)
 FORWARD_EVERY = int(os.environ.get("NEVERRED_FORWARD_EVERY", "900"))
 FORWARD_MAX_DELAY = 3600
-SINK_LOCAL = os.environ.get("NEVERRED_SINK_LOCAL", "http://127.0.0.1:8140").rstrip("/")
 # Plataforma de ESTA instalación (solo SO, nada identificable).
 TELEMETRY_PLATFORM = {"darwin": "macOS", "linux": "Linux",
                       "win32": "Windows"}.get(sys.platform, sys.platform)
@@ -86,11 +85,11 @@ def book_event(data_json):
     return "libro_hasta_100" if n <= 100 else "libro_hasta_1000" if n <= 1000 else "libro_mas_1000"
 
 
-def _language_seen_today(con, day_start, user_id):
-    """¿Ya se guardó hoy algún `idioma_*` de esta cuenta? (uno al día, 2.15.0)."""
-    return con.execute("SELECT 1 FROM telemetry_events WHERE event LIKE 'idioma\\_%'"
+def _family_seen_today(con, prefix, day_start, user_id):
+    """¿Ya se guardó hoy algún evento `prefix`_* de esta cuenta? (uno al día)."""
+    return con.execute("SELECT 1 FROM telemetry_events WHERE event LIKE ? || '\\_%'"
                        " ESCAPE '\\' AND ts >= ? AND user_id = ? LIMIT 1",
-                       (day_start, user_id)).fetchone() is not None
+                       (prefix, day_start, user_id)).fetchone() is not None
 
 
 def _seen_today(con, event, day_start, user_id=None):
@@ -129,7 +128,7 @@ def enrich_events(con, user, events, now=None, mode=None, system=None):
                     any(x["event"] == name for x in out):
                 continue
         elif name in _tc.TELEMETRY_EVENTS_2_15:
-            if _language_seen_today(con, day_start, user["id"]) or \
+            if _family_seen_today(con, "idioma", day_start, user["id"]) or \
                     any(x["event"] in _tc.TELEMETRY_EVENTS_2_15 for x in out):
                 continue
         out.append(e)
@@ -142,11 +141,13 @@ def enrich_events(con, user, events, now=None, mode=None, system=None):
             daily.append((sys_event, None))
     if not is_demo_email(user["email"]):
         daily.append(("cuenta_activa_dia", user["id"]))
-        row = con.execute("SELECT data FROM user_data WHERE user_id = ?",
-                          (user["id"],)).fetchone()
-        book = book_event(row[0]) if row else None
-        if book:
-            daily.append((book, user["id"]))
+        # Leer un libro grande cuesta: solo si hoy aún no se ha contado (D-114).
+        if not _family_seen_today(con, "libro", day_start, user["id"]):
+            row = con.execute("SELECT data FROM user_data WHERE user_id = ?",
+                              (user["id"],)).fetchone()
+            book = book_event(row[0]) if row else None
+            if book:
+                daily.append((book, user["id"]))
     for name, uid in daily:
         if not _seen_today(con, name, day_start, uid):
             out.append({"event": name, "props": {}})
@@ -178,7 +179,7 @@ def _forward_cfg():
     """Config del forward con los valores efectivos de esta instalación."""
     return _fwd.ForwardConfig(sink=TELEMETRY_SINK, token=TELEMETRY_TOKEN,
                               platform=TELEMETRY_PLATFORM, every=FORWARD_EVERY,
-                              max_delay=FORWARD_MAX_DELAY, sink_local=SINK_LOCAL)
+                              max_delay=FORWARD_MAX_DELAY)
 
 
 def backoff_delay(fails):
@@ -219,7 +220,3 @@ def identity_status():
         return _fwd.identity_status(con)
     finally:
         con.close()
-
-
-def relay_ingest(raw, auth_header, sink_local, endpoint="ingest"):
-    return _fwd.relay_ingest(raw, auth_header, sink_local, endpoint)

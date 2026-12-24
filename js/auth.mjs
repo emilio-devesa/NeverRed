@@ -83,7 +83,8 @@ export function createAuth(ctx) {
     if (isDemoUser(user)) return; // la demo es temporal: no se recuerda
     try {
       const list = knownUsers().filter(u => u.email !== user.email);
-      list.unshift({ id: user.id, name: user.name, email: user.email });
+      // Sin «Recuérdame» no se guarda, y si ya estaba se quita (S-61).
+      if (ctx.currentUser.remember !== false) list.unshift({ id: user.id, name: user.name, email: user.email });
       localStorage.setItem(KNOWN_KEY, JSON.stringify(list.slice(0, 8)));
     } catch {}
   }
@@ -134,7 +135,7 @@ export function createAuth(ctx) {
       startSession(data.user);
     } catch {
       authNote.textContent =
-        'Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py';
+        t('Sin conexión con el servidor. Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py');
     }
   }
 
@@ -169,7 +170,7 @@ export function createAuth(ctx) {
       });
     } catch {
       setFieldError(errEl,
-        'Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py');
+        t('Sin conexión con el servidor. Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py'));
       return;
     }
     let data = {};
@@ -400,11 +401,13 @@ export function createAuth(ctx) {
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         if (body.code !== 'data_unreadable') return 'failed';
-        damaged = { snapshot: body.snapshot, etag: res.headers.get('ETag') };
+        damaged = { snapshot: body.snapshot, etag: body.etag || res.headers.get('ETag') };
         return 'damaged';
       }
-      ctx.sync.etag = res.headers.get('ETag');
-      server = (await res.json()).data || {};
+      // La versión, del cuerpo: un proxy que comprime cambia la cabecera (D-129).
+      const body = await res.json();
+      ctx.sync.etag = body.etag || res.headers.get('ETag');
+      server = body.data || {};
     } catch { return 'failed'; }
     // Aquí hay contabilidad y en el servidor no: pudo borrarse desde otro equipo.
     // Subirla sola desharía el borrado, así que también se decide (D-97).
@@ -462,7 +465,7 @@ export function createAuth(ctx) {
       await ctx.sync.syncToServer();
       if (!ctx.currentUser) return 'unauthorized';
     }
-    ctx.store.persist();
+    ctx.store.persist({ synced: !ctx.store.hasOfflinePending() });
     return 'ok';
   }
 
@@ -493,13 +496,13 @@ export function createAuth(ctx) {
     enterApp();
   }
 
-  function enterApp() {
+  function enterApp(lastExport) {
     if (!ctx.currentUser) return;
     // Sin conexión no se pueden aceptar: se piden al volver a entrar con servidor.
     if (ctx.currentUser.terms_required && !ctx.sync.offline) { askTerms(); return; }
     ctx.views.tools.resetMarket(); // la pestaña recargará los tickers de ESTE usuario al abrirse
     ctx.views.tools.resetSimulators(); // los simuladores no persisten: empiezan limpios
-    ctx.backup.refreshBackupBanner(); // aviso de copia según tu última exportación
+    ctx.backup.refreshBackupBanner(lastExport); // aviso de copia según tu última exportación
     ctx.closeModal(authOverlay);
     ctx.language.onEnter(ctx.currentUser);
     paintAccount(ctx.currentUser);
@@ -598,21 +601,13 @@ export function createAuth(ctx) {
     (document.getElementById(stepNew ? 'resetNew' : 'resetEmail') || {}).focus?.();
   }
 
-  async function pingBackend() {
-    try { await fetch(ctx.api('/api/me')); return true; } // cualquier respuesta = servidor vivo
-    catch { return false; }
-  }
-
   // Guardián anti-carcasa-obsoleta: si el frontal cargado no coincide con el
   // servidor (p. ej. SW atascado o paquete a medias), limpia SW+cachés y recarga.
-  async function ensureFreshShell() {
+  async function ensureFreshShell(h) {
     try {
-      if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (reg) reg.update();
-      }
-      const res = await fetch(ctx.api('/api/health'));
-      const h = await res.json().catch(() => ({}));
+      const sw = navigator.serviceWorker;
+      const reg = sw && await sw.getRegistration();
+      if (reg) reg.update().catch(() => {}); // sin red o al salir de la página, falla
       // `build` es el identificador de carcasa; `version` cubre servidores 2.8.0
       // que aún no lo publican.
       const serverBuild = h.build || h.version;
@@ -621,12 +616,17 @@ export function createAuth(ctx) {
         try { sessionStorage.removeItem('nr_fresh'); } catch {}
         return;
       }
+      // Una carcasa vieja con el service worker al mando es la que guardó entera, y
+      // ha salido porque la red tarda. Se entra con ella: la nueva ya se instala y,
+      // al acabar, la página se recarga o avisa. Quitarlo ahora esperaría a esa
+      // instalación, y con mala conexión no se podía entrar (D-117).
+      if (reg && sw.controller) return;
       let tried = false;
       try { tried = sessionStorage.getItem('nr_fresh') === '1'; } catch {}
       if (!tried) {
         try { sessionStorage.setItem('nr_fresh', '1'); } catch {}
-        if ('serviceWorker' in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations();
+        if (sw) {
+          const regs = await sw.getRegistrations();
           await Promise.all(regs.map(r => r.unregister()));
         }
         if ('caches' in window) {
@@ -647,9 +647,16 @@ export function createAuth(ctx) {
     setAuthTab('login');
     renderKnown();
     focusAuth();
-    try {
-      const r = await fetch(ctx.api('/api/health'));
-      const h = await r.json().catch(() => ({}));
+    document.getElementById('btnRetryBackend').hidden = true;
+    document.getElementById('btnWorkOffline').hidden = true;
+    authNote.textContent = t('Conectando con la base de datos…');
+    // A la vez y una sola vez cada una: eran cuatro en fila, y otra más al
+    // entrar, y con una conexión lenta cada viaje se nota (D-111).
+    const [h, me] = await Promise.all([
+      fetch(ctx.api('/api/health')).then(r => r.json().catch(() => ({}))).catch(() => null),
+      fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() }).catch(() => null),
+    ]);
+    if (h) {
       if (h.version) document.getElementById('appVersion').textContent = 'v' + h.version;
       demoAllowed = h.demo !== false;
       document.getElementById('tabRegister').hidden = h.registration === false;
@@ -660,18 +667,16 @@ export function createAuth(ctx) {
       paintSignup();
       for (const el of document.querySelectorAll('.legal-links')) el.hidden = !termsVersion;
       renderKnown();
-    } catch {}
-    document.getElementById('btnRetryBackend').hidden = true;
-    document.getElementById('btnWorkOffline').hidden = true;
-    authNote.textContent = t('Conectando con la base de datos…');
-    if (!await pingBackend()) {
+    }
+    if (!me) { // cualquier respuesta, también un 401, es que el servidor está vivo
       authNote.textContent =
         t('Sin conexión con el servidor. Arráncalo con: python3 backend/server.py y pulsa Reintentar.');
       document.getElementById('btnRetryBackend').hidden = false;
       endSessionKeepOverlay();
       return;
     }
-    await ensureFreshShell();
+    if (me.status === 401) ctx.store.dropSyncedCopies();
+    await ensureFreshShell(h || {});
     if (resetToken) {
       // El token ya está en memoria: sácalo de la URL para que no quede en el
       // historial del navegador.
@@ -689,12 +694,11 @@ export function createAuth(ctx) {
     // rendirse al login (p. ej. tras F5). Nunca hay token en JS.
     authNote.textContent = t('Recuperando tu sesión…');
     try {
-      const res = await fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() });
-      if (!res.ok) throw new Error(t('sin sesión'));
-      const { user } = await res.json();
+      if (!me.ok) throw new Error(t('sin sesión'));
+      const { user, last_export: lastExport } = await me.json();
       ctx.currentUser = user;
       if (!(await loadWithRetry())) return;
-      enterApp();
+      enterApp(lastExport);
     } catch {
       try { localStorage.removeItem('neverred_session'); } catch {}
       authNote.textContent = document.getElementById('tabRegister').hidden

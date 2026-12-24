@@ -19,6 +19,7 @@ globalThis.document = {
 const realInterval = globalThis.setInterval;
 globalThis.setInterval = () => 0; // sin temporizador: las pruebas llaman a flush()
 const { createTelemetry } = await import('../../js/core/telemetry.mjs');
+const { useTable } = await import('../../js/i18n/i18n.mjs');
 
 let status, body, sent, alerts, t;
 beforeEach(() => {
@@ -41,6 +42,18 @@ async function toggle(value) {
   el('telemetryToggle').checked = value;
   await el('telemetryToggle').handlers.change({ target: el('telemetryToggle') });
 }
+
+test('W-26: si no se guarda la respuesta, el aviso dice cómo queda, en el idioma elegido', async () => {
+  body = { enabled: false, asked: false };
+  await t.loadConsent();
+  status = 500;
+  await el('btnConsentYes').handlers.click();
+  assert.match(alerts.pop(), /sigue desactivado\. Puedes cambiarlo en el menú de tu cuenta/);
+  useTable('en', JSON.parse(fs.readFileSync(path.join(ROOT, 'js/i18n/en.json'), 'utf8')));
+  await el('btnConsentYes').handlers.click();
+  useTable('es', null);
+  assert.match(alerts.pop(), /usage logging remains off\. You can change it in your account menu/);
+});
 
 test('S-16: si falla el cambio, el interruptor vuelve a su valor y se explica', async () => {
   body = { enabled: true, asked: true };

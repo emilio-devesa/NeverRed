@@ -18,6 +18,7 @@ import unittest
 import urllib.request
 import urllib.error
 import uuid
+from unittest import mock
 
 _tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 _tmp.close()
@@ -406,71 +407,30 @@ class ForwardCase(unittest.TestCase):
         self.assertFalse(_tc.is_loopback_addr("no-es-ip"))
 
 
-class RelayCase(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
+class SinRelayCase(unittest.TestCase):
+    def test_la_app_no_reenvia_lo_de_otras_instalaciones(self):
+        """S-54: cualquiera podía mandar lotes, sin cuenta, al receptor local."""
         server.init_db()
-        cls.rx = FakeReceiver(token="tok-secreto-test")
-        os.environ["NEVERRED_SINK_LOCAL"] = cls.rx.url
-        from http.server import ThreadingHTTPServer
-        cls.app_srv = ThreadingHTTPServer(("127.0.0.1", 8153), server.Handler)
-        threading.Thread(target=cls.app_srv.serve_forever, daemon=True).start()
-        time.sleep(0.3)
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.app_srv.shutdown()
-        cls.app_srv.server_close()
-        cls.rx.close()
-
-    def _relay(self, payload, token="tok-secreto-test"):
-        req = urllib.request.Request(
-            "http://127.0.0.1:8153/api/telemetry-ingest",
-            data=json.dumps(payload).encode(), method="POST",
-            headers={"Content-Type": "application/json",
-                     "Authorization": "Bearer " + token})
-        try:
-            with urllib.request.urlopen(req) as r:
-                return r.status, json.loads(r.read().decode() or "{}")
-        except urllib.error.HTTPError as e:
-            try:
-                body = json.loads(e.read().decode() or "{}")
-            except Exception:
-                body = {}
-            return e.code, body
-
-    def test_relay_ok_y_auth(self):
-        st, body = self._relay({"install_id": "r" * 16, "version": "t",
-                                "aggregates": [{"event": "vista_diario",
-                                                "date": "2026-09-29", "count": 2}]})
-        self.assertEqual(st, 200)
-        self.assertEqual(body.get("stored"), 1)
-        st, _ = self._relay({"install_id": "r" * 16, "version": "t",
-                             "aggregates": [{"event": "vista_diario",
-                                             "date": "2026-09-29", "count": 2}]},
-                            token="malo")
-        self.assertEqual(st, 401)  # el receptor manda; el relay no abre nada
-        # Un evento que el receptor no conoce (de una app más nueva) no rechaza
-        # el lote ni se guarda; un nombre mal formado sí lo rechaza.
-        st, body = self._relay({"install_id": "r" * 16, "version": "t",
-                                "aggregates": [{"event": "euros",
-                                                "date": "2026-09-29", "count": 1}]})
-        self.assertEqual((st, body.get("stored")), (200, 0))
-        st, _ = self._relay({"install_id": "r" * 16, "version": "t",
-                             "aggregates": [{"event": "Euros €",
-                                             "date": "2026-09-29", "count": 1}]})
-        self.assertEqual(st, 400)
-
-    def test_relay_sink_caido(self):
-        os.environ["NEVERRED_SINK_LOCAL"] = "http://127.0.0.1:8199"
-        try:
-            st, body = self._relay({"install_id": "r" * 16, "version": "t",
-                                    "aggregates": [{"event": "vista_diario",
-                                                    "date": "2026-09-29",
-                                                    "count": 1}]})
-            self.assertEqual(st, 502)  # la beta reintentará con backoff
-        finally:
-            os.environ["NEVERRED_SINK_LOCAL"] = self.rx.url
+        rx = FakeReceiver(token="tok-secreto-test")
+        self.addCleanup(rx.close)
+        srv = server.Server(("127.0.0.1", 0), server.Handler)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        lote = {"install_id": "r" * 16, "version": "t",
+                "aggregates": [{"event": "vista_diario", "date": "2026-09-29", "count": 2}]}
+        with mock.patch.dict(os.environ, {"NEVERRED_SINK_LOCAL": rx.url}):
+            for path in ("ingest", "enroll"):
+                req = urllib.request.Request(
+                    "http://127.0.0.1:%d/api/telemetry-%s" % (srv.server_address[1], path),
+                    data=json.dumps(lote).encode(), method="POST",
+                    headers={"Content-Type": "application/json",
+                             "Authorization": "Bearer tok-secreto-test"})
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req)
+                self.assertEqual(ctx.exception.code, 404)
+                ctx.exception.close()
+        self.assertEqual(rx.rows("r" * 16), [])
 
 
 if __name__ == "__main__":

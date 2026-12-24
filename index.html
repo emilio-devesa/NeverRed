@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NeverRed — Contabilidad personal por partida doble</title>
   <meta name="description" content="NeverRed: empieza y mantén tu contabilidad personal con el sistema de doble partida. Sin números rojos." />
-  <link rel="stylesheet" href="styles.css?v=2026-12-24.3" />
+  <link rel="stylesheet" href="styles.css?v=2026-12-24.4" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#0e1116" />
@@ -13,6 +13,38 @@
   <meta name="apple-mobile-web-app-title" content="NeverRed" />
   <script src="lib/served.js"></script>
   <script src="lib/theme.js"></script>
+  <!-- Los módulos, todos a la vez: si no, cada nivel se descubre al leer el anterior (D-117) -->
+  <link rel="preload" href="lib/contabilidad.js" as="script" />
+  <link rel="modulepreload" href="js/main.mjs" />
+  <link rel="modulepreload" href="app.js" />
+  <link rel="modulepreload" href="js/core/nr.mjs" />
+  <link rel="modulepreload" href="js/core/constants.mjs" />
+  <link rel="modulepreload" href="js/core/util.mjs" />
+  <link rel="modulepreload" href="js/core/format.mjs" />
+  <link rel="modulepreload" href="js/i18n/i18n.mjs" />
+  <link rel="modulepreload" href="js/i18n/dom.mjs" />
+  <link rel="modulepreload" href="js/ui/language.mjs" />
+  <link rel="modulepreload" href="js/ui/dialogs.mjs" />
+  <link rel="modulepreload" href="js/core/store.mjs" />
+  <link rel="modulepreload" href="js/core/api.mjs" />
+  <link rel="modulepreload" href="js/core/telemetry.mjs" />
+  <link rel="modulepreload" href="js/core/sync.mjs" />
+  <link rel="modulepreload" href="js/ui/nav.mjs" />
+  <link rel="modulepreload" href="js/ui/pwa.mjs" />
+  <link rel="modulepreload" href="js/views/dashboard.mjs" />
+  <link rel="modulepreload" href="js/views/journal.mjs" />
+  <link rel="modulepreload" href="js/views/ledger.mjs" />
+  <link rel="modulepreload" href="js/views/accounts.mjs" />
+  <link rel="modulepreload" href="js/views/reports.mjs" />
+  <link rel="modulepreload" href="js/views/tools.mjs" />
+  <link rel="modulepreload" href="js/data/csv.mjs" />
+  <link rel="modulepreload" href="js/data/backup.mjs" />
+  <link rel="modulepreload" href="js/data/history.mjs" />
+  <link rel="modulepreload" href="js/data/welcome.mjs" />
+  <link rel="modulepreload" href="js/ui/settings.mjs" />
+  <link rel="modulepreload" href="js/auth.mjs" />
+  <link rel="modulepreload" href="js/core/document.mjs" />
+  <link rel="modulepreload" href="js/ui/charts.mjs" />
 </head>
 <body>
   <a class="skip-link" href="#main">Saltar al contenido</a>
@@ -519,7 +551,7 @@
     <button class="btn small" id="btnUpdateReload" type="button">Recargar</button>
   </div>
   <footer class="footer">
-    <p class="footer-note">NeverRed <span id="appVersion" title="Versión de la aplicación"></span> · tus datos viven en tu servidor; el navegador guarda una copia para trabajar sin conexión. Exporta copia de seguridad cuando quieras.</p>
+    <p class="footer-note">NeverRed <span id="appVersion" title="Versión de la aplicación"></span> · tus datos viven en tu servidor; con «Recuérdame», el navegador guarda una copia para trabajar sin conexión. Exporta copia de seguridad cuando quieras.</p>
     <p class="footer-meta legal-links" hidden><a href="condiciones.html" target="_blank" rel="noopener">Condiciones</a> · <a href="privacidad.html" target="_blank" rel="noopener">Privacidad</a></p>
   </footer>
 
@@ -646,7 +678,7 @@
   <div class="modal-backdrop" id="historyModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="historyTitle" aria-describedby="historyHelp">
       <h3 id="historyTitle">Historial de versiones</h3>
-      <p class="muted small" id="historyHelp">Copias guardadas en el servidor: una automática por hora como máximo, al importar y antes de restaurar. Se conservan 20 por usuario (5 MB) y 64 MB en total; «Borrar todo» vacía también el historial.</p>
+      <p class="muted small" id="historyHelp">Copias guardadas en el servidor: una automática por hora como máximo, al importar, antes de restaurar y de la copia que descartas en un conflicto. Se conservan hasta 20 (5 MB), o menos si el servidor se queda sin sitio para el historial. «Borrar todo» deja solo una copia de lo borrado.</p>
       <div id="historyList" class="list"></div>
       <p id="historyError" class="error" role="alert"></p>
       <div class="modal-actions">

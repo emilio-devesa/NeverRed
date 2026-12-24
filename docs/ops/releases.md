@@ -9,16 +9,15 @@
 1. **Carcasa y versión son identificadores distintos:**
    - `VERSION` en `backend/config.py` — versión de release (`X.Y.Z`).
    - `SHELL` en `backend/config.py` — identificador de carcasa; debe ser el
-     mismo que `NEVERRED_BUILD` en `app.js` y que `styles.css?v=` en
-     `index.html`, `privacidad.html` y `condiciones.html`. `/api/health` lo
-     publica como `build` y el frontal refresca la carcasa si no coincide.
-   - Subir `SHELL`, `NEVERRED_BUILD` y `styles.css?v=` siempre que cambie
-     cualquier asset de la carcasa, aunque no cambie la versión.
-   - Subir `CACHE` en `sw.js` (por ejemplo `neverred-v15`) si cambian la
-     carcasa o el propio service worker. Sin esto se puede servir CSS viejo
-     con HTML nuevo.
+     mismo que `NEVERRED_BUILD` en `app.js`, que `styles.css?v=` en
+     `index.html`, `privacidad.html` y `condiciones.html` y que `CACHE` en
+     `sw.js` (`neverred-<SHELL>`). `/api/health` lo publica como `build` y el
+     frontal refresca la carcasa si no coincide.
+   - Subir los cuatro siempre que cambie cualquier asset de la carcasa o el
+     propio service worker, aunque no cambie la versión. Sin una `CACHE` nueva,
+     quien abre la app con mala conexión se queda con la carcasa guardada.
 
-   `frontend/tests/shell.test.mjs` falla si los tres valores divergen.
+   `frontend/tests/shell.test.mjs` falla si los cuatro valores divergen.
 
 2. **CHANGELOG:** añadir una entrada `## vX.Y.Z — resumen` en
    `CHANGELOG.md`. El workflow de release la usa para las notas.

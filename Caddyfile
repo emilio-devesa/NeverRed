@@ -6,6 +6,17 @@
 #   NEVERRED_TRUST_PROXY=1 HOST=127.0.0.1 PORT=8000 python3 backend/server.py
 # NEVERRED_TRUST_PROXY=1 hace que el servidor crea las cabeceras de Caddy: la IP
 # de cada cliente y que se entra por HTTPS (cookie `Secure` y HSTS).
+{
+	servers {
+		timeouts {
+			# Quien manda la petición gota a gota no ocupa la conexión sin fin.
+			read_header 10s
+			read_body 5m
+		}
+	}
+}
+
 contabilidad.ejemplo.com {
+	# No hace falta `encode`: NeverRed ya comprime la página y el libro.
 	reverse_proxy 127.0.0.1:8000
 }

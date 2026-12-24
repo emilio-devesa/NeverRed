@@ -313,7 +313,10 @@ def main():
         dest = args.backup_dest or os.path.join(
             os.path.dirname(os.path.abspath(args.db)), "backups")
         # Sin límite: migrar no puede costar la copia más antigua (D-72).
-        backup_path = backup.create_backup(args.db, dest, keep=None)
+        try:
+            backup_path = backup.create_backup(args.db, dest, keep=None)
+        except sqlite3.DatabaseError as exc:
+            raise SystemExit("La BD está dañada y no se puede copiar; no se migra. (%s)" % exc)
         status = _integrity(backup_path)
         out.line("Copia previa: %s (integrity_check=%s)" % (backup_path, status))
         if status != "ok":

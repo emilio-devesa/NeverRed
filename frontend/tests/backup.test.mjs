@@ -51,6 +51,19 @@ test('D-51: muestra un resumen, guarda la copia y solo entonces sustituye', asyn
   assert.match(ctx.alerts[0].message, /importados correctamente/);
 });
 
+test('D-108: un archivo enorme se rechaza sin leerlo', () => {
+  const { $, ctx, backup } = open();
+  backup.bind();
+  const read = [];
+  globalThis.FileReader = class { readAsText(f) { read.push(f.size); } };
+  const pick = size => { const target = { files: [{ size }], value: 'x' }; $('fileImport').handlers.change({ target }); return target.value; };
+  assert.equal(pick(50 * 1024 * 1024 + 1), '', 'el mismo archivo se podrá volver a elegir');
+  assert.match(ctx.alerts[0].message, /como máximo, 50 MB\.\n\nTus datos no han cambiado/);
+  assert.deepEqual(read, []);
+  pick(50 * 1024 * 1024);
+  assert.deepEqual(read, [50 * 1024 * 1024]);
+});
+
 test('D-51: cancelar no cambia nada ni hace una copia', async () => {
   const { ctx, backup } = open();
   const before = JSON.stringify(ctx.state);
@@ -192,6 +205,12 @@ test('D-55: el aviso de copia depende de lo que dice el servidor', async () => {
   log = answer(200, { ok: true });
   await backup.logExport();
   assert.equal($('backupCard').hidden, true);
+  // La fecha que ya vino con la sesión no se pide otra vez (D-111).
+  me = { get ok() { assert.fail('se ha pedido la sesión otra vez'); } };
+  for (const [known, hidden] of [[0, false], [Math.floor(Date.now() / 1000), true]]) {
+    await backup.refreshBackupBanner(known);
+    assert.equal($('backupCard').hidden, hidden);
+  }
   // Si el servidor no responde bien, no se inventa una fecha.
   me = answer(500);
   await backup.refreshBackupBanner();

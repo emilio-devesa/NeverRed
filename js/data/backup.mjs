@@ -1,6 +1,6 @@
 /* NeverRed — exportación, importación y borrado de datos. */
 import { NR } from '../core/nr.mjs';
-import { STORAGE_KEY } from '../core/constants.mjs';
+import { MAX_FILE_MB, STORAGE_KEY } from '../core/constants.mjs';
 import { payloadOf, repairDocument, validateDocument } from '../core/document.mjs';
 import { t, tn } from '../i18n/i18n.mjs';
 
@@ -42,13 +42,16 @@ export function createBackup(ctx) {
     } catch {}
   }
 
-  async function refreshBackupBanner() {
+  /** `known` es la fecha que ya vino con la sesión; sin ella, se pide (D-111). */
+  async function refreshBackupBanner(known = null) {
     if (!ctx.currentUser) return;
-    lastExport = null;
-    try {
-      const res = await fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() });
-      if (res.ok) lastExport = (await res.json()).last_export || 0;
-    } catch {}
+    lastExport = known;
+    if (known === null) {
+      try {
+        const res = await fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() });
+        if (res.ok) lastExport = (await res.json()).last_export || 0;
+      } catch {}
+    }
     renderBackupReminder();
   }
 
@@ -131,18 +134,19 @@ export function createBackup(ctx) {
     return t('El archivo contiene:') + '\n• ' + accountsText(next.accounts.length) +
       '\n• ' + entriesText(next.entries.length) + range +
       '\n• ' + t('Divisa: {currency}', { currency: next.user.currency }) +
-      (notes.length ? '\n\n' + t('Al leerlo se han corregido datos incompletos:') + '\n• ' + notes.map(x => t(x)).join('\n• ') : '') +
+      (notes.length ? '\n\n' + t('Al leerlo se han corregido datos incompletos:') + '\n• ' + notes.join('\n• ') : '') +
       '\n\n' + t('Sustituirá toda tu contabilidad actual ({counts}). Antes se guardará una copia de lo que hay en el servidor, que podrás restaurar desde el historial.', { counts: counts(ctx.state) }) +
       (unsaved ? t('\n\n⚠︎ Tienes cambios que no se han guardado en el servidor: se perderán y esa copia no los incluye.') : '');
   }
 
-  /** Guarda en el historial el estado del servidor (RC-19). Devuelve null si la
-   *  copia está hecha; si no, 'session', 'offline' o el código del error. */
-  async function takeSnapshot(reason = 'import') {
+  /** Guarda en el historial el estado del servidor (RC-19) o, si se da, `data`
+   *  (D-103). Devuelve null si la copia está hecha; si no, 'session', 'offline' o
+   *  el código del error. */
+  async function takeSnapshot(reason = 'import', data = undefined) {
     try {
       const res = await fetch(ctx.api('/api/data/snapshots'), {
         method: 'POST', headers: ctx.authHeaders(),
-        body: JSON.stringify({ reason }),
+        body: JSON.stringify({ reason, data }),
       });
       if (res.ok) return null;
       if (res.status === 401) { ctx.endSession(true); return 'session'; }
@@ -192,7 +196,7 @@ export function createBackup(ctx) {
     if (res.kind === 'conflict') { await tell(CONFLICT_HELP()); return; }
     ctx.state = next;
     if (res.kind === 'ok') {
-      ctx.store.persist();
+      ctx.store.persist({ synced: true });
       ctx.sync.markSynced();
       ctx.renderAll();
       await tell(t('Datos importados correctamente.'));
@@ -214,10 +218,15 @@ export function createBackup(ctx) {
     document.getElementById('btnImport').addEventListener('click', () => document.getElementById('fileImport').click());
     document.getElementById('fileImport').addEventListener('change', ev => {
       const f = ev.target.files[0]; if (!f) return;
+      ev.target.value = '';
+      if (f.size > MAX_FILE_MB * 1024 * 1024) { // leerlo entero podría colgar la página (D-108)
+        ctx.showAlert(t('El archivo pesa demasiado: como máximo, {n} MB.', { n: MAX_FILE_MB }) + t('\n\nTus datos no han cambiado.'), t('Importar'));
+        return;
+      }
       const r = new FileReader();
       r.onload = () => importJson(r.result);
       r.onerror = () => ctx.showAlert(t('No se ha podido leer el archivo. Tus datos no han cambiado.'), t('Importar'));
-      r.readAsText(f); ev.target.value = '';
+      r.readAsText(f);
     });
     document.getElementById('btnCsvTrial').addEventListener('click', () => {
       const csv = trialBalanceCsv(ctx.state.accounts, ctx.totalsByAccount());

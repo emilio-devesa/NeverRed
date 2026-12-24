@@ -1,6 +1,8 @@
 /* NeverRed service worker: la carcasa funciona sin conexión; la API siempre va a red.
  * HTML/JS/CSS/JSON en red-primero para recibir actualizaciones; el resto, caché-primero. */
-const CACHE = 'neverred-v29';
+// Lleva el identificador de la carcasa (SHELL en backend/config.py): si no cambiaran
+// a la vez, quien tiene mala conexión se quedaría con la versión guardada (D-117).
+const CACHE = 'neverred-2026-12-24.4';
 // Cabe la carcasa (51 archivos con las tablas de idioma) y algo más.
 const MAX_ENTRIES = 64;
 const ASSETS = [
@@ -37,6 +39,27 @@ const NET_FIRST = /(\.html|\.m?js|\.json|\.css|\.webmanifest|\/)$/;
 
 function isShell(key) {
   try { return SHELL.has(new URL(key.url).pathname); } catch { return false; }
+}
+
+// Lo que se espera a la red al abrir la aplicación antes de usar lo guardado. Una
+// página abierta así lo pide todo a la caché: mezclar archivos de dos versiones
+// dejaría la carcasa rota (D-117).
+const NET_WAIT = 3000;
+const fromCache = new Set();
+
+async function openPage(e, url) {
+  const net = fetch(e.request).catch(() => null);
+  const late = new Promise(r => setTimeout(r, NET_WAIT, null));
+  // Sin saber qué página se abre, no se podría servir el resto igual: se espera.
+  const kept = e.resultingClientId && await caches.match(e.request, { ignoreSearch: true });
+  const res = await (kept ? Promise.race([net, late]) : net);
+  if (res) {
+    stash(CACHE, e.request, res);
+    return res;
+  }
+  if (!kept) return offlineFallback(e.request, url);
+  fromCache.add(e.resultingClientId);
+  return kept;
 }
 
 /** Respaldo sin red. Si falta un módulo, CSS o tabla de idioma, nunca devuelve HTML (el
@@ -85,6 +108,15 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.pathname.startsWith('/api/')) return;
+  if (e.request.mode === 'navigate') {
+    e.respondWith(openPage(e, u));
+    return;
+  }
+  if (fromCache.has(e.clientId)) {
+    e.respondWith(caches.match(e.request, { ignoreSearch: true })
+      .then(hit => hit || fetch(e.request)).catch(() => offlineFallback(e.request, u)));
+    return;
+  }
   if (NET_FIRST.test(u.pathname)) {
     e.respondWith(
       fetch(e.request).then(r => {

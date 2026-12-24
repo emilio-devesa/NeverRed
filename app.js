@@ -33,10 +33,10 @@ import { createSettings } from './js/ui/settings.mjs';
 import { createAuth } from './js/auth.mjs';
 
 // Identificador de esta carcasa (assets del frontal), independiente de la
-// versión de release. Debe coincidir con SHELL (backend/config.py) y con
-// styles.css?v= (index.html); /api/health lo publica para detectar carcasas
-// mezcladas. Súbelo al cambiar cualquier asset de la carcasa.
-const NEVERRED_BUILD = '2026-12-24.3';
+// versión de release. Debe coincidir con SHELL (backend/config.py), con
+// styles.css?v= (index.html) y con CACHE (sw.js); /api/health lo publica para
+// detectar carcasas mezcladas. Súbelo al cambiar cualquier asset de la carcasa.
+const NEVERRED_BUILD = '2026-12-24.4';
 
 // Idioma (2.15.0): antes de pintar nada. El HTML estático se traduce una vez
 // aquí; las vistas traducen lo suyo con `t()` al pintarse. Primero, lo elegido
@@ -111,7 +111,7 @@ const sync = createSync({
   store, api: ctx.api, authHeaders: ctx.authHeaders, dialogs,
   onUnauthorized: preserve => ctx.auth.endSession(preserve),
   renderAll: () => nav.renderAll(),
-  snapshot: reason => ctx.backup.takeSnapshot(reason),
+  snapshot: (reason, data) => ctx.backup.takeSnapshot(reason, data),
   track: ctx.track,
 });
 
@@ -203,24 +203,28 @@ if ('serviceWorker' in navigator) {
 }
 requestPersistence();
 
-// Latido de pestaña: el servidor apaga todo al cerrar la última (modo .app).
+// Latido de pestaña: el servidor apaga todo al cerrar la última (modo .app). En
+// los demás modos la primera respuesta lo dice y no se envía ninguno más (D-112).
 // Cada carga de la página tiene su identificador. Oculta, el navegador frena los
 // latidos: se lo dice al servidor para que espere más, y se despide al cerrarse
 // (D-113).
 let tabId = uid();
 let closing = false;
+let beat = setInterval(pingTab, 10000);
 function pingTab() {
+  if (!beat) return;
   try {
     fetch(ctx.api('/api/ping'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tab: tabId, hidden: document.hidden, closing }),
       keepalive: true,
+    }).then(r => r.json()).then(answer => {
+      if (answer.quit_when_idle === false) { clearInterval(beat); beat = null; }
     }).catch(() => {});
   } catch {}
 }
 pingTab();
-setInterval(pingTab, 10000);
 document.addEventListener('visibilitychange', pingTab);
 window.addEventListener('pagehide', () => { closing = true; pingTab(); });
 window.addEventListener('pageshow', ev => {

@@ -35,9 +35,9 @@ function makeServer() {
   const s = { data: {}, version: 0, mode: 'ok', delay: 0, puts: [], active: 0, maxActive: 0, etag: 'v0' };
   s.commit = body => { s.data = JSON.parse(JSON.stringify(body)); s.etag = 'v' + ++s.version; };
   s.copies = []; // lo que «Mantener los míos» deja antes en el historial (D-98)
-  s.snapshot = async reason => {
+  s.snapshot = async (reason, data = s.data) => { // `data`: lo que «Recargar» va a descartar (D-103)
     if (s.mode !== 'ok') return s.mode === 'down' ? 'offline' : Number(s.mode);
-    s.copies.push([reason, names(s.data)]);
+    s.copies.push([reason, names(data)]);
     return null;
   };
   const reply = (status, body) => ({
@@ -72,8 +72,8 @@ function makeTab(server, { slow, base = [] } = {}) {
   store.currentUser = { id: 7, name: 'Prueba' };
   store.state = { user: { name: '', currency: 'EUR' }, accounts: [], entries: [], seq: 1, budgets: {}, recurring: [] };
   const sync = createSync({
-    store, api: p => p, authHeaders: x => ({ ...x }), snapshot: reason => server.snapshot(reason),
-    dialogs: { showAlert: m => alerts.push(m), showConfirm: async () => tab.answer },
+    store, api: p => p, authHeaders: x => ({ ...x }), snapshot: (reason, data) => server.snapshot(reason, data),
+    dialogs: { showAlert: m => alerts.push(m), showConfirm: async m => { tab.asked = m; return tab.answer; } },
     onUnauthorized: () => { tab.loggedOut = true; sync.reset(); store.currentUser = null; },
     renderAll() {}, track: e => tracked.push(e), delays: slow || { debounce: 5, retry: 10, retryMax: 40 },
   });
@@ -104,6 +104,26 @@ test('D-34: cada guardado queda marcado hasta que el servidor confirma', async (
   await until(() => !tab.sync.hasUnsaved(), 'confirmación');
   assert.equal(badge(), '✓ sincronizado');
   assert.ok(!tab.store.hasOfflinePending());
+});
+
+test('D-129: un proxy que comprime cambia el ETag y no por eso hay conflicto', async () => {
+  // Caddy con `encode` añade «-gzip"» a la cabecera; nginx con `gzip`, si no
+  // lleva comillas, la quita. La versión buena es la del cuerpo.
+  const direct = server.fetch;
+  for (const mangle of [v => `${v}-gzip"`, () => null]) {
+    server.fetch = async (url, opts) => {
+      const res = await direct(url, opts);
+      const body = { etag: server.etag, ...await res.json() };
+      return { ...res, headers: { get: h => mangle(res.headers.get(h)) }, json: async () => body };
+    };
+    const tab = makeTab(server);
+    tab.sync.etag = (await tab.sync.fetchServerData()).etag;
+    tab.edit('a');
+    await until(() => !tab.sync.hasUnsaved(), 'primer guardado');
+    tab.edit('b');
+    await until(() => !tab.sync.hasUnsaved(), 'segundo guardado');
+    assert.ok(!conflictVisible());
+  }
 });
 
 test('D-36: dos ediciones con respuesta lenta no chocan entre sí', async () => {
@@ -202,6 +222,41 @@ test('D-98: «Mantener los míos» deja antes en el historial lo del servidor; s
   assert.deepEqual(names(server.data), ['a']);
 });
 
+test('D-103: el aviso dice en qué cambian las copias y «Recargar» deja la de aquí en el historial', async () => {
+  const tab = makeTab(server);
+  const e = id => ({ id, date: '2026-12-01', desc: id, lines: [] });
+  server.commit({ accounts: [{ name: 'otra' }], entries: [e('suyo'), { ...e('común'), desc: 'cambiado' }] });
+  tab.store.state.entries = [e('mío'), e('también mío'), e('común')];
+  tab.edit('a');
+  await until(conflictVisible, 'barra de conflicto');
+  assert.match(document.getElementById('conflictText').textContent, new RegExp('otro dispositivo o pestaña\\. Solo en este navegador: 2 asientos\\. ' +
+    'Solo en el servidor: 1 asiento\\. Distinto en cada copia: 1 asiento\\. Cambian las cuentas.*Historial'));
+  const reload = document.getElementById('btnConflictReload').handlers.click;
+  // Sin copia en el historial, perder los cambios lo decide el usuario.
+  for (const mode of ['down', '413']) {
+    server.mode = mode;
+    tab.answer = false;
+    await reload();
+    assert.match(tab.asked, /sus cambios se perderán/);
+    assert.ok(conflictVisible());
+    assert.deepEqual(names(tab.store.state), ['a'], 'se ha descartado sin permiso');
+  }
+  server.mode = 'ok';
+  tab.asked = null;
+  // Lo que se escribe mientras se guarda la copia no está en ella: no se descarta.
+  const pending = reload();
+  tab.edit('b');
+  await pending;
+  assert.deepEqual(names(tab.store.state), ['a', 'b']);
+  server.copies.length = 0;
+  await Promise.all([reload(), reload()]);
+  assert.equal(tab.asked, null);
+  assert.deepEqual(server.copies, [['conflict', ['a', 'b']]]);
+  assert.ok(!conflictVisible());
+  assert.deepEqual(names(tab.store.state), ['otra']);
+  await until(() => !tab.sync.hasUnsaved(), 'guardado');
+});
+
 test('D-97: si se ha borrado todo desde otro equipo, se pregunta antes de volver a subirlo', async () => {
   const tab = makeTab(server, { base: [{ code: '570', name: 'Caja', type: 'Activo' }] });
   tab.edit('a');
@@ -219,6 +274,7 @@ test('D-97: si se ha borrado todo desde otro equipo, se pregunta antes de volver
   await reload();
   await until(() => !tab.sync.hasUnsaved(), 'guardado');
   assert.deepEqual(names(server.data), ['Caja'], 'no empieza con el plan base');
+  assert.deepEqual(server.copies, [], 'el historial devolvería lo que se borró a propósito');
 });
 
 test('D-97: al volver la conexión, un servidor sin datos no recibe la copia sin preguntar', async () => {
@@ -281,6 +337,34 @@ test('sesión caducada: se conserva la copia y la sesión siguiente no hereda na
   assert.equal(disk.get('neverred_v1:offline:7'), '1');
   assert.equal(tab.store.persist(), false);
   assert.ok(![...disk.keys()].some(k => k.endsWith(':local')), 'S-18: copia sin dueño');
+});
+
+test('S-61: sin «Recuérdame», la copia dura lo que tardan en subirse los cambios', async () => {
+  for (const remember of [false, true]) {
+    disk.clear();
+    server = makeServer();
+    const tab = makeTab(server);
+    const { store, sync } = tab;
+    store.currentUser = { id: 7, name: 'Prueba', remember };
+    const copy = () => names(store.cachedState() || {});
+    store.persist({ synced: true }); // lo que acaba de llegar del servidor
+    assert.equal(!!store.cachedState(), remember);
+    server.mode = 'down';
+    tab.edit('a');
+    await until(() => /reintentando/.test(badge()), 'corte de red');
+    assert.deepEqual(copy(), ['a'], 'lo que no está en el servidor no se puede perder');
+    assert.ok(store.canResume('v0', null), 'al recargar se sube solo');
+    server.mode = 'ok'; server.delay = 30;
+    handlers.online();
+    await until(() => server.active === 1, 'envío');
+    tab.edit('b'); // con el anterior en camino
+    await until(() => server.version === 1, 'primer guardado');
+    assert.deepEqual(copy(), ['a', 'b'], 'falta por subir la segunda edición');
+    await until(() => !sync.hasUnsaved(), 'todo guardado');
+    assert.deepEqual(copy(), remember ? ['a', 'b'] : []);
+    assert.ok(!store.hasOfflinePending());
+    sync.reset();
+  }
 });
 
 test('S-18: la copia sin dueño de la 2.9.1 se elimina al arrancar', () => {
@@ -354,7 +438,7 @@ test('D-50: recargar tras un conflicto aplica la divisa del servidor', async () 
     const tab = makeTab(server);
     tab.sync.etag = server.etag;
     tab.sync.conflict = { server: { accounts: [{ name: 'Caja' }], entries: [], seq: 1, currency: theirs }, etag: server.etag };
-    elements.get('btnConflictReload').handlers.click();
+    await elements.get('btnConflictReload').handlers.click();
     assert.equal(tab.store.state.user.currency, expected);
   }
 });

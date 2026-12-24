@@ -56,7 +56,7 @@ export function createJournalView(ctx) {
       const tot = ctx.entryTotal({ lines: r.lines });
       return `<div class="acc-row"><span>↻ ${ctx.esc(t('día {day}', { day: r.day }))}</span><span>${ctx.esc(r.desc)}</span>
         <span class="bal">${ctx.fmt(tot.d)}</span>
-        <span class="muted small">${r.lastRun ? 'generado ' + ctx.esc(r.lastRun) : 'pendiente'}</span>
+        <span class="muted small">${ctx.esc(r.lastRun ? t('generado {month}', { month: r.lastRun }) : t('pendiente'))}</span>
         <button class="btn ghost small" data-rec-del="${ctx.esc(r.id)}">${t('Quitar')}</button></div>`;
     }).join('') : `<p class="muted small">${t('Sin plantillas. Usa “↻ Mensual” en cualquier asiento.')}</p>`);
   }
@@ -125,7 +125,7 @@ export function createJournalView(ctx) {
     const e = ctx.state.entries.find(x => x.id === id);
     if (!e) return;
     openEntryModal({
-      desc: e.desc + ' (copia)',
+      desc: t('{desc} (copia)', { desc: e.desc }),
       lines: e.lines.map(l => ({ accountId: l.accountId, debit: l.debit, credit: l.credit })),
     });
   }
@@ -133,7 +133,9 @@ export function createJournalView(ctx) {
   /** Las archivadas no se ofrecen, salvo la que ya usa la línea: sin ella, el
    *  selector elegiría la primera y cambiaría la cuenta sin avisar (D-39). */
   function accountOptions(selected) {
-    return ctx.state.accounts.filter(a => !a.archived || a.id === selected).sort(byCode).map(a =>
+    // Borrada en otro equipo (D-105): tampoco se cambia por la primera.
+    const gone = selected && !ctx.accById(selected) ? `<option value="">${t('Cuenta eliminada')}</option>` : '';
+    return gone + ctx.state.accounts.filter(a => !a.archived || a.id === selected).sort(byCode).map(a =>
       `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${ctx.esc(a.code + ' · ' + a.name + ' (' + a.type + (a.archived ? t(', archivada') : '') + ')')}</option>`).join('');
   }
 
@@ -166,9 +168,9 @@ export function createJournalView(ctx) {
   function nameLines() {
     [...document.getElementById('entryLines').querySelectorAll('tr')].forEach((tr, i) => {
       const [debit, credit] = tr.querySelectorAll('input');
-      tr.querySelector('select').setAttribute('aria-label', `Cuenta, línea ${i + 1}`);
-      debit.setAttribute('aria-label', `Debe, línea ${i + 1}`);
-      credit.setAttribute('aria-label', `Haber, línea ${i + 1}`);
+      tr.querySelector('select').setAttribute('aria-label', t('Cuenta, línea {n}', { n: i + 1 }));
+      debit.setAttribute('aria-label', t('Debe, línea {n}', { n: i + 1 }));
+      credit.setAttribute('aria-label', t('Haber, línea {n}', { n: i + 1 }));
       tr.querySelector('button').setAttribute('aria-label', t('Quitar línea {n}', { n: i + 1 }));
     });
   }
@@ -192,8 +194,9 @@ export function createJournalView(ctx) {
     return [...document.getElementById('entryLines').querySelectorAll('tr')].map(tr => {
       const debit = amountInput(tr.querySelectorAll('input')[0]);
       const credit = amountInput(tr.querySelectorAll('input')[1]);
+      const select = tr.querySelector('select');
       return {
-        accountId: tr.querySelector('select').value,
+        select, accountId: select.value,
         debit: NR.fromCents(debit.cents),
         credit: NR.fromCents(credit.cents),
         invalid: !debit.ok || !credit.ok,
@@ -355,8 +358,23 @@ export function createJournalView(ctx) {
         entryError(t(AMOUNT_HELP), amountFields());
         return;
       }
+      // El libro se puede recargar con el formulario abierto (D-105): lo escrito
+      // sigue aquí y se dice qué ha cambiado.
+      const lost = rawLines.filter(l => (l.debit || l.credit) && !ctx.accById(l.accountId)).map(l => l.select);
+      if (lost.length) {
+        for (const el of lost) if (el.value) el.innerHTML = accountOptions(el.value);
+        entryError(t('Elige una cuenta en cada línea con importe: alguna ya no existe en tu libro.'), lost);
+        return;
+      }
+      if (editingEntryId && !ctx.state.entries.some(x => x.id === editingEntryId)) {
+        editingEntryId = null;
+        openedForm = ''; // cerrar sin guardar lo perdería: se pregunta
+        document.getElementById('entryTitle').textContent = t('Nuevo asiento');
+        entryError(t('Este asiento ya no existe: se ha borrado desde otro dispositivo o pestaña. Si quieres conservarlo, vuelve a guardar y se creará como nuevo.'), []);
+        return;
+      }
       const lines = rawLines.filter(l => l.accountId && (l.debit > 0 || l.credit > 0))
-        .map(({ accountId, debit, credit }) => ({ accountId, debit, credit })); // sin `invalid`, que es del formulario
+        .map(({ accountId, debit, credit }) => ({ accountId, debit, credit })); // el resto es del formulario
       if (!isCalendarDate(date)) { entryError(t('La fecha del asiento no es válida.'), [document.getElementById('entryDate')]); return; }
       if (!desc) { entryError(t('Pon una descripción al asiento.'), [document.getElementById('entryDesc')]); return; }
       if (lines.length < 2) { entryError(t('La partida doble exige al menos 2 líneas con importe.'), amountFields()); return; }
@@ -376,11 +394,12 @@ export function createJournalView(ctx) {
       const isNew = !editingEntryId;
       ctx.save(); ctx.closeModal(entryModal);
       jumpToMonth(NR.monthKey(date)); ctx.renderAll();
+      if (!isNew) return; // corregir un asiento no es crear otro (D-125)
       ctx.track('asiento_creado', { n_lineas: lines.length });
       // La demo sigue contando en asiento_creado (como hasta 2.12.0); esto
       // permite restarla. El servidor guarda solo el primer hito de cada cuenta.
       if (ctx.isDemo) ctx.track('demo_asiento_creado');
-      else if (isNew) ctx.track('hito_primer_asiento');
+      else ctx.track('hito_primer_asiento');
     });
 
     ctx.dialogs.guardModal(entryModal, () => formText() !== openedForm);
