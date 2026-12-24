@@ -428,7 +428,7 @@
 "1 plantilla mensual estaba incompleta.": "1 ежемесячный шаблон был неполным.",
 "1 presupuesto era de una cuenta que no existe y se ha quitado.": "1 бюджет относился к несуществующему счёту и удалён.",
 "1 identificador o fecha tenía un salto de línea sobrante.": "В 1 идентификаторе или дате был лишний перевод строки.",
-"No se ha podido guardar tu respuesta. El registro de uso sigue ": "Не удалось сохранить ваш ответ. Журнал использования остаётся ",
+"No se ha podido guardar tu respuesta: el registro de uso sigue activado. Puedes cambiarlo en el menú de tu cuenta → Telemetría.": "Не удалось сохранить ваш ответ: журнал использования остаётся включённым. Изменить это можно в меню аккаунта → Телеметрия.",
 "Estado: no se ha podido comprobar.": "Состояние: не удалось проверить.",
 "Estado: activada.": "Состояние: включена.",
 "Enviando…": "Отправка…",
@@ -1079,9 +1079,46 @@
 "Este asiento ya no existe: se ha borrado desde otro dispositivo o pestaña. Si quieres conservarlo, vuelve a guardar y se creará como nuevo.": "Этой проводки больше нет: её удалили на другом устройстве или вкладке. Чтобы сохранить её, нажмите «Сохранить» ещё раз — она будет создана как новая.",
 "Elige una cuenta en cada línea con importe: alguna ya no existe en tu libro.": "Выберите счёт в каждой строке с суммой: какого-то из них больше нет в вашей книге.",
 "El archivo pesa demasiado: como máximo, {n} MB.": "Файл слишком большой: не более {n} МБ.",
+"No se pudo enviar; se reintentará solo.": "Не удалось отправить; повторная попытка произойдёт сама.",
+"Fallo de envío; se reintentará solo.": "Ошибка отправки; повторная попытка произойдёт сама.",
 "La demo no puede enviar los datos a mano.": "В демо нельзя отправить данные вручную.",
 "Se acaban de enviar. Espera un minuto.": "Данные только что отправлены. Подождите минуту.",
 "No se ha guardado: este servidor no puede cifrar tu clave (revisa su secret.key).": "Не сохранено: сервер не может зашифровать ваш ключ (проверьте его secret.key).",
 "Demasiadas peticiones a la vez desde tu red. Inténtalo de nuevo en unos segundos.": "Слишком много одновременных запросов из вашей сети. Повторите через несколько секунд.",
-"Esta copia de NeverRed solo se puede abrir desde este equipo.": "Эту копию NeverRed можно открыть только на этом компьютере."
+"Esta copia de NeverRed solo se puede abrir desde este equipo.": "Эту копию NeverRed можно открыть только на этом компьютере.",
+"No se ha podido guardar tu respuesta: el registro de uso sigue desactivado. Puedes cambiarlo en el menú de tu cuenta → Telemetría.": "Не удалось сохранить ваш ответ: журнал использования остаётся выключенным. Изменить это можно в меню аккаунта → Телеметрия.",
+"{n} asientos no tenían descripción.": {
+"one": "У {n} проводки не было описания.",
+"few": "У {n} проводок не было описания.",
+"many": "У {n} проводок не было описания.",
+"other": "У {n} проводки не было описания."
+},
+"{n} plantillas mensuales estaban incompletas.": {
+"one": "{n} ежемесячный шаблон был неполным.",
+"few": "{n} ежемесячных шаблона были неполными.",
+"many": "{n} ежемесячных шаблонов были неполными.",
+"other": "{n} ежемесячного шаблона были неполными."
+},
+"{n} presupuestos eran de cuentas que no existen y se han quitado.": {
+"one": "{n} бюджет относился к несуществующему счёту и удалён.",
+"few": "{n} бюджета относились к несуществующим счетам и удалены.",
+"many": "{n} бюджетов относились к несуществующим счетам и удалены.",
+"other": "{n} бюджета относились к несуществующим счетам и удалены."
+},
+"{n} identificadores o fechas tenían un salto de línea sobrante.": {
+"one": "В {n} идентификаторе или дате был лишний перевод строки.",
+"few": "В {n} идентификаторах или датах был лишний перевод строки.",
+"many": "В {n} идентификаторах или датах был лишний перевод строки.",
+"other": "В {n} идентификатора или даты был лишний перевод строки."
+},
+"generado {month}": "создано {month}",
+"pendiente": "ожидает",
+"{desc} (copia)": "{desc} (копия)",
+"Cuenta, línea {n}": "Счёт, строка {n}",
+"Debe, línea {n}": "Дебет, строка {n}",
+"Haber, línea {n}": "Кредит, строка {n}",
+"actualizado: {date}": "обновлено: {date}",
+"No se ha podido cargar Mercado.": "Не удалось загрузить раздел «Рынок».",
+"No se ha quitado {symbol}.": "{symbol} не удалён.",
+"Sin conexión con el servidor. Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py": "Нет связи с сервером. Если вы пользуетесь приложением для компьютера, откройте NeverRed снова; если запускаете вручную: python3 backend/server.py"
 }

@@ -56,7 +56,7 @@ export function createJournalView(ctx) {
       const tot = ctx.entryTotal({ lines: r.lines });
       return `<div class="acc-row"><span>↻ ${ctx.esc(t('día {day}', { day: r.day }))}</span><span>${ctx.esc(r.desc)}</span>
         <span class="bal">${ctx.fmt(tot.d)}</span>
-        <span class="muted small">${r.lastRun ? 'generado ' + ctx.esc(r.lastRun) : 'pendiente'}</span>
+        <span class="muted small">${ctx.esc(r.lastRun ? t('generado {month}', { month: r.lastRun }) : t('pendiente'))}</span>
         <button class="btn ghost small" data-rec-del="${ctx.esc(r.id)}">${t('Quitar')}</button></div>`;
     }).join('') : `<p class="muted small">${t('Sin plantillas. Usa “↻ Mensual” en cualquier asiento.')}</p>`);
   }
@@ -125,7 +125,7 @@ export function createJournalView(ctx) {
     const e = ctx.state.entries.find(x => x.id === id);
     if (!e) return;
     openEntryModal({
-      desc: e.desc + ' (copia)',
+      desc: t('{desc} (copia)', { desc: e.desc }),
       lines: e.lines.map(l => ({ accountId: l.accountId, debit: l.debit, credit: l.credit })),
     });
   }
@@ -168,9 +168,9 @@ export function createJournalView(ctx) {
   function nameLines() {
     [...document.getElementById('entryLines').querySelectorAll('tr')].forEach((tr, i) => {
       const [debit, credit] = tr.querySelectorAll('input');
-      tr.querySelector('select').setAttribute('aria-label', `Cuenta, línea ${i + 1}`);
-      debit.setAttribute('aria-label', `Debe, línea ${i + 1}`);
-      credit.setAttribute('aria-label', `Haber, línea ${i + 1}`);
+      tr.querySelector('select').setAttribute('aria-label', t('Cuenta, línea {n}', { n: i + 1 }));
+      debit.setAttribute('aria-label', t('Debe, línea {n}', { n: i + 1 }));
+      credit.setAttribute('aria-label', t('Haber, línea {n}', { n: i + 1 }));
       tr.querySelector('button').setAttribute('aria-label', t('Quitar línea {n}', { n: i + 1 }));
     });
   }

@@ -135,7 +135,7 @@ export function createAuth(ctx) {
       startSession(data.user);
     } catch {
       authNote.textContent =
-        'Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py';
+        t('Sin conexión con el servidor. Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py');
     }
   }
 
@@ -170,7 +170,7 @@ export function createAuth(ctx) {
       });
     } catch {
       setFieldError(errEl,
-        'Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py');
+        t('Sin conexión con el servidor. Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py'));
       return;
     }
     let data = {};

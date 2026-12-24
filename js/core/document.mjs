@@ -6,7 +6,7 @@
  * inválido bloquea todos los guardados. Aquí se nombra cuál es. Si cambias
  * una regla en un lado, cámbiala en el otro: `document.test.mjs` las compara. */
 import { isCalendarDate } from './util.mjs';
-import { N_, t } from '../i18n/i18n.mjs';
+import { N_, t, tn } from '../i18n/i18n.mjs';
 
 const TYPES = ['Activo', 'Pasivo', 'Patrimonio', 'Ingreso', 'Gasto'];
 const ID_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
@@ -190,11 +190,11 @@ export function repairDocument(doc, notes = []) {
     }
     doc.budgets = kept;
   }
-  const note = (n, one, many) => { if (n) notes.push(n === 1 ? one : many.replace('#', n)); };
-  note(descs, t('1 asiento no tenía descripción.'), '# asientos no tenían descripción.');
-  note(templates, t('1 plantilla mensual estaba incompleta.'), '# plantillas mensuales estaban incompletas.');
-  note(orphans, t('1 presupuesto era de una cuenta que no existe y se ha quitado.'), '# presupuestos eran de cuentas que no existen y se han quitado.');
-  note(breaks, t('1 identificador o fecha tenía un salto de línea sobrante.'), '# identificadores o fechas tenían un salto de línea sobrante.');
+  const note = (n, one, many) => { if (n) notes.push(tn(n, one, many)); };
+  note(descs, N_('1 asiento no tenía descripción.'), N_('{n} asientos no tenían descripción.'));
+  note(templates, N_('1 plantilla mensual estaba incompleta.'), N_('{n} plantillas mensuales estaban incompletas.'));
+  note(orphans, N_('1 presupuesto era de una cuenta que no existe y se ha quitado.'), N_('{n} presupuestos eran de cuentas que no existen y se han quitado.'));
+  note(breaks, N_('1 identificador o fecha tenía un salto de línea sobrante.'), N_('{n} identificadores o fechas tenían un salto de línea sobrante.'));
   return doc;
 }
 

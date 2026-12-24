@@ -134,7 +134,7 @@ export function createBackup(ctx) {
     return t('El archivo contiene:') + '\n• ' + accountsText(next.accounts.length) +
       '\n• ' + entriesText(next.entries.length) + range +
       '\n• ' + t('Divisa: {currency}', { currency: next.user.currency }) +
-      (notes.length ? '\n\n' + t('Al leerlo se han corregido datos incompletos:') + '\n• ' + notes.map(x => t(x)).join('\n• ') : '') +
+      (notes.length ? '\n\n' + t('Al leerlo se han corregido datos incompletos:') + '\n• ' + notes.join('\n• ') : '') +
       '\n\n' + t('Sustituirá toda tu contabilidad actual ({counts}). Antes se guardará una copia de lo que hay en el servidor, que podrás restaurar desde el historial.', { counts: counts(ctx.state) }) +
       (unsaved ? t('\n\n⚠︎ Tienes cambios que no se han guardado en el servidor: se perderán y esa copia no los incluye.') : '');
   }

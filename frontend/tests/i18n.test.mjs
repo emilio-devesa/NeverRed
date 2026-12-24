@@ -124,6 +124,45 @@ describe('t() y tn()', () => {
     assert.equal(tn(21, '{n} cuenta', '{n} cuentas'), '21 счёт');
   });
 
+  it('W-26: lo que se compone en el código también sigue el idioma', async () => {
+    const { account, installDom, line, makeCtx } = await import('./fake-dom.mjs');
+    const { repairDocument } = await import('../../js/core/document.mjs');
+    const { createHistory, snapshotSize } = await import('../../js/data/history.mjs');
+    const { createJournalView } = await import('../../js/views/journal.mjs');
+    const notes = (code, n) => {
+      const out = [];
+      useTable(code, TABLES[code]);
+      const entry = id => ({ id, date: '2026-12-01', lines: [line('a', 1, 0), line('b', 0, 1)] });
+      repairDocument({ accounts: [account('a', 'Activo'), account('b', 'Gasto')], entries: Array.from({ length: n }, (_, i) => entry('e' + i)) }, out);
+      return out;
+    };
+    assert.deepEqual(notes('en', 1), ['1 entry had no description.']);
+    assert.deepEqual(notes('en', 2), ['2 entries had no description.']);
+    assert.deepEqual(notes('ru', 3), ['У 3 проводок не было описания.']);
+
+    const { $ } = installDom();
+    useTable('en', TABLES.en);
+    assert.equal(snapshotSize(1536 * 1024), '1.5 MB');
+    const entries = [{ id: 'e1', n: 1, date: '2026-12-01', desc: 'Rent', lines: [line('a', 1, 0), line('b', 0, 1)] }];
+    const tpl = (id, lastRun) => ({ id, desc: id, day: 1, lines: entries[0].lines, lastRun });
+    const ctx = makeCtx({ accounts: [account('a', 'Activo'), account('b', 'Gasto')], entries, recurring: [tpl('r1', '2026-11'), tpl('r2')] });
+    const journal = createJournalView(ctx);
+    const labels = [];
+    const cell = { value: '', validity: {}, setAttribute: (k, v) => labels.push(v) };
+    $('entryLines').querySelectorAll = sel => (sel === 'tr' ? [{ querySelector: () => cell, querySelectorAll: () => [cell, cell] }] : []);
+    journal.bind();
+    journal.render();
+    assert.match($('recurringList').innerHTML, />generated 2026-11<[\s\S]*>pending</);
+    await $('diarioList').handlers.click({ target: { dataset: { dupe: 'e1' } } });
+    assert.equal($('entryDesc').value, 'Rent (copy)');
+    assert.deepEqual([...new Set(labels)], ['Account, line 1', 'Debit, line 1', 'Credit, line 1', 'Remove line 1']);
+
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ snapshots: [{ id: 1, created_at: Date.UTC(2026, 11, 24, 12) / 1000, reason: 'auto', size: 10 }] }) });
+    createHistory(ctx).bind();
+    await $('btnHistory').handlers.click();
+    assert.match($('historyList').innerHTML, />24\/12\/2026, /);
+  });
+
   it('data-i18n-key traduce con su clave propia y en español deja el texto original', () => {
     // Un árbol mínimo: <div><p data-i18n-key="Cuenta (de usuario)">Cuenta</p><p>Cuenta</p></div>
     const text = data => ({ nodeType: 3, data });
