@@ -201,7 +201,10 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   `ETag`/`Last-Modified` y `304`; `HEAD` responde con las mismas cabeceras y
   sin cuerpo. Los estáticos usan `Cache-Control: no-cache` (revalidan siempre)
   y la API `no-store`. Cada conexión tiene un timeout de 15 s; un fallo no
-  controlado responde `500` JSON con `Content-Length` y cierra la conexión.
+  controlado responde `500` JSON con `Content-Length` y cierra la conexión. Una
+  petición cuya longitud admite dos lecturas (`Transfer-Encoding`,
+  `Content-Length` repetido o no numérico, cabeceras mal formadas) se rechaza y
+  cierra la conexión, para que su cuerpo no pase por otra petición.
 - **CSP estricta** (sin `unsafe-inline`) y service worker con caché acotada:
   la carcasa sigue disponible sin conexión y la API nunca se cachea.
 - **Métricas de latencia**: con `NEVERRED_METRICS=1` (o `NEVERRED_LOG_FILE`)

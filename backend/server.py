@@ -24,6 +24,7 @@ import ssl
 import threading
 import time
 import traceback
+from email.errors import FirstHeaderLineIsContinuationDefect, MissingHeaderBodySeparatorDefect
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -180,6 +181,21 @@ COOKIE_SECURE = False  # se activa al servir por TLS (ver main)
 
 
 # ---------------- Servidor HTTP ----------------
+class _HeaderLines:
+    """Da a la stdlib las líneas de cabecera y anota si alguna lleva un CR suelto:
+    ella lo toma por fin de línea y un proxy no, y cada uno vería cabeceras
+    distintas (S-52)."""
+
+    def __init__(self, source):
+        self.source = source
+        self.bare_cr = False
+
+    def readline(self, limit=-1):
+        line = self.source.readline(limit)
+        self.bare_cr = self.bare_cr or b"\r" in line[:-2]
+        return line
+
+
 class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin,
               BaseHTTPRequestHandler):
     server_version = "NeverRed/" + VERSION
@@ -214,12 +230,15 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         self._extra = None
         self._head = False
         self._body_read = False
+        self._length = 0  # bytes de cuerpo de la petición (parse_request)
         self._headers_started = False
         self._status_code = 0
         self._user_id = None
         started = time.perf_counter()
         try:
             super().handle_one_request()
+            if not self.close_connection:
+                self._discard_body()  # por si un manejador no lo hizo (S-52)
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
         except Exception:
@@ -243,6 +262,45 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
                     log_metric(self.command, path, self._status_code,
                                (time.perf_counter() - started) * 1000,
                                self._user_id)
+
+    def parse_request(self):
+        """Tras leer las cabeceras, exige que esté claro dónde acaba la petición
+        (S-52). Si no, un proxy que reutilice la conexión podría ver el final en
+        otro sitio y mezclar las peticiones de dos usuarios: se responde un
+        error, no se lee nada más y se cierra."""
+        source = self.rfile
+        self.rfile = lines = _HeaderLines(source)
+        try:
+            if not super().parse_request():
+                return False
+        finally:
+            self.rfile = source
+        error = self._framing_error(lines.bare_cr)
+        if error is None:
+            return True
+        self._body_read = True
+        self.close_connection = True
+        self._head = self.command == "HEAD"
+        self._send_json(*error)
+        return False
+
+    def _framing_error(self, bare_cr):
+        """(código, respuesta) si la longitud del cuerpo es ambigua. Si no lo es,
+        la deja en `self._length`, el único valor que usan los manejadores."""
+        # Con una línea mal formada, la stdlib ignora en silencio todas las que
+        # la siguen, también Content-Length.
+        if bare_cr or any(isinstance(d, (FirstHeaderLineIsContinuationDefect,
+                                         MissingHeaderBodySeparatorDefect))
+                          for d in self.headers.defects):
+            return 400, {"error": "Cabeceras HTTP no válidas."}
+        if self.headers.get("Transfer-Encoding") is not None:
+            return 411, {"error": "Transfer-Encoding no admitido: indica Content-Length."}
+        values = self.headers.get_all("Content-Length") or ["0"]
+        # Solo dígitos: int() admitiría «-5», «+5» o «3_8».
+        if len(values) > 1 or not re.fullmatch(r"[0-9]{1,15}", values[0].strip(" \t")):
+            return 400, {"error": "Content-Length no válido."}
+        self._length = int(values[0])
+        return None
 
     def send_response_only(self, code, message=None):
         # Marca el punto de no retorno: a partir de aquí no se puede sustituir
@@ -286,17 +344,10 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         """
         if self._body_read:
             return
-        try:
-            pending = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            pending = 0
-        if pending <= 0:
-            self._body_read = True
-            return
-        if pending > 1_000_000:
+        if self._length > 1_000_000:
             self.close_connection = True
             return
-        remaining = pending
+        remaining = self._length
         while remaining > 0:
             chunk = self.rfile.read(min(remaining, 65536))
             if not chunk:
@@ -431,26 +482,32 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
             return auth[len("Bearer "):].strip() or None
         return None
 
+    def _read_body(self):
+        """El cuerpo, o None si no llegó entero (corte o plazo agotado). En ese
+        caso la conexión no se reutiliza: el resto pasaría por otra petición."""
+        self._body_read = True
+        try:
+            raw = self.rfile.read(self._length)
+        except OSError:
+            raw = b""
+        if len(raw) < self._length:
+            self.close_connection = True
+            return None
+        return raw
+
     def _read_json(self, exact=False):
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = 0
-        if length <= 0:
-            self._body_read = True
+        if self._length > 10_000_000:
             return None
-        if length > 10_000_000:
+        raw = self._read_body()
+        if not raw:
             return None
         try:
-            raw = self.rfile.read(length)
-            self._body_read = True
             if exact:
                 return parse_json_exact(raw.decode("utf-8"))
             body = parse_json(raw.decode("utf-8"))
             # Los handlers leen campos: una lista o un texto no valen (D-74).
             return body if isinstance(body, dict) else None
         except Exception:
-            self._body_read = True
             return None
 
     def _auth_user(self):
@@ -663,6 +720,7 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         super().end_headers()
 
     def do_OPTIONS(self):  # noqa: N802 - firma de la stdlib
+        self._discard_body()  # el de la petición: aquí nadie lo lee (S-52)
         # 204 no lleva cuerpo ni Content-Length (RFC 9110 §8.6).
         self.send_response(204)
         self._cors_headers()

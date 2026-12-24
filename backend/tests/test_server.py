@@ -6,6 +6,8 @@ Uso desde la raíz del repo:
 """
 import json
 import os
+import re
+import socket
 import sqlite3
 import sys
 import tempfile
@@ -30,6 +32,7 @@ import auditlog  # noqa: E402
 import mail  # noqa: E402
 import ratelimit  # noqa: E402
 import routes_auth  # noqa: E402
+import static  # noqa: E402
 
 
 def call(port, path, method="GET", payload=None, token=None, origin=None,
@@ -497,6 +500,25 @@ class ServerCase(unittest.TestCase):
         st, h, body = get_raw(self.port, "/no-existe.js")
         self.assertEqual(st, 404)
         self.assertNotIn(b"<!doctype html", body.lower())
+
+    def test_la_cache_de_estaticos_no_crece_con_la_ruta(self):
+        """S-53: cada forma de escribir la misma ruta guardaba otra copia del
+        fichero y de su gzip: 400 peticiones sumaban 70 MB."""
+        static._STATIC_CACHE.clear()
+        self.assertEqual(get_raw(self.port, "/js/auth.mjs")[0], 200)
+        for path in ("/js/./auth.mjs", "/js//auth.mjs", "/js/././auth.mjs", "/js/%2e/auth.mjs",
+                     "/js/%2Fauth.mjs", "/js/auth.mjs/", "/js/i18n/.././auth.mjs"):
+            self.assertIn(get_raw(self.port, path)[0], (403, 404), path)
+        self.assertEqual(list(static._STATIC_CACHE), ["js/auth.mjs"])
+
+    def test_la_cache_de_estaticos_tiene_tope(self):
+        """S-53: en un disco que no distingue mayúsculas, cada variante es una
+        ruta válida: el tope acota la memoria pase lo que pase."""
+        with unittest.mock.patch.object(static, "STATIC_CACHE_MAX", 3):
+            static._STATIC_CACHE.clear()
+            for path in ("/app.js", "/styles.css", "/sw.js", "/icon.svg", "/app.js"):
+                self.assertEqual(get_raw(self.port, path)[0], 200, path)
+                self.assertLessEqual(len(static._STATIC_CACHE), 3)
 
     def test_ids_peligrosos_rechazados(self):
         tok = mkuser(self.port, "ids")
@@ -1385,6 +1407,92 @@ class ServerCase(unittest.TestCase):
         finally:
             c.close()
 
+
+    def _raw(self, data):
+        """Manda bytes tal cual y devuelve el código de cada respuesta."""
+        out = b""
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as s:
+            s.sendall(data)
+            s.shutdown(socket.SHUT_WR)
+            try:
+                for chunk in iter(lambda: s.recv(65536), b""):
+                    out += chunk
+            except ConnectionResetError:
+                pass  # cierre con datos sin leer: vale lo recibido
+        return [int(c) for c in re.findall(rb"HTTP/1\.1 (\d{3}) ", out)]
+
+    def test_el_cuerpo_nunca_pasa_por_otra_peticion(self):
+        """S-52: en keep-alive, un cuerpo sin leer se interpretaba como la
+        siguiente petición (OPTIONS). Cada caso lleva una petición en el cuerpo
+        y otra de verdad detrás: tiene que haber dos respuestas, no tres."""
+        tok = mkuser(self.port, "cuerpo")
+        inner = b"GET /api/sessions HTTP/1.1\r\nHost: x\r\n\r\n"
+        after = b"GET /api/health HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"
+        auth = "Authorization: Bearer %s\r\n" % tok
+        for line, extra, expected in (
+                ("OPTIONS /api/data", "", 204),
+                ("GET /icon.svg", "", 200),
+                ("GET /icon.svg", "If-None-Match: *\r\n", 304),
+                ("HEAD /", "", 200),
+                ("GET /api/health", "", 200),
+                ("GET /api/data", auth, 200),
+                ("GET /no-existe", "", 404),
+                ("POST /api/no-existe", "", 404),
+                ("POST /api/logout", "", 200),
+                ("POST /api/login", "Sec-Fetch-Site: cross-site\r\n", 403)):
+            with self.subTest(line=line, extra=extra[:20]):
+                head = "%s HTTP/1.1\r\nHost: x\r\n%sContent-Length: %d\r\n\r\n" % (
+                    line, extra, len(inner))
+                self.assertEqual(self._raw(head.encode() + inner + after), [expected, 200])
+
+    def test_longitud_ambigua_se_rechaza_y_se_cierra(self):
+        """S-52: si no está claro dónde acaba la petición, se responde un error
+        y no se reutiliza la conexión: lo que venga detrás no se atiende."""
+        after = b"GET /api/health HTTP/1.1\r\nHost: x\r\n\r\n"
+        n = len(after)
+        for name, headers, expected in (
+                ("negativa", "Content-Length: -5", 400),
+                ("con signo", "Content-Length: +%d" % n, 400),
+                ("con guion bajo", "Content-Length: %d_%d" % (n // 10, n % 10), 400),
+                ("vacía", "Content-Length:", 400),
+                ("lista", "Content-Length: 0, %d" % n, 400),
+                ("enorme", "Content-Length: " + "9" * 5000, 400),
+                ("dos distintas", "Content-Length: 0\r\nContent-Length: %d" % n, 400),
+                ("dos iguales", "Content-Length: %d\r\nContent-Length: %d" % (n, n), 400),
+                ("partida en dos líneas", "Content-Length: 0\r\n %d" % n, 400),
+                # La stdlib ignora todas las cabeceras que siguen a una mal formada.
+                ("espacio antes de los dos puntos", "Content-Length : %d" % n, 400),
+                ("tras una línea sin dos puntos", "basura\r\nContent-Length: %d" % n, 400),
+                # También toma un CR suelto por fin de línea; un proxy, no.
+                ("tras un CR suelto", "X: a\rContent-Length: %d" % n, 400),
+                ("tras un CR doble", "X: a\r\r\nContent-Length: %d" % n, 400),
+                ("chunked", "Transfer-Encoding: chunked", 411),
+                ("chunked y longitud",
+                 "Transfer-Encoding: chunked\r\nContent-Length: %d" % n, 411)):
+            for verb in ("POST /api/login", "OPTIONS /api/data"):
+                with self.subTest(name, verb=verb):
+                    head = "%s HTTP/1.1\r\nHost: x\r\n%s\r\n\r\n" % (verb, headers)
+                    self.assertEqual(self._raw(head.encode() + after), [expected])
+
+    def test_multipart_no_se_confunde_con_cabeceras_rotas(self):
+        """El analizador de la stdlib anota «defectos» también en un multipart
+        correcto (busca las partes en las cabeceras): no es un error de formato."""
+        head = (b"POST /api/login HTTP/1.1\r\nHost: x\r\nConnection: close\r\n"
+                b"Content-Type: multipart/form-data; boundary=b\r\nContent-Length: 2\r\n\r\n{}")
+        with unittest.mock.patch.object(server.Handler, "_send_json", autospec=True,
+                                        side_effect=server.Handler._send_json) as send:
+            self.assertEqual(self._raw(head), [400])
+        self.assertEqual(send.call_args[0][2], {"error": "Cuerpo JSON inválido."})
+
+    def test_cuerpo_a_medias_cierra_la_conexion(self):
+        """S-52: quien anuncia más de lo que manda recibe una sola respuesta y
+        la conexión se cierra; antes seguía abierta y salía un 500 de más."""
+        with unittest.mock.patch.object(server.Handler, "timeout", 0.5), \
+                socket.create_connection(("127.0.0.1", self.port), timeout=10) as s:
+            s.sendall(b"POST /api/login HTTP/1.1\r\nHost: x\r\nContent-Length: 50\r\n\r\n{")
+            out = b"".join(iter(lambda: s.recv(65536), b""))
+        self.assertEqual(re.findall(rb"HTTP/1\.1 (\d{3}) ", out), [b"400"])
+        self.assertIn(b"Connection: close", out)
 
     def test_formato_centimos_interno_y_decimal_api(self):
         """D-11b: el blob guarda céntimos; la API sigue devolviendo decimales."""
