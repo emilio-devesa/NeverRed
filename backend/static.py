@@ -31,6 +31,10 @@ MIME = {
 # calcula una vez por versión del archivo y se guarda junto al original.
 _STATIC_CACHE = {}
 _STATIC_CACHE_LOCK = threading.Lock()
+# Tope de entradas (S-53). La app tiene menos de cien ficheros: solo se llega
+# pidiendo variantes de mayúsculas en un disco que no las distingue (macOS,
+# Windows). Al llenarse se vacía; volver a leer un fichero cuesta poco.
+STATIC_CACHE_MAX = 200
 GZIP_MIN_BYTES = 1024
 
 # Lista blanca: solo se sirve lo que la app necesita. Todo lo demás
@@ -75,6 +79,8 @@ def _static_asset(rel):
             "mtime": int(st.st_mtime),
             "ctype": MIME.get(ext, "application/octet-stream"),
         }
+        if rel not in _STATIC_CACHE and len(_STATIC_CACHE) >= STATIC_CACHE_MAX:
+            _STATIC_CACHE.clear()
         _STATIC_CACHE[rel] = entry
         return entry
 
@@ -85,7 +91,9 @@ class StaticMixin:
     def _static_rel(self, path):
         """Ruta relativa servible, o None si no está en la lista blanca."""
         rel = "index.html" if path in ("/", "") else unquote(path).lstrip("/")
-        if not rel or ".." in rel.split("/") or "\\" in rel:
+        # Una sola forma de escribir cada ruta: `js/./x.mjs` o `js//x.mjs` son el
+        # mismo fichero, pero ocuparían otra entrada de la caché (S-53).
+        if any(part in ("", ".", "..") for part in rel.split("/")) or "\\" in rel:
             return None
         if os.path.basename(rel).startswith("."):
             return None

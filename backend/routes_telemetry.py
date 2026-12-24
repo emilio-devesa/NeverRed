@@ -122,17 +122,12 @@ class TelemetryRoutes:
         # Las betas sin tailnet envían aquí (URL pública); se reenvía tal cual
         # al sink local, que revalida bearer/firma + allowlist. Destino fijo a
         # localhost: sin SSRF posible. Con rate-limit anti-spam.
-        if self._rate_limited(self.client_ip()):
+        if self._ip_limited("telemetria"):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = 0
-        if length <= 0 or length > 1_000_000:
+        if not 0 < self._length <= 1_000_000:
             return self._send_json(400, {"error": "Cuerpo inválido."})
+        raw = self._read_body() or b""
         try:
-            raw = self.rfile.read(length)
-            self._body_read = True
             parse_json(raw.decode("utf-8"))
         except Exception:
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})

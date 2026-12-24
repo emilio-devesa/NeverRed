@@ -135,10 +135,19 @@ class LinuxUpdateTest(unittest.TestCase):
             f.write(text)
         os.chmod(path, mode)
 
-    def _release(self, version, arranca=True):
+    def _release(self, version, arranca=True, dentro=None):
+        """Publica `version`. `dentro` es la que lleva el paquete, si es otra;
+        con "" no se puede leer."""
         cuerpo = ("echo %s >> '%s/abiertas'; exec /bin/sleep 2" % (version, self.tmp)
                   if arranca else "exit 1")
-        self._write(os.path.join(self.tmp, "nueva"), "#!/bin/sh\n%s\n" % cuerpo)
+        dentro = version if dentro is None else dentro
+        # El formato AppImage extrae ficheros sueltos sin abrir la app.
+        extrae = ("mkdir squashfs-root && echo %s > squashfs-root/VERSION" % dentro
+                  if dentro else "false")
+        self._write(os.path.join(self.tmp, "nueva"), """#!/bin/sh
+if [ "${1:-} ${2:-}" = "--appimage-extract VERSION" ]; then %s; exit; fi
+%s
+""" % (extrae, cuerpo))
         url = "https://x.invalid/NeverRed-%s-x86_64.AppImage" % version
         self._write(os.path.join(self.tmp, "release.json"), json.dumps({
             "tag_name": "v" + version, "body": "n",
@@ -204,6 +213,27 @@ esac
         self.assertEqual(os.listdir(self.home), ["NeverRed.AppImage"])
         self._release("2.10.0")
         self.assertEqual(self._open(), 42, "no se volvió a ofrecer")
+
+    def test_solo_se_instala_la_version_anunciada(self):
+        """S-64: la firma dice que el paquete es nuestro, no cuál es. Una
+        versión antigua, con su firma auténtica, no puede pasar por nueva."""
+        for dentro in ("2.9.1", "2.10.00", ""):
+            with self.subTest(dentro=dentro):
+                self._release("2.10.0", dentro=dentro)
+                self.assertEqual(self._open(), 0, "la app no sigue con la actual")
+                time.sleep(0.3)
+                self.assertFalse(os.path.exists(os.path.join(self.tmp, "abiertas")), "se abrió")
+                with open(self.image, encoding="utf-8") as f:
+                    self.assertIn("antigua", f.read())
+                self.assertEqual(os.listdir(self.home), ["NeverRed.AppImage"])
+                self.assertEqual([n for n in os.listdir(self.data)
+                                  if n not in ("release-notes.txt", "update.log")], [], "quedan restos")
+                with open(os.path.join(self.data, "update.log"), encoding="utf-8") as f:
+                    self.assertIn("dentro=%s remoto=v2.10.0" % (dentro or "?"), f.read())
+        # No cuenta como omitida: la buena se instala en cuanto se publica.
+        self._release("2.10.0")
+        self.assertEqual(self._open(), 42)
+        self.assertEqual(self._launched(), ["2.10.0"])
 
 
 class UpdateDialogTest(unittest.TestCase):

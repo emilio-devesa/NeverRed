@@ -43,7 +43,11 @@ export function createLanguage(ctx, { applyLanguage }) {
     if (!isLang(code) || code === currentLang()) return;
     remember(code);
     await saveToAccount(code);
-    if (!ctx.sync.hasUnsaved()) { location.reload(); return; }
+    if (!ctx.sync.hasUnsaved()) {
+      ctx.auth.keepSignupLink();
+      location.reload();
+      return;
+    }
     await useLive(code);
   }
 

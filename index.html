@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NeverRed — Contabilidad personal por partida doble</title>
   <meta name="description" content="NeverRed: empieza y mantén tu contabilidad personal con el sistema de doble partida. Sin números rojos." />
-  <link rel="stylesheet" href="styles.css?v=2026-12-24.1" />
+  <link rel="stylesheet" href="styles.css?v=2026-12-24.2" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#0e1116" />
@@ -50,9 +50,10 @@
         <button class="tab" id="tabRegister" type="button">Registrarse</button>
       </div>
       <form id="formRegister" class="auth-form" hidden>
-        <label>Nombre<input type="text" id="regName" placeholder="Ej. Emilio" maxlength="40" autocomplete="name" aria-describedby="regError" /></label>
-        <label>Correo electrónico<input type="email" id="regEmail" placeholder="tu@correo.com" required autocomplete="email" aria-describedby="regError" /></label>
-        <label>Contraseña (mín. 8 caracteres)<input type="password" id="regPassword" placeholder="••••••••" required minlength="8" autocomplete="new-password" aria-describedby="regError" /></label>
+        <p class="muted small" id="regHint" hidden></p>
+        <label id="regNameRow">Nombre<input type="text" id="regName" placeholder="Ej. Emilio" maxlength="40" autocomplete="name" aria-describedby="regHint regError" /></label>
+        <label>Correo electrónico<input type="email" id="regEmail" placeholder="tu@correo.com" required autocomplete="email" aria-describedby="regHint regError" /></label>
+        <label id="regPasswordRow">Contraseña (mín. 8 caracteres)<input type="password" id="regPassword" placeholder="••••••••" required minlength="8" autocomplete="new-password" aria-describedby="regError" /></label>
         <label class="check" id="regTermsRow" hidden><input type="checkbox" id="regTerms" aria-describedby="regError" /> <span>He leído y acepto las <a href="condiciones.html" target="_blank" rel="noopener">condiciones de uso</a> y la <a href="privacidad.html" target="_blank" rel="noopener">política de privacidad</a></span></label>
         <p class="error" id="regError" role="alert"></p>
         <button class="btn primary" type="submit" id="btnRegister">Crear cuenta y entrar</button>
@@ -73,7 +74,7 @@
         <button class="btn primary" type="button" id="btnAcceptTerms">Aceptar y entrar</button>
         <button class="btn ghost" type="button" id="btnDeclineTerms">Salir</button>
       </div>
-      <p class="muted small" id="authBackendNote">Conectando con la base de datos…</p>
+      <p class="muted small" id="authBackendNote" role="status">Conectando con la base de datos…</p>
       <div id="authFileWarn" class="file-warn">
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"/></svg> Los módulos ES exigen HTTP: abre
         <a href="http://127.0.0.1:8000">http://127.0.0.1:8000</a> con el servidor arrancado

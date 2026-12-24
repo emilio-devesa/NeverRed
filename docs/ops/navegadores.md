@@ -22,7 +22,8 @@
 ## 2. Recorrido común (en cada plataforma)
 
 1. Pantalla de acceso: se ven los enlaces «Condiciones de uso · Privacidad».
-2. Registro: sin marcar la casilla no se envía; marcada, avisa del correo.
+2. Registro: solo pide el correo y avisa de que ha mandado el enlace. Al
+   abrirlo pide nombre y contraseña; sin marcar la casilla no crea la cuenta.
 3. Cuenta anterior a las condiciones: las pide antes de entrar; «Ahora no»
    vuelve al acceso.
 4. Demo: entra sin registro.

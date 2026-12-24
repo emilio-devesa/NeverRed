@@ -110,6 +110,8 @@ gh release upload vX.Y.Z <asset>.sig
 - Si se pierde, no se pueden firmar más actualizaciones. Si se filtra, rotar
   el par y mantener ambas firmas durante una versión de gracia.
 - Sin `.sig` no hay auto-update: el actualizador falla cerrado.
+- El paquete tiene que llevar dentro la misma versión que el tag (en Linux se
+  comprueba desde la 2.16.0): si no, no se instala aunque la firma sea buena.
 
 ### Sin firma de plataforma (codesign / Authenticode)
 

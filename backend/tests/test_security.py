@@ -129,7 +129,29 @@ class IntentosTest(Base):
                                 X_Forwarded_For="10.9.9.%d, 192.0.2.7" % i)
                      for i in range(ratelimit.RATE_MAX + 1)]
         self.assertEqual(codes[-1], 429)
-        self.assertIn("192.0.2.7", ratelimit._rate)
+        self.assertIn("entrar:192.0.2.7", ratelimit._rate)
+
+    def test_cada_accion_lleva_su_cuenta(self):
+        """S-63: todas gastaban el mismo cupo por IP. En una oficina o tras un
+        CGNAT, agotar una bloqueaba las demás a toda la red."""
+        actions = {
+            "/api/login": {"email": "nadie@t.local", "password": "fallo-0000"},
+            "/api/register": {"email": "no-es-un-correo"},
+            "/api/verify": {"token": "x"},
+            "/api/reset-request": {"email": "nadie@t.local"},
+            "/api/reset-confirm": {"token": "x", "new": "nueva-clave-1"},
+            "/api/demo": {},
+            "/api/telemetry-ingest": [],
+        }
+        for spent, body in actions.items():
+            with self.subTest(spent):
+                ratelimit._rate.clear()
+                codes = [self.call("POST", spent, body)[0] for _ in range(ratelimit.RATE_MAX + 1)]
+                self.assertNotIn(429, codes[:-1])
+                self.assertEqual(codes[-1], 429)
+                for path, other in actions.items():
+                    if path != spent:
+                        self.assertNotEqual(self.call("POST", path, other)[0], 429, path)
 
     def test_ipv6_se_agrupa_por_red(self):
         """S-39: con direcciones IPv6 sueltas se llenaba la tabla de límites."""
@@ -306,7 +328,7 @@ class CorreoTest(Base):
                                lambda to, link: sent.append(to)):
             codes = []
             for _ in range(ratelimit.RESET_ACCOUNT_MAX + 2):
-                ratelimit._rate.pop("127.0.0.1", None)  # cada intento, otra IP
+                ratelimit._rate.pop("recuperar:127.0.0.1", None)  # cada intento, otra IP
                 codes.append(self.call("POST", "/api/reset-request",
                                        {"email": "buzon@t.local"})[0])
             time.sleep(0.3)
