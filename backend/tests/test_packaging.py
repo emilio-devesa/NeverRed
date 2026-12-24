@@ -124,7 +124,16 @@ class LinuxUpdateTest(unittest.TestCase):
         self._write(self.image, "#!/bin/sh\necho antigua\n", 0o755)
         self._release("2.10.0")
         self._write(os.path.join(self.bin, "ssh-keygen"), "#!/bin/sh\nexit 0\n", 0o755)
-        self._write(os.path.join(self.bin, "sleep"), "#!/bin/sh\nexec /bin/sleep 0.2\n", 0o755)
+        # La espera de 4 s tras abrir la nueva dura aquí hasta que se ha abierto o
+        # ha muerto: con un tiempo fijo, un equipo lento la daba por viva (D-127).
+        self._write(os.path.join(self.bin, "sleep"), """#!/bin/sh
+[ "$1" = 4 ] || exec /bin/sleep 0.2
+n=0
+while [ $n -lt 400 ] && [ ! -e '%(t)s/abiertas' ]; do
+  [ -s '%(t)s/pid' ] && ! kill -0 "$(cat '%(t)s/pid')" 2>/dev/null && break
+  n=$((n + 1)); /bin/sleep 0.05
+done
+""" % {"t": self.tmp}, 0o755)
         # El diálogo busca tkinter: se ahorra dependiendo de que exista o no.
         common = os.path.join(self.app, "update-common.sh")
         with open(common, "a", encoding="utf-8") as f:
@@ -138,16 +147,19 @@ class LinuxUpdateTest(unittest.TestCase):
     def _release(self, version, arranca=True, dentro=None):
         """Publica `version`. `dentro` es la que lleva el paquete, si es otra;
         con "" no se puede leer."""
-        cuerpo = ("echo %s >> '%s/abiertas'; exec /bin/sleep 2" % (version, self.tmp)
-                  if arranca else "exit 1")
+        # La que no arranca tarda en morir más que las esperas simuladas, como en
+        # un equipo ocupado (D-127).
+        cuerpo = ("echo %s >> '%s/abiertas'; exec /bin/sleep 5" % (version, self.tmp)
+                  if arranca else "/bin/sleep 0.6; exit 1")
         dentro = version if dentro is None else dentro
         # El formato AppImage extrae ficheros sueltos sin abrir la app.
         extrae = ("mkdir squashfs-root && echo %s > squashfs-root/VERSION" % dentro
                   if dentro else "false")
         self._write(os.path.join(self.tmp, "nueva"), """#!/bin/sh
 if [ "${1:-} ${2:-}" = "--appimage-extract VERSION" ]; then %s; exit; fi
+echo $$ > '%s/pid'
 %s
-""" % (extrae, cuerpo))
+""" % (extrae, self.tmp, cuerpo))
         url = "https://x.invalid/NeverRed-%s-x86_64.AppImage" % version
         self._write(os.path.join(self.tmp, "release.json"), json.dumps({
             "tag_name": "v" + version, "body": "n",
@@ -174,14 +186,18 @@ esac
             ["sh", os.path.join(self.app, "check-update.sh"), self.app, self.data],
             env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
 
-    def _launched(self):
+    def _launched(self, n=1):
+        """Versiones abiertas, cuando ya hay `n` (o las que haya a los 20 s)."""
         path = os.path.join(self.tmp, "abiertas")
-        for _ in range(50):
+        opened = []
+        for _ in range(400):
             if os.path.exists(path):
+                with open(path, encoding="utf-8") as f:
+                    opened = f.read().split()
+            if len(opened) >= n:
                 break
             time.sleep(0.05)
-        with open(path, encoding="utf-8") as f:
-            return f.read().split()
+        return opened
 
     def test_sustituye_la_appimage_del_usuario(self):
         old_download = os.path.join(self.data, "NeverRed-2.9.1-x86_64.AppImage")
@@ -202,8 +218,7 @@ esac
         # Segunda apertura, además sin red: antes volvía a la versión antigua.
         self._write(os.path.join(self.tmp, "sin-red"), "")
         self.assertEqual(self._open(), 42)
-        time.sleep(0.3)
-        self.assertEqual(self._launched(), ["2.10.0", "2.10.0"])
+        self.assertEqual(self._launched(2), ["2.10.0", "2.10.0"])
 
     def test_si_la_nueva_no_arranca_se_repone_la_anterior(self):
         self._release("2.10.0", arranca=False)

@@ -159,13 +159,38 @@ def ca_context():
     return None  # urllib usará el almacén del sistema (o fallará cerrado)
 
 
+MAX_PACKAGE = 200 * 1024 * 1024  # el ZIP pesa 24 MB
+MAX_SMALL = 2 * 1024 * 1024      # la respuesta de GitHub y la firma
+DOWNLOAD_SECONDS = 600           # 24 MB a 40 KB/s; con menos, una conexión lenta no acaba
+
+
+def read_chunks(url, limit, seconds, wait=30):
+    """Trozos de una descarga, con tope de tamaño y de tiempo total (D-126).
+    `read1` devuelve lo que haya llegado: `read` espera a llenar el trozo, y una
+    respuesta a cuentagotas no acababa nunca."""
+    end = time.monotonic() + seconds
+    total = 0
+    with urllib.request.urlopen(url, timeout=wait, context=ca_context()) as r:
+        size = r.headers.get("Content-Length") or ""
+        # Se cuenta lo que falta: si no, tras el último trozo se esperaría al cierre.
+        while not size.isdigit() or total < int(size):
+            chunk = r.read1(64 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > limit:
+                raise ValueError("la descarga pesa demasiado")
+            if time.monotonic() > end:
+                raise TimeoutError("la descarga no ha terminado a tiempo")
+            yield chunk
+
+
 def fetch_latest_release():
     req = urllib.request.Request(
         "https://api.github.com/repos/%s/releases/latest" % REPO,
         headers={"Accept": "application/vnd.github+json",
                  "User-Agent": "NeverRed-Windows-Update"})
-    with urllib.request.urlopen(req, timeout=15, context=ca_context()) as r:
-        return json.loads(r.read().decode("utf-8"))
+    return json.loads(b"".join(read_chunks(req, MAX_SMALL, 30, 15)).decode("utf-8"))
 
 
 def plain_notes(md, limit=1500):
@@ -243,9 +268,9 @@ def verify_sig(data, file_path, sig_url):
         return False
     sig = os.path.join(data, ".%s.sig" % os.path.basename(file_path))
     try:
-        r = urllib.request.urlopen(sig_url, timeout=60, context=ca_context())
+        body = b"".join(read_chunks(sig_url, MAX_SMALL, 60))
         with open(sig, "wb") as f:
-            f.write(r.read())
+            f.write(body)
     except Exception as e:
         ulog(data, "descarga de firma falló: %s" % e)
         try:
@@ -321,23 +346,11 @@ def unskip_if_failed_swap(data, local):
     return failed
 
 
-def download(url, dest, timeout=120):
-    # Timeout por conexión y de respuesta completa (deadline de 120 s como el bash).
-    import socket
-    total = 0
-    start = time.time()
-    with urllib.request.urlopen(url, timeout=30, context=ca_context()) as r:
-        chunk_size = 64 * 1024
-        with open(dest, "wb") as out:
-            while True:
-                left = max(1.0, timeout - (time.time() - start))
-                socket.setdefaulttimeout(left)
-                chunk = r.read(chunk_size)
-                if not chunk:
-                    break
-                total += len(chunk)
-                out.write(chunk)
-    return total
+def download(url, dest):
+    with open(dest, "wb") as out:
+        for chunk in read_chunks(url, MAX_PACKAGE, DOWNLOAD_SECONDS):
+            out.write(chunk)
+        return out.tell()
 
 
 def extract_zip(zip_path, stage):
