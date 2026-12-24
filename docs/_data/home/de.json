@@ -1,5 +1,5 @@
 {
- "badge": "v2.16.1 · veröffentlicht und signiert",
+ "badge": "v2.17.0 · veröffentlicht und signiert",
  "h1a": "Private Buchhaltung mit doppelter Buchführung.",
  "h1b": "Nie im Minus.",
  "lead": "Jeder Euro hat zwei Seiten: woher er kommt und wohin er geht. Wenn <strong>Soll = Haben</strong>, rutschst du nie ins Minus, ohne es zu merken. Einfach für den Anfang, gründlich auf Dauer.",
@@ -158,9 +158,9 @@
  "n_title": "Neueste Versionen.",
  "n_lead": "Ein kurzer Überblick über die Änderungen. Der vollständige Verlauf steht im CHANGELOG.",
  "news": [
+  "Schneller bei langsamer Verbindung und bei großen Büchern. Ohne „Beim nächsten Mal an mich erinnern“ behält der Browser weder deinen Namen noch dein Buch. Ändern zwei Geräte das Buch, sagt der Hinweis, worin sie sich unterscheiden, und die verworfene Kopie bleibt im Verlauf. Deine Daten ändern sich nicht.",
   "Korrekturen für Desktop und Synchronisierung: NeverRed beendet sich nicht mehr, wenn der Tab im Hintergrund ist. Löschst du auf einem anderen Gerät alles, fragt es nach, bevor es die Daten wieder hochlädt. Die ersten Schritte wählen in allen zehn Sprachen die richtigen Konten. Deine Daten ändern sich nicht.",
-  "Mehr Sicherheit bei Registrierung und Server: In einem öffentlichen Dienst bestätigst du zuerst deine E-Mail-Adresse und wählst danach das Passwort. Unter Linux prüft das Update, ob das Paket die angekündigte Version ist. Deine Daten ändern sich nicht.",
-  "Neu geordnete Startseite: oben die Schnellzugriffe, darunter die Hinweise zu Sicherung und Budgets, und die letzten Buchungen mit Soll und Haben und einer Taste Bearbeiten. Deine Daten ändern sich nicht."
+  "Mehr Sicherheit bei Registrierung und Server: In einem öffentlichen Dienst bestätigst du zuerst deine E-Mail-Adresse und wählst danach das Passwort. Unter Linux prüft das Update, ob das Paket die angekündigte Version ist. Deine Daten ändern sich nicht."
  ],
  "see_release": "Release ansehen →",
  "all_title": "Alle Neuigkeiten",

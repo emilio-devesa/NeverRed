@@ -84,6 +84,10 @@ New? The **Sign up** tab. Curious? **Try the demo**, always the last one in the
 list: it goes straight in with 6 months of sample data, without asking for a
 password. Each visitor gets their own demo, which is deleted within a few hours.
 
+On a shared computer, untick **Remember me next time**. Since 2.17.0, the
+browser then keeps neither your name, your email nor a copy of your book (only
+changes not uploaded yet), and the session ends when you close it.
+
 The sun or moon button, on the sign-in screen and in the header, switches
 between the light and dark themes. By default it uses your system's; if you
 choose the other one, that browser remembers it.
@@ -116,7 +120,7 @@ Below lives **Recurring entries**: monthly templates (salary, rent) and the **Ge
 
 ## Ledger {#mayor}
 
-Movements and running balance of each account, with its nature (**debit**: Assets/Expenses; **credit**: Liabilities/Equity/Income) and a text filter. On entering, the account with the most movements opens. For assets and liabilities, a chart shows the balance over time; tap or point at a dot to see its value. The **Monthly view** link shows one month with its navigation (‹ Previous month / Next month ›) and an **opening balance** row; **Global view** returns to the full list.
+Movements and running balance of each account, with its nature (**debit**: Assets/Expenses; **credit**: Liabilities/Equity/Income) and a text filter. On entering, the account with the most movements opens. For assets and liabilities, a chart shows the balance over time; tap or point at it to see each day's balance. The **Monthly view** link shows one month with its navigation (‹ Previous month / Next month ›) and an **opening balance** row; **Global view** returns to the full list.
 
 ## Accounts {#cuentas}
 
@@ -150,13 +154,13 @@ The button with your name, at the top right, opens your account menu. Under **Ac
 
 ## Sync across devices {#sincronizacion-entre-dispositivos}
 
-The sync pill in the header shows the status: ✓ synced, ● uploading, ⚠ check. If you edit in two places at once, the app warns you and you choose: reload that data or keep yours. If you keep yours, what was on the server goes to the [history](#historial) first. And if everything was deleted from another device, the app asks you before uploading your copy again.
+The sync pill in the header shows the status: ✓ synced, ● uploading, ⚠ check. If you edit in two places at once, the app warns you and you choose: reload that data or keep yours. The notice tells you how many entries differ in each copy, and the one you discard goes to the [history](#historial) first. And if everything was deleted from another device, the app asks you before uploading your copy again.
 
 If the server does not respond when you sign in (or the connection drops), you will see a warning bar with two buttons: **Reload** and **Work offline**. Your data is never overwritten on its own: without your choice, the app waits and retries. If you sign out with unsynced changes, it warns you first.
 
 ## History and backups {#historial}
 
-The **Data** group in your account menu holds Export, Import and **History**, which shows the versions saved on the server: at most one automatic version per hour, another when importing, another when you keep yours in a conflict and another before restoring. You can download or restore them. The last 20 are kept (5 MB per user). **Delete everything** asks for your password and deletes them all except a copy of what you delete, in case you change your mind. Even so, they do not replace a backup: export your JSON every now and then.
+The **Data** group in your account menu holds Export, Import and **History**, which shows the versions saved on the server: at most one automatic version per hour, another when importing, another of the copy you discard in a conflict and another before restoring. You can download or restore them. The last 20 are kept (5 MB per user), or fewer if the server runs out of room for the history. **Delete everything** asks for your password and deletes them all except a copy of what you delete, in case you change your mind. Even so, they do not replace a backup: export your JSON every now and then.
 
 If your saved data gets damaged, the app explains it and offers to restore the last valid version. If you import a file that is not valid, your data does not change.
 

@@ -8,7 +8,7 @@ eyebrow: ドキュメント
 description: HTTP エンドポイント、セッションによる認証、マーケット、テレメトリー、レスポンスコード。
 ---
 
-セッションは `HttpOnly` の cookie に保持されます。スクリプト用に `Authorization: Bearer` も受け付けます。CORS は同一オリジンに限定されます。
+セッションは `HttpOnly` の cookie に保持されます。スクリプト用に `Authorization: Bearer` も受け付けます。CORS は同一オリジンに限定されます。2.17.0 からは、HTTPS での cookie の名前は `__Host-nr_session` です。デスクトップ版は、`Host` が `127.0.0.1`、`localhost`、`::1` のいずれでもない場合に `421` を返します。
 
 <div class="doc-grid">
   <a class="doc-card" href="#autenticacion">
@@ -52,7 +52,7 @@ description: HTTP エンドポイント、セッションによる認証、マ�
 | POST | `/api/reset-confirm` | `{token, new}` で再設定を完了 |
 | POST | `/api/demo` | 登録なしで自分専用の一時的なデモ（`user.demo: true`）を作成し、セッションを開始。4 時間後に削除されます。同時に多すぎる場合は `503` |
 | DELETE | `/api/account` | ユーザーとそのすべてのデータを削除（内部のイベントログにも痕跡を残しません） |
-| GET | `/api/me` | 現在のユーザー + `last_export`（最後の手動バックアップ） |
+| GET | `/api/me` | 現在のユーザー + `last_export`（最後の手動バックアップ）。`user.remember`（2.17.0）は「次回もログイン状態を保持」なしでログインした場合に `false` |
 | PUT | `/api/me` | `{name}` でアカウント名を変更（1〜40 文字）。`{lang}`（2.15.0）でインターフェースとメールの言語：`es`、`gl`、`en`、`pt`、`de`、`fr`、`it`、`ja`、`zh`、`ru`（それ以外は 400） |
 
 ## セッション {#sesiones}
@@ -66,11 +66,11 @@ description: HTTP エンドポイント、セッションによる認証、マ�
 
 | メソッド | パス | 説明 |
 |---|---|---|
-| GET | `/api/data` | ユーザーの帳簿。金額は 10 進数で、`ETag` 付き。保存データが壊れている場合は `code: "data_unreadable"` 付きの `500` |
+| GET | `/api/data` | ユーザーの帳簿。金額は 10 進数で、`ETag` 付き。保存データが壊れている場合は `code: "data_unreadable"` 付きの `500`。2.17.0 からは `{data, etag}` を返します（受け付ける場合は圧縮）。`If-None-Match` が一致すれば `304`。圧縮するプロキシはヘッダーを変えるので、本文の `etag` を使ってください |
 | PUT | `/api/data` | `{accounts, entries, seq, currency, budgets, recurring}` をすべて保存するか、何も保存しないか（どこかが無効なら 400）。`If-Match` 付きで、別のデバイスが先に保存していれば 409（2.16.1 からはデータを削除していた場合も）。`NEVERRED_USER_MAX_BYTES` を超えて帳簿が大きくなる場合は `code: "quota"` 付きの `413` |
 | DELETE | `/api/data` | `{current}`：パスワードを使って帳簿データと履歴を削除。復元できる「すべて削除する前」のバージョンが 1 件残ります（パスワードが違えば 403） |
 | GET | `/api/data/snapshots` | バージョン履歴：日付、理由、サイズ |
-| POST | `/api/data/snapshots` | `{reason: "import"}` でインポート前にコピーを保存。2.16.1 からは `{reason: "conflict"}` で競合の解決前にも保存 |
+| POST | `/api/data/snapshots` | `{reason: "import"}` でインポート前にコピーを保存。2.16.1 からは `{reason: "conflict"}` で競合の解決前にも保存。`data`（2.17.0）を付けると、サーバーのデータの代わりにそのデータを保存 |
 | POST | `/api/data/snapshots/<id>/restore` | そのバージョンを復元。`If-Match` が必要で、先に現在のものを保存します |
 | GET | `/api/data/snapshots/<id>/download` | そのバージョンを JSON でダウンロード |
 | GET | `/api/diagnose` | データの診断（読み取り専用） |
@@ -95,8 +95,8 @@ description: HTTP エンドポイント、セッションによる認証、マ�
 
 | メソッド | パス | 説明 |
 |---|---|---|
-| POST | `/api/ping` | `{tab}` 自動停止のためのタブの信号（認証不要）。2.16.1 からは `hidden` と `closing`（任意）も：タブが隠れているとき、または閉じられるときに `true` |
-| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`。空きが 500 MB 未満だと `disk` は `"low"` になり、公開サービスでは `ok: false` 付きの `503` を返します |
-| POST | `/api/telemetry` | 機能の利用を記録（同意がなければ 403。カタログ外の、または `modo_*`、`so_*`、`libro_*`、`cuenta_activa_dia` のようなサーバー専用のイベントは 400） |
+| POST | `/api/ping` | `{tab}` 自動停止のためのタブの信号（認証不要）。2.16.1 からは `hidden` と `closing`（任意）も：タブが隠れているとき、または閉じられるときに `true`。応答の `quit_when_idle`（2.17.0）が `false` なら、以後の信号は不要 |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`。空きが 500 MB 未満だと `disk` は `"low"` になり、公開サービスでは `ok: false` 付きの `503` を返します。`NEVERRED_BACKUP_DIR` があるとき、`backup`（2.17.0）は最後のコピーの結果を示します：`ok`、`failed`、`pending` |
+| POST | `/api/telemetry` | 機能の利用を記録（同意がなければ 403。カタログ外の、または `modo_*`、`so_*`、`libro_*`、`cuenta_activa_dia` のようなサーバー専用のイベントは 400。2.17.0 からは、1 アカウントにつき 1 日 2000 件を超えると 429） |
 | GET | `/api/telemetry-consent` | テレメトリー設定の状態 |
 | PUT | `/api/telemetry-consent` | `{enabled}` でオン/オフ。オフにするとサーバーに保存されたものは削除されますが、すでに送ったものは削除されません |

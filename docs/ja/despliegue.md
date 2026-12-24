@@ -32,7 +32,7 @@ description: Docker、Python を使う VPS、環境変数、バックアップ�
 
 ## Docker {#docker}
 
-イメージはタグごとに Release ワークフローがビルドして公開します（`ghcr.io/emilio-devesa/neverred:2.16.1`、`:2.16` と `:latest` も）。付属の `compose.yaml` も使えます：`docker compose up -d --build`。データベースはボリュームに保持されます。
+イメージはタグごとに Release ワークフローがビルドして公開します（`ghcr.io/emilio-devesa/neverred:2.17.0`、`:2.17` と `:latest` も）。付属の `compose.yaml` も使えます：`docker compose up -d --build`。データベースはボリュームに保持されます。
 
 この例はあなたのパソコンでのみ待ち受けます。別のパソコンからアクセスするには、前段に TLS 付きのプロキシを置いてください。ポートを平文で公開しないでください。Caddy の背後でもポートは `127.0.0.1` のままにしてください。ネットワーク全体に公開すると、暗号化なしで、Caddy も `ufw` も通らずにアクセスできてしまいます。
 
@@ -55,13 +55,14 @@ description: Docker、Python を使う VPS、環境変数、バックアップ�
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = 最後のタブを閉じたらサーバーを停止（macOS の `.app` モード） |
 | `NEVERRED_IDLE_TIMEOUT` | `20` | 最後のタブを閉じてからサーバーが停止するまでの秒数 |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | 総当たり攻撃への対策（IP ごと、かつログイン・登録・パスワード再設定などの操作ごと）。IPv6 の /64 ネットワークは 1 クライアントとして数えます |
-| `NEVERRED_BACKUP_DIR` | — | サーバーがデータベースを毎日コピーするフォルダー（14 件保持）。データベースのボリュームやディスクの外が望ましい |
+| `NEVERRED_BACKUP_DIR` | — | サーバーがデータベースを毎日コピーするフォルダー（14 件保持）。データベースのボリュームやディスクの外が望ましい。2.17.0 からは、各コピーを確認してから採用します |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | パスワード再設定のメール。SMTP がなければリンクは送られません |
 | `NEVERRED_DEBUG` | — | `1` = SMTP がない場合、再設定リンクをコンソールに表示。ローカル利用専用 |
 | `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | メール内のリンク |
 | `NEVERRED_VERIFY_EMAIL` | `0` | `1` = 公開サービス：アカウント作成前のメール確認、利用条件への同意、帳簿ごとの容量制限。起動には SMTP と `NEVERRED_APP_URL` が必要 |
 | `NEVERRED_REGISTER_PER_IP_DAY` | `5` | `NEVERRED_VERIFY_EMAIL=1` のとき、IP ごとの 1 日あたりの新規アカウント数（`0` = 制限なし）。多くのユーザーが同じ IP を共有する場合は増やしてください |
 | `NEVERRED_USER_MAX_BYTES` | `0`（`NEVERRED_VERIFY_EMAIL=1` では 5 MB） | 各ユーザーの帳簿の最大サイズ。超える保存は、帳簿が大きくなる場合にのみ拒否されます |
+| `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | 2.17.0 から：サーバー全体のバージョン履歴が使える容量（MB、`0` = 上限なし）。超えると、最も多く使っているユーザーの古いバージョンから削除されます。各ユーザーの最新のバージョンは残ります |
 | `NEVERRED_INACTIVE_DAYS` | `0`（なし） | ログインがない日数。過ぎるとメールで知らせ、その 30 日後までに誰もログインしなければアカウントを削除します |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | データベースの隣の `secret.key` | データベース内の Alpha Vantage キーを暗号化する鍵。バックアップのボリュームの外に保管してください |
 | `NEVERRED_VERSION` | （`backend/config.py` から） | `/api/health` が返すバージョンを上書き。触らないのが無難です |

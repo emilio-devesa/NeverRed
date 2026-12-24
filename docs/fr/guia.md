@@ -84,6 +84,11 @@ Nouveau ? Onglet **S’inscrire**. Curieux ? **Essayer la démo**, toujours la
 dernière de la liste : on entre directement avec 6 mois de données d’exemple,
 sans mot de passe. Chaque visiteur a sa propre démo, qui est effacée au bout de quelques heures.
 
+Sur un ordinateur partagé, décoche **Se souvenir de moi la prochaine fois**.
+Depuis la 2.17.0, le navigateur ne garde alors ni ton nom, ni ton adresse, ni
+une copie de ton livre (seulement les modifications pas encore envoyées), et la
+session se termine quand tu le fermes.
+
 Le bouton soleil ou lune, sur l’écran de connexion et dans l’en-tête, passe du
 thème clair au thème sombre. Par défaut, c’est celui du système ; si tu choisis
 l’autre, ce navigateur s’en souvient.
@@ -115,7 +120,7 @@ En dessous se trouvent les **Écritures récurrentes** : des modèles mensuels 
 
 ## Grand livre {#mayor}
 
-Mouvements et solde cumulé de chaque compte, avec sa nature (**débitrice** : Actif/Charge ; **créditrice** : Passif/Capitaux propres/Produit) et un filtre de texte. En entrant, le compte qui a le plus de mouvements s’ouvre. Pour l’actif et le passif, un graphique montre l’évolution du solde ; touche ou pointe un point pour voir sa valeur. Le lien **Vue mensuelle** affiche un mois avec sa navigation (‹ Mois précédent / Mois suivant ›) et une ligne de **solde initial** ; **Vue globale** revient à la liste complète.
+Mouvements et solde cumulé de chaque compte, avec sa nature (**débitrice** : Actif/Charge ; **créditrice** : Passif/Capitaux propres/Produit) et un filtre de texte. En entrant, le compte qui a le plus de mouvements s’ouvre. Pour l’actif et le passif, un graphique montre l’évolution du solde ; touche-le ou pointe-le pour voir le solde de chaque jour. Le lien **Vue mensuelle** affiche un mois avec sa navigation (‹ Mois précédent / Mois suivant ›) et une ligne de **solde initial** ; **Vue globale** revient à la liste complète.
 
 ## Comptes {#cuentas}
 
@@ -149,13 +154,13 @@ Le bouton à ton nom, en haut à droite, ouvre le menu de ton compte. Dans **Com
 
 ## Synchronisation entre appareils {#sincronizacion-entre-dispositivos}
 
-La pastille de synchronisation, dans l’en-tête, indique l’état : ✓ synchronisé, ● envoi en cours, ⚠ à vérifier. Si tu modifies à deux endroits en même temps, l’app t’avertit et tu choisis : recharger ces données ou garder les tiennes. Si tu gardes les tiennes, ce qui se trouvait sur le serveur passe d’abord dans l’[historique](#historial). Et si tout a été effacé depuis un autre appareil, l’app te demande avant de renvoyer ta copie.
+La pastille de synchronisation, dans l’en-tête, indique l’état : ✓ synchronisé, ● envoi en cours, ⚠ à vérifier. Si tu modifies à deux endroits en même temps, l’app t’avertit et tu choisis : recharger ces données ou garder les tiennes. L’avis indique combien d’écritures changent dans chaque copie, et celle que tu écartes passe d’abord dans l’[historique](#historial). Et si tout a été effacé depuis un autre appareil, l’app te demande avant de renvoyer ta copie.
 
 Si le serveur ne répond pas à la connexion (ou si la connexion tombe), tu verras une barre d’avertissement avec deux boutons : **Recharger** et **Travailler hors ligne**. Tes données ne sont jamais écrasées toutes seules : sans ton choix, l’app attend et réessaie. Si tu te déconnectes avec des changements non synchronisés, elle te prévient avant.
 
 ## Historique et sauvegardes {#historial}
 
-Le groupe **Données** du menu de ton compte réunit Exporter, Importer et **Historique**, qui montre les versions enregistrées sur le serveur : au plus une automatique par heure, une autre à l’import, une autre quand tu gardes les tiennes dans un conflit et une autre avant de restaurer. Tu peux les télécharger ou les restaurer. Les 20 dernières sont conservées (5 Mo par utilisateur). **Tout effacer** demande ton mot de passe et les supprime toutes sauf une copie de ce que tu effaces, au cas où tu changerais d’avis. Elles ne remplacent pas pour autant une sauvegarde : exporte ton JSON de temps en temps.
+Le groupe **Données** du menu de ton compte réunit Exporter, Importer et **Historique**, qui montre les versions enregistrées sur le serveur : au plus une automatique par heure, une autre à l’import, une autre de la copie que tu écartes dans un conflit et une autre avant de restaurer. Tu peux les télécharger ou les restaurer. Les 20 dernières sont conservées (5 Mo par utilisateur), ou moins si le serveur manque de place pour l’historique. **Tout effacer** demande ton mot de passe et les supprime toutes sauf une copie de ce que tu effaces, au cas où tu changerais d’avis. Elles ne remplacent pas pour autant une sauvegarde : exporte ton JSON de temps en temps.
 
 Si tes données enregistrées sont endommagées, l’app l’explique et te propose de restaurer la dernière version valide. Si tu importes un fichier non valide, tes données ne changent pas.
 

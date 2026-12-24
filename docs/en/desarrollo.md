@@ -37,8 +37,8 @@ description: NeverRed's code structure, tests and release process.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>674 tests</h3>
-    <p>331 backend tests, 299 frontend tests and 44 in the Windows selftest. CI on pushes to <code>main</code> and the development branches, and on pull requests.</p>
+    <h3>775 tests</h3>
+    <p>382 backend tests, 346 frontend tests and 47 in the Windows selftest. CI on pushes to <code>main</code> and the development branches, and on pull requests.</p>
   </article>
 </div>
 
@@ -53,7 +53,7 @@ No third-party dependencies: Python stdlib on the backend and vanilla JS on the 
   - `server.py` — HTTP server (Handler, route table, sessions) and start-up
   - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — account, data, market and telemetry routes
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — attempt limits, audit log and account emails in each user's language
-  - `config.py` — paths, directories and the **single version** (now `2.16.1`)
+  - `config.py` — paths, directories and the **single version** (now `2.17.0`)
   - `schema.py` — SQLite connection (WAL, FKs), schema and migrations
   - `auth.py` — passwords (PBKDF2) and users
   - `validation.py` — validation and repair of the bookkeeping data (same rules as the frontend)

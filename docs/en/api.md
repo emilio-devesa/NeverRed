@@ -8,7 +8,7 @@ eyebrow: Documentation
 description: HTTP endpoints, session authentication, market data, telemetry and response codes.
 ---
 
-Session in an `HttpOnly` cookie; scripts can also use `Authorization: Bearer`. CORS restricted to the same origin.
+Session in an `HttpOnly` cookie; scripts can also use `Authorization: Bearer`. CORS restricted to the same origin. Since 2.17.0, over HTTPS the cookie is called `__Host-nr_session`, and the desktop app answers `421` if the `Host` is not `127.0.0.1`, `localhost` or `::1`.
 
 <div class="doc-grid">
   <a class="doc-card" href="#autenticacion">
@@ -52,7 +52,7 @@ Session in an `HttpOnly` cookie; scripts can also use `Authorization: Bearer`. C
 | POST | `/api/reset-confirm` | `{token, new}` completes the recovery |
 | POST | `/api/demo` | Creates your own temporary demo (`user.demo: true`) and opens a session, without signing up; it is deleted after 4 h. `503` if there are too many at once |
 | DELETE | `/api/account` | Deletes the user and all their data (also without a trace in the internal event log) |
-| GET | `/api/me` | Current user + `last_export` (last manual backup) |
+| GET | `/api/me` | Current user + `last_export` (last manual backup). `user.remember` (2.17.0) is `false` if you signed in without “Remember me” |
 | PUT | `/api/me` | `{name}` changes the account name (1 to 40 characters); `{lang}` (2.15.0), the language of the interface and emails: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` or `ru` (400 with any other) |
 
 ## Sessions {#sesiones}
@@ -66,11 +66,11 @@ Session in an `HttpOnly` cookie; scripts can also use `Authorization: Bearer`. C
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/data` | The user's books, with decimal amounts and an `ETag`. If the stored data is damaged, `500` with `code: "data_unreadable"` |
+| GET | `/api/data` | The user's books, with decimal amounts and an `ETag`. If the stored data is damaged, `500` with `code: "data_unreadable"`. Since 2.17.0 it answers `{data, etag}`, compressed if you accept it, and `304` with `If-None-Match`. Use the `etag` from the body: a compressing proxy changes the header |
 | PUT | `/api/data` | Saves `{accounts, entries, seq, currency, budgets, recurring}` in full or not at all (400 if anything is invalid). With `If-Match`, 409 if another device saved first or, since 2.16.1, deleted the data. `413` with `code: "quota"` if it exceeds `NEVERRED_USER_MAX_BYTES` and makes the book grow |
 | DELETE | `/api/data` | `{current}`: with your password, deletes your bookkeeping data and your history; a "Before deleting everything" version remains that you can restore (403 if the password is wrong) |
 | GET | `/api/data/snapshots` | Version history: date, reason and size |
-| POST | `/api/data/snapshots` | `{reason: "import"}` saves a copy before importing; since 2.16.1, `{reason: "conflict"}`, before resolving a conflict |
+| POST | `/api/data/snapshots` | `{reason: "import"}` saves a copy before importing; since 2.16.1, `{reason: "conflict"}`, before resolving a conflict. With `data` (2.17.0) it saves that data instead of the server's |
 | POST | `/api/data/snapshots/<id>/restore` | Restores that version; requires `If-Match` and saves the current one first |
 | GET | `/api/data/snapshots/<id>/download` | Downloads that version as JSON |
 | GET | `/api/diagnose` | Diagnosis of your data, read-only |
@@ -95,8 +95,8 @@ Amounts are written with digits and a decimal point, with at most two decimals a
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/ping` | `{tab}` tab heartbeat for auto-shutdown (no auth). Since 2.16.1, also `hidden` and `closing` (optional): `true` if the tab is hidden or closing |
-| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` is `"low"` with less than 500 MB free; the public service then answers `503` with `ok: false` |
-| POST | `/api/telemetry` | Records feature usage (403 without consent; 400 with an event outside the catalog or reserved for the server, such as `modo_*`, `so_*`, `libro_*` or `cuenta_activa_dia`) |
+| POST | `/api/ping` | `{tab}` tab heartbeat for auto-shutdown (no auth). Since 2.16.1, also `hidden` and `closing` (optional): `true` if the tab is hidden or closing. It answers `quit_when_idle` (2.17.0): if `false`, no more heartbeats are needed |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` is `"low"` with less than 500 MB free; the public service then answers `503` with `ok: false`. With `NEVERRED_BACKUP_DIR`, `backup` (2.17.0) tells how the last copy went: `ok`, `failed` or `pending` |
+| POST | `/api/telemetry` | Records feature usage (403 without consent; 400 with an event outside the catalog or reserved for the server, such as `modo_*`, `so_*`, `libro_*` or `cuenta_activa_dia`; 429 above 2000 events per account and day, since 2.17.0) |
 | GET | `/api/telemetry-consent` | State of the telemetry option |
 | PUT | `/api/telemetry-consent` | `{enabled}` turns it on or off. Turning it off deletes what is stored on your server, not what has already been sent |

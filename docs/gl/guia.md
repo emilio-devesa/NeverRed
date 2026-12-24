@@ -84,6 +84,10 @@ Es novo? Lapela **Rexistrarse**. Curioso? **Probar a demo**, sempre a última
 da lista: entras directamente con 6 meses de datos de exemplo, sen contrasinal.
 Cada visitante ten a súa propia demo, que se borra ao cabo dunhas horas.
 
+Nun equipo compartido, desmarca **Lémbrame a próxima vez**. Desde a 2.17.0, así
+o navegador non garda o teu nome, o teu correo nin unha copia do teu libro (só
+os cambios que aínda non se subiron), e a sesión remata ao pechalo.
+
 O botón do sol ou da lúa, na pantalla de entrada e na cabeceira, cambia entre o
 tema claro e o escuro. De inicio usa o do sistema; se escolles o outro, este
 navegador lémbrao.
@@ -115,7 +119,7 @@ Debaixo están os **Asentos recorrentes**: modelos mensuais (soldo, aluguer) e o
 
 ## Maior {#mayor}
 
-Movementos e saldo acumulado de cada conta, coa súa natureza (**debedora**: Activo/Gasto; **acredora**: Pasivo/Patrimonio/Ingreso) e un filtro de texto. Ao entrar ábrese a conta con máis movementos. No activo e no pasivo, unha gráfica amosa a evolución do saldo; toca ou apunta un punto para ver o seu valor. A ligazón **Vista mensual** amosa un mes coa súa navegación (‹ Mes anterior / Mes seguinte ›) e unha liña de **saldo inicial**; **Vista global** volve á lista completa.
+Movementos e saldo acumulado de cada conta, coa súa natureza (**debedora**: Activo/Gasto; **acredora**: Pasivo/Patrimonio/Ingreso) e un filtro de texto. Ao entrar ábrese a conta con máis movementos. No activo e no pasivo, unha gráfica amosa a evolución do saldo; tócaa ou sinálaa para ver o saldo de cada día. A ligazón **Vista mensual** amosa un mes coa súa navegación (‹ Mes anterior / Mes seguinte ›) e unha liña de **saldo inicial**; **Vista global** volve á lista completa.
 
 ## Contas {#cuentas}
 
@@ -149,13 +153,13 @@ O botón co teu nome, arriba á dereita, abre o menú da túa conta. En **Conta*
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 
-O indicador de sincronización, na cabeceira, amosa o estado: ✓ sincronizado, ● subindo, ⚠ revisar. Se editas en dous sitios á vez, a app avísate e escolles: recargar eses datos ou manter os teus. Se mantés os teus, o que había no servidor pasa antes ao [historial](#historial). E se desde outro dispositivo se borrou todo, a app pregúntache antes de volver subir a túa copia.
+O indicador de sincronización, na cabeceira, amosa o estado: ✓ sincronizado, ● subindo, ⚠ revisar. Se editas en dous sitios á vez, a app avísate e escolles: recargar eses datos ou manter os teus. O aviso di cantos asentos cambian en cada copia, e a que descartes pasa antes ao [historial](#historial). E se desde outro dispositivo se borrou todo, a app pregúntache antes de volver subir a túa copia.
 
 Se o servidor non responde ao entrar (ou cae a conexión), verás unha barra de aviso con dous botóns: **Recargar** e **Traballar sen conexión**. Os teus datos nunca se substitúen sós: sen a túa elección, a app agarda e volve intentalo. Se saes con cambios sen sincronizar, avísate antes.
 
 ## Historial e copias {#historial}
 
-O grupo **Datos** do menú da túa conta reúne Exportar, Importar e **Historial**, que amosa as versións gardadas no servidor: como moito unha automática por hora, outra ao importar, outra ao manter os teus nun conflito e outra antes de restaurar. Podes descargalas ou restauralas. Gárdanse as últimas 20 (5 MB por usuario). **Borrar todo** pide o teu contrasinal e elimínaas todas agás unha copia do que borras, por se cambias de idea. Aínda así non substitúen unha copia de seguridade: exporta o teu JSON de cando en vez.
+O grupo **Datos** do menú da túa conta reúne Exportar, Importar e **Historial**, que amosa as versións gardadas no servidor: como moito unha automática por hora, outra ao importar, outra da copia que descartas nun conflito e outra antes de restaurar. Podes descargalas ou restauralas. Gárdanse as últimas 20 (5 MB por usuario), ou menos se o servidor queda sen sitio para o historial. **Borrar todo** pide o teu contrasinal e elimínaas todas agás unha copia do que borras, por se cambias de idea. Aínda así non substitúen unha copia de seguridade: exporta o teu JSON de cando en vez.
 
 Se os teus datos gardados se danan, a app explícao e ofrece restaurar a última versión válida. Se importas un ficheiro non válido, os teus datos non cambian.
 

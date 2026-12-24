@@ -8,7 +8,7 @@ eyebrow: Documentação
 description: Endpoints HTTP, autenticação por sessão, mercado, telemetria e códigos de resposta.
 ---
 
-Sessão em cookie `HttpOnly`; para scripts também se aceita `Authorization: Bearer`. CORS limitado à mesma origem.
+Sessão em cookie `HttpOnly`; para scripts também se aceita `Authorization: Bearer`. CORS limitado à mesma origem. Desde a 2.17.0, com HTTPS o cookie chama-se `__Host-nr_session`, e a app de computador responde `421` se o `Host` não for `127.0.0.1`, `localhost` ou `::1`.
 
 <div class="doc-grid">
   <a class="doc-card" href="#autenticacion">
@@ -52,7 +52,7 @@ Sessão em cookie `HttpOnly`; para scripts também se aceita `Authorization: Bea
 | POST | `/api/reset-confirm` | `{token, new}` conclui a recuperação |
 | POST | `/api/demo` | Cria uma demo própria e temporária (`user.demo: true`) e abre sessão, sem registo; é apagada ao fim de 4 h. `503` se houver demasiadas ao mesmo tempo |
 | DELETE | `/api/account` | Elimina o utilizador e todos os seus dados (também sem rasto no registo interno de eventos) |
-| GET | `/api/me` | Utilizador atual + `last_export` (última cópia manual) |
+| GET | `/api/me` | Utilizador atual + `last_export` (última cópia manual). `user.remember` (2.17.0) é `false` se se entrou sem «Lembrar-me» |
 | PUT | `/api/me` | `{name}` muda o nome da conta (de 1 a 40 caracteres); `{lang}` (2.15.0), o idioma da interface e dos emails: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` ou `ru` (400 com outro) |
 
 ## Sessões {#sesiones}
@@ -66,11 +66,11 @@ Sessão em cookie `HttpOnly`; para scripts também se aceita `Authorization: Bea
 
 | Método | Caminho | Descrição |
 |---|---|---|
-| GET | `/api/data` | A contabilidade do utilizador, com montantes decimais e `ETag`. Se os dados guardados estiverem danificados, `500` com `code: "data_unreadable"` |
+| GET | `/api/data` | A contabilidade do utilizador, com montantes decimais e `ETag`. Se os dados guardados estiverem danificados, `500` com `code: "data_unreadable"`. Desde a 2.17.0 responde `{data, etag}`, comprimido se o aceitares, e `304` com `If-None-Match`. Usa o `etag` do corpo: um proxy que comprime altera o cabeçalho |
 | PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` inteiro ou nada (400 se algo for inválido). Com `If-Match`, 409 se outro dispositivo guardou antes ou, desde a 2.16.1, se apagou os dados. `413` com `code: "quota"` se ultrapassar `NEVERRED_USER_MAX_BYTES` e fizer crescer o livro |
 | DELETE | `/api/data` | `{current}`: com a tua palavra-passe, apaga os teus dados contabilísticos e o teu histórico; fica uma versão “Antes de apagar tudo” que podes restaurar (403 se a palavra-passe estiver errada) |
 | GET | `/api/data/snapshots` | Histórico de versões: data, motivo e tamanho |
-| POST | `/api/data/snapshots` | `{reason: "import"}` guarda uma cópia antes de importar; desde a 2.16.1, `{reason: "conflict"}`, antes de resolver um conflito |
+| POST | `/api/data/snapshots` | `{reason: "import"}` guarda uma cópia antes de importar; desde a 2.16.1, `{reason: "conflict"}`, antes de resolver um conflito. Com `data` (2.17.0) guarda esses dados em vez dos do servidor |
 | POST | `/api/data/snapshots/<id>/restore` | Restaura essa versão; exige `If-Match` e guarda antes a atual |
 | GET | `/api/data/snapshots/<id>/download` | Descarrega essa versão em JSON |
 | GET | `/api/diagnose` | Diagnóstico dos teus dados, só de leitura |
@@ -95,8 +95,8 @@ Os montantes escrevem-se com algarismos e ponto decimal, com no máximo duas cas
 
 | Método | Caminho | Descrição |
 |---|---|---|
-| POST | `/api/ping` | `{tab}` sinal do separador para o encerramento automático (sem autenticação). Desde a 2.16.1, também `hidden` e `closing` (opcionais): `true` se o separador estiver oculto ou a fechar |
-| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` é `"low"` com menos de 500 MB livres; o serviço público responde então `503` com `ok: false` |
-| POST | `/api/telemetry` | Regista o uso das funções (403 sem consentimento; 400 com um evento fora do catálogo ou reservado ao servidor, como `modo_*`, `so_*`, `libro_*` ou `cuenta_activa_dia`) |
+| POST | `/api/ping` | `{tab}` sinal do separador para o encerramento automático (sem autenticação). Desde a 2.16.1, também `hidden` e `closing` (opcionais): `true` se o separador estiver oculto ou a fechar. Responde `quit_when_idle` (2.17.0): com `false` não são precisos mais sinais |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` é `"low"` com menos de 500 MB livres; o serviço público responde então `503` com `ok: false`. Com `NEVERRED_BACKUP_DIR`, `backup` (2.17.0) diz como correu a última cópia: `ok`, `failed` ou `pending` |
+| POST | `/api/telemetry` | Regista o uso das funções (403 sem consentimento; 400 com um evento fora do catálogo ou reservado ao servidor, como `modo_*`, `so_*`, `libro_*` ou `cuenta_activa_dia`; 429 com mais de 2000 eventos por conta e dia, desde a 2.17.0) |
 | GET | `/api/telemetry-consent` | Estado da opção de telemetria |
 | PUT | `/api/telemetry-consent` | `{enabled}` ativa-a ou desativa-a. Desativá-la apaga o que estiver guardado no teu servidor, não o que já foi enviado |

@@ -1,5 +1,5 @@
 {
- "badge": "v2.16.1 · released and signed",
+ "badge": "v2.17.0 · released and signed",
  "h1a": "Double-entry personal accounting.",
  "h1b": "Never in the red.",
  "lead": "Every euro has two sides: where it comes from and where it goes. If <strong>debit = credit</strong>, you will never be in the red without knowing it. Simple to start, rigorous to keep up.",
@@ -158,9 +158,9 @@
  "n_title": "Latest versions.",
  "n_lead": "A quick look at what has changed. The full history is in the CHANGELOG.",
  "news": [
+  "Faster on slow connections and with large books. Without “Remember me”, the browser no longer keeps your name or your book. If two devices change the book, the notice says how they differ, and the copy you discard stays in the history. Your data does not change.",
   "Desktop and sync fixes: NeverRed no longer stops while its tab is hidden. If you delete everything on another device, it asks before uploading it again. The welcome steps pick the right accounts in all ten languages. Your data does not change.",
-  "Safer sign-up and server: on a public service, you first confirm your email and then choose your password. On Linux, the update checks that the package is the announced version. Your data does not change.",
-  "A reordered home view: shortcuts at the top, backup and budget alerts below them, and the latest entries with their debit and credit and an Edit button. Your data does not change."
+  "Safer sign-up and server: on a public service, you first confirm your email and then choose your password. On Linux, the update checks that the package is the announced version. Your data does not change."
  ],
  "see_release": "See the release →",
  "all_title": "Everything new",

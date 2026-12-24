@@ -84,6 +84,10 @@ mascarado (`dem***@...`): um clique e só pede a palavra-passe.
 última da lista: entras diretamente com 6 meses de dados de exemplo, sem
 palavra-passe. Cada visitante tem a sua própria demo, que é apagada ao fim de algumas horas.
 
+Num computador partilhado, desmarca **Lembrar-me da próxima vez**. Desde a
+2.17.0, assim o navegador não guarda o teu nome, o teu email nem uma cópia do
+teu livro (só as alterações ainda por enviar), e a sessão termina ao fechá-lo.
+
 O botão do sol ou da lua, no ecrã de entrada e no cabeçalho, alterna entre o
 tema claro e o escuro. Por omissão usa o do sistema; se escolheres o outro,
 este navegador lembra-se.
@@ -115,7 +119,7 @@ Por baixo ficam os **Lançamentos recorrentes**: modelos mensais (ordenado, rend
 
 ## Razão {#mayor}
 
-Movimentos e saldo acumulado de cada conta, com a sua natureza (**devedora**: Ativo/Gasto; **credora**: Passivo/Capital próprio/Rendimento) e um filtro de texto. Ao entrar abre-se a conta com mais movimentos. No ativo e no passivo, um gráfico mostra a evolução do saldo; toca ou aponta para um ponto para ver o seu valor. A ligação **Vista mensal** mostra um mês com a sua navegação (‹ Mês anterior / Mês seguinte ›) e uma linha de **saldo inicial**; **Vista global** volta à lista completa.
+Movimentos e saldo acumulado de cada conta, com a sua natureza (**devedora**: Ativo/Gasto; **credora**: Passivo/Capital próprio/Rendimento) e um filtro de texto. Ao entrar abre-se a conta com mais movimentos. No ativo e no passivo, um gráfico mostra a evolução do saldo; toca-lhe ou aponta para ele para ver o saldo de cada dia. A ligação **Vista mensal** mostra um mês com a sua navegação (‹ Mês anterior / Mês seguinte ›) e uma linha de **saldo inicial**; **Vista global** volta à lista completa.
 
 ## Contas {#cuentas}
 
@@ -149,13 +153,13 @@ O botão com o teu nome, em cima à direita, abre o menu da tua conta. Em **Cont
 
 ## Sincronização entre dispositivos {#sincronizacion-entre-dispositivos}
 
-O indicador de sincronização, no cabeçalho, mostra o estado: ✓ sincronizado, ● a enviar, ⚠ rever. Se editares em dois sítios ao mesmo tempo, a app avisa-te e escolhes: recarregar esses dados ou manter os teus. Se mantiveres os teus, o que estava no servidor passa primeiro para o [histórico](#historial). E se tudo foi apagado noutro dispositivo, a app pergunta-te antes de voltar a enviar a tua cópia.
+O indicador de sincronização, no cabeçalho, mostra o estado: ✓ sincronizado, ● a enviar, ⚠ rever. Se editares em dois sítios ao mesmo tempo, a app avisa-te e escolhes: recarregar esses dados ou manter os teus. O aviso diz quantos lançamentos mudam em cada cópia, e a que descartares passa primeiro para o [histórico](#historial). E se tudo foi apagado noutro dispositivo, a app pergunta-te antes de voltar a enviar a tua cópia.
 
 Se o servidor não responder ao entrar (ou a ligação cair), verás uma barra de aviso com dois botões: **Recarregar** e **Trabalhar sem ligação**. Os teus dados nunca são substituídos sozinhos: sem a tua escolha, a app espera e volta a tentar. Se saíres com alterações por sincronizar, avisa-te antes.
 
 ## Histórico e cópias {#historial}
 
-O grupo **Dados** do menu da tua conta reúne Exportar, Importar e **Histórico**, que mostra as versões guardadas no servidor: no máximo uma automática por hora, outra ao importar, outra ao manter os teus num conflito e outra antes de restaurar. Podes descarregá-las ou restaurá-las. Guardam-se as últimas 20 (5 MB por utilizador). **Apagar tudo** pede a tua palavra-passe e elimina-as todas menos uma cópia do que apagas, caso mudes de ideias. Mesmo assim não substituem uma cópia de segurança: exporta o teu JSON de vez em quando.
+O grupo **Dados** do menu da tua conta reúne Exportar, Importar e **Histórico**, que mostra as versões guardadas no servidor: no máximo uma automática por hora, outra ao importar, outra da cópia que descartas num conflito e outra antes de restaurar. Podes descarregá-las ou restaurá-las. Guardam-se as últimas 20 (5 MB por utilizador), ou menos se o servidor ficar sem espaço para o histórico. **Apagar tudo** pede a tua palavra-passe e elimina-as todas menos uma cópia do que apagas, caso mudes de ideias. Mesmo assim não substituem uma cópia de segurança: exporta o teu JSON de vez em quando.
 
 Se os teus dados guardados se danificarem, a app explica-o e propõe restaurar a última versão válida. Se importares um ficheiro inválido, os teus dados não mudam.
 

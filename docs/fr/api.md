@@ -8,7 +8,7 @@ eyebrow: Documentation
 description: Endpoints HTTP, authentification par session, marché, télémétrie et codes de réponse.
 ---
 
-Session dans un cookie `HttpOnly` ; pour les scripts, `Authorization: Bearer` est aussi accepté. CORS limité à la même origine.
+Session dans un cookie `HttpOnly` ; pour les scripts, `Authorization: Bearer` est aussi accepté. CORS limité à la même origine. Depuis la 2.17.0, en HTTPS le cookie s’appelle `__Host-nr_session`, et l’app de bureau répond `421` si le `Host` n’est pas `127.0.0.1`, `localhost` ou `::1`.
 
 <div class="doc-grid">
   <a class="doc-card" href="#autenticacion">
@@ -52,7 +52,7 @@ Session dans un cookie `HttpOnly` ; pour les scripts, `Authorization: Bearer` e
 | POST | `/api/reset-confirm` | `{token, new}` termine la récupération |
 | POST | `/api/demo` | Crée ta propre démo temporaire (`user.demo: true`) et ouvre une session, sans inscription ; elle est effacée au bout de 4 h. `503` s’il y en a trop en même temps |
 | DELETE | `/api/account` | Supprime l’utilisateur et toutes ses données (sans trace non plus dans le journal interne d’événements) |
-| GET | `/api/me` | Utilisateur courant + `last_export` (dernière sauvegarde manuelle) |
+| GET | `/api/me` | Utilisateur courant + `last_export` (dernière sauvegarde manuelle). `user.remember` (2.17.0) vaut `false` si la connexion s’est faite sans « Se souvenir de moi » |
 | PUT | `/api/me` | `{name}` change le nom du compte (de 1 à 40 caractères) ; `{lang}` (2.15.0), la langue de l’interface et des e-mails : `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` ou `ru` (400 avec une autre) |
 
 ## Sessions {#sesiones}
@@ -66,11 +66,11 @@ Session dans un cookie `HttpOnly` ; pour les scripts, `Authorization: Bearer` e
 
 | Méthode | Route | Description |
 |---|---|---|
-| GET | `/api/data` | La comptabilité de l’utilisateur, avec montants décimaux et `ETag`. Si les données enregistrées sont endommagées, `500` avec `code: "data_unreadable"` |
+| GET | `/api/data` | La comptabilité de l’utilisateur, avec montants décimaux et `ETag`. Si les données enregistrées sont endommagées, `500` avec `code: "data_unreadable"`. Depuis la 2.17.0, répond `{data, etag}`, compressé si tu l’acceptes, et `304` avec `If-None-Match`. Utilise l’`etag` du corps : un proxy qui compresse modifie l’en-tête |
 | PUT | `/api/data` | Enregistre `{accounts, entries, seq, currency, budgets, recurring}` en entier ou rien (400 si quelque chose n’est pas valide). Avec `If-Match`, 409 si un autre appareil a enregistré avant ou, depuis la 2.16.1, effacé les données. `413` avec `code: "quota"` s’il dépasse `NEVERRED_USER_MAX_BYTES` et fait grossir le livre |
 | DELETE | `/api/data` | `{current}` : avec ton mot de passe, efface tes données comptables et ton historique ; il reste une version « Avant de tout effacer » que tu peux restaurer (403 si le mot de passe est faux) |
 | GET | `/api/data/snapshots` | Historique des versions : date, motif et taille |
-| POST | `/api/data/snapshots` | `{reason: "import"}` enregistre une copie avant d’importer ; depuis la 2.16.1, `{reason: "conflict"}`, avant de résoudre un conflit |
+| POST | `/api/data/snapshots` | `{reason: "import"}` enregistre une copie avant d’importer ; depuis la 2.16.1, `{reason: "conflict"}`, avant de résoudre un conflit. Avec `data` (2.17.0), enregistre ces données au lieu de celles du serveur |
 | POST | `/api/data/snapshots/<id>/restore` | Restaure cette version ; exige `If-Match` et enregistre d’abord l’actuelle |
 | GET | `/api/data/snapshots/<id>/download` | Télécharge cette version en JSON |
 | GET | `/api/diagnose` | Diagnostic de tes données, en lecture seule |
@@ -95,8 +95,8 @@ Les montants s’écrivent en chiffres avec un point décimal, avec au plus deux
 
 | Méthode | Route | Description |
 |---|---|---|
-| POST | `/api/ping` | `{tab}` signal d’onglet pour l’arrêt automatique (sans authentification). Depuis la 2.16.1, aussi `hidden` et `closing` (facultatifs) : `true` si l’onglet est masqué ou en cours de fermeture |
-| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` vaut `"low"` avec moins de 500 Mo libres ; le service public répond alors `503` avec `ok: false` |
-| POST | `/api/telemetry` | Enregistre l’usage des fonctions (403 sans consentement ; 400 avec un événement hors catalogue ou réservé au serveur, comme `modo_*`, `so_*`, `libro_*` ou `cuenta_activa_dia`) |
+| POST | `/api/ping` | `{tab}` signal d’onglet pour l’arrêt automatique (sans authentification). Depuis la 2.16.1, aussi `hidden` et `closing` (facultatifs) : `true` si l’onglet est masqué ou en cours de fermeture. Répond `quit_when_idle` (2.17.0) : avec `false`, les signaux ne sont plus nécessaires |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` vaut `"low"` avec moins de 500 Mo libres ; le service public répond alors `503` avec `ok: false`. Avec `NEVERRED_BACKUP_DIR`, `backup` (2.17.0) dit comment s’est passée la dernière copie : `ok`, `failed` ou `pending` |
+| POST | `/api/telemetry` | Enregistre l’usage des fonctions (403 sans consentement ; 400 avec un événement hors catalogue ou réservé au serveur, comme `modo_*`, `so_*`, `libro_*` ou `cuenta_activa_dia` ; 429 au-delà de 2000 événements par compte et par jour, depuis la 2.17.0) |
 | GET | `/api/telemetry-consent` | État de l’option de télémétrie |
 | PUT | `/api/telemetry-consent` | `{enabled}` l’active ou la désactive. La désactiver efface ce qui est enregistré sur ton serveur, pas ce qui a déjà été envoyé |

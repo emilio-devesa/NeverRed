@@ -8,7 +8,7 @@ eyebrow: Documentación
 description: Endpoints HTTP, autenticación por sesión, mercado, telemetría e códigos de resposta.
 ---
 
-Sesión en cookie `HttpOnly`; para scripts tamén se acepta `Authorization: Bearer`. CORS restrinxido á mesma orixe.
+Sesión en cookie `HttpOnly`; para scripts tamén se acepta `Authorization: Bearer`. CORS restrinxido á mesma orixe. Desde a 2.17.0, con HTTPS a cookie chámase `__Host-nr_session`, e a app de escritorio responde `421` se o `Host` non é `127.0.0.1`, `localhost` ou `::1`.
 
 <div class="doc-grid">
   <a class="doc-card" href="#autenticacion">
@@ -52,7 +52,7 @@ Sesión en cookie `HttpOnly`; para scripts tamén se acepta `Authorization: Bear
 | POST | `/api/reset-confirm` | `{token, new}` completa a recuperación |
 | POST | `/api/demo` | Crea unha demo propia e temporal (`user.demo: true`) e abre sesión, sen rexistro; bórrase ás 4 h. `503` se hai demasiadas á vez |
 | DELETE | `/api/account` | Borra o usuario e todos os seus datos (tamén sen rastro no rexistro interno de eventos) |
-| GET | `/api/me` | Usuario actual + `last_export` (última copia manual) |
+| GET | `/api/me` | Usuario actual + `last_export` (última copia manual). `user.remember` (2.17.0) é `false` se se entrou sen «Lémbrame» |
 | PUT | `/api/me` | `{name}` cambia o nome da conta (de 1 a 40 caracteres); `{lang}` (2.15.0), o idioma da interface e dos correos: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` ou `ru` (400 con outro) |
 
 ## Sesións {#sesiones}
@@ -66,11 +66,11 @@ Sesión en cookie `HttpOnly`; para scripts tamén se acepta `Authorization: Bear
 
 | Método | Ruta | Descrición |
 |---|---|---|
-| GET | `/api/data` | A contabilidade do usuario, con importes decimais e `ETag`. Se os datos gardados están danados, `500` con `code: "data_unreadable"` |
+| GET | `/api/data` | A contabilidade do usuario, con importes decimais e `ETag`. Se os datos gardados están danados, `500` con `code: "data_unreadable"`. Desde a 2.17.0 responde `{data, etag}`, comprimido se o admites, e `304` con `If-None-Match`. Usa o `etag` do corpo: un proxy que comprime cambia a cabeceira |
 | PUT | `/api/data` | Garda `{accounts, entries, seq, currency, budgets, recurring}` enteiro ou nada (400 se algo non é válido). Con `If-Match`, 409 se outro dispositivo gardou antes ou, desde a 2.16.1, se borrou os datos. `413` con `code: "quota"` se supera `NEVERRED_USER_MAX_BYTES` e fai medrar o libro |
 | DELETE | `/api/data` | `{current}`: co teu contrasinal, borra os teus datos contables e o teu historial; queda unha versión “Antes de borrar todo” que podes restaurar (403 se o contrasinal non é correcto) |
 | GET | `/api/data/snapshots` | Historial de versións: data, motivo e tamaño |
-| POST | `/api/data/snapshots` | `{reason: "import"}` garda unha copia antes de importar; desde a 2.16.1, `{reason: "conflict"}`, antes de resolver un conflito |
+| POST | `/api/data/snapshots` | `{reason: "import"}` garda unha copia antes de importar; desde a 2.16.1, `{reason: "conflict"}`, antes de resolver un conflito. Con `data` (2.17.0) garda eses datos en vez dos do servidor |
 | POST | `/api/data/snapshots/<id>/restore` | Restaura esa versión; esixe `If-Match` e garda antes a actual |
 | GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en JSON |
 | GET | `/api/diagnose` | Diagnóstico dos teus datos, só de lectura |
@@ -95,8 +95,8 @@ Os importes escríbense con díxitos e punto decimal, con como moito dous decima
 
 | Método | Ruta | Descrición |
 |---|---|---|
-| POST | `/api/ping` | `{tab}` latido de lapela para o autoapagado (sen autenticación). Desde a 2.16.1, tamén `hidden` e `closing` (opcionais): `true` se a lapela está oculta ou se está pechando |
-| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` é `"low"` con menos de 500 MB libres; o servizo público responde entón `503` con `ok: false` |
-| POST | `/api/telemetry` | Rexistra o uso das funcións (403 sen consentimento; 400 cun evento fóra do catálogo ou reservado ao servidor, como `modo_*`, `so_*`, `libro_*` ou `cuenta_activa_dia`) |
+| POST | `/api/ping` | `{tab}` latido de lapela para o autoapagado (sen autenticación). Desde a 2.16.1, tamén `hidden` e `closing` (opcionais): `true` se a lapela está oculta ou se está pechando. Responde `quit_when_idle` (2.17.0): con `false` non fan falta máis latidos |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` é `"low"` con menos de 500 MB libres; o servizo público responde entón `503` con `ok: false`. Con `NEVERRED_BACKUP_DIR`, `backup` (2.17.0) di como foi a última copia: `ok`, `failed` ou `pending` |
+| POST | `/api/telemetry` | Rexistra o uso das funcións (403 sen consentimento; 400 cun evento fóra do catálogo ou reservado ao servidor, como `modo_*`, `so_*`, `libro_*` ou `cuenta_activa_dia`; 429 con máis de 2000 eventos por conta e día, desde a 2.17.0) |
 | GET | `/api/telemetry-consent` | Estado da opción de telemetría |
 | PUT | `/api/telemetry-consent` | `{enabled}` actívaa ou desactívaa. Desactivala borra o gardado no teu servidor, non o xa enviado |

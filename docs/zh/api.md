@@ -8,7 +8,7 @@ eyebrow: 文档
 description: HTTP 端点、基于会话的认证、行情、遥测和响应码。
 ---
 
-会话保存在 `HttpOnly` cookie 中；脚本也可以使用 `Authorization: Bearer`。CORS 仅限同源。
+会话保存在 `HttpOnly` cookie 中；脚本也可以使用 `Authorization: Bearer`。CORS 仅限同源。从 2.17.0 起，使用 HTTPS 时 cookie 名为 `__Host-nr_session`；桌面版在 `Host` 不是 `127.0.0.1`、`localhost` 或 `::1` 时返回 `421`。
 
 <div class="doc-grid">
   <a class="doc-card" href="#autenticacion">
@@ -52,7 +52,7 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 | POST | `/api/reset-confirm` | `{token, new}` 完成找回 |
 | POST | `/api/demo` | 无需注册，创建一个属于自己的临时演示（`user.demo: true`）并建立会话；4 小时后删除。同时存在过多时返回 `503` |
 | DELETE | `/api/account` | 删除用户及其所有数据（内部事件日志中也不留痕迹） |
-| GET | `/api/me` | 当前用户 + `last_export`（最近一次手动备份） |
+| GET | `/api/me` | 当前用户 + `last_export`（最近一次手动备份）。`user.remember`（2.17.0）：登录时未勾选“下次记住我”则为 `false` |
 | PUT | `/api/me` | `{name}` 修改账户名称（1 到 40 个字符）；`{lang}`（2.15.0）修改界面和邮件的语言：`es`、`gl`、`en`、`pt`、`de`、`fr`、`it`、`ja`、`zh` 或 `ru`（其他值返回 400） |
 
 ## 会话 {#sesiones}
@@ -66,11 +66,11 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/data` | 用户的账目，金额为十进制，带 `ETag`。如果保存的数据已损坏，返回带 `code: "data_unreadable"` 的 `500` |
+| GET | `/api/data` | 用户的账目，金额为十进制，带 `ETag`。如果保存的数据已损坏，返回带 `code: "data_unreadable"` 的 `500`。从 2.17.0 起返回 `{data, etag}`（客户端接受时会压缩），`If-None-Match` 匹配时返回 `304`。请使用正文中的 `etag`：会压缩的代理会改动响应头 |
 | PUT | `/api/data` | 完整保存 `{accounts, entries, seq, currency, budgets, recurring}`，否则什么也不保存（有任何无效内容则 400）。带 `If-Match` 时，如果另一台设备先保存了，或（从 2.16.1 起）删除了数据，返回 409。如果超过 `NEVERRED_USER_MAX_BYTES` 并使账簿变大，返回带 `code: "quota"` 的 `413` |
 | DELETE | `/api/data` | `{current}`：凭你的密码删除你的账目数据和历史；会保留一个可以恢复的“全部删除之前”版本（密码错误则 403） |
 | GET | `/api/data/snapshots` | 版本历史：日期、原因和大小 |
-| POST | `/api/data/snapshots` | `{reason: "import"}` 在导入前保存一份副本；从 2.16.1 起，`{reason: "conflict"}` 在解决冲突前保存 |
+| POST | `/api/data/snapshots` | `{reason: "import"}` 在导入前保存一份副本；从 2.16.1 起，`{reason: "conflict"}` 在解决冲突前保存。带 `data`（2.17.0）时保存所提交的数据，而不是服务器上的数据 |
 | POST | `/api/data/snapshots/<id>/restore` | 恢复该版本；需要 `If-Match`，并先保存当前版本 |
 | GET | `/api/data/snapshots/<id>/download` | 以 JSON 下载该版本 |
 | GET | `/api/diagnose` | 诊断你的数据，只读 |
@@ -95,8 +95,8 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/ping` | `{tab}` 用于自动关闭的标签页心跳（无需认证）。从 2.16.1 起还有 `hidden` 和 `closing`（可选）：标签页被隐藏或正在关闭时为 `true` |
-| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`。剩余空间少于 500 MB 时 `disk` 为 `"low"`；此时公共服务返回带 `ok: false` 的 `503` |
-| POST | `/api/telemetry` | 记录功能使用情况（未同意时 403；目录外的事件或保留给服务器的事件，如 `modo_*`、`so_*`、`libro_*` 或 `cuenta_activa_dia`，返回 400） |
+| POST | `/api/ping` | `{tab}` 用于自动关闭的标签页心跳（无需认证）。从 2.16.1 起还有 `hidden` 和 `closing`（可选）：标签页被隐藏或正在关闭时为 `true`。响应中的 `quit_when_idle`（2.17.0）为 `false` 时无需再发送心跳 |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`。剩余空间少于 500 MB 时 `disk` 为 `"low"`；此时公共服务返回带 `ok: false` 的 `503`。设置了 `NEVERRED_BACKUP_DIR` 时，`backup`（2.17.0）表示最近一次备份的结果：`ok`、`failed` 或 `pending` |
+| POST | `/api/telemetry` | 记录功能使用情况（未同意时 403；目录外的事件或保留给服务器的事件，如 `modo_*`、`so_*`、`libro_*` 或 `cuenta_activa_dia`，返回 400；从 2.17.0 起，每个账户每天超过 2000 个事件返回 429） |
 | GET | `/api/telemetry-consent` | 遥测选项的状态 |
 | PUT | `/api/telemetry-consent` | `{enabled}` 开启或关闭。关闭会删除保存在你服务器上的内容，但不会删除已发送的内容 |

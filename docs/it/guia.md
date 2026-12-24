@@ -84,6 +84,11 @@ Sei nuovo? Scheda **Registrati**. Curioso? **Prova la demo**, sempre l’ultima
 della lista: entri subito con 6 mesi di dati di esempio, senza password.
 Ogni visitatore ha la propria demo, che viene cancellata dopo qualche ora.
 
+Su un computer condiviso, togli la spunta a **Ricordami la prossima volta**.
+Dalla 2.17.0, così il browser non conserva il tuo nome, la tua email né una
+copia del tuo libro (solo le modifiche non ancora caricate), e la sessione
+termina quando lo chiudi.
+
 Il pulsante con il sole o la luna, nella schermata di accesso e nell’intestazione,
 passa dal tema chiaro a quello scuro. Per impostazione predefinita si usa quello
 del sistema; se scegli l’altro, questo browser lo ricorda.
@@ -115,7 +120,7 @@ Sotto ci sono le **Scritture ricorrenti**: modelli mensili (stipendio, affitto) 
 
 ## Mastro {#mayor}
 
-Movimenti e saldo progressivo di ogni conto, con la sua natura (**dare**: Attività/Costo; **avere**: Passività/Patrimonio netto/Ricavo) e un filtro di testo. All’ingresso si apre il conto con più movimenti. Nelle attività e nelle passività un grafico mostra l’andamento del saldo; tocca o punta un punto per vederne il valore. Il link **Vista mensile** mostra un mese con la sua navigazione (‹ Mese precedente / Mese successivo ›) e una riga di **saldo iniziale**; **Vista globale** torna all’elenco completo.
+Movimenti e saldo progressivo di ogni conto, con la sua natura (**dare**: Attività/Costo; **avere**: Passività/Patrimonio netto/Ricavo) e un filtro di testo. All’ingresso si apre il conto con più movimenti. Nelle attività e nelle passività un grafico mostra l’andamento del saldo; toccalo o puntalo per vedere il saldo di ogni giorno. Il link **Vista mensile** mostra un mese con la sua navigazione (‹ Mese precedente / Mese successivo ›) e una riga di **saldo iniziale**; **Vista globale** torna all’elenco completo.
 
 ## Conti {#cuentas}
 
@@ -149,13 +154,13 @@ Il pulsante con il tuo nome, in alto a destra, apre il menu del tuo account. In 
 
 ## Sincronizzazione tra dispositivi {#sincronizacion-entre-dispositivos}
 
-L’indicatore di sincronizzazione, nell’intestazione, mostra lo stato: ✓ sincronizzato, ● caricamento in corso, ⚠ da controllare. Se modifichi in due posti contemporaneamente, l’app ti avvisa e scegli tu: ricaricare quei dati o mantenere i tuoi. Se mantieni i tuoi, ciò che c’era sul server passa prima nella [cronologia](#historial). E se da un altro dispositivo è stato cancellato tutto, l’app te lo chiede prima di ricaricare la tua copia sul server.
+L’indicatore di sincronizzazione, nell’intestazione, mostra lo stato: ✓ sincronizzato, ● caricamento in corso, ⚠ da controllare. Se modifichi in due posti contemporaneamente, l’app ti avvisa e scegli tu: ricaricare quei dati o mantenere i tuoi. L’avviso dice quante scritture cambiano in ogni copia, e quella che scarti passa prima nella [cronologia](#historial). E se da un altro dispositivo è stato cancellato tutto, l’app te lo chiede prima di ricaricare la tua copia sul server.
 
 Se il server non risponde all’accesso (o cade la connessione), vedrai una barra di avviso con due pulsanti: **Ricarica** e **Lavora offline**. I tuoi dati non vengono mai sovrascritti da soli: senza la tua scelta l’app aspetta e riprova. Se esci con modifiche non sincronizzate, ti avvisa prima.
 
 ## Cronologia e backup {#historial}
 
-Il gruppo **Dati** del menu del tuo account riunisce Esporta, Importa e **Cronologia**, che mostra le versioni salvate sul server: al massimo una automatica all’ora, un’altra all’importazione, un’altra quando mantieni i tuoi in un conflitto e un’altra prima di ripristinare. Puoi scaricarle o ripristinarle. Si conservano le ultime 20 (5 MB per utente). **Cancella tutto** chiede la password e le elimina tutte tranne una copia di ciò che cancelli, nel caso cambiassi idea. Comunque non sostituiscono un backup: esporta il tuo JSON ogni tanto.
+Il gruppo **Dati** del menu del tuo account riunisce Esporta, Importa e **Cronologia**, che mostra le versioni salvate sul server: al massimo una automatica all’ora, un’altra all’importazione, un’altra della copia che scarti in un conflitto e un’altra prima di ripristinare. Puoi scaricarle o ripristinarle. Si conservano le ultime 20 (5 MB per utente), o meno se il server esaurisce lo spazio per la cronologia. **Cancella tutto** chiede la password e le elimina tutte tranne una copia di ciò che cancelli, nel caso cambiassi idea. Comunque non sostituiscono un backup: esporta il tuo JSON ogni tanto.
 
 Se i tuoi dati salvati si danneggiano, l’app lo spiega e ti propone di ripristinare l’ultima versione valida. Se importi un file non valido, i tuoi dati non cambiano.
 

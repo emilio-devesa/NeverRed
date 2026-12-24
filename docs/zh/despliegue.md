@@ -32,7 +32,7 @@ description: Docker、使用 Python 的 VPS、环境变量和备份。
 
 ## Docker {#docker}
 
-镜像由 Release 工作流在每个标签上构建并发布（`ghcr.io/emilio-devesa/neverred:2.16.1`，也有 `:2.16` 和 `:latest`）。也可以使用附带的 `compose.yaml`：`docker compose up -d --build`。数据库保存在卷中。
+镜像由 Release 工作流在每个标签上构建并发布（`ghcr.io/emilio-devesa/neverred:2.17.0`，也有 `:2.17` 和 `:latest`）。也可以使用附带的 `compose.yaml`：`docker compose up -d --build`。数据库保存在卷中。
 
 示例只在你的电脑上监听。要从另一台电脑访问，请在前面放一个带 TLS 的代理：不要以明文开放端口。即使在 Caddy 后面，也请让端口保持在 `127.0.0.1`：如果向整个网络开放，就可以不加密、绕过 Caddy（以及 `ufw`）直接访问。
 
@@ -55,13 +55,14 @@ description: Docker、使用 Python 的 VPS、环境变量和备份。
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = 关闭最后一个标签页时停止服务器（macOS 的 `.app` 模式） |
 | `NEVERRED_IDLE_TIMEOUT` | `20` | 从关闭最后一个标签页到服务器停止之间的秒数 |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | 防暴力破解，按 IP 和操作（登录、注册、找回密码等）分别计数。一个 IPv6 /64 网络算作一个客户端 |
-| `NEVERRED_BACKUP_DIR` | — | 服务器每天复制一份数据库的文件夹（保留 14 份）。最好放在数据库所在卷或磁盘之外 |
+| `NEVERRED_BACKUP_DIR` | — | 服务器每天复制一份数据库的文件夹（保留 14 份）。最好放在数据库所在卷或磁盘之外。从 2.17.0 起，每份副本都会先经过检查才算有效 |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | 找回密码的邮件。没有 SMTP 就不会发送任何链接 |
 | `NEVERRED_DEBUG` | — | `1` = 没有 SMTP 时，在控制台显示找回链接。仅限本地使用 |
 | `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | 邮件中的链接 |
 | `NEVERRED_VERIFY_EMAIL` | `0` | `1` = 公共服务：创建账户前确认邮箱、接受条款，并对每个账簿设置配额。启动需要 SMTP 和 `NEVERRED_APP_URL` |
 | `NEVERRED_REGISTER_PER_IP_DAY` | `5` | `NEVERRED_VERIFY_EMAIL=1` 时每个 IP 每天可创建的新账户数（`0` = 不限）。如果许多用户共用同一个 IP，请调高 |
 | `NEVERRED_USER_MAX_BYTES` | `0`（`NEVERRED_VERIFY_EMAIL=1` 时为 5 MB） | 每位用户账簿的最大大小。超出时，只有让账簿变大的保存才会被拒绝 |
+| `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | 从 2.17.0 起：整个服务器的版本历史可占用的 MB 数（`0` = 不限）。超出时，先删除占用最多的用户的最旧版本，绝不删除任何人的最新版本 |
 | `NEVERRED_INACTIVE_DAYS` | `0`（从不） | 多少天未登录后发送邮件提醒；如果 30 天后仍无人登录，账户将被删除 |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | 数据库旁的 `secret.key` | 用于加密数据库中 Alpha Vantage 密钥的密钥。请将其保存在备份卷之外 |
 | `NEVERRED_VERSION` | （来自 `backend/config.py`） | 覆盖 `/api/health` 报告的版本；最好不要改动 |

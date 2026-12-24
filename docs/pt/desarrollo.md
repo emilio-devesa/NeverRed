@@ -37,8 +37,8 @@ description: Estrutura do código, testes e processo de release do NeverRed.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>674 testes</h3>
-    <p>331 testes de backend, 299 de frontend e 44 no selftest de Windows. CI em cada push para <code>main</code> e para os ramos de desenvolvimento, e nos pull requests.</p>
+    <h3>775 testes</h3>
+    <p>382 testes de backend, 346 de frontend e 47 no selftest de Windows. CI em cada push para <code>main</code> e para os ramos de desenvolvimento, e nos pull requests.</p>
   </article>
 </div>
 
@@ -53,7 +53,7 @@ Sem dependências de terceiros: stdlib de Python no backend e JS vanilla no fron
   - `server.py` — servidor HTTP (Handler, tabela de rotas, sessões) e arranque
   - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — rotas de conta, dados, mercado e telemetria
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — limites de tentativas, registo de auditoria e emails da conta no idioma de cada utilizador
-  - `config.py` — caminhos, pastas e a **versão única** (agora `2.16.1`)
+  - `config.py` — caminhos, pastas e a **versão única** (agora `2.17.0`)
   - `schema.py` — ligação SQLite (WAL, FKs), esquema e migrações
   - `auth.py` — palavras-passe (PBKDF2) e utilizadores
   - `validation.py` — validação e reparação dos dados contabilísticos (as mesmas regras que o frontend)

@@ -32,7 +32,7 @@ description: Docker, VPS con Python, variables de contorno e copias de seguridad
 
 ## Docker {#docker}
 
-A imaxe constrúea e publícaa o workflow de Release en cada tag (`ghcr.io/emilio-devesa/neverred:2.16.1`, tamén como `:2.16` e `:latest`). Tamén podes usar o `compose.yaml` incluído: `docker compose up -d --build`. A base de datos persiste no volume.
+A imaxe constrúea e publícaa o workflow de Release en cada tag (`ghcr.io/emilio-devesa/neverred:2.17.0`, tamén como `:2.17` e `:latest`). Tamén podes usar o `compose.yaml` incluído: `docker compose up -d --build`. A base de datos persiste no volume.
 
 O exemplo só escoita no teu equipo. Para acceder desde outro, pon diante un proxy con TLS: non expoñas o porto en claro. Deixa o porto en `127.0.0.1` tamén detrás de Caddy: publicado en toda a rede poderíase entrar sen cifrar e sen pasar por el (nin por `ufw`).
 
@@ -55,13 +55,14 @@ Serve sempre por **HTTPS**: detrás de Caddy con TLS automático (exemplo en `Ca
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = detén o servidor ao pechar a última lapela (modo `.app` de macOS) |
 | `NEVERRED_IDLE_TIMEOUT` | `20` | Segundos entre pecharse a última lapela e deterse o servidor |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Protección contra forza bruta, por IP e por acción (entrar, rexistrarse, recuperar o contrasinal…). Unha rede IPv6 /64 conta como un só cliente |
-| `NEVERRED_BACKUP_DIR` | — | Cartafol onde o servidor fai unha copia diaria da BD (garda 14). Mellor fóra do volume ou do disco da BD |
+| `NEVERRED_BACKUP_DIR` | — | Cartafol onde o servidor fai unha copia diaria da BD (garda 14). Mellor fóra do volume ou do disco da BD. Desde a 2.17.0 comproba cada copia antes de dala por boa |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Correos de recuperación. Sen SMTP non se envía ningunha ligazón |
 | `NEVERRED_DEBUG` | — | `1` = sen SMTP, amosa a ligazón de recuperación na consola. Só para uso local |
 | `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | Ligazóns nos correos |
 | `NEVERRED_VERIFY_EMAIL` | `0` | `1` = servizo público: confirmar o correo antes de crear a conta, aceptar as condicións e cota por libro. Esixe SMTP e `NEVERRED_APP_URL` para arrincar |
 | `NEVERRED_REGISTER_PER_IP_DAY` | `5` | Contas novas por IP e día con `NEVERRED_VERIFY_EMAIL=1` (`0` = sen tope). Súbeo se moitos usuarios saen pola mesma IP |
 | `NEVERRED_USER_MAX_BYTES` | `0` (5 MB con `NEVERRED_VERIFY_EMAIL=1`) | Tamaño máximo do libro de cada usuario. Un gardado que o supere só se rexeita se fai medrar o libro |
+| `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | Desde a 2.17.0, MB que pode ocupar o historial de versións de todo o servidor (`0` = sen tope). Ao superalos quítanse as versións máis antigas de quen máis ocupa, nunca a última de ninguén |
 | `NEVERRED_INACTIVE_DAYS` | `0` (nunca) | Días sen entrar tras os que se avisa por correo; a conta bórrase 30 días despois se ninguén entra |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` xunto á BD | Chave que cifra as claves de Alpha Vantage na BD. Gárdaa fóra do volume das copias |
 | `NEVERRED_VERSION` | (de `backend/config.py`) | Anula a versión que informa `/api/health`; mellor non tocala |

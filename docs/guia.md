@@ -82,6 +82,10 @@ enmascarado (`dem***@...`): un clic y solo pide la contraseña.
 última de la lista: entra directo con 6 meses de datos de prueba, sin pedir
 contraseña. Cada visitante tiene su propia demo, que se borra en unas horas.
 
+En un equipo compartido, desmarca **Recuérdame**. Desde la 2.17.0, así el
+navegador no guarda tu nombre, tu correo ni una copia de tu libro (solo los
+cambios que aún no se han subido), y la sesión termina al cerrarlo.
+
 El botón del sol o la luna, en el acceso y en la cabecera, cambia entre el
 tema claro y el oscuro. Por defecto se usa el del sistema; si eliges el otro,
 ese navegador lo recuerda.
@@ -113,7 +117,7 @@ Debajo vive **Asientos recurrentes**: plantillas mensuales (nómina, alquiler) y
 
 ## Mayor {#mayor}
 
-Movimientos y saldo acumulado de cada cuenta, con su naturaleza (**deudora**: Activo/Gasto; **acreedora**: Pasivo/Patrimonio/Ingreso) y filtro por texto. Al entrar se abre la cuenta con más movimientos. En activos y pasivos, una gráfica muestra la evolución del saldo; toca o señala un punto para ver su valor. El enlace **Vista mensual** muestra un mes con su navegación (‹ Mes anterior / Mes siguiente ›) y fila de **saldo inicial**; **Vista global** devuelve la lista completa.
+Movimientos y saldo acumulado de cada cuenta, con su naturaleza (**deudora**: Activo/Gasto; **acreedora**: Pasivo/Patrimonio/Ingreso) y filtro por texto. Al entrar se abre la cuenta con más movimientos. En activos y pasivos, una gráfica muestra la evolución del saldo; tócala o señálala para ver el saldo de cada día. El enlace **Vista mensual** muestra un mes con su navegación (‹ Mes anterior / Mes siguiente ›) y fila de **saldo inicial**; **Vista global** devuelve la lista completa.
 
 ## Cuentas {#cuentas}
 
@@ -147,13 +151,13 @@ El botón con tu nombre, arriba a la derecha, abre el menú de tu cuenta. En **C
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 
-La píldora de sincronización, en la cabecera, indica el estado: ✓ sincronizado, ● subiendo, ⚠ revisa. Si editas en dos sitios a la vez, la app te avisa y eliges: recargar esos datos o mantener los tuyos. Si mantienes los tuyos, lo que había en el servidor pasa antes al [historial](#historial). Y si desde otro dispositivo se ha borrado todo, la app te pregunta antes de volver a subir tu copia.
+La píldora de sincronización, en la cabecera, indica el estado: ✓ sincronizado, ● subiendo, ⚠ revisa. Si editas en dos sitios a la vez, la app te avisa y eliges: recargar esos datos o mantener los tuyos. El aviso dice cuántos asientos cambian en cada copia, y la que descartes pasa antes al [historial](#historial). Y si desde otro dispositivo se ha borrado todo, la app te pregunta antes de volver a subir tu copia.
 
 Si al entrar el servidor no responde (o se cae la conexión), verás una barra de aviso con dos botones: **Recargar del servidor** y **Trabajar sin conexión**. En ningún caso tus datos se machacan solos: sin tu selección, la app espera y reintenta. Si cierras sesión con cambios sin sincronizar, te avisa antes.
 
 ## Historial y copias {#historial}
 
-El grupo **Datos** del menú de tu cuenta reúne Exportar, Importar e **Historial**, que muestra las versiones guardadas en el servidor: una automática por hora como máximo, otra al importar, otra al mantener los tuyos en un conflicto y otra antes de restaurar. Puedes descargarlas o restaurarlas. Se conservan las 20 últimas (5 MB por usuario). **Borrar todo** pide tu contraseña y las elimina todas salvo una copia de lo que borras, por si te arrepientes. Aun así no sustituyen a una copia: exporta tu JSON de vez en cuando.
+El grupo **Datos** del menú de tu cuenta reúne Exportar, Importar e **Historial**, que muestra las versiones guardadas en el servidor: una automática por hora como máximo, otra al importar, otra de la copia que descartas en un conflicto y otra antes de restaurar. Puedes descargarlas o restaurarlas. Se conservan las 20 últimas (5 MB por usuario), o menos si el servidor se queda sin sitio para el historial. **Borrar todo** pide tu contraseña y las elimina todas salvo una copia de lo que borras, por si te arrepientes. Aun así no sustituyen a una copia: exporta tu JSON de vez en cuando.
 
 Si tus datos guardados se dañan, la app lo explica y te ofrece restaurar la última versión válida. Si importas un archivo que no es válido, tus datos no cambian.
 

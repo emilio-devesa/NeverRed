@@ -1,5 +1,5 @@
 {
- "badge": "v2.16.1 · publicada y firmada",
+ "badge": "v2.17.0 · publicada y firmada",
  "h1a": "Contabilidad personal por partida doble.",
  "h1b": "Nunca en rojo.",
  "lead": "Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.",
@@ -158,9 +158,9 @@
  "n_title": "Últimas versiones.",
  "n_lead": "Un repaso rápido a lo que ha cambiado. El historial completo está en el CHANGELOG.",
  "news": [
+  "Más rápida con mala conexión y con libros grandes. Sin «Recuérdame», el navegador ya no guarda tu nombre ni tu libro. Si dos dispositivos cambian el libro, el aviso dice en qué se diferencian y la copia que descartas queda en el historial. Tus datos no cambian.",
   "Correcciones de escritorio y sincronización: NeverRed ya no se apaga con la pestaña oculta. Si borras todo en otro dispositivo, pregunta antes de volver a subirlo. La bienvenida acierta con las cuentas en los diez idiomas. Tus datos no cambian.",
-  "Registro y servidor más seguros: en un servicio público, primero confirmas tu correo y después eliges la contraseña. En Linux, la actualización comprueba que el paquete es la versión anunciada. Tus datos no cambian.",
-  "Inicio reordenado: los accesos rápidos arriba, los avisos de copia y de presupuestos debajo, y los últimos asientos con su debe y su haber y un botón Editar. Tus datos no cambian."
+  "Registro y servidor más seguros: en un servicio público, primero confirmas tu correo y después eliges la contraseña. En Linux, la actualización comprueba que el paquete es la versión anunciada. Tus datos no cambian."
  ],
  "see_release": "Ver la release →",
  "all_title": "Todas las novedades",

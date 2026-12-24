@@ -32,7 +32,7 @@ description: Docker, VPS con Python, variabili d’ambiente e backup.
 
 ## Docker {#docker}
 
-L’immagine la costruisce e la pubblica il workflow di Release a ogni tag (`ghcr.io/emilio-devesa/neverred:2.16.1`, anche come `:2.16` e `:latest`). Puoi anche usare il `compose.yaml` incluso: `docker compose up -d --build`. Il database resta nel volume.
+L’immagine la costruisce e la pubblica il workflow di Release a ogni tag (`ghcr.io/emilio-devesa/neverred:2.17.0`, anche come `:2.17` e `:latest`). Puoi anche usare il `compose.yaml` incluso: `docker compose up -d --build`. Il database resta nel volume.
 
 L’esempio ascolta solo sul tuo computer. Per accedere da un altro, metti davanti un proxy con TLS: non esporre la porta in chiaro. Lascia la porta su `127.0.0.1` anche dietro Caddy: pubblicata su tutta la rete, si potrebbe entrare senza cifratura e senza passare da lui (né da `ufw`).
 
@@ -55,13 +55,14 @@ Servi sempre in **HTTPS**: dietro Caddy con TLS automatico (esempio in `Caddyfil
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = ferma il server quando si chiude l’ultima scheda (modalità `.app` di macOS) |
 | `NEVERRED_IDLE_TIMEOUT` | `20` | Secondi tra la chiusura dell’ultima scheda e l’arresto del server |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Protezione dalla forza bruta, per IP e per azione (accedere, registrarsi, recuperare la password…). Una rete IPv6 /64 conta come un solo client |
-| `NEVERRED_BACKUP_DIR` | — | Cartella in cui il server fa una copia giornaliera del database (ne tiene 14). Meglio fuori dal volume o dal disco del database |
+| `NEVERRED_BACKUP_DIR` | — | Cartella in cui il server fa una copia giornaliera del database (ne tiene 14). Meglio fuori dal volume o dal disco del database. Dalla 2.17.0 controlla ogni copia prima di considerarla valida |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Email di recupero. Senza SMTP non si invia alcun link |
 | `NEVERRED_DEBUG` | — | `1` = senza SMTP, mostra il link di recupero in console. Solo per uso locale |
 | `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | Link nelle email |
 | `NEVERRED_VERIFY_EMAIL` | `0` | `1` = servizio pubblico: confermare l’email prima di creare l’account, accettare le condizioni e quota per libro. Richiede SMTP e `NEVERRED_APP_URL` per avviarsi |
 | `NEVERRED_REGISTER_PER_IP_DAY` | `5` | Nuovi account per IP e giorno con `NEVERRED_VERIFY_EMAIL=1` (`0` = senza limite). Aumentalo se molti utenti condividono lo stesso IP |
 | `NEVERRED_USER_MAX_BYTES` | `0` (5 MB con `NEVERRED_VERIFY_EMAIL=1`) | Dimensione massima del libro di ogni utente. Un salvataggio che la supera viene rifiutato solo se fa crescere il libro |
+| `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | Dalla 2.17.0, MB che può occupare la cronologia delle versioni di tutto il server (`0` = senza limite). Oltre, si tolgono le versioni più vecchie di chi occupa di più, mai l’ultima di qualcuno |
 | `NEVERRED_INACTIVE_DAYS` | `0` (mai) | Giorni senza accesso dopo i quali si avvisa per email; l’account viene eliminato 30 giorni dopo se nessuno accede |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` accanto al database | Chiave che cifra le chiavi di Alpha Vantage nel database. Tienila fuori dal volume dei backup |
 | `NEVERRED_VERSION` | (da `backend/config.py`) | Sostituisce la versione indicata da `/api/health`; meglio non toccarla |
