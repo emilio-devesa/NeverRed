@@ -20,6 +20,8 @@ export function createAuth(ctx) {
   let loadStarted = 0; // inicio de la carga del libro, para su tramo de tiempo
   let resetToken = null;
   let verifyToken = null; // enlace para confirmar el correo (S-44)
+  let emailFirst = false; // el servidor confirma el correo antes de crear la cuenta
+  let signup = null; // { token, email } del enlace ya abierto (S-51)
   // Tras `#` el token no llega al servidor (S-26). `?reset=` es la forma de los
   // correos enviados por la 2.9.2; se acepta mientras puedan seguir vigentes.
   try {
@@ -36,6 +38,26 @@ export function createAuth(ctx) {
     document.getElementById('tabLogin').classList.toggle('active', !reg);
     document.getElementById('formRegister').hidden = !reg;
     document.getElementById('formLogin').hidden = reg;
+  }
+
+  /** Campos del registro. Si el servidor confirma el correo hay dos pasos
+   *  (S-51): primero solo el correo y, con el enlace abierto, todo lo demás. Así
+   *  la contraseña y las condiciones las pone quien tiene el buzón. */
+  function paintSignup() {
+    const asking = emailFirst && !signup;
+    const shown = { regName: !asking, regPassword: !asking, regTerms: !asking && termsVersion > 0 };
+    for (const [id, on] of Object.entries(shown)) {
+      document.getElementById(id + 'Row').hidden = !on;
+      document.getElementById(id).disabled = !on; // oculto y obligatorio, impediría enviar
+    }
+    const email = document.getElementById('regEmail');
+    email.readOnly = !!signup;
+    if (signup) email.value = signup.email;
+    const hint = document.getElementById('regHint');
+    hint.hidden = !emailFirst;
+    hint.textContent = asking ? t('Te enviaremos un enlace para elegir tu contraseña y crear la cuenta.')
+      : signup ? t('Elige tu nombre y tu contraseña para terminar de crear la cuenta.') : '';
+    document.getElementById('btnRegister').textContent = asking ? t('Enviar enlace') : t('Crear cuenta y entrar');
   }
 
   /** Primer campo útil del acceso (rápido si hay usuario recordado). */
@@ -94,7 +116,7 @@ export function createAuth(ctx) {
         </button>
         <button class="btn ghost small known-forget" data-forget="${esc(u.email)}" type="button" title="${t('Olvidar en este navegador')}" aria-label="${esc(t('Olvidar a {name} en este navegador', { name: u.name }))}">✕</button>
       </div>`).join('');
-    document.getElementById('knownBox').hidden = !!quickUser;
+    document.getElementById('knownBox').hidden = !!(quickUser || signup);
     document.getElementById('knownList').innerHTML = rows + (demoAllowed ? demoRow() : ''); // Demo siempre el último
   }
 
@@ -152,19 +174,39 @@ export function createAuth(ctx) {
     }
     let data = {};
     try { data = await res.json(); } catch {}
-    if (!res.ok) { setFieldError(errEl, t(data.error) || t('Error inesperado.')); return; }
+    if (!res.ok) {
+      // El enlace ha caducado mientras tanto: se pide otro para el mismo correo.
+      if (data.code === 'link') endSignup();
+      setFieldError(errEl, t(data.error) || t('Error inesperado.'));
+      return;
+    }
     if (res.status === 202 && data.pending) {
       // Registro con confirmación (S-44): la misma respuesta exista o no la
       // cuenta (S-45). Sin sesión hasta abrir el enlace.
-      authNote.textContent = t('Te hemos enviado un correo a ') + (payload.email || t('tu dirección')) +
-        '. Abre el enlace para confirmar tu cuenta (caduca en 48 horas). Si no llega, mira en spam.';
+      authNote.textContent = t('Te hemos enviado un correo a {email}. Abre el enlace para crear tu cuenta (caduca en 48 horas). Si no llega, mira en spam.',
+        { email: payload.email });
       return;
     }
+    if (signup) endSignup();
     startSession(data.user);
   }
 
-  /** Abre la cuenta con el enlace de confirmación del correo. */
-  async function confirmEmail(token) {
+  /** Vuelve al primer paso del registro, sin la contraseña escrita. */
+  function endSignup() {
+    signup = null;
+    document.getElementById('regPassword').value = '';
+    paintSignup();
+    renderKnown();
+  }
+
+  /** El enlace abierto solo está en memoria: para recargar la página sin
+   *  perderlo vuelve a la dirección, de donde `boot` lo quita otra vez. */
+  function keepSignupLink() {
+    if (signup) history.replaceState(null, '', '#verify=' + signup.token);
+  }
+
+  /** Enlace del correo (S-51): dice de quién es y pide los datos que faltan. */
+  async function openSignupLink(token) {
     authNote.textContent = t('Confirmando tu correo…');
     try {
       const res = await fetch(ctx.api('/api/verify'), {
@@ -172,15 +214,15 @@ export function createAuth(ctx) {
         body: JSON.stringify({ token }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.user) {
-        authNote.textContent = t(data.error) || t('No se pudo confirmar el correo.');
-        return;
-      }
-      authNote.textContent = '';
-      startSession(data.user);
+      if (res.ok && data.email) signup = { token, email: data.email };
+      authNote.textContent = signup ? '' : t(data.error) || t('No se pudo confirmar el correo.');
     } catch {
       authNote.textContent = t('Sin conexión con el servidor. Vuelve a abrir el enlace del correo.');
     }
+    paintSignup();
+    renderKnown();
+    setAuthTab('register');
+    document.getElementById(signup ? 'regName' : 'regEmail').focus();
   }
 
   function startSession(user) {
@@ -603,12 +645,11 @@ export function createAuth(ctx) {
       if (h.version) document.getElementById('appVersion').textContent = 'v' + h.version;
       demoAllowed = h.demo !== false;
       document.getElementById('tabRegister').hidden = h.registration === false;
-      // Con confirmación del correo no se entra al crear la cuenta (S-44).
-      if (h.verify_email) document.getElementById('btnRegister').textContent = t('Crear cuenta');
+      emailFirst = !!h.verify_email;
       // Servicio público: enlaces a los textos legales y aceptación al registrarse.
       termsVersion = Number.isInteger(h.terms) ? h.terms : 0;
-      document.getElementById('regTermsRow').hidden = !termsVersion;
       document.getElementById('regTerms').required = !!termsVersion;
+      paintSignup();
       for (const el of document.querySelectorAll('.legal-links')) el.hidden = !termsVersion;
       renderKnown();
     } catch {}
@@ -633,7 +674,7 @@ export function createAuth(ctx) {
       const token = verifyToken;
       verifyToken = null;
       try { history.replaceState(null, '', location.pathname); } catch {}
-      await confirmEmail(token);
+      await openSignupLink(token);
       return;
     }
     // La sesión vive en la cookie HttpOnly: se intenta recuperar antes de
@@ -683,15 +724,20 @@ export function createAuth(ctx) {
     });
     document.getElementById('formRegister').addEventListener('submit', ev => {
       ev.preventDefault();
+      const email = document.getElementById('regEmail').value.trim();
+      if (emailFirst && !signup) {
+        handleAuth('/api/register', { email, lang: currentLang() }, document.getElementById('regError'));
+        return;
+      }
       const accepted = document.getElementById('regTerms').checked;
       if (termsVersion && !accepted) {
         setFieldError(document.getElementById('regError'),
           t('Para crear la cuenta, acepta las condiciones de uso y la política de privacidad.'));
         return;
       }
-      handleAuth('/api/register', {
+      handleAuth(signup ? '/api/verify' : '/api/register', {
+        ...(signup ? { token: signup.token, lang: currentLang() } : { email }),
         name: document.getElementById('regName').value.trim(),
-        email: document.getElementById('regEmail').value.trim(),
         password: document.getElementById('regPassword').value,
         ...(termsVersion && accepted ? { terms: termsVersion } : {}),
       }, document.getElementById('regError'));
@@ -767,5 +813,6 @@ export function createAuth(ctx) {
   return {
     bind, boot, startSession, endSession, endSessionKeepOverlay, focusAuth,
     renderKnown, setAuthTab, ensureFreshShell, loadUserData, enterApp, rememberKnown, paintAccount,
+    keepSignupLink,
   };
 }

@@ -123,24 +123,43 @@ class Publico(Base):
 
 
 class CondicionesTest(Publico):
-    def register(self, email, **extra):
-        return self.call("POST", "/api/register",
-                         dict({"name": "Ana", "email": email, "password": "secreta123"}, **extra))
+    def link(self, email):
+        """Pide la cuenta y devuelve el enlace del correo. Las condiciones no se
+        aceptan aquí, sino al abrirlo: quien pide la cuenta puede ser otro (S-51)."""
+        self.mails.clear()
+        st, data = self.call("POST", "/api/register", {"email": email, "terms": config.TERMS_VERSION})
+        self.assertEqual((st, data), (202, {"pending": True}))
+        deadline = time.time() + 5
+        while not self.mails and time.time() < deadline:
+            time.sleep(0.02)
+        return self.mails[0][2].split("#verify=", 1)[1]
 
-    def test_registrarse_exige_aceptar_la_version_vigente(self):
+    def confirm(self, token, **extra):
+        return self.call("POST", "/api/verify",
+                         dict({"token": token, "name": "Ana", "password": "secreta123"}, **extra))
+
+    def row(self, email):
+        con = self.db()
+        row = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        con.close()
+        return row
+
+    def test_crear_la_cuenta_exige_aceptar_la_version_vigente(self):
+        token = self.link("sin@t.local")
         for extra in ({}, {"terms": True}, {"terms": "1"}, {"terms": 0},
                       {"terms": config.TERMS_VERSION + 1}):
-            st, data = self.register("sin@t.local", **extra)
+            st, data = self.confirm(token, **extra)
             self.assertEqual((st, data.get("code")), (400, "terms"), extra)
-        con = self.db()
-        self.assertIsNone(con.execute("SELECT id FROM users WHERE email = 'sin@t.local'").fetchone())
-        con.close()
-        self.assertEqual(self.mails, [], "sin aceptar no se envía nada")
+            row = self.row("sin@t.local")
+            self.assertEqual((row["email_verified"], row["password_hash"], row["terms_version"]),
+                             (0, "", 0), "sin aceptar no hay cuenta")
+        self.assertEqual(self.confirm(token, terms=config.TERMS_VERSION)[0], 200)
 
     def test_se_guardan_la_version_y_la_fecha(self):
         before = int(time.time())
-        st, data = self.register("acepta@t.local", terms=config.TERMS_VERSION)
-        self.assertEqual((st, data), (202, {"pending": True}))
+        st, data = self.confirm(self.link("acepta@t.local"), terms=config.TERMS_VERSION)
+        self.assertEqual(st, 200)
+        self.assertNotIn("terms_required", data["user"])
         con = self.db()
         row = con.execute("SELECT terms_version, terms_at FROM users"
                           " WHERE email = 'acepta@t.local'").fetchone()

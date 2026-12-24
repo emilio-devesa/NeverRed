@@ -166,12 +166,13 @@ class Cdp {
   }
 }
 
-function startServer(port, dataDir) {
+function startServer(port, dataDir, extra = {}) {
   const env = {
     ...process.env,
     NEVERRED_DB: path.join(dataDir, 'neverred.db'),
     NEVERRED_FAST_HASH: '1',   // solo desarrollo: hash rápido y determinista
     NEVERRED_RATE_MAX: '1000', // el arnés se repite desde la misma IP
+    ...extra,
   };
   const child = spawn(
     'python3', ['backend/server.py', '--host', '127.0.0.1', '--port', String(port)],
@@ -739,6 +740,76 @@ c.commit()`, path.join(dataDir, 'neverred.db')]);
   await js('window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }');
 }
 
+/**
+ * Registro del servicio público (S-51): primero solo el correo y, al abrir el
+ * enlace, el nombre, la contraseña y las condiciones. Usa su propio servidor.
+ * No hay servidor de correo: el enlace se pone en la base con un token conocido.
+ */
+async function signupScenario(cdp, dataDir) {
+  const port = await freePort();
+  const app = `http://127.0.0.1:${port}/`;
+  const db = path.join(dataDir, 'publico.db');
+  const server = startServer(port, dataDir, {
+    NEVERRED_DB: db, NEVERRED_VERIFY_EMAIL: '1', NEVERRED_APP_URL: app,
+    NEVERRED_SMTP_HOST: '127.0.0.1', NEVERRED_SMTP_PORT: String(await freePort()),
+  });
+  const js = expr => cdp.evaluate(expr);
+  const visible = () => js(`['regName', 'regEmail', 'regPassword', 'regTerms']
+    .filter(id => document.getElementById(id).offsetParent !== null).join()`);
+  // Como al pulsar el botón: un campo oculto y obligatorio impediría enviar.
+  const send = values => js(`(() => {
+    for (const [id, value] of Object.entries(${JSON.stringify(values)})) document.getElementById(id).value = value;
+    document.getElementById('formRegister').requestSubmit();
+  })()`);
+  try {
+    await waitHttp(`${app}api/health`);
+    await cdp.send('Page.navigate', { url: app });
+    await cdp.waitFor('!!document.getElementById("regHint")?.textContent', 'registro en dos pasos');
+    cdp.errors = []; // los de apagar el servidor anterior ya no interesan
+    await js('document.getElementById("tabRegister").click()');
+    assert(await visible() === 'regEmail', `el primer paso pide de más: ${await visible()}`);
+    await send({ regEmail: EMAIL });
+    await cdp.waitFor(`document.getElementById("authBackendNote").textContent.includes(${JSON.stringify(EMAIL)})`,
+      'aviso de correo enviado');
+
+    execFileSync('python3', ['-c', `
+import hashlib, sqlite3, sys, time
+c = sqlite3.connect(sys.argv[1], timeout=5)
+for _ in range(100):  # la cuenta se prepara en segundo plano
+    if c.execute("UPDATE email_verifications SET token_hash = ?",
+                 (hashlib.sha256(b"enlace-e2e").hexdigest(),)).rowcount:
+        c.commit()
+        sys.exit()
+    c.rollback()
+    time.sleep(0.05)
+sys.exit("no se creó el enlace")`, db]);
+    await js('location.hash = "verify=enlace-e2e"'); // con la app abierta: recarga sola
+    await sleep(300);
+    await cdp.waitFor('document.getElementById("regEmail")?.readOnly === true', 'enlace abierto');
+    assert(await visible() === 'regName,regEmail,regPassword,regTerms', `al segundo paso le falta algo: ${await visible()}`);
+    assert(await js(`document.getElementById("regEmail").value === ${JSON.stringify(EMAIL)} && location.hash === ""
+      && document.activeElement.id === "regName"`), 'correo, dirección o foco inesperados al abrir el enlace');
+    await js(`(() => { const s = document.getElementById("authLang"); s.value = "en"; s.dispatchEvent(new Event("change")); })()`);
+    await cdp.waitFor('document.documentElement.lang === "en" && document.getElementById("regEmail").readOnly',
+      'el enlace sigue abierto en otro idioma');
+    assert(await js('location.hash') === '', 'el enlace se quedó en la dirección al cambiar de idioma');
+    await send({ regName: 'E2E', regPassword: PASSWORD });
+    assert(await js('document.getElementById("regTerms").matches(":invalid") && !document.getElementById("authOverlay").hidden'),
+      'se pudo crear la cuenta sin aceptar las condiciones');
+    await js('document.getElementById("regTerms").click()');
+    await send({});
+    await cdp.waitFor('document.getElementById("authOverlay").hidden', 'entrada con la cuenta nueva');
+    assert(await js('document.getElementById("accountName").textContent') === 'E2E', 'no entró con el nombre elegido');
+    const errors = consoleErrors(cdp);
+    assert(errors.length === 0, `errores de consola al registrarse:\n${errors.join('\n')}`);
+  } catch (error) {
+    console.error(`--- log del servidor público ---\n${server.logs.join('').slice(-2000)}`);
+    throw error;
+  } finally {
+    await stop(server);
+  }
+}
+
 async function run() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neverred-e2e-'));
   const browserPath = findBrowser();
@@ -975,6 +1046,7 @@ async function run() {
     assert(errors.length === 0, `errores de consola:\n${errors.join('\n')}`);
 
     await offlineAfterLogout(cdp, () => stop(server)); // el último: apaga el servidor
+    await signupScenario(cdp, dataDir); // con el suyo
 
     console.log('e2e OK: registro, vistas, modales, foco, asiento y cierre de sesión.');
   } catch (error) {

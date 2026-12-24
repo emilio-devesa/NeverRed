@@ -122,7 +122,7 @@ class TelemetryRoutes:
         # Las betas sin tailnet envían aquí (URL pública); se reenvía tal cual
         # al sink local, que revalida bearer/firma + allowlist. Destino fijo a
         # localhost: sin SSRF posible. Con rate-limit anti-spam.
-        if self._rate_limited(self.client_ip()):
+        if self._ip_limited("telemetria"):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         if not 0 < self._length <= 1_000_000:
             return self._send_json(400, {"error": "Cuerpo inválido."})

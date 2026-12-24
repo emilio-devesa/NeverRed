@@ -226,7 +226,7 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(st, 401)
 
     def test_rate_limit(self):
-        ratelimit._rate["127.0.0.1"] = [ratelimit.RATE_MAX, int(time.time()) + 600]
+        ratelimit._rate["entrar:127.0.0.1"] = [ratelimit.RATE_MAX, int(time.time()) + 600]
         st, _, b = call(self.port, "/api/login", "POST",
                         {"email": "nadie@t.local", "password": "secreta123"})
         self.assertEqual(st, 429)
@@ -1390,7 +1390,7 @@ class ServerCase(unittest.TestCase):
             self.assertFalse(r.will_close)
 
             # 429 con cuerpo: se drena para no romper la conexión.
-            ratelimit._rate["127.0.0.1"] = [ratelimit.RATE_MAX, int(time.time()) + 600]
+            ratelimit._rate["entrar:127.0.0.1"] = [ratelimit.RATE_MAX, int(time.time()) + 600]
             c.request("POST", "/api/login",
                       json.dumps({"email": "nadie@t.local", "password": "secreta123"}),
                       {"Content-Type": "application/json"})

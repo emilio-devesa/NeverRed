@@ -1,10 +1,11 @@
-// Registro con confirmación del correo (S-44, S-45) y demo temporal por
+// Registro con confirmación del correo (S-44, S-45, S-51) y demo temporal por
 // visitante (S-48) en la pantalla de acceso.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installDom, makeCtx } from './fake-dom.mjs';
 
 const { createAuth } = await import('../../js/auth.mjs');
+const { createLanguage } = await import('../../js/ui/language.mjs');
 const { isDemoUser, KNOWN_KEY } = await import('../../js/core/constants.mjs');
 
 const disk = new Map();
@@ -25,22 +26,42 @@ function setup(location = { search: '', hash: '', pathname: '/' }) {
   return { $, ctx, auth };
 }
 
-test('S-44: el registro pendiente pide abrir el correo y no entra', async () => {
+/** Servidor de mentira: `health` y lo que responda `api` a cada ruta. */
+function server(health, api = {}) {
+  const calls = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    const path = String(url);
+    const body = opts.body ? JSON.parse(opts.body) : undefined;
+    calls.push([path, body]);
+    if (path === '/api/health') return { ok: true, status: 200, json: async () => ({ version: '2.16.0', build: 'x', ...health }) };
+    const [status, data] = await (api[path] && api[path](body)) || [401, {}];
+    return { ok: status < 400, status, json: async () => data };
+  };
+  return { calls, to: path => calls.filter(c => c[0] === path).map(c => c[1]) };
+}
+const PUBLIC = { verify_email: true, terms: 1 };
+const submit = async ($, form) => { $(form).handlers.submit({ preventDefault() {} }); await settle(); };
+/** Lo que se puede rellenar: un campo oculto pero obligatorio impediría enviar. */
+const asked = $ => ['regName', 'regPassword', 'regTerms'].filter(id => {
+  assert.equal($(id).disabled, $(id + 'Row').hidden, `${id}: oculto y activo, o al revés`);
+  return !$(id + 'Row').hidden;
+});
+
+test('S-44, S-51: el registro con confirmación solo pide el correo y no entra', async () => {
   const { $, ctx, auth } = setup();
   const before = ctx.currentUser;
   auth.bind();
-  const calls = [];
-  globalThis.fetch = async (url, opts) => {
-    calls.push([url, JSON.parse(opts.body)]);
-    return { ok: true, status: 202, json: async () => ({ pending: true }) };
-  };
-  $('regEmail').value = 'ana@t.local';
-  $('regPassword').value = 'secreta123';
-  $('formRegister').handlers.submit({ preventDefault() {} });
-  await settle();
-  assert.equal(calls.length, 1);
-  assert.match(calls[0][0], /\/api\/register$/);
-  assert.match($('authBackendNote').textContent, /Te hemos enviado un correo a ana@t\.local/);
+  const net = server(PUBLIC, { '/api/register': () => [202, { pending: true }] });
+  await auth.boot();
+  assert.deepEqual(asked($), [], 'pide datos que pondría quien no tiene el buzón');
+  assert.equal($('btnRegister').textContent, 'Enviar enlace');
+  assert.match($('regHint').textContent, /enlace/);
+  assert.equal($('regHint').hidden, false);
+  $('regEmail').value = ' ana@t.local ';
+  $('regPassword').value = 'autorrellenada'; // un gestor de contraseñas puede rellenar lo oculto
+  await submit($, 'formRegister');
+  assert.deepEqual(net.to('/api/register'), [{ email: 'ana@t.local', lang: 'es' }]);
+  assert.match($('authBackendNote').textContent, /Te hemos enviado un correo a ana@t\.local\. .*mira en spam/);
   assert.equal(ctx.currentUser, before, 'abrió sesión sin confirmar');
   assert.equal($('regError').textContent, '');
 });
@@ -57,25 +78,113 @@ test('S-44: una cuenta sin confirmar ve el motivo al entrar', async () => {
   assert.match($('loginError').textContent, /Confirma tu correo/);
 });
 
-test('S-44: el enlace #verify= confirma la cuenta al arrancar y sale de la URL', async () => {
+/** Abre la app con el enlace del correo. */
+async function openLink(api) {
   let cleaned = 0;
   globalThis.history = { replaceState() { cleaned++; } };
-  const { $, auth } = setup({ search: '', hash: '#verify=tok123', pathname: '/' });
-  const calls = [];
-  globalThis.fetch = async (url, opts = {}) => {
-    calls.push([String(url), opts.body]);
-    if (/health/.test(url)) return { ok: true, status: 200, json: async () => ({ version: '2.14.0', build: 'x', verify_email: true }) };
-    if (/verify/.test(url)) return { ok: false, status: 400, json: async () => ({ error: 'Enlace inválido o caducado.' }) };
-    return { ok: false, status: 401, json: async () => ({}) };
-  };
-  await auth.boot();
-  const verify = calls.find(c => /\/api\/verify$/.test(c[0]));
-  assert.ok(verify, 'no llamó a /api/verify');
-  assert.deepEqual(JSON.parse(verify[1]), { token: 'tok123' });
+  const all = setup({ search: '', hash: '#verify=tok123', pathname: '/' });
+  let focused = '';
+  for (const id of ['regName', 'regEmail', 'loginEmail']) all.$(id).focus = () => { focused = id; };
+  all.auth.bind();
+  const net = server(PUBLIC, api);
+  await all.auth.boot();
   assert.ok(cleaned >= 1, 'el token se quedó en la URL');
-  assert.match($('authBackendNote').textContent, /Enlace inválido o caducado/);
-  assert.equal($('btnRegister').textContent, 'Crear cuenta', 'promete entrar sin confirmar');
   globalThis.history = { replaceState() {} };
+  return { ...all, net, focused: () => focused };
+}
+
+test('S-51: el enlace pide nombre, contraseña y condiciones, con el correo fijo', async () => {
+  const { $, ctx, net, focused } = await openLink({
+    '/api/verify': body => ('password' in body
+      ? [200, { token: 'x', user: { id: 9, name: 'Ana', email: 'ana@t.local' } }]
+      : [200, { pending: true, email: 'ana@t.local' }]),
+    '/api/data': () => new Promise(() => {}), // la carga del libro no se prueba aquí
+  });
+  assert.deepEqual(net.to('/api/verify'), [{ token: 'tok123' }], 'abrir el enlace no crea nada');
+  assert.equal($('formRegister').hidden, false);
+  assert.equal($('knownBox').hidden, true, 'la demo y otras cuentas distraen');
+  assert.deepEqual(asked($), ['regName', 'regPassword', 'regTerms']);
+  assert.deepEqual([$('regEmail').value, $('regEmail').readOnly], ['ana@t.local', true]);
+  assert.equal($('btnRegister').textContent, 'Crear cuenta y entrar');
+  assert.equal(focused(), 'regName');
+
+  $('regName').value = 'Ana';
+  $('regPassword').value = 'secreta123';
+  await submit($, 'formRegister');
+  assert.equal(net.to('/api/verify').length, 1, 'se creó sin aceptar las condiciones');
+  assert.match($('regError').textContent, /acepta las condiciones/);
+
+  let started = null;
+  ctx.views = {
+    journal: { clearFilters() { started = ctx.currentUser; }, jumpToMonth() {} },
+    reports: { reset() {} }, ledger: { reset() {} },
+  };
+  $('regTerms').checked = true;
+  await submit($, 'formRegister');
+  assert.deepEqual(net.to('/api/verify')[1],
+    { token: 'tok123', lang: 'es', name: 'Ana', password: 'secreta123', terms: 1 });
+  assert.equal(started?.email, 'ana@t.local', 'no entró al terminar');
+  // Al salir, en esta misma página, el registro empieza de nuevo y vacío.
+  assert.deepEqual(asked($), []);
+  assert.deepEqual([$('regEmail').readOnly, $('regPassword').value], [false, '']);
+});
+
+test('S-44: un enlace que no vale lo dice y deja pedir otro', async () => {
+  const { $, focused } = await openLink({
+    '/api/verify': () => [400, { error: 'Enlace inválido o caducado.', code: 'link' }],
+  });
+  assert.match($('authBackendNote').textContent, /Enlace inválido o caducado/);
+  assert.equal($('formRegister').hidden, false);
+  assert.deepEqual(asked($), []);
+  assert.equal(focused(), 'regEmail');
+});
+
+test('S-51: si el enlace caduca al rellenar los datos, se pide otro para el mismo correo', async () => {
+  const { $ } = await openLink({
+    '/api/verify': body => ('password' in body
+      ? [400, { error: 'Enlace inválido o caducado.', code: 'link' }]
+      : [200, { pending: true, email: 'ana@t.local' }]),
+  });
+  $('regPassword').value = 'secreta123';
+  $('regTerms').checked = true;
+  await submit($, 'formRegister');
+  assert.match($('regError').textContent, /Enlace inválido o caducado/);
+  assert.deepEqual(asked($), []);
+  assert.deepEqual([$('regEmail').value, $('regEmail').readOnly], ['ana@t.local', false]);
+  assert.equal($('btnRegister').textContent, 'Enviar enlace');
+});
+
+test('S-51: cambiar de idioma recarga la página sin perder el enlace abierto', async () => {
+  const reloadedWith = async (ctx, auth) => {
+    let url = '/';
+    let seen = null;
+    globalThis.history = { replaceState(state, title, to) { url = to; } };
+    globalThis.location.reload = () => { seen = url; };
+    Object.assign(ctx, { auth, currentUser: null, sync: { hasUnsaved: () => false } });
+    await createLanguage(ctx, { applyLanguage() {} }).change('en');
+    globalThis.history = { replaceState() {} };
+    return seen;
+  };
+  const open = await openLink({ '/api/verify': () => [200, { pending: true, email: 'ana@t.local' }] });
+  assert.equal(await reloadedWith(open.ctx, open.auth), '#verify=tok123');
+  const plain = setup();
+  assert.equal(await reloadedWith(plain.ctx, plain.auth), '/', 'sin enlace, la URL no se toca');
+});
+
+test('S-51: sin confirmación (escritorio y servidores propios) el registro no cambia', async () => {
+  const { $, auth } = setup();
+  auth.bind();
+  const net = server({}, { '/api/register': () => [400, { error: 'La contraseña debe tener entre 8 y 256 caracteres.' }] });
+  await auth.boot();
+  assert.deepEqual(asked($), ['regName', 'regPassword']);
+  assert.deepEqual([$('regHint').hidden, $('regHint').textContent], [true, ''], 'describe el correo aunque no se vea');
+  assert.equal($('btnRegister').textContent, 'Crear cuenta y entrar');
+  $('regName').value = 'Ana';
+  $('regEmail').value = 'ana@t.local';
+  $('regPassword').value = 'corta';
+  await submit($, 'formRegister');
+  assert.deepEqual(net.to('/api/register'), [{ email: 'ana@t.local', name: 'Ana', password: 'corta' }]);
+  assert.deepEqual([$('regPassword').value, asked($).length], ['corta', 2], 'un error no borra lo escrito');
 });
 
 test('S-48: la demo se reconoce por su marca y no se recuerda en el navegador', () => {
@@ -100,52 +209,22 @@ test('S-48: la demo se reconoce por su marca y no se recuerda en el navegador', 
 });
 
 // Condiciones de uso y privacidad (S-49): solo en el servicio público.
-function healthWith(terms) {
-  const calls = [];
-  globalThis.fetch = async (url, opts = {}) => {
-    calls.push([String(url), opts.body]);
-    if (/health/.test(url)) return { ok: true, status: 200, json: async () => ({ version: '2.14.0', build: 'x', verify_email: !!terms, terms }) };
-    if (/register/.test(url)) return { ok: true, status: 202, json: async () => ({ pending: true }) };
-    return { ok: false, status: 401, json: async () => ({}) };
-  };
-  return calls;
-}
-
-test('S-49: el registro exige aceptar las condiciones cuando el servidor las pide', async () => {
+test('S-49: un servidor con condiciones y sin confirmación las pide al registrarse', async () => {
   const { $, auth } = setup();
   auth.bind();
-  const calls = healthWith(1);
+  const net = server({ terms: 1 });
   await auth.boot();
-  assert.equal($('regTermsRow').hidden, false);
+  assert.deepEqual(asked($), ['regName', 'regPassword', 'regTerms']);
   assert.equal($('regTerms').required, true);
   $('regEmail').value = 'ana@t.local';
   $('regPassword').value = 'secreta123';
   $('regTerms').checked = false;
-  $('formRegister').handlers.submit({ preventDefault() {} });
-  await settle();
-  assert.equal(calls.filter(c => /register/.test(c[0])).length, 0, 'se registró sin aceptar');
+  await submit($, 'formRegister');
+  assert.equal(net.to('/api/register').length, 0, 'se registró sin aceptar');
   assert.match($('regError').textContent, /acepta las condiciones/);
   $('regTerms').checked = true;
-  $('formRegister').handlers.submit({ preventDefault() {} });
-  await settle();
-  const reg = calls.find(c => /register/.test(c[0]));
-  assert.equal(JSON.parse(reg[1]).terms, 1);
-});
-
-test('S-49: sin condiciones en el servidor (escritorio) no se piden ni se envían', async () => {
-  const { $, auth } = setup();
-  auth.bind();
-  const calls = healthWith(0);
-  await auth.boot();
-  assert.equal($('regTermsRow').hidden, true);
-  assert.equal($('regTerms').required, false);
-  $('regEmail').value = 'ana@t.local';
-  $('regPassword').value = 'secreta123';
-  $('formRegister').handlers.submit({ preventDefault() {} });
-  await settle();
-  const reg = calls.find(c => /register/.test(c[0]));
-  assert.ok(reg, 'no se registró');
-  assert.equal('terms' in JSON.parse(reg[1]), false);
+  await submit($, 'formRegister');
+  assert.equal(net.to('/api/register')[0].terms, 1);
 });
 
 test('S-49: condiciones pendientes se aceptan antes de entrar', async () => {

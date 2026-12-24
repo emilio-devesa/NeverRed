@@ -145,12 +145,17 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   La demo compartida `demo@neverred.local` de versiones anteriores se borra al
   arrancar.
 - **Confirmar el correo** (`NEVERRED_VERIFY_EMAIL=1`, desactivado por defecto):
-  para un servidor público. El registro responde siempre «te hemos enviado un
-  correo», exista o no la cuenta, y no abre sesión hasta usar el enlace (48 h).
-  Si el correo ya tenía cuenta, el mensaje lo avisa. Las cuentas sin confirmar
-  se borran a las 48 h, y se admiten 5 cuentas nuevas por IP y día (detrás de
-  Caddy hace falta `NEVERRED_TRUST_PROXY=1`, o el tope será para todos los
-  visitantes juntos; el servidor lo avisa al arrancar). Exige SMTP y
+  para un servidor público. Registrarse son dos pasos: primero solo se pide el
+  correo, y la respuesta es siempre «te hemos enviado un correo», exista o no la
+  cuenta; el enlace (48 h) abre el formulario con el nombre, la contraseña y las
+  condiciones, y al enviarlo se crea la cuenta y se entra. Nadie puede dejar así
+  una contraseña puesta en el correo de otra persona. Si el correo ya tenía
+  cuenta, el mensaje lo avisa. Las cuentas sin confirmar se borran a las 48 h, y
+  se admiten 5 cuentas nuevas por IP y día: súbelo con
+  `NEVERRED_REGISTER_PER_IP_DAY` (`0` = sin tope) si muchos usuarios salen por
+  la misma IP, como en una oficina o una red móvil. Detrás de Caddy hace falta
+  `NEVERRED_TRUST_PROXY=1`, o el tope será para todos los visitantes juntos; el
+  servidor lo avisa al arrancar. Exige SMTP y
   `NEVERRED_APP_URL`: sin ellos, el servidor no arranca. Las cuentas que ya
   existían quedan confirmadas.
 - **Condiciones y privacidad** (con `NEVERRED_VERIFY_EMAIL=1`): `condiciones.html`
@@ -178,8 +183,10 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
 - **Autoapagado** (modo `.app`): `NEVERRED_QUIT_WHEN_IDLE=1` apaga el
   servidor al cerrar la última pestaña (`NEVERRED_IDLE_TIMEOUT`, 20 s).
 - **Auditoría**: `audit_log` registra accesos, cambios de clave, resets y borrados.
-- **Rate-limit**: máx. 10 intentos de login/registro por IP cada 10 min (`NEVERRED_RATE_MAX/WINDOW`)
-  y 50 por cuenta, vengan de donde vengan. Acertar no borra los fallos anteriores.
+- **Rate-limit**: máx. 10 intentos por IP cada 10 min (`NEVERRED_RATE_MAX/WINDOW`)
+  y 50 por cuenta, vengan de donde vengan. Entrar, registrarse, confirmar el
+  correo, recuperar la contraseña y abrir la demo llevan cada uno su cuenta:
+  agotar una no bloquea las demás. Acertar no borra los fallos anteriores.
   Cambiar la contraseña y eliminar la cuenta admiten 10 fallos por usuario.
   Tras un proxy (Caddy, Docker) todos los clientes se ven como una sola IP:
   activa `NEVERRED_TRUST_PROXY=1` **solo** si el proxy es de tu confianza
@@ -423,13 +430,13 @@ docs/                     — capturas y notas de operación redactadas (la web 
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/api/register` | `{name, email, password}` (y `lang` opcional desde la 2.15.0) → `201 {token, user}` (409 si el correo existe). Con `NEVERRED_VERIFY_EMAIL=1`, siempre `202 {pending: true}` y sin sesión: el enlace llega por correo; además exige `terms` con la versión de `/api/health` (400 con `code: "terms"` si falta) |
+| POST | `/api/register` | `{name, email, password}` (y `lang` opcional desde la 2.15.0) → `201 {token, user}` (409 si el correo existe). Con `NEVERRED_VERIFY_EMAIL=1` solo cuentan `{email, lang}` y la respuesta es siempre `202 {pending: true}`, sin sesión: el enlace llega por correo |
 | POST | `/api/terms` | `{version}` acepta las condiciones vigentes; se piden cuando `user.terms_required` trae su versión (409 si ya no es la vigente) |
-| POST | `/api/verify` | `{token}` del enlace de confirmación → `200 {token, user}` y abre sesión |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 si falla; 403 con `code: "unverified"` si falta confirmar el correo, y se reenvía el enlace) |
+| POST | `/api/verify` | `{token}` del enlace de confirmación → `200 {pending: true, email}`, sin cambiar nada. Con `{token, name, password, terms}` (y `lang` opcional) crea la cuenta con esos datos → `200 {token, user}` y abre sesión. `terms` es la versión de `/api/health`. 400 con `code: "link"` si el enlace no vale y con `code: "terms"` si faltan las condiciones |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 si falla; 403 con `code: "unverified"` en una cuenta sin confirmar anterior a la 2.16.0, y se reenvía el enlace) |
 | POST | `/api/logout` | Invalida el token (cabecera `Authorization: Bearer …`) |
 | POST | `/api/password` | `{current, new}` cambia la contraseña y cierra otras sesiones |
-| POST | `/api/reset-request` | `{email}` envía enlace de recuperación (1 h, sin filtrar usuarios) |
+| POST | `/api/reset-request` | `{email}` envía enlace de recuperación (1 h, sin filtrar usuarios); a una cuenta sin confirmar, el enlace para crearla |
 | POST | `/api/reset-confirm` | `{token, new}` completa la recuperación |
 | POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión; se borra a las 4 h. `503` si hay demasiadas a la vez |
 | DELETE | `/api/account` | Elimina el usuario y todos sus datos |
@@ -523,6 +530,7 @@ docker compose up -d --build
 | `NEVERRED_SECRET_KEY_FILE` | `secret.key` junto a la BD | Fichero de esa clave (se crea con `0600` si no existe; su carpeta debe existir). Úsalo para guardarla fuera del repositorio o del volumen de las copias |
 | `NEVERRED_BACKUP_DIR` | — | Carpeta donde el servidor hace una copia de la BD al día y conserva las 14 últimas. Mejor fuera del volumen o el disco de la BD |
 | `NEVERRED_RATE_WINDOW` | `600` | Segundos de la ventana de `NEVERRED_RATE_MAX` |
+| `NEVERRED_REGISTER_PER_IP_DAY` | `5` | Cuentas nuevas por IP y día con `NEVERRED_VERIFY_EMAIL=1` (`0` = sin tope) |
 | `NEVERRED_RATE_MAX_KEYS` | `10000` | Direcciones que se recuerdan a la vez |
 | `NEVERRED_PING_MAX` | `240` | Latidos por minuto y dirección |
 | `NEVERRED_AUDIT_MAX` | `5000` | Filas del registro de actividad |

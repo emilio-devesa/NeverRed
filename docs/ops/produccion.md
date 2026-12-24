@@ -40,6 +40,7 @@ NEVERRED_INACTIVE_DAYS=730       # 24 meses, como dice privacidad.html
 NEVERRED_SECRET_KEY_FILE=/claves/secret.key   # fuera del volumen de datos
 NEVERRED_BACKUP_DIR=/copias      # copia diaria local (14); además, la externa
 NEVERRED_USER_MAX_BYTES=5242880  # 5 MB por libro (por defecto con VERIFY_EMAIL)
+NEVERRED_REGISTER_PER_IP_DAY=5   # cuentas nuevas por IP y día (0 = sin tope)
 ```
 
 `/claves` y `/copias` son volúmenes aparte de `/data`, que hay que añadir al
@@ -50,6 +51,8 @@ NEVERRED_USER_MAX_BYTES=5242880  # 5 MB por libro (por defecto con VERIFY_EMAIL)
   inventarse su IP y saltarse los límites; y los puertos que abre Docker no pasan
   por `ufw`. Compruébalo desde otro equipo: `curl http://<dominio>:8000` no debe
   responder.
+- `NEVERRED_REGISTER_PER_IP_DAY`: súbelo si muchos usuarios salen por la misma IP
+  (una oficina, una universidad, una red móvil). Una red IPv6 /64 cuenta como una.
 - Sin `NEVERRED_SMTP_HOST` o `NEVERRED_APP_URL`, el servidor **no arranca** con
   `NEVERRED_VERIFY_EMAIL=1` ni con `NEVERRED_INACTIVE_DAYS`.
 - `secret.key` cifra las claves de Alpha Vantage. Guárdala aparte de las
@@ -67,7 +70,7 @@ NEVERRED_USER_MAX_BYTES=5242880  # 5 MB por libro (por defecto con VERIFY_EMAIL)
   `quarantine`).
 - Prueba antes de abrir: registrarse con direcciones de dos o tres
   proveedores grandes y comprobar que el enlace llega a la bandeja de entrada,
-  no a spam, y que abre la cuenta.
+  no a spam, y que abre el formulario para crear la cuenta.
 - Un fallo de envío sale en el registro como `No se pudo enviar el correo`,
   seguido del error del servidor SMTP (que puede incluir la dirección
   rechazada): trata los registros como datos personales.

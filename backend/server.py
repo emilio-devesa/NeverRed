@@ -380,6 +380,15 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
     def _rate_refund(self, key):
         rate_refund(key)
 
+    def _ip_limited(self, action, limit=None, window=None):
+        """Anota un intento de `action` desde esta IP y dice si supera su tope.
+        Cada acción lleva su cuenta: en una oficina o tras un CGNAT, agotar una
+        no bloquea las demás a toda la red (S-63)."""
+        return rate_limited("%s:%s" % (action, self.client_ip()), limit, window)
+
+    def _ip_refund(self, action):
+        rate_refund("%s:%s" % (action, self.client_ip()))
+
     def _is_https(self):
         """¿Llega el navegador por HTTPS? Por TLS propio o, si se confía en el
         proxy, por lo que este declare: lo último no se puede saber al

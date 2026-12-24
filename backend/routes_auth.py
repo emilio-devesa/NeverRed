@@ -46,42 +46,86 @@ def _is_terms_version(value):
     return type(value) is int and value == config.TERMS_VERSION
 
 
+def request_account(email, lang):
+    """Primer paso del registro con confirmación (S-44, S-45, S-51): crea la
+    cuenta sin confirmar, si no existe, y manda el enlace. Va en otro hilo: el
+    tiempo de respuesta diría si el correo ya tenía cuenta."""
+    now = int(time.time())
+    con = db()
+    try:
+        # Sin nombre ni contraseña: los pone quien abra el enlace (_api_verify).
+        cur = con.execute(
+            "INSERT OR IGNORE INTO users (name, email, password_hash, created_at, email_verified,"
+            " lang) VALUES ('', ?, '', ?, 0, ?)", (email, now, lang))
+        new_id = cur.lastrowid if cur.rowcount else None
+        if new_id:
+            con.execute("INSERT INTO user_data (user_id, data, updated_at, etag)"
+                        " VALUES (?, '{}', ?, ?)", (new_id, now, etag_of({})))
+        else:
+            # Otro enlace para una cuenta sin confirmar: su plazo empieza de nuevo.
+            con.execute("UPDATE users SET created_at = ?, lang = ? WHERE email = ?"
+                        " AND email_verified = 0", (now, lang, email))
+        con.commit()
+        if new_id:
+            audit("register", new_id, email)
+        user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        if user is not None:
+            send_verification(con, user, now)
+    except Exception as e:  # nadie espera el resultado: que al menos conste
+        print("[neverred] No se pudo preparar un registro: %s" % e)
+    finally:
+        con.close()
+
+
+def send_verification(con, user, now):
+    """Manda el enlace de confirmación, o el aviso de «ya tienes cuenta» si
+    está confirmada. Como la recuperación, con tope por cuenta (S-38)."""
+    if ratelimit.rate_limited(ratelimit.account_key("verify:" + user["email"]),
+                              ratelimit.RESET_ACCOUNT_MAX):
+        return
+    if user["email_verified"]:
+        threading.Thread(target=mail.deliver, daemon=True, args=(
+            mail._send_existing_email, user["email"], mail.APP_URL + "/",
+            *mail.lang_args(_row_lang(user)))).start()
+        return
+    token = secrets.token_urlsafe(32)
+    con.execute("DELETE FROM email_verifications WHERE user_id = ?", (user["id"],))
+    con.execute("INSERT INTO email_verifications (token_hash, user_id, created_at, expires_at)"
+                " VALUES (?,?,?,?)", (hashlib.sha256(token.encode()).hexdigest(),
+                                      user["id"], now, now + config.VERIFY_TTL))
+    con.commit()
+    # Tras `#`: el token no llega al servidor ni a los registros del proxy (S-26).
+    threading.Thread(target=mail.deliver, daemon=True, args=(
+        mail._send_verify_email, user["email"], "%s/#verify=%s" % (mail.APP_URL, token),
+        config.VERIFY_TTL, *mail.lang_args(_row_lang(user)))).start()
+
+
 class AuthRoutes:
     def _api_register(self):
         if not config.REGISTRATION_ENABLED:
             return self._send_json(403, {"error": "El registro está cerrado en este servidor."})
-        if ratelimit.rate_limited(self.client_ip()):
+        if self._ip_limited("registro"):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         body = self._read_json()
         if not body:
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        name = str(body.get("name") or "").strip()[:40] or "contable"
         email = str(body.get("email") or "").strip().lower()
-        password = str(body.get("password") or "")
         if not EMAIL_RE.match(email) or is_demo_email(email):
             return self._send_json(400, {"error": "Correo electrónico no válido."})
-        if not password_ok(password):
-            return self._send_json(
-                400, {"error": "La contraseña debe tener entre 8 y 256 caracteres."}
-            )
-        accepted = _is_terms_version(body.get("terms"))
-        if config.TERMS_REQUIRED and not accepted:
-            return self._send_json(400, {
-                "error": "Para crear la cuenta, acepta las condiciones de uso y la "
-                         "política de privacidad.", "code": "terms"})
-        terms = (config.TERMS_VERSION, int(time.time())) if accepted else (0, 0)
-        lang = _lang(body.get("lang"))
         if config.VERIFY_EMAIL:
-            return self._register_pending(name, email, password, terms, lang)
+            return self._register_pending(email, _lang(body.get("lang")))
+        fields = self._account_fields(body)
+        if fields is None:
+            return None
         con = db()
         if con.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
             con.close()
             return self._send_json(409, {"error": "Ese correo ya está registrado. Inicia sesión."})
         try:
             cur = con.execute(
-                "INSERT INTO users (name, email, password_hash, created_at,"
-                " terms_version, terms_at, lang) VALUES (?,?,?,?,?,?,?)",
-                (name, email, hash_password(password), int(time.time())) + terms + (lang,),
+                "INSERT INTO users (name, password_hash, terms_version, terms_at, lang,"
+                " email, created_at) VALUES (?,?,?,?,?,?,?)",
+                fields + (email, int(time.time())),
             )
             user_id = cur.lastrowid
             con.execute(
@@ -104,89 +148,81 @@ class AuthRoutes:
         self._set_session_cookie(token, config.SESSION_DAYS if remember else 0)
         self._send_json(201, {"token": token, "user": public_user(user)})
 
-    def _register_pending(self, name, email, password, terms, lang=""):
-        """Registro con confirmación del correo (S-44, S-45). La respuesta es
-        la misma exista o no la cuenta: lo distinto va por correo. No abre
-        sesión: sin confirmar no se guarda nada."""
-        if ratelimit.rate_limited("registro:" + self.client_ip(),
-                                  config.REGISTER_PER_IP_DAY, 86400):
+    def _account_fields(self, body):
+        """(nombre, contraseña cifrada, condiciones, fecha, idioma) de una cuenta
+        nueva. Si algo no vale, responde el error y devuelve None."""
+        name = str(body.get("name") or "").strip()[:40] or "contable"
+        password = str(body.get("password") or "")
+        if not password_ok(password):
+            self._send_json(
+                400, {"error": "La contraseña debe tener entre 8 y 256 caracteres."}
+            )
+            return None
+        accepted = _is_terms_version(body.get("terms"))
+        if config.TERMS_REQUIRED and not accepted:
+            self._send_json(400, {
+                "error": "Para crear la cuenta, acepta las condiciones de uso y la "
+                         "política de privacidad.", "code": "terms"})
+            return None
+        terms = (config.TERMS_VERSION, int(time.time())) if accepted else (0, 0)
+        return (name, hash_password(password)) + terms + (_lang(body.get("lang")),)
+
+    def _register_pending(self, email, lang):
+        """Registro con confirmación del correo (S-44). La respuesta es la misma
+        exista o no la cuenta: lo distinto va por correo (S-45). Solo cuenta el
+        correo: si se guardara aquí una contraseña, cualquiera podría dejar la
+        suya en la cuenta de otro y esperar a que la confirme (S-51)."""
+        if config.REGISTER_PER_IP_DAY and self._ip_limited(
+                "registro-dia", config.REGISTER_PER_IP_DAY, 86400):
             return self._send_json(429, {"error": "Demasiadas cuentas nuevas desde esta red. "
                                                   "Vuelve a intentarlo mañana."})
-        # El hash se calcula siempre: si solo se hiciera con correos nuevos,
-        # el tiempo de respuesta diría cuáles ya existen.
-        password_hash = hash_password(password)
-        now = int(time.time())
-        con = db()
-        try:
-            user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-            if user is None:
-                try:
-                    cur = con.execute(
-                        "INSERT INTO users (name, email, password_hash, created_at, email_verified,"
-                        " terms_version, terms_at, lang) VALUES (?,?,?,?,0,?,?,?)",
-                        (name, email, password_hash, now) + terms + (lang,))
-                    con.execute("INSERT INTO user_data (user_id, data, updated_at, etag)"
-                                " VALUES (?, '{}', ?, ?)", (cur.lastrowid, now, etag_of({})))
-                    con.commit()
-                    user = con.execute("SELECT * FROM users WHERE id = ?",
-                                       (cur.lastrowid,)).fetchone()
-                    audit("register", user["id"], email)
-                except sqlite3.IntegrityError:
-                    con.rollback()  # carrera: la otra petición ya la creó
-                    user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-            if user is not None:
-                self._send_verification(con, user, now)
-        finally:
-            con.close()
+        threading.Thread(target=request_account, daemon=True, args=(email, lang)).start()
         self._send_json(202, {"pending": True})
 
-    def _send_verification(self, con, user, now):
-        """Manda el enlace de confirmación, o el aviso de «ya tienes cuenta» si
-        está confirmada. Como la recuperación, con tope por cuenta (S-38)."""
-        if ratelimit.rate_limited(ratelimit.account_key("verify:" + user["email"]),
-                                  ratelimit.RESET_ACCOUNT_MAX):
-            return
-        if user["email_verified"]:
-            threading.Thread(target=mail.deliver, daemon=True, args=(
-                mail._send_existing_email, user["email"], mail.APP_URL + "/",
-                *mail.lang_args(_row_lang(user)))).start()
-            return
-        token = secrets.token_urlsafe(32)
-        con.execute("DELETE FROM email_verifications WHERE user_id = ?", (user["id"],))
-        con.execute("INSERT INTO email_verifications (token_hash, user_id, created_at, expires_at)"
-                    " VALUES (?,?,?,?)", (hashlib.sha256(token.encode()).hexdigest(),
-                                          user["id"], now, now + config.VERIFY_TTL))
-        con.commit()
-        # Tras `#`: el token no llega al servidor ni a los registros del proxy (S-26).
-        threading.Thread(target=mail.deliver, daemon=True, args=(
-            mail._send_verify_email, user["email"], "%s/#verify=%s" % (mail.APP_URL, token),
-            config.VERIFY_TTL, *mail.lang_args(_row_lang(user)))).start()
-
     def _api_verify(self):
-        """Confirma el correo con el enlace y abre la sesión."""
-        if ratelimit.rate_limited(self.client_ip()):
+        """Enlace de confirmación (S-44, S-51). Con `token` a secas dice de qué
+        correo es y no cambia nada. Con `password` (y `name`, `terms` y `lang`)
+        crea la cuenta con esos datos y abre la sesión: los pone quien recibió
+        el enlace, que es quien tiene el buzón."""
+        if self._ip_limited("confirmar"):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         body = self._read_json() or {}
         th = hashlib.sha256(str(body.get("token") or "").encode()).hexdigest()
+        invalid = {"error": "Enlace inválido o caducado. Regístrate de nuevo para recibir otro.",
+                   "code": "link"}
         con = db()
-        row = con.execute("SELECT user_id FROM email_verifications WHERE token_hash = ?"
-                          " AND expires_at > ?", (th, int(time.time()))).fetchone()
-        if row is None:
-            con.close()
-            return self._send_json(400, {"error": "Enlace inválido o caducado. Regístrate de "
-                                                  "nuevo para recibir otro."})
-        con.execute("UPDATE users SET email_verified = 1 WHERE id = ?", (row["user_id"],))
-        con.execute("DELETE FROM email_verifications WHERE user_id = ?", (row["user_id"],))
-        con.commit()
-        user = con.execute("SELECT * FROM users WHERE id = ?", (row["user_id"],)).fetchone()
+        user = con.execute(
+            "SELECT u.id, u.email, u.lang FROM email_verifications v JOIN users u"
+            " ON u.id = v.user_id WHERE v.token_hash = ? AND v.expires_at > ?"
+            " AND u.email_verified = 0", (th, int(time.time()))).fetchone()
         con.close()
-        audit("email_verified", user["id"])
-        token = self._new_session(user["id"], config.SESSION_DAYS)
+        if user is None:
+            return self._send_json(400, invalid)
+        self._ip_refund("confirmar")  # el tope es para quien prueba enlaces
+        if "password" not in body:
+            return self._send_json(200, {"pending": True, "email": user["email"]})
+        fields = self._account_fields(body)
+        if fields is None:
+            return None
+        con = db()
+        # El enlace vale una vez: de dos peticiones a la vez, gana la primera.
+        used = con.execute("DELETE FROM email_verifications WHERE token_hash = ?", (th,)).rowcount
+        if used:
+            con.execute("UPDATE users SET name = ?, password_hash = ?, terms_version = ?,"
+                        " terms_at = ?, lang = ?, email_verified = 1 WHERE id = ?",
+                        fields[:-1] + (fields[-1] or user["lang"], user["id"]))
+        con.commit()
+        row = con.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        con.close()
+        if not used or row is None:
+            return self._send_json(400, invalid)
+        audit("email_verified", row["id"])
+        token = self._new_session(row["id"], config.SESSION_DAYS)
         self._set_session_cookie(token, config.SESSION_DAYS)
-        self._send_json(200, {"token": token, "user": public_user(user)})
+        self._send_json(200, {"token": token, "user": public_user(row)})
 
     def _api_login(self):
-        if ratelimit.rate_limited(self.client_ip()):
+        if self._ip_limited("entrar"):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         body = self._read_json()
         if not body:
@@ -201,8 +237,10 @@ class AuthRoutes:
         con = db()
         user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
         con.close()
-        ok = verify_password(password, user["password_hash"]) if user is not None \
-            else verify_password(password, _DUMMY_HASH) and False
+        # Sin cuenta, o sin confirmar y por tanto sin contraseña (S-51), se
+        # comprueba el hash señuelo: el tiempo no dice cuál de los dos casos es.
+        stored = user["password_hash"] if user is not None else ""
+        ok = verify_password(password, stored or _DUMMY_HASH) and bool(stored)
         if not ok:
             audit("login_fail", None, email)
             return self._send_json(401, {"error": "Correo o contraseña incorrectos."})
@@ -218,18 +256,18 @@ class AuthRoutes:
             con.commit()
             con.close()
         if not user["email_verified"]:
-            # Contraseña correcta pero correo sin confirmar: se reenvía el
-            # enlace (con tope) y no se abre sesión (S-44).
+            # Cuenta anterior a la 2.16.0, con contraseña pero sin confirmar: se
+            # reenvía el enlace (con tope) y no se abre sesión (S-44).
             con = db()
             try:
-                self._send_verification(con, user, int(time.time()))
+                send_verification(con, user, int(time.time()))
             finally:
                 con.close()
             return self._send_json(403, {
                 "error": "Confirma tu correo para entrar: te hemos enviado el enlace otra vez.",
                 "code": "unverified"})
         audit("login", user["id"])
-        ratelimit.rate_refund(self.client_ip())
+        self._ip_refund("entrar")
         ratelimit.rate_refund(ratelimit.account_key(email))
         remember = body.get("remember", True) is not False
         token = self._new_session(user["id"], config.SESSION_DAYS if remember else 1)
@@ -337,13 +375,18 @@ class AuthRoutes:
         self._send_json(200, {"user": public_user(row)})
 
     def _api_reset_request(self):
-        if ratelimit.rate_limited(self.client_ip()):
+        if self._ip_limited("recuperar"):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         body = self._read_json() or {}
         email = str(body.get("email") or "").strip().lower()
         # Respuesta idéntica exista o no el correo (no filtrar usuarios)
         con = db()
         user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        if user is not None and not user["email_verified"]:
+            # Aún no hay contraseña que cambiar: el enlace para elegirla (S-51).
+            send_verification(con, user, int(time.time()))
+            con.close()
+            return self._send_json(200, {"ok": True})
         # Por encima del tope de la cuenta no se envía nada, con la misma
         # respuesta: un 429 aquí diría que la cuenta existe.
         if user is not None and ratelimit.rate_limited(ratelimit.account_key("reset:" + email),
@@ -369,7 +412,7 @@ class AuthRoutes:
         self._send_json(200, {"ok": True})
 
     def _api_reset_confirm(self):
-        if ratelimit.rate_limited(self.client_ip()):
+        if self._ip_limited("restablecer"):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         body = self._read_json()
         if not body:
@@ -455,7 +498,7 @@ class AuthRoutes:
         Nadie más la ve ni puede entrar en ella (S-48)."""
         if not config.DEMO_ENABLED:
             return self._send_json(403, {"error": "La demo está desactivada en este servidor."})
-        if ratelimit.rate_limited(self.client_ip()):
+        if self._ip_limited("demo"):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         now = int(time.time())
         con = db()

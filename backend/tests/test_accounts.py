@@ -4,10 +4,12 @@ demo temporal por visitante (S-48).
 
 Servidor local y BD temporal; el correo nunca sale: los envíos se capturan.
 """
+import hashlib
 import http.client
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -25,6 +27,7 @@ import accounts  # noqa: E402
 import config  # noqa: E402
 import mail  # noqa: E402
 import ratelimit  # noqa: E402
+import routes_auth  # noqa: E402
 import schema  # noqa: E402
 import server  # noqa: E402
 
@@ -97,8 +100,17 @@ class Base(unittest.TestCase):
         return link.split("#verify=", 1)[1]
 
     def register(self, email, password="secreta123"):
+        """Con confirmación solo cuenta el correo (S-51): lo demás se ignora."""
         return self.call("POST", "/api/register",
                          {"name": "Ana", "email": email, "password": password})
+
+    def confirm(self, password="secreta123", token=None, **extra):
+        """Segundo paso: los datos que pone quien abre el enlace."""
+        return self.call("POST", "/api/verify", dict(
+            {"token": token or self.link_token(), "name": "Ana", "password": password}, **extra))
+
+    def login(self, email, password="secreta123"):
+        return self.call("POST", "/api/login", {"email": email, "password": password})
 
     def db(self):
         con = sqlite3.connect(_tmp.name)
@@ -114,23 +126,29 @@ class VerificacionTest(Base):
         self.assertEqual(len(self.wait_mail()), 1)
         self.assertEqual(self.mails[0][1], "nueva@t.local")
         self.assertTrue(self.mails[0][2].startswith(mail.APP_URL + "/#verify="))
-        st, _, data = self.call("POST", "/api/login",
-                                {"email": "nueva@t.local", "password": "secreta123"})
-        self.assertEqual((st, data.get("code")), (403, "unverified"))
+        st, _, data = self.login("nueva@t.local")
+        self.assertEqual(st, 401)
         self.assertNotIn("token", data)
 
     def test_el_enlace_confirma_una_vez(self):
         self.register("enlace@t.local")
         self.wait_mail()
         token = self.link_token()
-        st, headers, data = self.call("POST", "/api/verify", {"token": token})
-        self.assertEqual(st, 200)
+        # Abrirlo solo dice de qué correo es: ni confirma ni abre sesión.
+        for _ in range(2):
+            st, headers, data = self.call("POST", "/api/verify", {"token": token})
+            self.assertEqual((st, data), (200, {"pending": True, "email": "enlace@t.local"}))
+            self.assertNotIn("Set-Cookie", headers)
+        # Unos datos que no valen no lo gastan.
+        self.assertEqual(self.confirm("corta")[0], 400)
+        st, headers, data = self.confirm(name="  Ana María  ")
+        self.assertEqual((st, data["user"]["name"]), (200, "Ana María"))
         self.assertIn("HttpOnly", headers.get("Set-Cookie", ""))
         self.assertEqual(self.call("GET", "/api/data", token=data["token"])[0], 200)
         self.assertEqual(self.call("POST", "/api/verify", {"token": token})[0], 400)
-        st, _, _ = self.call("POST", "/api/login",
-                             {"email": "enlace@t.local", "password": "secreta123"})
-        self.assertEqual(st, 200)
+        self.assertEqual(self.confirm("otra-clave-9", token=token)[0], 400)
+        self.assertEqual(self.login("enlace@t.local")[0], 200)
+        self.assertEqual(self.login("enlace@t.local", "otra-clave-9")[0], 401)
 
     def test_enlace_caducado_o_inventado(self):
         self.register("caduca@t.local")
@@ -141,43 +159,164 @@ class VerificacionTest(Base):
         con.commit()
         con.close()
         self.assertEqual(self.call("POST", "/api/verify", {"token": token})[0], 400)
-        self.assertEqual(self.call("POST", "/api/verify", {"token": "x" * 43})[0], 400)
+        self.assertEqual(self.confirm(token=token)[0], 400)
+        self.assertEqual(self.confirm(token="x" * 43)[0], 400)
         self.assertEqual(self.call("POST", "/api/verify", {})[0], 400)
 
-    def test_entrar_sin_confirmar_reenvia_el_enlace(self):
+    def test_pedir_otro_enlace_anula_el_anterior_y_renueva_el_plazo(self):
         self.register("reenvio@t.local")
         self.wait_mail()
-        self.call("POST", "/api/login", {"email": "reenvio@t.local", "password": "secreta123"})
+        con = self.db()  # pedido hace casi 48 h: la cuenta estaba a punto de borrarse
+        con.execute("UPDATE users SET created_at = created_at - ? WHERE email = 'reenvio@t.local'",
+                    (config.VERIFY_TTL - 60,))
+        con.commit()
+        con.close()
+        self.register("reenvio@t.local")
         self.wait_mail(2)
         old, new = self.link_token(0), self.link_token(1)
         self.assertNotEqual(old, new)
-        # Solo vale el último enlace.
-        self.assertEqual(self.call("POST", "/api/verify", {"token": old})[0], 400)
-        self.assertEqual(self.call("POST", "/api/verify", {"token": new})[0], 200)
-        # Contraseña equivocada: ni reenvío ni pista de que la cuenta existe.
-        self.register("otra@t.local")
-        self.wait_mail(3)
-        st, _, data = self.call("POST", "/api/login",
-                                {"email": "otra@t.local", "password": "equivocada"})
-        self.assertEqual(st, 401)
-        time.sleep(0.2)
-        self.assertEqual(len(self.mails), 3)
+        accounts.sweep_now()
+        con = self.db()
+        accounts.sweep_accounts(con, int(time.time()) + 3600)  # una hora después sigue
+        con.commit()
+        con.close()
+        self.assertEqual(self.confirm(token=old)[0], 400)
+        self.assertEqual(self.confirm(token=new)[0], 200)
+
+    def test_olvidar_la_contrasena_sin_confirmar_manda_el_enlace(self):
+        """Aún no hay contraseña que cambiar: llega el enlace para elegirla."""
+        self.register("olvido@t.local")
+        self.wait_mail()
+        self.assertEqual(self.call("POST", "/api/reset-request", {"email": "olvido@t.local"})[2],
+                         {"ok": True})
+        self.wait_mail(2)
+        self.assertEqual([m[0] for m in self.mails], ["verify", "verify"])
+        self.assertEqual(self.confirm()[0], 200)
 
     def test_correos_por_cuenta_con_tope(self):
         for _ in range(6):
-            ratelimit.rate_reset("127.0.0.1")
             ratelimit.rate_reset("registro:127.0.0.1")
+            ratelimit.rate_reset("registro-dia:127.0.0.1")
             self.register("tope@t.local")
         time.sleep(0.3)
         self.assertEqual(len(self.mails), ratelimit.RESET_ACCOUNT_MAX)
 
 
+class SecuestroTest(Base):
+    """S-51: registrarse con el correo de otro no puede dejar una contraseña
+    esperando a que esa persona confirme la cuenta."""
+
+    def test_la_contrasena_la_pone_quien_abre_el_enlace(self):
+        """Los dos órdenes: que cada registro reemplace la contraseña pendiente
+        solo cambiaba quién tenía que llegar el último."""
+        for order in (("atacante", "victima"), ("victima", "atacante")):
+            with self.subTest(order=order):
+                ratelimit._rate.clear()
+                self.mails.clear()
+                email = "%s-antes@t.local" % order[0]
+                for i, who in enumerate(order):
+                    self.call("POST", "/api/register", {
+                        "name": who, "email": email, "password": who + "-clave",
+                        "terms": config.TERMS_VERSION})
+                    self.wait_mail(i + 1)
+                for who in order:  # nadie entra antes de confirmar
+                    self.assertEqual(self.login(email, who + "-clave")[0], 401)
+                st, _, data = self.confirm("la-que-elijo-yo", name="Víctima")
+                self.assertEqual((st, data["user"]["name"]), (200, "Víctima"))
+                for who in order:
+                    self.assertEqual(self.login(email, who + "-clave")[0], 401)
+                self.assertEqual(self.login(email, "la-que-elijo-yo")[0], 200)
+
+    def test_sin_confirmar_no_hay_contrasena_ni_se_nota(self):
+        self.register("pendiente@t.local")
+        self.wait_mail()
+        con = self.db()
+        row = con.execute("SELECT * FROM users WHERE email = 'pendiente@t.local'").fetchone()
+        con.close()
+        self.assertEqual((row["password_hash"], row["name"], row["terms_version"]), ("", "", 0))
+        # Se comprueba el mismo hash señuelo que si el correo no existiera: ni
+        # la respuesta ni el tiempo dicen que alguien ha pedido esa cuenta.
+        seen = []
+        real = routes_auth.verify_password
+        with mock.patch.object(routes_auth, "verify_password",
+                               lambda pw, stored: seen.append(stored) or real(pw, stored)):
+            a = self.login("pendiente@t.local", "neverred-usuario-inexistente")
+            b = self.login("nadie@t.local", "neverred-usuario-inexistente")
+            self.assertEqual(self.login("pendiente@t.local", "")[0], 401)
+        self.assertEqual((a[0], a[2]), (401, b[2]))
+        self.assertEqual(set(seen), {routes_auth._DUMMY_HASH})
+
+    def test_dos_confirmaciones_a_la_vez_dejan_una(self):
+        self.register("carrera@t.local")
+        self.wait_mail()
+        token, out, barrier = self.link_token(), {}, threading.Barrier(4)
+
+        def go(password):
+            barrier.wait()
+            out[password] = self.confirm(password, token=token)[0]
+        threads = [threading.Thread(target=go, args=("clave-numero-%d" % i,)) for i in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(sorted(out.values()), [200, 400, 400, 400])
+        for password, st in out.items():
+            self.assertEqual(self.login("carrera@t.local", password)[0], 200 if st == 200 else 401)
+
+    def test_cuenta_pendiente_de_la_2_15(self):
+        """Una cuenta sin confirmar creada antes de actualizar tiene la
+        contraseña de quien la registró: tampoco vale para confirmarla."""
+        now, token = int(time.time()), "enlace-enviado-por-la-2.15"
+        con = self.db()
+        uid = con.execute(
+            "INSERT INTO users (name, email, password_hash, created_at, email_verified)"
+            " VALUES ('Atacante', 'previa@t.local', ?, ?, 0)",
+            (routes_auth.hash_password("la-del-atacante"), now)).lastrowid
+        con.execute("INSERT INTO user_data (user_id, data, updated_at, etag) VALUES (?, '{}', ?, '')",
+                    (uid, now))
+        con.execute("INSERT INTO email_verifications (token_hash, user_id, created_at, expires_at)"
+                    " VALUES (?,?,?,?)", (hashlib.sha256(token.encode()).hexdigest(), uid, now, now + 99))
+        con.commit()
+        con.close()
+        st, _, data = self.confirm("la-de-la-victima", token=token)
+        self.assertEqual((st, data["user"]["name"]), (200, "Ana"))
+        self.assertEqual(self.login("previa@t.local", "la-del-atacante")[0], 401)
+        self.assertEqual(self.login("previa@t.local", "la-de-la-victima")[0], 200)
+
+    def test_entrar_en_una_pendiente_de_la_2_15_reenvia_el_enlace(self):
+        con = self.db()
+        con.execute("INSERT INTO users (name, email, password_hash, created_at, email_verified)"
+                    " VALUES ('Ana', 'previa2@t.local', ?, ?, 0)",
+                    (routes_auth.hash_password("secreta123"), int(time.time())))
+        con.commit()
+        con.close()
+        st, _, data = self.login("previa2@t.local")
+        self.assertEqual((st, data.get("code")), (403, "unverified"))
+        self.assertNotIn("token", data)
+        self.wait_mail()
+        self.assertEqual(self.confirm()[0], 200)
+
+
 class RegistroUniformeTest(Base):
+    def test_la_respuesta_no_espera_al_trabajo(self):
+        """Buscar la cuenta, crearla y mandar el correo va en otro hilo: el
+        tiempo de respuesta no dice si el correo ya tenía cuenta (S-45)."""
+        done = threading.Event()
+
+        def slow(*_args):
+            time.sleep(0.8)
+            done.set()
+        with mock.patch.object(routes_auth, "request_account", slow):
+            started = time.time()
+            self.assertEqual(self.register("lenta@t.local")[0], 202)
+            self.assertLess(time.time() - started, 0.5)
+            self.assertTrue(done.wait(5))
+
     def test_misma_respuesta_exista_o_no(self):
         """S-45: antes un 409 decía qué correos tienen cuenta."""
         self.register("existe@t.local")
         self.wait_mail()
-        self.call("POST", "/api/verify", {"token": self.link_token()})
+        self.assertEqual(self.confirm()[0], 200)
         new = self.register("no-existe@t.local")
         old = self.register("existe@t.local")
         self.assertEqual(new[0], old[0])
@@ -189,16 +328,27 @@ class RegistroUniformeTest(Base):
         self.assertEqual(kinds["existe@t.local"], "existing")
         self.assertEqual(kinds["no-existe@t.local"], "verify")
         # El registro no cambia la contraseña de una cuenta existente.
-        st, _, _ = self.call("POST", "/api/login",
-                             {"email": "existe@t.local", "password": "secreta123"})
-        self.assertEqual(st, 200)
+        self.assertEqual(self.login("existe@t.local")[0], 200)
 
     def test_cinco_cuentas_por_ip_y_dia(self):
-        for i in range(config.REGISTER_PER_IP_DAY):
-            ratelimit.rate_reset("127.0.0.1")
+        self.assertEqual(config.REGISTER_PER_IP_DAY, 5)
+        for i in range(5):
             self.assertEqual(self.register("ip%d@t.local" % i)[0], 202)
-        ratelimit.rate_reset("127.0.0.1")
         self.assertEqual(self.register("ip-extra@t.local")[0], 429)
+
+    def test_el_tope_diario_se_configura(self):
+        """S-63: NEVERRED_REGISTER_PER_IP_DAY; 0 lo quita y uno negativo no arranca."""
+        def loaded(value):
+            code = "import config; config.check_public_setup(); print(config.REGISTER_PER_IP_DAY)"
+            env = dict(os.environ, NEVERRED_REGISTER_PER_IP_DAY=value, PYTHONDONTWRITEBYTECODE="1")
+            return subprocess.run([sys.executable, "-c", code], env=env, capture_output=True,
+                                  cwd=os.path.dirname(config.__file__), encoding="utf-8")
+        self.assertEqual(loaded("20").stdout.strip(), "20")
+        self.assertEqual(loaded("0").stdout.strip(), "0")
+        self.assertIn("NEVERRED_REGISTER_PER_IP_DAY", loaded("-1").stderr)
+        with mock.patch.object(config, "REGISTER_PER_IP_DAY", 0):
+            codes = [self.register("libre%d@t.local" % i)[0] for i in range(7)]
+        self.assertEqual(set(codes), {202})
 
     def test_sin_verificacion_el_registro_sigue_igual(self):
         with mock.patch.object(config, "VERIFY_EMAIL", False):
@@ -340,6 +490,7 @@ class LimpiezaTest(Base):
     def test_borra_sin_confirmar_caducadas_y_la_demo_compartida(self):
         self.register("vieja@t.local")
         self.register("reciente@t.local")
+        self.wait_mail(2)
         con = self.db()
         now = int(time.time())
         con.execute("UPDATE users SET created_at = ? WHERE email = 'vieja@t.local'",
@@ -397,7 +548,7 @@ class IdiomaTest(Base):
             body["lang"] = lang
         self.call("POST", "/api/register", body)
         self.wait_mail()
-        st, _, data = self.call("POST", "/api/verify", {"token": self.link_token()})
+        st, _, data = self.confirm()  # sin idioma, se conserva el del registro
         self.assertEqual(st, 200)
         return data
 
@@ -406,6 +557,15 @@ class IdiomaTest(Base):
         self.assertEqual(self.mails[0][-1], "de")
         self.assertEqual(data["user"]["lang"], "de")
         self.assertEqual(self.call("GET", "/api/me", token=data["token"])[2]["user"]["lang"], "de")
+
+    def test_vale_el_idioma_de_quien_confirma(self):
+        """Otra persona pudo pedir la cuenta en otro idioma, o en ninguno."""
+        self.call("POST", "/api/register", {"email": "mezcla@t.local", "lang": "ru"})
+        self.wait_mail()
+        self.call("POST", "/api/register", {"email": "mezcla@t.local", "lang": "fr"})
+        self.wait_mail(2)
+        self.assertEqual([m[-1] for m in self.mails], ["ru", "fr"], "el correo, en el último pedido")
+        self.assertEqual(self.confirm(lang="it")[2]["user"]["lang"], "it")
 
     def test_sin_idioma_o_desconocido_todo_sigue_en_espanol(self):
         for email, lang in (("sin@t.local", None), ("xx@t.local", "xx"), ("num@t.local", 3)):

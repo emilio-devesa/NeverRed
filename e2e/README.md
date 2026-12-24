@@ -40,6 +40,9 @@ Con una base de datos temporal y un servidor real:
 14. Datos antiguos (2.10.0): lo que hoy se rechaza se corrige al entrar, con
     aviso, y se guarda en el servidor.
 15. Bienvenida (`U-08`): tras saltarla no reaparece, aunque no haya asientos.
+16. Registro del servicio público (`S-51`), con su propio servidor: el primer
+    paso solo pide el correo; el enlace pide el nombre, la contraseña y las
+    condiciones, y sin aceptarlas no se crea la cuenta.
 
 ## Requisitos
 

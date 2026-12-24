@@ -23,7 +23,9 @@ REGISTRATION_ENABLED = os.environ.get("NEVERRED_REGISTRATION", "1") != "0"
 # se activa, y entonces exige SMTP y NEVERRED_APP_URL (check_public_setup).
 VERIFY_EMAIL = os.environ.get("NEVERRED_VERIFY_EMAIL", "0") == "1"
 VERIFY_TTL = 48 * 3600          # el enlace caduca y la cuenta sin confirmar se borra
-REGISTER_PER_IP_DAY = 5         # cuentas nuevas por IP y día, solo con VERIFY_EMAIL
+# Cuentas nuevas por IP y día, solo con VERIFY_EMAIL. 0 = sin tope. Súbelo si
+# muchos usuarios comparten IP (una oficina, un CGNAT).
+REGISTER_PER_IP_DAY = int(os.environ.get("NEVERRED_REGISTER_PER_IP_DAY", "5"))
 # Tamaño máximo del libro de cada usuario, en bytes del JSON guardado (S-46).
 # 5 MB son unos 22 000 asientos de la demo (~220 bytes cada uno). Por defecto
 # solo se aplica en el servicio público (VERIFY_EMAIL); en la app de escritorio
@@ -65,6 +67,8 @@ def check_public_setup():
     sin avisar (D-94) sería peor que no arrancar."""
     if INACTIVE_DAYS < 0:
         raise SystemExit("[neverred] NEVERRED_INACTIVE_DAYS no puede ser negativo.")
+    if REGISTER_PER_IP_DAY < 0:
+        raise SystemExit("[neverred] NEVERRED_REGISTER_PER_IP_DAY no puede ser negativo.")
     needs = [name for name, on in (("NEVERRED_VERIFY_EMAIL=1", VERIFY_EMAIL),
                                    ("NEVERRED_INACTIVE_DAYS", INACTIVE_DAYS > 0)) if on]
     if not needs:
@@ -77,7 +81,7 @@ def check_public_setup():
         return
     if os.environ.get("NEVERRED_TRUST_PROXY") != "1":
         # No se activa solo (es una decisión de despliegue, S-04), pero tras un
-        # proxy todos los visitantes compartirían el tope diario de registros.
+        # proxy todos los visitantes compartirían los límites por IP.
         print("[neverred] Aviso: si el servidor está detrás de un proxy (Caddy), activa "
-              "NEVERRED_TRUST_PROXY=1; si no, el tope de %d cuentas nuevas al día será "
-              "para todos los visitantes juntos." % REGISTER_PER_IP_DAY)
+              "NEVERRED_TRUST_PROXY=1; si no, los límites por IP (intentos de acceso y "
+              "cuentas nuevas al día) serán para todos los visitantes juntos.")
