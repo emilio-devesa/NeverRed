@@ -1,5 +1,5 @@
 /* NeverRed — asistente de bienvenida (usuario nuevo sin asientos). */
-import { MAX_AMOUNT, TOO_BIG } from '../core/document.mjs';
+import { AMOUNT_HELP, MAX_AMOUNT, TOO_BIG } from '../core/document.mjs';
 import { NR } from '../core/nr.mjs';
 import { t } from '../i18n/i18n.mjs';
 
@@ -31,7 +31,12 @@ export function createWelcome(ctx) {
       ctx.save(); ctx.closeModal(welcomeModal); ctx.renderAll();
     });
     document.getElementById('btnStartWelcome').addEventListener('click', () => {
-      const { firstOf, findAccByName } = ctx.views.journal;
+      // Un importe ilegible llega vacío: no se da por cero (D-106).
+      if (['wCash', 'wBank', 'wDebt'].some(id => document.getElementById(id).validity?.badInput)) {
+        ctx.showAlert(t(AMOUNT_HELP), t('Asiento de apertura'));
+        return;
+      }
+      const { accFor } = ctx.views.journal;
       ctx.state.user.name = document.getElementById('wName').value.trim() || 'contable';
       // D-91: el nombre se perdía al volver a entrar; ahora va a la cuenta.
       if (ctx.state.user.name !== ctx.currentUser.name) ctx.settings.rename(ctx.state.user.name.slice(0, 40));
@@ -40,12 +45,7 @@ export function createWelcome(ctx) {
         cash: document.getElementById('wCash').value,
         bank: document.getElementById('wBank').value,
         debt: document.getElementById('wDebt').value,
-      }, {
-        cash: findAccByName('efectivo') || firstOf('Activo'),
-        bank: findAccByName('principal') || firstOf('Activo'),
-        debt: findAccByName('tarjeta') || firstOf('Pasivo'),
-        capital: findAccByName('capital') || firstOf('Patrimonio'),
-      });
+      }, { cash: accFor('cash'), bank: accFor('bank'), debt: accFor('card'), capital: accFor('capital') });
       const problem = lines.some(l => !l.accountId)
         ? t('falta una cuenta de activo, pasivo o patrimonio')
         : (lines.some(l => Math.max(l.debit, l.credit) > MAX_AMOUNT) ? t('tiene {what}', { what: t(TOO_BIG) }) : '');

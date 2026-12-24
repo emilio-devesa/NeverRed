@@ -114,6 +114,15 @@ describe('navegación por meses', () => {
     assert.equal(NR.addMonths('2026-10', 0), '2026-10');
     assert.equal(NR.addMonths('2026-10', -10), '2025-12');
   });
+  it('D-100: los años de menos de cuatro cifras no dan NaN ni un bucle sin fin', () => {
+    assert.equal(NR.addMonths('0001-01', 1), '0001-02');
+    assert.equal(NR.addMonths('0999-12', 1), '1000-01');
+    assert.equal(NR.addMonths('0001-01', -1), '0001-01', 'antes del año 1 no hay mes');
+    assert.equal(NR.addMonths('9999-12', 1), '9999-12');
+    for (const lastRun of ['0000-05', '0001-01', '1900-01']) assert.deepEqual(NR.pendingMonths(lastRun, '2026-12'), ['2026-12'], lastRun);
+    assert.equal(NR.pendingMonths('2016-12', '2026-12').length, 120);
+    assert.deepEqual(NR.pendingMonths('2027-01', '2026-12'), []);
+  });
   it('monthStart/monthEnd acotan el mes (incluido febrero bisiesto)', () => {
     assert.equal(NR.monthStart('2026-10'), '2026-10-01');
     assert.equal(NR.monthEnd('2026-10'), '2026-10-31');
