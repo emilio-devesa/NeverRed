@@ -1047,8 +1047,8 @@ class ServerCase(unittest.TestCase):
         with unittest.mock.patch.object(server, "QUIT_WHEN_IDLE", True):
             with server._tabs_lock:
                 server._tabs.clear()
-            st, _, _ = call(self.port, "/api/ping", "POST", {"tab": "abc"})
-            self.assertEqual(st, 200)
+            st, _, body = call(self.port, "/api/ping", "POST", {"tab": "abc"})
+            self.assertEqual((st, body["quit_when_idle"]), (200, True))
             st, _, _ = call(self.port, "/api/ping", "POST", {})
             self.assertEqual(st, 400)
             self.assertGreaterEqual(server.prune_tabs(), 1)
@@ -1091,7 +1091,9 @@ class ServerCase(unittest.TestCase):
             with server._tabs_lock:
                 server._tabs.clear()
             for i in range(5):
-                call(self.port, "/api/ping", "POST", {"tab": "t%d" % i})
+                _, _, body = call(self.port, "/api/ping", "POST", {"tab": "t%d" % i})
+                # La página deja de enviarlos: nadie los lee (D-112).
+                self.assertIs(body["quit_when_idle"], False)
             self.assertEqual(server.prune_tabs(), 0)
 
     def test_mapa_rate_acotado(self):

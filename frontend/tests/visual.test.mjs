@@ -46,7 +46,7 @@ test('U-21: los gráficos solo marcan el último punto y el que está bajo el pu
   for (const name of ['js/views/reports.mjs', 'js/views/tools.mjs']) {
     const src = read(name);
     assert.match(src, /niceTicks\(/, `${name} sin escala redonda`);
-    assert.match(src, /' last'/, `${name} sin último punto`);
+    assert.match(src, /class="pt last"|' last'/, `${name} sin último punto`);
     assert.doesNotMatch(src, /\(hi - lo\) \* g\) \/ 3/, `${name} sigue dividiendo en tercios`);
   }
   assert.match(read('js/views/dashboard.mjs'), /niceTicks\(0,/, 'el gráfico de inicio no tiene escala');

@@ -39,7 +39,10 @@ function makeEnv() {
     async open() { return cache; },
     async keys() { return [CACHE]; },
     async delete() {},
-    async match(req) { return store.get(abs(req.url || req)); },
+    async match(req, { ignoreSearch } = {}) {
+      const url = abs(req.url || req);
+      return store.get(ignoreSearch ? url.split('?')[0] : url);
+    },
   };
   const listeners = {};
   const self = {
@@ -140,6 +143,67 @@ describe('service worker', () => {
     // El HTML sí puede caer a la carcasa (index.html) para navegación.
     const html = await fetchOffline(env, '/aviso.html');
     assert.notEqual(html.type, 'error');
+  });
+
+  /** Abre una página (`client`) o le pide un archivo. `net` es lo que hace la red. */
+  function visit(env, url, { client, page = false, net, wait = 0 } = {}) {
+    const asked = [];
+    env.sandbox.fetch = req => { asked.push(req.url); return net(); };
+    // Lo que tardan los 3 s no se espera de verdad: `wait` ms.
+    env.sandbox.setTimeout = (fn, ms, ...args) => { env.waited = ms; const timer = setTimeout(fn, wait, ...args); timer.unref(); return timer; };
+    let done;
+    env.listeners.fetch[0]({
+      request: { url: env.abs(url), method: 'GET', mode: page ? 'navigate' : 'cors' },
+      respondWith: p => { done = p; }, clientId: page ? '' : client, resultingClientId: page ? client : '',
+    });
+    return done.then(res => ({ res, asked }));
+  }
+  const settle = () => new Promise(r => setTimeout(r, 5));
+
+  it('D-117: si la red no trae la página a tiempo, toda ella sale de la caché', async () => {
+    const env = makeEnv();
+    await install(env);
+    const saved = u => env.store.get(env.abs(u));
+    const [html, app] = [saved('/'), saved('/app.js')];
+    let arrive;
+    const { res } = await visit(env, '/', { client: 'lenta', page: true, net: () => new Promise(r => { arrive = r; }) });
+    assert.equal(res, html);
+    assert.equal(env.waited, 3000);
+    // Sus archivos no se piden a la red: podrían ser de otra versión.
+    const never = () => assert.fail('se ha pedido a la red');
+    for (const u of ['/app.js', '/styles.css?v=1', '/js/i18n/de.json']) {
+      const got = await visit(env, u, { client: 'lenta', net: never });
+      assert.equal(got.res, saved(u.split('?')[0]), u);
+    }
+    // Y la página que llega tarde no se guarda junto a los módulos antiguos.
+    arrive(response());
+    await settle();
+    assert.equal(saved('/'), html);
+    // Lo que no está guardado sí se pide; sin red, un módulo nunca es HTML.
+    const photo = response();
+    assert.equal((await visit(env, '/assets/foto.png', { client: 'lenta', net: async () => photo })).res, photo);
+    const lost = await visit(env, '/js/nuevo.mjs', { client: 'lenta', net: async () => { throw new Error('sin red'); } });
+    assert.equal(lost.res.type, 'error');
+    // Otra página, abierta desde la red, sigue recibiendo lo último.
+    const fresh = response();
+    assert.equal((await visit(env, '/', { client: 'rápida', page: true, net: async () => fresh, wait: 50 })).res, fresh);
+    assert.equal((await visit(env, '/app.js', { client: 'rápida', net: async () => fresh })).res, fresh);
+    await settle();
+    assert.notEqual(saved('/app.js'), app);
+  });
+
+  it('D-117: sin red abre lo guardado al momento, y sin copia se espera a la red', async () => {
+    const env = makeEnv();
+    await install(env);
+    const html = env.store.get(env.abs('/index.html'));
+    const down = async () => { throw new Error('sin red'); };
+    assert.equal((await visit(env, '/index.html', { client: 'a', page: true, net: down, wait: 60000 })).res, html);
+    assert.equal((await visit(env, '/app.js', { client: 'a', net: () => assert.fail('mezcla') })).res, env.store.get(env.abs('/app.js')));
+    // Una página que no está guardada, o un navegador que no dice cuál abre: como siempre.
+    const slow = response(), late = () => new Promise(r => setTimeout(r, 20, slow));
+    assert.equal((await visit(env, '/otra.html', { client: 'b', page: true, net: late })).res, slow);
+    assert.equal((await visit(env, '/', { client: undefined, page: true, net: late })).res, slow);
+    assert.equal((await visit(env, '/perdida.html', { client: 'c', page: true, net: down })).res, html);
   });
 
   it('precarga las tablas de idioma y las pide primero a la red (2.15.0)', async () => {

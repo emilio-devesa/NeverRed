@@ -330,7 +330,8 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   codificación y columnas, y antes de guardar enseña los totales, las filas que
   no entiende y los posibles duplicados (sin marcar).
 - **PWA**: instalable (iconos para Android e iOS, capturas en el manifiesto) y
-  carcasa offline (la API necesita red). Una versión nueva se aplica sola solo
+  carcasa offline (la API necesita red). Si la red tarda más de 3 s, se abre con
+  la carcasa guardada. Una versión nueva se aplica sola solo
   si no hay nada abierto ni sin guardar; si no, avisa para recargar. Instalada,
   pide al navegador que no borre la copia local.
 - **Tus datos**: viven en la base de datos del servidor y se sincronizan con
@@ -484,9 +485,9 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/market/order` | `{order}` guarda tu orden personalizado de tickers (lista de tus símbolos) |
 | DELETE | `/api/market/tickers?symbol=X` | Quita un ticker (la serie en caché se conserva) |
 | GET | `/api/market/history?symbol=X` | Serie diaria de cierre (~100 sesiones; sin ajustar, la ajustada es premium) + mín/máx/variación + dividendos/splits (`&refresh=1` fuerza descarga) |
-| POST | `/api/ping` | `{tab, hidden, closing}` latido de pestaña para el autoapagado (sin auth). `hidden` y `closing` son opcionales: `true` si está oculta o se está cerrando |
-| GET | `/api/health` | Salud del servicio → `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}` (usado por Docker; `terms` es la versión de las condiciones que exige el registro, o `0`). `disk` es `"low"` con menos de 500 MB libres junto a la BD; en el servicio público (`NEVERRED_VERIFY_EMAIL=1`) responde entonces `503` con `ok: false` |
-| POST | `/api/telemetry` | Telemetría opt-in (solo conteos; 403 sin consentimiento) |
+| POST | `/api/ping` | `{tab, hidden, closing}` latido de pestaña para el autoapagado (sin auth). `hidden` y `closing` son opcionales: `true` si está oculta o se está cerrando. Responde `{ok, quit_when_idle}`; con `false`, la app no envía más |
+| GET | `/api/health` | Salud del servicio → `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}` (usado por Docker; `terms` es la versión de las condiciones que exige el registro, o `0`). `disk` es `"low"` con menos de 500 MB libres junto a la BD; en el servicio público (`NEVERRED_VERIFY_EMAIL=1`) responde entonces `503` con `ok: false`. Con `NEVERRED_BACKUP_DIR` añade `backup`: `"ok"`, `"failed"` o `"pending"` (aún sin hacer), según la última copia |
+| POST | `/api/telemetry` | Telemetría opt-in (solo conteos; 403 sin consentimiento; 429 con más de 2000 eventos por cuenta y día o 600 lotes por IP cada 10 min) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |
 | PUT | `/api/telemetry-consent` | Activa o desactiva (desactivar borra lo acumulado) |
 

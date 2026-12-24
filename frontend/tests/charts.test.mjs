@@ -177,7 +177,7 @@ test('Informes, Mayor, Presupuestos y simuladores: los gráficos nuevos y su alt
   }
   // A8: con un solo pasivo no se dibuja el total encima de la misma línea.
   assert.match(rep, /const single = type === 'Pasivo' && full\.series\.length === 1;/);
-  assert.match(rep, /if \(total\.length\) s \+= `<path/);
+  assert.match(rep, /if \(data\.total\) lines\.push\(/);
   const acc = read('js/views/accounts.mjs');
   assert.match(acc, /class="budget-pace" data-l="\$\{pace\}"/);
   assert.match(acc, /level === 'none'\s*\? '<span class="budget-bar none" aria-hidden="true"><\/span>'/);
@@ -227,7 +227,7 @@ test('5: calendario con lectura al tocar un día y tabla por semanas en céntimo
   const rep = read('js/views/reports.mjs');
   assert.match(rep, /id="heatReadout"/);
   assert.match(rep, /aria-label="\$\{t\('Gasto por semanas'\)\}"/);
-  assert.match(rep, /r\.addEventListener\('click', say\)/);
+  assert.match(rep, /box\.querySelector\('svg'\)\.addEventListener\('click', say\)/);
   // El Mayor reutiliza la lectura de Informes.
   assert.match(read('js/views/ledger.mjs'), /ctx\.views\.reports\.bindReadout\(box, document\.getElementById\('mayorReadout'\)/);
 });

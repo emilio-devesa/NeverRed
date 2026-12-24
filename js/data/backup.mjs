@@ -42,13 +42,16 @@ export function createBackup(ctx) {
     } catch {}
   }
 
-  async function refreshBackupBanner() {
+  /** `known` es la fecha que ya vino con la sesión; sin ella, se pide (D-111). */
+  async function refreshBackupBanner(known = null) {
     if (!ctx.currentUser) return;
-    lastExport = null;
-    try {
-      const res = await fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() });
-      if (res.ok) lastExport = (await res.json()).last_export || 0;
-    } catch {}
+    lastExport = known;
+    if (known === null) {
+      try {
+        const res = await fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() });
+        if (res.ok) lastExport = (await res.json()).last_export || 0;
+      } catch {}
+    }
     renderBackupReminder();
   }
 

@@ -238,6 +238,47 @@ describe('mayorMovements', () => {
   });
 });
 
+describe('saldos a fin de mes en una pasada (D-115, D-116)', () => {
+  const L = (accountId, debit, credit) => ({ accountId, debit, credit });
+  const accs = [{ id: 'banco', type: 'Activo' }, { id: 'vieja', type: 'Activo', archived: true },
+    { id: 'visa', type: 'Pasivo' }, { id: 'comida', type: 'Gasto' }, { id: 'cap', type: 'Patrimonio' }];
+  it('arrastra lo anterior, incluye las archivadas y separa por el último día', () => {
+    const es = [
+      { date: '2023-05-10', lines: [L('banco', 0.1, 0), L('cap', 0, 0.1)] },
+      { date: '2024-01-31', lines: [L('banco', 0.2, 0), L('cap', 0, 0.2)] },
+      { date: '2024-02-29', lines: [L('comida', 5.05, 0), L('visa', 0, 5.05)] },
+      { date: '2024-03-01', lines: [L('vieja', 7, 0), L('banco', 0, 7)] },
+      { date: '2024-04-01', lines: [L('banco', 1000, 0), L('cap', 0, 1000)] }, // posterior: no cuenta
+      { date: '2024-02-10', lines: [L('fantasma', 3, 0), L('banco', 0, 3)] }, // cuenta que ya no existe
+    ];
+    assert.deepEqual(NR.monthEndBalances(accs, es, ['2024-01', '2024-02', '2024-03']), [
+      { per: { banco: 0.3, vieja: 0, visa: 0 }, assets: 0.3, liabilities: 0 },
+      { per: { banco: -2.7, vieja: 0, visa: 5.05 }, assets: -2.7, liabilities: 5.05 },
+      { per: { banco: -9.7, vieja: 7, visa: 5.05 }, assets: -2.7, liabilities: 5.05 }]);
+    assert.deepEqual(NR.monthEndBalances([], [], ['2024-01']), [{ per: {}, assets: 0, liabilities: 0 }]);
+  });
+  it('coincide con los totales por cuenta de cada mes, también con importes enormes', () => {
+    let seed = 11;
+    const rnd = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+    const ids = accs.map(a => a.id), months = ['2025-11', '2025-12', '2026-01', '2026-02'];
+    const es = Array.from({ length: 400 }, () => {
+      const c = rnd(50) ? 1 + rnd(999999) : 999999999999999 - rnd(9), k = rnd(5);
+      const day = `202${5 + rnd(2)}-${String(1 + rnd(12)).padStart(2, '0')}-${String(1 + rnd(28)).padStart(2, '0')}`;
+      return { date: day, lines: [L(ids[k], c / 100, 0), L(ids[(k + 1 + rnd(4)) % 5], 0, c / 100)] };
+    });
+    NR.monthEndBalances(accs, es, months).forEach(({ per, assets, liabilities }, i) => {
+      const totals = NR.totalsByAccount(accs, es.filter(e => e.date <= NR.monthEnd(months[i])));
+      for (const id of ['banco', 'vieja', 'visa']) assert.equal(per[id], NR.balanceOf(accs.find(a => a.id === id), totals), id);
+      assert.equal(NR.toCents(assets), NR.toCents(per.banco) + NR.toCents(per.vieja));
+      assert.equal(liabilities, per.visa);
+    });
+  });
+  it('el atajo de los números da los mismos céntimos que su texto', () => {
+    for (const v of [0, -0, 0.07, 0.29, 1.005, 1.015, 2.675, -2.675, 1.1, 4.35, 8.2, 9999999999999.99, -9999999999999.99,
+      99999999999999.98, 1e21, 5e-324, 0.005, NaN, Infinity]) assert.equal(NR.toCents(v), NR.toCents(String(v)), String(v));
+  });
+});
+
 describe('archivadas en balanceSeries', () => {
   const accs = [
     { id: 'banco', type: 'Activo' },

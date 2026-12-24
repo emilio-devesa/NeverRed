@@ -205,6 +205,12 @@ test('D-55: el aviso de copia depende de lo que dice el servidor', async () => {
   log = answer(200, { ok: true });
   await backup.logExport();
   assert.equal($('backupCard').hidden, true);
+  // La fecha que ya vino con la sesión no se pide otra vez (D-111).
+  me = { get ok() { assert.fail('se ha pedido la sesión otra vez'); } };
+  for (const [known, hidden] of [[0, false], [Math.floor(Date.now() / 1000), true]]) {
+    await backup.refreshBackupBanner(known);
+    assert.equal($('backupCard').hidden, hidden);
+  }
   // Si el servidor no responde bien, no se inventa una fecha.
   me = answer(500);
   await backup.refreshBackupBanner();

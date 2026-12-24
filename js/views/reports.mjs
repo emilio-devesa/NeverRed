@@ -9,55 +9,65 @@ import { t, tn } from '../i18n/i18n.mjs';
 const REST_COLOR = 'var(--muted)'; // «Otras cuentas»
 const TOTAL_COLOR = 'var(--text)';
 const colorOf = si => SERIES_COLORS[si] || REST_COLOR;
+const PAD = { left: 56, right: 10, top: 8, bottom: 20 }; // márgenes de los gráficos de líneas
 
 export function createReportsView(ctx) {
   let pnlMonthly = false;
   let pnlMonth = NR.currentMonth();
   let wfMonth = NR.currentMonth(); // la cascada tiene su propio mes
 
+  /** Dónde cae cada día y cada saldo dentro del gráfico, y el día de una `x`. */
+  function geometry(data, W, H) {
+    const last = data.dates.length - 1;
+    const width = W - PAD.left - PAD.right, height = H - PAD.top - PAD.bottom;
+    const all = (data.total || []).concat(data.series.flatMap(s => s.points));
+    const scale = niceTicks(Math.min(...all), Math.max(...all), 3);
+    const { lo, hi } = scale;
+    const f1 = x => Math.round(x * 10) / 10;
+    return {
+      scale,
+      X: i => f1(last < 1 ? PAD.left : PAD.left + (i * width) / last),
+      Y: v => f1(PAD.top + (1 - (v - lo) / (hi - lo)) * height),
+      dayAt: x => Math.min(last, Math.max(0, Math.round((x - PAD.left) * last / width))),
+    };
+  }
+
   /** Líneas de saldo diario. `W` es el ancho del hueco (A7: la letra no
-   *  encoge en el móvil); sin `data.total`, no hay línea de total (A8). */
+   *  encoge en el móvil); sin `data.total`, no hay línea de total (A8). Solo se
+   *  marca el último día: el resto lo señala `bindReadout` (D-115). */
   function assetsSVG(data, H, totalName, W) {
     W = W || 640;
-    const padL = 56, padR = 10, padT = 8, padB = 20;
     H = H || 140;
     totalName = totalName || t('Patrimonio total');
     const n = data.dates.length;
-    const total = data.total || [];
-    const all = total.concat(data.series.flatMap(s => s.points));
-    const scale = niceTicks(Math.min(...all), Math.max(...all), 3);
-    const { lo, hi } = scale;
-    const X = i => n < 2 ? padL : padL + (i * (W - padL - padR)) / (n - 1);
-    const Y = v => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
-    const f1 = x => Math.round(x * 10) / 10;
+    const { scale, X, Y } = geometry(data, W, H);
     const label = t('{what} de los últimos {n} días', { what: totalName, n });
     let s = `<svg class="assets-chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${ctx.esc(label)}">`;
     for (const v of scale.ticks) {
       const y = Y(v);
-      s += `<line x1="${padL}" y1="${f1(y)}" x2="${W - padR}" y2="${f1(y)}" stroke="var(--line)"/>`;
-      s += `<text x="${padL - 6}" y="${f1(y + 3)}" text-anchor="end" font-size="9" fill="var(--muted)">${ctx.esc(fmtTick(v, scale.decimals))}</text>`;
+      s += `<line x1="${PAD.left}" y1="${y}" x2="${W - PAD.right}" y2="${y}" stroke="var(--line)"/>`;
+      s += `<text x="${PAD.left - 6}" y="${y + 3}" text-anchor="end" font-size="9" fill="var(--muted)">${ctx.esc(fmtTick(v, scale.decimals))}</text>`;
     }
     // Un rótulo de mes ocupa unos 28 px: más estrecho, menos rótulos.
-    const gap = Math.max(12, Math.ceil(28 / ((W - padL - padR) / Math.max(1, n - 1))));
+    const gap = Math.max(12, Math.ceil(28 / ((W - PAD.left - PAD.right) / Math.max(1, n - 1))));
     for (const i of monthStarts(data.dates, gap)) {
-      s += `<text x="${f1(X(i))}" y="${H - 5}" text-anchor="middle" font-size="9" fill="var(--muted)">${NR.monthShort(data.dates[i])}</text>`;
+      s += `<text x="${X(i)}" y="${H - 5}" text-anchor="middle" font-size="9" fill="var(--muted)">${NR.monthShort(data.dates[i])}</text>`;
     }
-    const path = pts => pts.map((v, i) => `${i ? 'L' : 'M'}${f1(X(i))},${f1(Y(v))}`).join('');
-    data.series.forEach((se, si) => {
-      const c = colorOf(si);
-      s += `<path d="${path(se.points)}" fill="none" stroke="${c}" stroke-width="1.5"/>`;
-    });
-    if (total.length) s += `<path d="${path(total)}" fill="none" stroke="${TOTAL_COLOR}" stroke-width="2" stroke-dasharray="6 3"/>`;
-    data.series.forEach((se, si) => {
-      const c = colorOf(si);
-      se.points.forEach((v, i) => {
-        s += `<circle class="pt${i === n - 1 ? ' last' : ''}" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="3" fill="${c}" data-s="${si}" data-i="${i}"><title>${ctx.esc(se.name)} · ${ctx.esc(NR.fmtDateES(data.dates[i]))} · ${ctx.esc(ctx.fmt(v))}</title></circle>`;
-      });
-    });
-    total.forEach((v, i) => {
-      s += `<circle class="pt${i === n - 1 ? ' last' : ''}" cx="${f1(X(i))}" cy="${f1(Y(v))}" r="3" fill="${TOTAL_COLOR}" data-s="-1" data-i="${i}"><title>${ctx.esc(totalName)} · ${ctx.esc(NR.fmtDateES(data.dates[i]))} · ${ctx.esc(ctx.fmt(v))}</title></circle>`;
-    });
-    return s + '</svg>';
+    const lines = linesOf(data, totalName);
+    for (const { points, color, total } of lines) {
+      s += `<path d="${points.map((v, i) => `${i ? 'L' : 'M'}${X(i)},${Y(v)}`).join('')}" fill="none" stroke="${color}" ${total ? 'stroke-width="2" stroke-dasharray="6 3"' : 'stroke-width="1.5"'}/>`;
+    }
+    for (const { name, points, color } of lines) {
+      s += `<circle class="pt last" cx="${X(n - 1)}" cy="${Y(points[n - 1])}" r="3" fill="${color}"><title>${ctx.esc(name)} · ${ctx.esc(NR.fmtDateES(data.dates[n - 1]))} · ${ctx.esc(ctx.fmt(points[n - 1]))}</title></circle>`;
+    }
+    return s + '<circle class="pt" data-mark r="3"/></svg>';
+  }
+
+  /** Las líneas de un gráfico, con el total al final. */
+  function linesOf(data, totalName) {
+    const lines = data.series.map((se, si) => ({ name: se.name, points: se.points, color: colorOf(si) }));
+    if (data.total) lines.push({ name: totalName, points: data.total, color: TOTAL_COLOR, total: true });
+    return lines;
   }
 
   /** Con más cuentas que colores, las que sobran se suman en una línea: un
@@ -69,21 +79,6 @@ export function createReportsView(ctx) {
       name: t('Otras cuentas ({n})', { n: rest.length }),
       points: rest[0].points.map((_, i) => NR.fromCents(rest.reduce((s, x) => s + NR.toCents(x.points[i]), 0))),
     }];
-  }
-
-  function monthEndBalance(monthKey, type) {
-    type = type === 'Pasivo' ? 'Pasivo' : 'Activo';
-    const accs = ctx.state.accounts; // archivadas incluidas: el saldo no desaparece
-    const t = NR.totalsByAccount(accs, ctx.state.entries.filter(e => (e.date || '') <= NR.monthEnd(monthKey)));
-    let tA = 0, tP = 0;
-    for (const a of accs) {
-      const b = NR.balanceOf(a, t);
-      if (a.type === 'Activo') tA = ctx.round2(tA + b);
-      if (a.type === 'Pasivo') tP = ctx.round2(tP + b);
-    }
-    const per = {};
-    for (const a of accs) if (a.type === type) per[a.id] = NR.balanceOf(a, t);
-    return { per, total: type === 'Pasivo' ? tP : ctx.round2(tA - tP) };
   }
 
   function renderEvolution(boxId, readId, type, totalName, emptyMsg, colName) {
@@ -110,12 +105,12 @@ export function createReportsView(ctx) {
       const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
       months.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'));
     }
-    const tabRows = months.map(mk => {
-      const b = monthEndBalance(mk, type);
-      return `<tr><td>${ctx.esc(NR.monthLabel(mk))}</td>` +
+    // Archivadas incluidas: el saldo no desaparece.
+    const tabRows = NR.monthEndBalances(ctx.state.accounts, ctx.state.entries, months).map((b, i) =>
+      `<tr><td>${ctx.esc(NR.monthLabel(months[i]))}</td>` +
         full.series.map(se => `<td class="num">${ctx.fmtNum(b.per[se.accountId] || 0)}</td>`).join('') +
-        `<td class="num"><strong>${ctx.fmtNum(b.total)}</strong></td></tr>`;
-    }).join('');
+        `<td class="num"><strong>${ctx.fmtNum(type === 'Pasivo' ? b.liabilities : ctx.round2(b.assets - b.liabilities))}</strong></td></tr>`
+    ).join('');
     box.innerHTML = `<div class="legend">${chips}</div>` + assetsSVG(data, 140, totalName, chartWidth(box)) +
       `<div id="${readId}" class="muted small assets-readout"></div>` +
       `<details class="small muted"><summary>${t('Ver saldos a fin de mes')}</summary>` +
@@ -125,25 +120,31 @@ export function createReportsView(ctx) {
     bindReadout(box, document.getElementById(readId), data, totalName, full.total[last]);
   }
 
-  /** Línea de lectura bajo un gráfico de líneas: el punto señalado o tocado
-   *  (en el móvil no hay puntero), y al salir, el último valor. */
+  /** Línea de lectura bajo un gráfico de líneas: el saldo más cercano al puntero
+   *  o al toque, y al salir, el último valor. Antes cada saldo era un círculo de
+   *  3 px con dos oyentes: más de mil por gráfico, y había que acertar (D-115). */
   function bindReadout(box, readout, data, totalName, lastValue) {
-    const last = data.dates.length - 1;
+    const svg = box.querySelector('svg'), mark = box.querySelector('[data-mark]');
+    const lines = linesOf(data, totalName);
+    const say = (i, name, value) => { readout.textContent = `${NR.fmtDateES(data.dates[i])} · ${name}: ${ctx.fmt(value)}`; };
     const showLast = () => {
-      readout.textContent = `${NR.fmtDateES(data.dates[last])} · ${totalName}: ${ctx.fmt(lastValue)}`;
+      mark.setAttribute('class', 'pt');
+      say(data.dates.length - 1, totalName, lastValue);
+    };
+    const point = ev => {
+      const { width, height } = svg.viewBox.baseVal, seen = svg.getBoundingClientRect();
+      const { X, Y, dayAt } = geometry(data, width, height);
+      const i = dayAt((ev.clientX - seen.left) * width / seen.width);
+      const y = (ev.clientY - seen.top) * height / seen.height;
+      const far = line => Math.abs(Y(line.points[i]) - y);
+      const { name, points, color } = lines.reduce((a, b) => (far(b) < far(a) ? b : a));
+      for (const [k, v] of Object.entries({ class: 'pt last', cx: X(i), cy: Y(points[i]), fill: color })) mark.setAttribute(k, v);
+      say(i, name, points[i]);
     };
     showLast();
-    box.querySelectorAll('circle.pt').forEach(c => {
-      const say = () => {
-        const i = Number(c.dataset.i), si = Number(c.dataset.s);
-        const name = si < 0 ? totalName : data.series[si].name;
-        const v = si < 0 ? data.total[i] : data.series[si].points[i];
-        readout.textContent = `${NR.fmtDateES(data.dates[i])} · ${name}: ${ctx.fmt(v)}`;
-      };
-      c.addEventListener('mouseenter', say);
-      c.addEventListener('click', say);
-    });
-    box.querySelector('svg').addEventListener('mouseleave', showLast);
+    svg.addEventListener('mousemove', point);
+    svg.addEventListener('click', point);
+    svg.addEventListener('mouseleave', showLast);
   }
 
   function renderAssets() {
@@ -249,11 +250,9 @@ export function createReportsView(ctx) {
       `</tbody></table></details>`;
     applyDynamicStyles(box);
     const readout = document.getElementById('heatReadout');
-    box.querySelectorAll('rect.day').forEach(r => {
-      const say = () => { readout.textContent = dayText(r.dataset.d); };
-      r.addEventListener('mouseenter', say);
-      r.addEventListener('click', say);
-    });
+    const say = ev => { if (ev.target.matches('rect.day')) readout.textContent = dayText(ev.target.dataset.d); };
+    box.querySelector('svg').addEventListener('mouseover', say);
+    box.querySelector('svg').addEventListener('click', say);
   }
 
   function render() {

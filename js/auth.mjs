@@ -495,13 +495,13 @@ export function createAuth(ctx) {
     enterApp();
   }
 
-  function enterApp() {
+  function enterApp(lastExport) {
     if (!ctx.currentUser) return;
     // Sin conexión no se pueden aceptar: se piden al volver a entrar con servidor.
     if (ctx.currentUser.terms_required && !ctx.sync.offline) { askTerms(); return; }
     ctx.views.tools.resetMarket(); // la pestaña recargará los tickers de ESTE usuario al abrirse
     ctx.views.tools.resetSimulators(); // los simuladores no persisten: empiezan limpios
-    ctx.backup.refreshBackupBanner(); // aviso de copia según tu última exportación
+    ctx.backup.refreshBackupBanner(lastExport); // aviso de copia según tu última exportación
     ctx.closeModal(authOverlay);
     ctx.language.onEnter(ctx.currentUser);
     paintAccount(ctx.currentUser);
@@ -600,21 +600,13 @@ export function createAuth(ctx) {
     (document.getElementById(stepNew ? 'resetNew' : 'resetEmail') || {}).focus?.();
   }
 
-  async function pingBackend() {
-    try { await fetch(ctx.api('/api/me')); return true; } // cualquier respuesta = servidor vivo
-    catch { return false; }
-  }
-
   // Guardián anti-carcasa-obsoleta: si el frontal cargado no coincide con el
   // servidor (p. ej. SW atascado o paquete a medias), limpia SW+cachés y recarga.
-  async function ensureFreshShell() {
+  async function ensureFreshShell(h) {
     try {
-      if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (reg) reg.update();
-      }
-      const res = await fetch(ctx.api('/api/health'));
-      const h = await res.json().catch(() => ({}));
+      const sw = navigator.serviceWorker;
+      const reg = sw && await sw.getRegistration();
+      if (reg) reg.update().catch(() => {}); // sin red o al salir de la página, falla
       // `build` es el identificador de carcasa; `version` cubre servidores 2.8.0
       // que aún no lo publican.
       const serverBuild = h.build || h.version;
@@ -623,12 +615,17 @@ export function createAuth(ctx) {
         try { sessionStorage.removeItem('nr_fresh'); } catch {}
         return;
       }
+      // Una carcasa vieja con el service worker al mando es la que guardó entera, y
+      // ha salido porque la red tarda. Se entra con ella: la nueva ya se instala y,
+      // al acabar, la página se recarga o avisa. Quitarlo ahora esperaría a esa
+      // instalación, y con mala conexión no se podía entrar (D-117).
+      if (reg && sw.controller) return;
       let tried = false;
       try { tried = sessionStorage.getItem('nr_fresh') === '1'; } catch {}
       if (!tried) {
         try { sessionStorage.setItem('nr_fresh', '1'); } catch {}
-        if ('serviceWorker' in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations();
+        if (sw) {
+          const regs = await sw.getRegistrations();
           await Promise.all(regs.map(r => r.unregister()));
         }
         if ('caches' in window) {
@@ -649,9 +646,16 @@ export function createAuth(ctx) {
     setAuthTab('login');
     renderKnown();
     focusAuth();
-    try {
-      const r = await fetch(ctx.api('/api/health'));
-      const h = await r.json().catch(() => ({}));
+    document.getElementById('btnRetryBackend').hidden = true;
+    document.getElementById('btnWorkOffline').hidden = true;
+    authNote.textContent = t('Conectando con la base de datos…');
+    // A la vez y una sola vez cada una: eran cuatro en fila, y otra más al
+    // entrar, y con una conexión lenta cada viaje se nota (D-111).
+    const [h, me] = await Promise.all([
+      fetch(ctx.api('/api/health')).then(r => r.json().catch(() => ({}))).catch(() => null),
+      fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() }).catch(() => null),
+    ]);
+    if (h) {
       if (h.version) document.getElementById('appVersion').textContent = 'v' + h.version;
       demoAllowed = h.demo !== false;
       document.getElementById('tabRegister').hidden = h.registration === false;
@@ -662,18 +666,15 @@ export function createAuth(ctx) {
       paintSignup();
       for (const el of document.querySelectorAll('.legal-links')) el.hidden = !termsVersion;
       renderKnown();
-    } catch {}
-    document.getElementById('btnRetryBackend').hidden = true;
-    document.getElementById('btnWorkOffline').hidden = true;
-    authNote.textContent = t('Conectando con la base de datos…');
-    if (!await pingBackend()) {
+    }
+    if (!me) { // cualquier respuesta, también un 401, es que el servidor está vivo
       authNote.textContent =
         t('Sin conexión con el servidor. Arráncalo con: python3 backend/server.py y pulsa Reintentar.');
       document.getElementById('btnRetryBackend').hidden = false;
       endSessionKeepOverlay();
       return;
     }
-    await ensureFreshShell();
+    await ensureFreshShell(h || {});
     if (resetToken) {
       // El token ya está en memoria: sácalo de la URL para que no quede en el
       // historial del navegador.
@@ -691,12 +692,11 @@ export function createAuth(ctx) {
     // rendirse al login (p. ej. tras F5). Nunca hay token en JS.
     authNote.textContent = t('Recuperando tu sesión…');
     try {
-      const res = await fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() });
-      if (!res.ok) throw new Error(t('sin sesión'));
-      const { user } = await res.json();
+      if (!me.ok) throw new Error(t('sin sesión'));
+      const { user, last_export: lastExport } = await me.json();
       ctx.currentUser = user;
       if (!(await loadWithRetry())) return;
-      enterApp();
+      enterApp(lastExport);
     } catch {
       try { localStorage.removeItem('neverred_session'); } catch {}
       authNote.textContent = document.getElementById('tabRegister').hidden

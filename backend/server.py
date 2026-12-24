@@ -773,7 +773,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
             return self._send_json(400, {"error": "Falta el identificador de pestaña."})
         tab_seen(tab, hidden=body.get("hidden") is True,
                  closing=body.get("closing") is True)
-        self._send_json(200, {"ok": True})
+        # Sin autoapagado nadie lee los latidos: la página deja de enviarlos (D-112).
+        self._send_json(200, {"ok": True, "quit_when_idle": QUIT_WHEN_IDLE})
 
 
     # -- enrutado --

@@ -13,6 +13,38 @@
   <meta name="apple-mobile-web-app-title" content="NeverRed" />
   <script src="lib/served.js"></script>
   <script src="lib/theme.js"></script>
+  <!-- Los módulos, todos a la vez: si no, cada nivel se descubre al leer el anterior (D-117) -->
+  <link rel="preload" href="lib/contabilidad.js" as="script" />
+  <link rel="modulepreload" href="js/main.mjs" />
+  <link rel="modulepreload" href="app.js" />
+  <link rel="modulepreload" href="js/core/nr.mjs" />
+  <link rel="modulepreload" href="js/core/constants.mjs" />
+  <link rel="modulepreload" href="js/core/util.mjs" />
+  <link rel="modulepreload" href="js/core/format.mjs" />
+  <link rel="modulepreload" href="js/i18n/i18n.mjs" />
+  <link rel="modulepreload" href="js/i18n/dom.mjs" />
+  <link rel="modulepreload" href="js/ui/language.mjs" />
+  <link rel="modulepreload" href="js/ui/dialogs.mjs" />
+  <link rel="modulepreload" href="js/core/store.mjs" />
+  <link rel="modulepreload" href="js/core/api.mjs" />
+  <link rel="modulepreload" href="js/core/telemetry.mjs" />
+  <link rel="modulepreload" href="js/core/sync.mjs" />
+  <link rel="modulepreload" href="js/ui/nav.mjs" />
+  <link rel="modulepreload" href="js/ui/pwa.mjs" />
+  <link rel="modulepreload" href="js/views/dashboard.mjs" />
+  <link rel="modulepreload" href="js/views/journal.mjs" />
+  <link rel="modulepreload" href="js/views/ledger.mjs" />
+  <link rel="modulepreload" href="js/views/accounts.mjs" />
+  <link rel="modulepreload" href="js/views/reports.mjs" />
+  <link rel="modulepreload" href="js/views/tools.mjs" />
+  <link rel="modulepreload" href="js/data/csv.mjs" />
+  <link rel="modulepreload" href="js/data/backup.mjs" />
+  <link rel="modulepreload" href="js/data/history.mjs" />
+  <link rel="modulepreload" href="js/data/welcome.mjs" />
+  <link rel="modulepreload" href="js/ui/settings.mjs" />
+  <link rel="modulepreload" href="js/auth.mjs" />
+  <link rel="modulepreload" href="js/core/document.mjs" />
+  <link rel="modulepreload" href="js/ui/charts.mjs" />
 </head>
 <body>
   <a class="skip-link" href="#main">Saltar al contenido</a>

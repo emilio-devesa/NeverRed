@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import { installDom } from './fake-dom.mjs';
 
 const { createUpdateNotice, requestPersistence } = await import('../../js/ui/pwa.mjs');
@@ -95,6 +96,27 @@ function fakeNavigator({ standalone = false, persisted = false, grant = true, mi
   const win = { matchMedia: q => ({ matches: standalone && q === '(display-mode: standalone)' }) };
   return { nav, win, calls };
 }
+
+test('D-112: sin autoapagado no se envía ningún latido después del primero', async () => {
+  // El final de app.js, tal cual, con un navegador mínimo.
+  const app = read('app.js'), code = app.slice(app.indexOf('let tabId = uid();'));
+  for (const [answer, wanted] of [[{ quit_when_idle: false }, 1], [{ quit_when_idle: true }, 4], [{ ok: true }, 4], [null, 4]]) {
+    const sent = [], on = {}, listen = { addEventListener: (type, fn) => { on[type] = fn; } };
+    let tick = null, n = 0;
+    vm.runInNewContext(code, {
+      uid: () => 'pestaña' + n++, ctx: { api: p => p }, window: listen, document: { hidden: false, ...listen },
+      setInterval: fn => { tick = fn; return 7; }, clearInterval: id => { assert.equal(id, 7); tick = null; },
+      // `null`: un proxy responde con una página de error, no con JSON.
+      fetch: async (url, opts) => { sent.push(JSON.parse(opts.body)); return { json: async () => { if (!answer) throw new Error('HTML'); return answer; } }; },
+    });
+    await new Promise(r => setTimeout(r, 5));
+    if (tick) tick();
+    on.visibilitychange();
+    on.pagehide();
+    assert.equal(sent.length, wanted, JSON.stringify(answer));
+    if (wanted > 1) assert.deepEqual(sent.map(b => b.closing), [false, false, false, true]);
+  }
+});
 
 test('D-93: solo se pide almacenamiento persistente con la app instalada', async () => {
   let f = fakeNavigator();
