@@ -1,0 +1,102 @@
+---
+layout: page
+title: API
+lang: gl
+ref: /api/
+permalink: /gl/api/
+eyebrow: Documentación
+description: Endpoints HTTP, autenticación por sesión, mercado, telemetría e códigos de resposta.
+---
+
+Sesión en cookie `HttpOnly`; para scripts tamén se acepta `Authorization: Bearer`. CORS restrinxido á mesma orixe.
+
+<div class="doc-grid">
+  <a class="doc-card" href="#autenticacion">
+    <h3>Autenticación e conta</h3>
+    <p>Rexistro, inicio de sesión, recuperación de contrasinal, demo e borrado da conta.</p>
+    <span aria-hidden="true">Ver endpoints →</span>
+  </a>
+  <a class="doc-card" href="#sesiones">
+    <h3>Sesións</h3>
+    <p>Consulta das sesións propias e rotación para pechar as demais.</p>
+    <span aria-hidden="true">Ver endpoints →</span>
+  </a>
+  <a class="doc-card" href="#contabilidad">
+    <h3>Contabilidade</h3>
+    <p>Lectura e gardado de contas, asentos, orzamentos e recorrentes.</p>
+    <span aria-hidden="true">Ver endpoints →</span>
+  </a>
+  <a class="doc-card" href="#mercado">
+    <h3>Mercado</h3>
+    <p>Clave de Alpha Vantage, tickers, orde personalizada e histórico.</p>
+    <span aria-hidden="true">Ver endpoints →</span>
+  </a>
+  <a class="doc-card" href="#sistema">
+    <h3>Sistema e telemetría</h3>
+    <p>Saúde do servizo, latido de lapela e consentimento de telemetría.</p>
+    <span aria-hidden="true">Ver endpoints →</span>
+  </a>
+</div>
+
+## Autenticación e conta {#autenticacion}
+
+| Método | Ruta | Descrición |
+|---|---|---|
+| POST | `/api/register` | `{name, email, password}` (e, desde a 2.15.0, `lang` opcional) → `201 {token, user}` (409 se existe). Con `NEVERRED_VERIFY_EMAIL=1`, sempre `202 {pending: true}` e sen sesión: a ligazón chega por correo; tamén esixe `terms` coa versión de `/api/health` (400 con `code: "terms"` se falta) |
+| POST | `/api/verify` | `{token}` da ligazón de confirmación → `200 {token, user}` e abre sesión |
+| POST | `/api/terms` | `{version}` acepta as condicións vixentes; pídense cando `user.terms_required` trae a súa versión (409 se xa non é a vixente) |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 se falla, 429 con límite; 403 con `code: "unverified"` se o correo aínda non está confirmado, e reenvíase a ligazón) |
+| POST | `/api/logout` | Pecha a sesión actual |
+| POST | `/api/password` | `{current, new}` cambia o contrasinal e pecha as demais sesións |
+| POST | `/api/reset-request` | `{email}` envía unha ligazón de recuperación (1 h) |
+| POST | `/api/reset-confirm` | `{token, new}` completa a recuperación |
+| POST | `/api/demo` | Crea unha demo propia e temporal (`user.demo: true`) e abre sesión, sen rexistro; bórrase ás 4 h. `503` se hai demasiadas á vez |
+| DELETE | `/api/account` | Borra o usuario e todos os seus datos (tamén sen rastro no rexistro interno de eventos) |
+| GET | `/api/me` | Usuario actual + `last_export` (última copia manual) |
+| PUT | `/api/me` | `{name}` cambia o nome da conta (de 1 a 40 caracteres); `{lang}` (2.15.0), o idioma da interface e dos correos: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` ou `ru` (400 con outro) |
+
+## Sesións {#sesiones}
+
+| Método | Ruta | Descrición |
+|---|---|---|
+| GET | `/api/sessions` | Sesións propias |
+| POST | `/api/sessions/rotate` | Pecha as outras sesións |
+
+## Contabilidade {#contabilidad}
+
+| Método | Ruta | Descrición |
+|---|---|---|
+| GET | `/api/data` | A contabilidade do usuario, con importes decimais e `ETag`. Se os datos gardados están danados, `500` con `code: "data_unreadable"` |
+| PUT | `/api/data` | Garda `{accounts, entries, seq, currency, budgets, recurring}` enteiro ou nada (400 se algo non é válido). Con `If-Match`, 409 se outro dispositivo gardou antes. `413` con `code: "quota"` se supera `NEVERRED_USER_MAX_BYTES` e fai medrar o libro |
+| DELETE | `/api/data` | `{current}`: co teu contrasinal, borra os teus datos contables e o teu historial; queda unha versión “Antes de borrar todo” que podes restaurar (403 se o contrasinal non é correcto) |
+| GET | `/api/data/snapshots` | Historial de versións: data, motivo e tamaño |
+| POST | `/api/data/snapshots` | `{reason: "import"}` garda unha copia antes de importar |
+| POST | `/api/data/snapshots/<id>/restore` | Restaura esa versión; esixe `If-Match` e garda antes a actual |
+| GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en JSON |
+| GET | `/api/diagnose` | Diagnóstico dos teus datos, só de lectura |
+| POST | `/api/export-log` | Anota unha exportación manual (para o recordatorio de copia) |
+
+Os importes escríbense con díxitos e punto decimal, con como moito dous decimais e ata `9999999999999.99`. Os expoñentes (`1e3`), os separadores de miles e os importes maiores reciben un 400.
+
+## Mercado {#mercado}
+
+| Método | Ruta | Descrición |
+|---|---|---|
+| GET | `/api/market/status` | Hai clave propia? + número de tickers + cota diaria restante |
+| POST | `/api/market/key` | `{key}` garda a túa clave persoal de Alpha Vantage (só vive no servidor) |
+| DELETE | `/api/market/key` | Esquece a túa clave de Alpha Vantage |
+| GET | `/api/market/tickers` | Os teus tickers co último peche e tendencia (desde caché, sen gastar cota) |
+| POST | `/api/market/tickers` | `{symbol}` engade un ticker (valídao e descarga a súa serie; se Alpha Vantage non responde, 429 “non responde”, sen gastar cota) |
+| POST | `/api/market/order` | `{order}` garda a túa orde personalizada dos tickers (lista dos teus símbolos) |
+| DELETE | `/api/market/tickers?symbol=X` | Quita un ticker |
+| GET | `/api/market/history?symbol=X` | Serie diaria de peche (~100 sesións; sen axustar, a axustada é premium) + mín/máx/variación + dividendos/splits (`&refresh=1` forza a descarga) |
+
+## Sistema e telemetría {#sistema}
+
+| Método | Ruta | Descrición |
+|---|---|---|
+| POST | `/api/ping` | `{tab}` latido de lapela para o autoapagado (sen autenticación) |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` é `"low"` con menos de 500 MB libres; o servizo público responde entón `503` con `ok: false` |
+| POST | `/api/telemetry` | Rexistra o uso das funcións (403 sen consentimento; 400 cun evento fóra do catálogo ou reservado ao servidor, como `modo_*`, `so_*`, `libro_*` ou `cuenta_activa_dia`) |
+| GET | `/api/telemetry-consent` | Estado da opción de telemetría |
+| PUT | `/api/telemetry-consent` | `{enabled}` actívaa ou desactívaa. Desactivala borra o gardado no teu servidor, non o xa enviado |

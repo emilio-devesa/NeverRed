@@ -3,6 +3,10 @@
   "use strict";
 
   var root = document.documentElement;
+  // Textos en el idioma de la página (atributos data-t-* del <html>).
+  function text(key, fallback) {
+    return root.getAttribute("data-t-" + key) || fallback;
+  }
   var toggle = document.getElementById("theme-toggle");
   var media = window.matchMedia("(prefers-color-scheme: light)");
 
@@ -13,9 +17,10 @@
   function applyTheme(theme, persist) {
     root.setAttribute("data-theme", theme);
     if (toggle) {
-      var next = theme === "dark" ? "claro" : "oscuro";
-      toggle.setAttribute("aria-label", "Cambiar a tema " + next);
-      toggle.setAttribute("title", "Cambiar a tema " + next);
+      var label = theme === "dark" ? text("light", "Cambiar a tema claro")
+        : text("dark", "Cambiar a tema oscuro");
+      toggle.setAttribute("aria-label", label);
+      toggle.setAttribute("title", label);
     }
     // Capturas: el <source> claro sigue al sistema por defecto; aquí se ajusta
     // al tema activo, para que el botón y la preferencia guardada cambien la
@@ -112,16 +117,16 @@
         : Promise.reject(new Error("Clipboard unavailable"));
 
       write.then(function () {
-        button.textContent = "Copiado";
+        button.textContent = text("copied", "Copiado");
         button.setAttribute("data-copied", "true");
         window.setTimeout(function () {
-          button.textContent = "Copiar";
+          button.textContent = text("copy", "Copiar");
           button.removeAttribute("data-copied");
         }, 1800);
       }).catch(function () {
-        button.textContent = "Selecciona el código";
+        button.textContent = text("select", "Selecciona el código");
         window.setTimeout(function () {
-          button.textContent = "Copiar";
+          button.textContent = text("copy", "Copiar");
         }, 1800);
       });
     });

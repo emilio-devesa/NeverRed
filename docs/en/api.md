@@ -1,0 +1,102 @@
+---
+layout: page
+title: API
+lang: en
+ref: /api/
+permalink: /en/api/
+eyebrow: Documentation
+description: HTTP endpoints, session authentication, market data, telemetry and response codes.
+---
+
+Session in an `HttpOnly` cookie; scripts can also use `Authorization: Bearer`. CORS restricted to the same origin.
+
+<div class="doc-grid">
+  <a class="doc-card" href="#autenticacion">
+    <h3>Authentication and account</h3>
+    <p>Sign-up, sign-in, password recovery, demo and account deletion.</p>
+    <span aria-hidden="true">See endpoints →</span>
+  </a>
+  <a class="doc-card" href="#sesiones">
+    <h3>Sessions</h3>
+    <p>Listing your own sessions and rotating them to sign out the others.</p>
+    <span aria-hidden="true">See endpoints →</span>
+  </a>
+  <a class="doc-card" href="#contabilidad">
+    <h3>Bookkeeping</h3>
+    <p>Reading and saving accounts, entries, budgets and recurring entries.</p>
+    <span aria-hidden="true">See endpoints →</span>
+  </a>
+  <a class="doc-card" href="#mercado">
+    <h3>Market</h3>
+    <p>Alpha Vantage key, tickers, custom order and history.</p>
+    <span aria-hidden="true">See endpoints →</span>
+  </a>
+  <a class="doc-card" href="#sistema">
+    <h3>System and telemetry</h3>
+    <p>Service health, tab heartbeat and telemetry consent.</p>
+    <span aria-hidden="true">See endpoints →</span>
+  </a>
+</div>
+
+## Authentication and account {#autenticacion}
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/api/register` | `{name, email, password}` (and, since 2.15.0, an optional `lang`) → `201 {token, user}` (409 if it exists). With `NEVERRED_VERIFY_EMAIL=1`, always `202 {pending: true}` and no session: the link arrives by email; it also requires `terms` with the version from `/api/health` (400 with `code: "terms"` if missing) |
+| POST | `/api/verify` | `{token}` from the confirmation link → `200 {token, user}` and opens a session |
+| POST | `/api/terms` | `{version}` accepts the current terms; they are requested when `user.terms_required` carries their version (409 if it is no longer current) |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 on failure, 429 when rate limited; 403 with `code: "unverified"` if the email is not confirmed yet, and the link is sent again) |
+| POST | `/api/logout` | Ends the current session |
+| POST | `/api/password` | `{current, new}` changes the password and ends the other sessions |
+| POST | `/api/reset-request` | `{email}` sends a recovery link (1 h) |
+| POST | `/api/reset-confirm` | `{token, new}` completes the recovery |
+| POST | `/api/demo` | Creates your own temporary demo (`user.demo: true`) and opens a session, without signing up; it is deleted after 4 h. `503` if there are too many at once |
+| DELETE | `/api/account` | Deletes the user and all their data (also without a trace in the internal event log) |
+| GET | `/api/me` | Current user + `last_export` (last manual backup) |
+| PUT | `/api/me` | `{name}` changes the account name (1 to 40 characters); `{lang}` (2.15.0), the language of the interface and emails: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` or `ru` (400 with any other) |
+
+## Sessions {#sesiones}
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/sessions` | Your own sessions |
+| POST | `/api/sessions/rotate` | Ends the other sessions |
+
+## Bookkeeping {#contabilidad}
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/data` | The user's books, with decimal amounts and an `ETag`. If the stored data is damaged, `500` with `code: "data_unreadable"` |
+| PUT | `/api/data` | Saves `{accounts, entries, seq, currency, budgets, recurring}` in full or not at all (400 if anything is invalid). With `If-Match`, 409 if another device saved first. `413` with `code: "quota"` if it exceeds `NEVERRED_USER_MAX_BYTES` and makes the book grow |
+| DELETE | `/api/data` | `{current}`: with your password, deletes your bookkeeping data and your history; a "Before deleting everything" version remains that you can restore (403 if the password is wrong) |
+| GET | `/api/data/snapshots` | Version history: date, reason and size |
+| POST | `/api/data/snapshots` | `{reason: "import"}` saves a copy before importing |
+| POST | `/api/data/snapshots/<id>/restore` | Restores that version; requires `If-Match` and saves the current one first |
+| GET | `/api/data/snapshots/<id>/download` | Downloads that version as JSON |
+| GET | `/api/diagnose` | Diagnosis of your data, read-only |
+| POST | `/api/export-log` | Records a manual export (for the backup reminder) |
+
+Amounts are written with digits and a decimal point, with at most two decimals and up to `9999999999999.99`. Exponents (`1e3`), thousands separators and larger amounts get a 400.
+
+## Market {#mercado}
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/market/status` | Is there a personal key? + number of tickers + remaining daily quota |
+| POST | `/api/market/key` | `{key}` saves your personal Alpha Vantage key (it only lives on the server) |
+| DELETE | `/api/market/key` | Forgets your Alpha Vantage key |
+| GET | `/api/market/tickers` | Your tickers with last close and trend (from cache, without spending quota) |
+| POST | `/api/market/tickers` | `{symbol}` adds a ticker (validates it and downloads its series; if Alpha Vantage does not respond, 429 "not responding", without spending quota) |
+| POST | `/api/market/order` | `{order}` saves your custom ticker order (a list of your symbols) |
+| DELETE | `/api/market/tickers?symbol=X` | Removes a ticker |
+| GET | `/api/market/history?symbol=X` | Daily closing series (~100 sessions; unadjusted, the adjusted one is premium) + min/max/change + dividends/splits (`&refresh=1` forces a download) |
+
+## System and telemetry {#sistema}
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/api/ping` | `{tab}` tab heartbeat for auto-shutdown (no auth) |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` is `"low"` with less than 500 MB free; the public service then answers `503` with `ok: false` |
+| POST | `/api/telemetry` | Records feature usage (403 without consent; 400 with an event outside the catalog or reserved for the server, such as `modo_*`, `so_*`, `libro_*` or `cuenta_activa_dia`) |
+| GET | `/api/telemetry-consent` | State of the telemetry option |
+| PUT | `/api/telemetry-consent` | `{enabled}` turns it on or off. Turning it off deletes what is stored on your server, not what has already been sent |

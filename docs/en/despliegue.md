@@ -1,0 +1,82 @@
+---
+layout: page
+title: Deployment
+lang: en
+ref: /despliegue/
+permalink: /en/despliegue/
+eyebrow: Documentation
+description: Docker, a VPS with Python, environment variables and backups.
+---
+
+<div class="quick-grid">
+  <article class="code-card">
+    <header>
+      <h3>Docker</h3>
+      <button class="copy-button" type="button" data-copy-target="snippet-docker">Copy</button>
+    </header>
+    <p>The image is published on GHCR with every release. The database persists in the <code>neverred-data</code> volume.</p>
+    <pre id="snippet-docker"><code>docker run -d --name neverred -p 127.0.0.1:8000:8000 \
+  -v neverred-data:/data --restart unless-stopped \
+  ghcr.io/emilio-devesa/neverred:latest</code></pre>
+  </article>
+
+  <article class="code-card">
+    <header>
+      <h3>Your own server</h3>
+      <button class="copy-button" type="button" data-copy-target="snippet-vps">Copy</button>
+    </header>
+    <p>Start the server with Python and publish it over HTTPS only, behind Caddy or with direct TLS.</p>
+    <pre id="snippet-vps"><code>python3 backend/server.py --host 127.0.0.1 --port 8000</code></pre>
+  </article>
+</div>
+
+## Docker {#docker}
+
+The image is built and published by the Release workflow for every tag (`ghcr.io/emilio-devesa/neverred:2.15.1`, also as `:2.15` and `:latest`). You can also use the bundled `compose.yaml`: `docker compose up -d --build`. The database persists in the volume.
+
+The example only listens on your computer. To reach it from another one, put a proxy with TLS in front: do not expose the port in plain text.
+
+## Classic VPS {#vps}
+
+Always serve it over **HTTPS**: behind Caddy with automatic TLS (example in `Caddyfile`) or with direct TLS through `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`.
+
+## Environment variables {#variables}
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `HOST`, `PORT` | `127.0.0.1`, `8000` | Listening address |
+| `NEVERRED_DB` | `backend/neverred.db` | Database path (`/data/neverred.db` in Docker) |
+| `NEVERRED_TLS_CERT`, `NEVERRED_TLS_KEY` | — | Direct HTTPS |
+| `NEVERRED_SESSION_DAYS` | `30` | Session lifetime |
+| `NEVERRED_SESSION_IDLE_DAYS` | `7` | Expiry after inactivity |
+| `NEVERRED_TRUST_PROXY` | — | `1` only if your proxy (Caddy, nginx) is trusted: rate limiting then uses the real IP, the last value of `X-Forwarded-For` |
+| `NEVERRED_METRICS` | — | `1` = per-request latency metrics (JSON on the console); `NEVERRED_LOG_FILE` writes them to a file. No bodies and no `/api/ping` |
+| `NEVERRED_ALPHA_VANTAGE_KEY` | — | Server key for Tools → Market (each user can also save their own) |
+| `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = stop the server when the last tab closes (macOS `.app` mode) |
+| `NEVERRED_IDLE_TIMEOUT` | `20` | Seconds without heartbeats before stopping |
+| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Brute-force protection. An IPv6 /64 network counts as one client |
+| `NEVERRED_BACKUP_DIR` | — | Folder where the server makes a daily copy of the database (keeps 14). Best outside the database's volume or disk |
+| `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Recovery emails. Without SMTP no link is sent |
+| `NEVERRED_DEBUG` | — | `1` = without SMTP, prints the recovery link on the console. Local use only |
+| `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | Links in emails |
+| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = public service: confirm the email when signing up, accept the terms and a quota per book. Requires SMTP and `NEVERRED_APP_URL` to start |
+| `NEVERRED_USER_MAX_BYTES` | `0` (5 MB with `NEVERRED_VERIFY_EMAIL=1`) | Maximum size of each user's book. A save above it is rejected only if it makes the book grow |
+| `NEVERRED_INACTIVE_DAYS` | `0` (never) | Days without signing in after which an email warning is sent; the account is deleted 30 days later if nobody signs in |
+| `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` next to the database | Key that encrypts the Alpha Vantage keys in the database. Keep it outside the backup volume |
+| `NEVERRED_VERSION` | (from `backend/config.py`) | Overrides the version reported by `/api/health`; best left alone |
+
+Since 2.15.0 account emails go out in each user's language (Spanish if they have not chosen one).
+
+## Telemetry {#telemetria}
+
+A server started from the source code or with Docker has no telemetry receiver: it sends nothing. The official desktop packages do include one, but they do not contact it until someone in the installation accepts it. More details in the [user guide]({{ '/en/guia/' | relative_url }}#telemetria).
+
+## Backups {#copias}
+
+```bash
+python3 backend/backup.py   # backend/backups/, keeps the last 14
+```
+
+Automate it with cron every night (see the script's header) or let the server do it with `NEVERRED_BACKUP_DIR`. In Docker, point that folder to a second volume or a host folder: inside the database volume it would be lost along with it. The app can also export JSON by hand.
+
+The app's version history does not replace these backups: it lives in the same database.

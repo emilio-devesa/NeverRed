@@ -1,0 +1,381 @@
+{%- comment -%} Portada de la web (2.15.0): un solo marcado; los textos de cada
+idioma están en _data/home/<código>.yml. {%- endcomment -%}
+{%- assign lang = page.lang | default: "es" -%}
+{%- assign t = site.data.i18n[lang] -%}
+{%- assign h = site.data.home[lang] -%}
+{%- if lang == "es" -%}{%- assign base = "" -%}{%- else -%}{%- assign base = "/" | append: lang -%}{%- endif -%}
+{%- capture guia -%}{{ base | append: '/guia/' | relative_url }}{%- endcapture -%}
+{%- capture despliegue -%}{{ base | append: '/despliegue/' | relative_url }}{%- endcapture -%}
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="badge"><span class="badge-dot" aria-hidden="true"></span> {{ h.badge }}</p>
+      <h1>{{ h.h1a }}<br><span class="accent">{{ h.h1b }}</span></h1>
+      <p class="lead">{{ h.lead }}</p>
+      <div class="hero-actions">
+        <a class="button primary" href="https://github.com/emilio-devesa/NeverRed/releases/latest">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v9.17l3.59-3.58L18 10l-6 6-6-6 1.41-1.41L11 12.17V3zM5 19h14v2H5z"/></svg>
+          {{ h.download_latest }}
+        </a>
+        <a class="button ghost" href="#empezar">{{ h.start }}</a>
+      </div>
+      <dl class="hero-stats">
+        <div><dt>{{ h.st_platforms }}</dt><dd>macOS · Windows · Linux</dd></div>
+        <div><dt>{{ h.st_install }}</dt><dd>{{ h.st_install_v }}</dd></div>
+        <div><dt>{{ h.st_updates }}</dt><dd>{{ h.st_updates_v }}</dd></div>
+      </dl>
+    </div>
+    <figure class="hero-shot">
+      <picture>
+        <source srcset="{{ '/assets/screenshots/NeverRed-Inicio-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+        <img src="{{ '/assets/screenshots/NeverRed-Inicio.jpeg' | relative_url }}" width="1066" height="1200" alt="{{ h.hero_alt }}" loading="eager">
+      </picture>
+      <figcaption>{{ h.hero_caption }}</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section" id="funciones">
+  <div class="wrap">
+    <header class="section-head">
+      <p class="eyebrow">{{ h.f_eyebrow }}</p>
+      <h2>{{ h.f_title }}</h2>
+      <p>{{ h.f_lead }}</p>
+    </header>
+
+    <div class="feature-grid">
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 4v16M5 8h14M8 21h8M7 8l-3 6a3 3 0 0 0 6 0L7 8zM17 8l-3 6a3 3 0 0 0 6 0l-3-6z"/></svg>
+        </span>
+        <h3>{{ h.features[0][0] }}</h3>
+        <p>{{ h.features[0][1] }}</p>
+      </article>
+
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>
+        </span>
+        <h3>{{ h.features[1][0] }}</h3>
+        <p>{{ h.features[1][1] }}</p>
+      </article>
+
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg>
+        </span>
+        <h3>{{ h.features[2][0] }}</h3>
+        <p>{{ h.features[2][1] }}</p>
+      </article>
+
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="m7 14 4-4 3 3 5-6"/></svg>
+        </span>
+        <h3>{{ h.features[3][0] }}</h3>
+        <p>{{ h.features[3][1] }}</p>
+      </article>
+
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        </span>
+        <h3>{{ h.features[4][0] }}</h3>
+        <p>{{ h.features[4][1] }}</p>
+      </article>
+
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h2M8 15h2M12 15h2M16 15h2"/></svg>
+        </span>
+        <h3>{{ h.features[5][0] }}</h3>
+        <p>{{ h.features[5][1] }}</p>
+      </article>
+
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 7h13a3 3 0 0 1 3 3v2M20 17H7a3 3 0 0 1-3-3v-2"/><path d="m7 4-3 3 3 3M17 14l3 3-3 3"/></svg>
+        </span>
+        <h3>{{ h.features[6][0] }}</h3>
+        <p>{{ h.features[6][1] }}</p>
+      </article>
+
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/></svg>
+        </span>
+        <h3>{{ h.features[7][0] }}</h3>
+        <p>{{ h.features[7][1] }}</p>
+      </article>
+
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+        </span>
+        <h3>{{ h.features[8][0] }}</h3>
+        <p>{{ h.features[8][1] }}</p>
+      </article>
+
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        </span>
+        <h3>{{ h.features[9][0] }}</h3>
+        <p>{{ h.features[9][1] }}</p>
+      </article>
+
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/><path d="m9 12 2 2 4-4"/></svg>
+        </span>
+        <h3>{{ h.features[10][0] }}</h3>
+        <p>{{ h.features[10][1] }}</p>
+      </article>
+
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="m8 6-6 6 6 6M16 6l6 6-6 6M14 4l-4 16"/></svg>
+        </span>
+        <h3>{{ h.features[11][0] }}</h3>
+        <p>{{ h.features[11][1] }}</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section alt" id="capturas">
+  <div class="wrap">
+    <header class="section-head">
+      <p class="eyebrow">{{ h.s_eyebrow }}</p>
+      <h2>{{ h.s_title }}</h2>
+      <p>{{ h.s_lead }}</p>
+    </header>
+
+    <div class="shot-grid">
+      <figure class="shot">
+        <picture>
+          <source srcset="{{ '/assets/screenshots/NeverRed-Login-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+          <img src="{{ '/assets/screenshots/NeverRed-Login.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="{{ h.shots[0][0] }}">
+        </picture>
+        <figcaption><strong>{{ h.shots[0][1] }}</strong> — {{ h.shots[0][2] }}</figcaption>
+      </figure>
+      <figure class="shot">
+        <picture>
+          <source srcset="{{ '/assets/screenshots/NeverRed-Diario-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+          <img src="{{ '/assets/screenshots/NeverRed-Diario.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="{{ h.shots[1][0] }}">
+        </picture>
+        <figcaption><strong>{{ h.shots[1][1] }}</strong> — {{ h.shots[1][2] }}</figcaption>
+      </figure>
+      <figure class="shot">
+        <picture>
+          <source srcset="{{ '/assets/screenshots/NeverRed-Informes-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+          <img src="{{ '/assets/screenshots/NeverRed-Informes.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="{{ h.shots[2][0] }}">
+        </picture>
+        <figcaption><strong>{{ h.shots[2][1] }}</strong> — {{ h.shots[2][2] }}</figcaption>
+      </figure>
+      <figure class="shot">
+        <picture>
+          <source srcset="{{ '/assets/screenshots/NeverRed-Herramientas-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+          <img src="{{ '/assets/screenshots/NeverRed-Herramientas.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="{{ h.shots[3][0] }}">
+        </picture>
+        <figcaption><strong>{{ h.shots[3][1] }}</strong> — {{ h.shots[3][2] }}</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="empezar">
+  <div class="wrap">
+    <header class="section-head">
+      <p class="eyebrow">{{ h.e_eyebrow }}</p>
+      <h2>{{ h.e_title }}</h2>
+      <p>{{ h.e_lead }}</p>
+    </header>
+
+    <div class="quick-grid">
+      <article class="code-card">
+        <header>
+          <h3>macOS</h3>
+          <button class="copy-button" type="button" data-copy-target="snippet-macos">{{ t.copy }}</button>
+        </header>
+        <p>{{ h.mac | replace: '%GUIA%', guia }}</p>
+        <pre id="snippet-macos"><code>xattr -cr /Applications/NeverRed.app</code></pre>
+      </article>
+
+      <article class="code-card">
+        <header>
+          <h3>Windows</h3>
+          <button class="copy-button" type="button" data-copy-target="snippet-windows">{{ t.copy }}</button>
+        </header>
+        <p>{{ h.win }}</p>
+        <pre id="snippet-windows"><code>NeverRed.bat
+NeverRed-stop.bat</code></pre>
+      </article>
+
+      <article class="code-card">
+        <header>
+          <h3>Linux</h3>
+          <button class="copy-button" type="button" data-copy-target="snippet-linux">{{ t.copy }}</button>
+        </header>
+        <p>{{ h.linux }}</p>
+        <pre id="snippet-linux"><code>chmod +x NeverRed-*.AppImage
+./NeverRed-*.AppImage
+./NeverRed-*.AppImage --stop</code></pre>
+      </article>
+
+      <article class="code-card">
+        <header>
+          <h3>{{ h.source_title }}</h3>
+          <button class="copy-button" type="button" data-copy-target="snippet-source">{{ t.copy }}</button>
+        </header>
+        <p>{{ h.source }}</p>
+        <pre id="snippet-source"><code>git clone https://github.com/emilio-devesa/NeverRed.git
+cd NeverRed
+python3 backend/server.py</code></pre>
+      </article>
+    </div>
+
+    <div class="requirements">
+      <h3>{{ h.req_title }}</h3>
+      <ul>
+        {% for li in h.req %}<li>{{ li }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section alt" id="despliegue">
+  <div class="wrap">
+    <header class="section-head">
+      <p class="eyebrow">{{ h.d_eyebrow }}</p>
+      <h2>{{ h.d_title }}</h2>
+      <p>{{ h.d_lead }}</p>
+    </header>
+
+    <div class="quick-grid">
+      <article class="code-card">
+        <header>
+          <h3>Docker</h3>
+          <button class="copy-button" type="button" data-copy-target="snippet-docker">{{ t.copy }}</button>
+        </header>
+        <p>{{ h.docker }}</p>
+        <pre id="snippet-docker"><code>docker run -d --name neverred -p 127.0.0.1:8000:8000 \
+  -v neverred-data:/data --restart unless-stopped \
+  ghcr.io/emilio-devesa/neverred:latest</code></pre>
+      </article>
+
+      <article class="code-card">
+        <header>
+          <h3>{{ h.server_title }}</h3>
+          <button class="copy-button" type="button" data-copy-target="snippet-server">{{ t.copy }}</button>
+        </header>
+        <p>{{ h.server | replace: '%DESPLIEGUE%', despliegue }}</p>
+        <pre id="snippet-server"><code>python3 backend/server.py --host 127.0.0.1 --port 8000</code></pre>
+      </article>
+    </div>
+
+    <div class="requirements">
+      <h3>{{ h.vars_title }}</h3>
+      <ul>
+        {% for li in h.vars %}<li>{{ li }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="documentacion">
+  <div class="wrap">
+    <header class="section-head">
+      <p class="eyebrow">{{ h.doc_eyebrow }}</p>
+      <h2>{{ h.doc_title }}</h2>
+      <p>{{ h.doc_lead }}</p>
+    </header>
+
+    <div class="doc-grid">
+      <a class="doc-card" href="{{ base | append: '/guia/' | relative_url }}">
+        <h3>{{ h.docs[0][0] }}</h3>
+        <p>{{ h.docs[0][1] }}</p>
+        <span aria-hidden="true">{{ h.docs[0][2] }}</span>
+      </a>
+      <a class="doc-card" href="{{ base | append: '/despliegue/' | relative_url }}">
+        <h3>{{ h.docs[1][0] }}</h3>
+        <p>{{ h.docs[1][1] }}</p>
+        <span aria-hidden="true">{{ h.docs[1][2] }}</span>
+      </a>
+      <a class="doc-card" href="{{ base | append: '/api/' | relative_url }}">
+        <h3>{{ h.docs[2][0] }}</h3>
+        <p>{{ h.docs[2][1] }}</p>
+        <span aria-hidden="true">{{ h.docs[2][2] }}</span>
+      </a>
+      <a class="doc-card" href="{{ base | append: '/desarrollo/' | relative_url }}">
+        <h3>{{ h.docs[3][0] }}</h3>
+        <p>{{ h.docs[3][1] }}</p>
+        <span aria-hidden="true">{{ h.docs[3][2] }}</span>
+      </a>
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/blob/main/CHANGELOG.md">
+        <h3>{{ h.docs[4][0] }}</h3>
+        <p>{{ h.docs[4][1] }}</p>
+        <span aria-hidden="true">{{ h.docs[4][2] }}</span>
+      </a>
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases">
+        <h3>{{ h.docs[5][0] }}</h3>
+        <p>{{ h.docs[5][1] }}</p>
+        <span aria-hidden="true">{{ h.docs[5][2] }}</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="section alt" id="novedades">
+  <div class="wrap">
+    <header class="section-head">
+      <p class="eyebrow">{{ h.n_eyebrow }}</p>
+      <h2>{{ h.n_title }}</h2>
+      <p>{{ h.n_lead }}</p>
+    </header>
+
+    <div class="doc-grid">
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.15.1">
+        <h3>v2.15.1</h3>
+        <p>{{ h.news[0] }}</p>
+        <span aria-hidden="true">{{ h.see_release }}</span>
+      </a>
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.15.0">
+        <h3>v2.15.0</h3>
+        <p>{{ h.news[1] }}</p>
+        <span aria-hidden="true">{{ h.see_release }}</span>
+      </a>
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.14.3">
+        <h3>v2.14.3</h3>
+        <p>{{ h.news[2] }}</p>
+        <span aria-hidden="true">{{ h.see_release }}</span>
+      </a>
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/blob/main/CHANGELOG.md">
+        <h3>{{ h.all_title }}</h3>
+        <p>{{ h.all_text }}</p>
+        <span aria-hidden="true">{{ h.docs[4][2] }}</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="cta">
+  <div class="wrap cta-inner">
+    <div>
+      <h2>{{ h.cta_title }}</h2>
+      <p>{{ h.cta_text }}</p>
+    </div>
+    <div class="cta-actions">
+      <a class="button primary" href="https://github.com/emilio-devesa/NeverRed/releases/latest">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v9.17l3.59-3.58L18 10l-6 6-6-6 1.41-1.41L11 12.17V3zM5 19h14v2H5z"/></svg>
+        {{ h.cta_download }}
+      </a>
+      <a class="button ghost" href="https://github.com/emilio-devesa/NeverRed">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2A10 10 0 0 0 8.84 21.5c.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.68.92.68 1.85V21c0 .27.16.59.67.5A10 10 0 0 0 12 2z"/></svg>
+        {{ h.cta_github }}
+      </a>
+    </div>
+  </div>
+</section>

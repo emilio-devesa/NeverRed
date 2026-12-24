@@ -1,0 +1,82 @@
+---
+layout: page
+title: Betrieb
+lang: de
+ref: /despliegue/
+permalink: /de/despliegue/
+eyebrow: Dokumentation
+description: Docker, VPS mit Python, Umgebungsvariablen und Sicherungen.
+---
+
+<div class="quick-grid">
+  <article class="code-card">
+    <header>
+      <h3>Docker</h3>
+      <button class="copy-button" type="button" data-copy-target="snippet-docker">Kopieren</button>
+    </header>
+    <p>Das Image wird mit jedem Release auf GHCR veröffentlicht. Die Datenbank bleibt im Volume <code>neverred-data</code> erhalten.</p>
+    <pre id="snippet-docker"><code>docker run -d --name neverred -p 127.0.0.1:8000:8000 \
+  -v neverred-data:/data --restart unless-stopped \
+  ghcr.io/emilio-devesa/neverred:latest</code></pre>
+  </article>
+
+  <article class="code-card">
+    <header>
+      <h3>Eigener Server</h3>
+      <button class="copy-button" type="button" data-copy-target="snippet-vps">Kopieren</button>
+    </header>
+    <p>Starte den Server mit Python und veröffentliche ihn nur über HTTPS, hinter Caddy oder mit direktem TLS.</p>
+    <pre id="snippet-vps"><code>python3 backend/server.py --host 127.0.0.1 --port 8000</code></pre>
+  </article>
+</div>
+
+## Docker {#docker}
+
+Das Image baut und veröffentlicht der Release-Workflow zu jedem Tag (`ghcr.io/emilio-devesa/neverred:2.15.1`, außerdem `:2.15` und `:latest`). Du kannst auch die mitgelieferte `compose.yaml` nutzen: `docker compose up -d --build`. Die Datenbank bleibt im Volume erhalten.
+
+Das Beispiel lauscht nur auf deinem Rechner. Für den Zugriff von einem anderen setze einen Proxy mit TLS davor: Öffne den Port nicht unverschlüsselt.
+
+## Klassischer VPS {#vps}
+
+Liefere immer über **HTTPS** aus: hinter Caddy mit automatischem TLS (Beispiel in `Caddyfile`) oder mit direktem TLS über `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`.
+
+## Umgebungsvariablen {#variables}
+
+| Variable | Standard | Wofür |
+|---|---|---|
+| `HOST`, `PORT` | `127.0.0.1`, `8000` | Adresse und Port |
+| `NEVERRED_DB` | `backend/neverred.db` | Pfad der Datenbank (`/data/neverred.db` in Docker) |
+| `NEVERRED_TLS_CERT`, `NEVERRED_TLS_KEY` | — | Direktes HTTPS |
+| `NEVERRED_SESSION_DAYS` | `30` | Gültigkeit der Sitzungen |
+| `NEVERRED_SESSION_IDLE_DAYS` | `7` | Ablauf bei Inaktivität |
+| `NEVERRED_TRUST_PROXY` | — | `1` nur, wenn dein Proxy (Caddy, nginx) vertrauenswürdig ist: Dann gilt das Rate-Limit für die echte IP, den letzten Wert von `X-Forwarded-For` |
+| `NEVERRED_METRICS` | — | `1` = Latenzmetriken pro Anfrage (JSON auf der Konsole); `NEVERRED_LOG_FILE` schreibt sie in eine Datei. Ohne Inhalte und ohne `/api/ping` |
+| `NEVERRED_ALPHA_VANTAGE_KEY` | — | Server-Schlüssel für Werkzeuge → Markt (jeder Nutzer kann auch seinen eigenen speichern) |
+| `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = beendet den Server, wenn der letzte Tab geschlossen wird (Modus `.app` auf macOS) |
+| `NEVERRED_IDLE_TIMEOUT` | `20` | Sekunden ohne Lebenszeichen bis zum Beenden |
+| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Schutz vor Brute Force. Ein IPv6-Netz /64 zählt als ein Client |
+| `NEVERRED_BACKUP_DIR` | — | Ordner, in dem der Server täglich eine Kopie der Datenbank anlegt (behält 14). Am besten außerhalb des Volumes oder der Platte der Datenbank |
+| `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | E-Mails zur Wiederherstellung. Ohne SMTP wird kein Link gesendet |
+| `NEVERRED_DEBUG` | — | `1` = ohne SMTP wird der Wiederherstellungslink auf der Konsole angezeigt. Nur für den lokalen Gebrauch |
+| `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | Links in den E-Mails |
+| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = öffentlicher Dienst: E-Mail bei der Registrierung bestätigen, Bedingungen annehmen und Kontingent pro Buch. Zum Starten sind SMTP und `NEVERRED_APP_URL` nötig |
+| `NEVERRED_USER_MAX_BYTES` | `0` (5 MB mit `NEVERRED_VERIFY_EMAIL=1`) | Maximale Größe des Buchs jedes Nutzers. Ein Speichern darüber wird nur abgelehnt, wenn es das Buch wachsen lässt |
+| `NEVERRED_INACTIVE_DAYS` | `0` (nie) | Tage ohne Anmeldung, nach denen per E-Mail gewarnt wird; das Konto wird 30 Tage später gelöscht, wenn sich niemand anmeldet |
+| `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` neben der Datenbank | Schlüssel, der die Alpha-Vantage-Schlüssel in der Datenbank verschlüsselt. Bewahre ihn außerhalb des Volumes der Sicherungen auf |
+| `NEVERRED_VERSION` | (aus `backend/config.py`) | Überschreibt die Version, die `/api/health` meldet; besser nicht anfassen |
+
+Seit 2.15.0 gehen die E-Mails des Kontos in der Sprache jedes Nutzers hinaus (auf Spanisch, wenn er keine gewählt hat).
+
+## Telemetrie {#telemetria}
+
+Ein aus dem Quellcode oder mit Docker gestarteter Server hat keinen Telemetrie-Empfänger: Er sendet nichts. Die offiziellen Desktop-Pakete bringen einen mit, kontaktieren ihn aber erst, wenn jemand in der Installation zustimmt. Mehr dazu in der [Anleitung]({{ '/de/guia/' | relative_url }}#telemetria).
+
+## Sicherungen {#copias}
+
+```bash
+python3 backend/backup.py   # backend/backups/, behält die letzten 14
+```
+
+Automatisiere sie jede Nacht per cron (siehe Kopf des Skripts) oder lass den Server das mit `NEVERRED_BACKUP_DIR` erledigen. In Docker lässt du diesen Ordner auf ein zweites Volume oder einen Ordner des Hosts zeigen: Im Volume der Datenbank ginge er mit ihr verloren. Die App exportiert JSON auch von Hand.
+
+Der Versionsverlauf der App ersetzt diese Sicherungen nicht: Er liegt in derselben Datenbank.

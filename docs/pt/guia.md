@@ -1,0 +1,176 @@
+---
+layout: page
+title: Guia de utilização
+lang: pt
+ref: /guia/
+permalink: /pt/guia/
+eyebrow: Documentação
+description: Instalação em macOS, Windows e Linux, primeiros passos e percurso pelos ecrãs do NeverRed.
+---
+
+<div class="doc-grid">
+  <a class="doc-card" href="#instalar-en-macos-primera-vez">
+    <h3>macOS</h3>
+    <p>Primeira abertura, Gatekeeper e atalho pelo Terminal.</p>
+    <span aria-hidden="true">Ir para a secção →</span>
+  </a>
+  <a class="doc-card" href="#instalar-en-windows-primera-vez">
+    <h3>Windows</h3>
+    <p>Instalador sem permissões de administrador, SmartScreen e ZIP portátil.</p>
+    <span aria-hidden="true">Ir para a secção →</span>
+  </a>
+  <a class="doc-card" href="#entrar">
+    <h3>Primeiros passos</h3>
+    <p>Entrar, registar-se, experimentar a demo e perceber as partidas dobradas.</p>
+    <span aria-hidden="true">Ir para a secção →</span>
+  </a>
+  <a class="doc-card" href="#diario">
+    <h3>Diário e razão</h3>
+    <p>Lançamentos, filtros, recorrentes, importação CSV e saldos por conta.</p>
+    <span aria-hidden="true">Ir para a secção →</span>
+  </a>
+  <a class="doc-card" href="#informes">
+    <h3>Relatórios e ferramentas</h3>
+    <p>Balanço, demonstração de resultados, orçamentos, mercado e simuladores.</p>
+    <span aria-hidden="true">Ir para a secção →</span>
+  </a>
+  <a class="doc-card" href="#sincronizacion-entre-dispositivos">
+    <h3>Sincronização</h3>
+    <p>Estado entre dispositivos, conflitos e trabalho sem ligação.</p>
+    <span aria-hidden="true">Ir para a secção →</span>
+  </a>
+  <a class="doc-card" href="#telemetria">
+    <h3>Telemetria</h3>
+    <p>O que se envia se a aceitares, a quem e como a desativar.</p>
+    <span aria-hidden="true">Ir para a secção →</span>
+  </a>
+</div>
+
+## Instalar em macOS (primeira vez) {#instalar-en-macos-primera-vez}
+
+1. Descarrega o `.dmg` das [Releases](https://github.com/emilio-devesa/NeverRed/releases) (funciona em Intel e Apple Silicon), abre-o e arrasta o **NeverRed** para **Aplicações**.
+2. Faz duplo clique no NeverRed. Como a app ainda não tem assinatura paga da Apple, o macOS bloqueia-a com a mensagem **Não foi possível abrir “NeverRed.app”**. Não é um vírus: clica em **OK**.
+
+   ![Alerta do Gatekeeper]({{ '/assets/screenshots/NeverRed-MacOS-GateKeeper-Alerta.png' | relative_url }})
+3. Abre **Definições do Sistema → Privacidade e segurança**, desce até à secção de segurança e verás o aviso do bloqueio com o botão **Abrir mesmo assim**. Clica nele e confirma mais uma vez.
+
+   ![Abrir mesmo assim em Privacidade e segurança]({{ '/assets/screenshots/NeverRed-MacOS-Ajustes-Privacidad-y-seguridad.png' | relative_url }})
+
+   ![Confirmação]({{ '/assets/screenshots/NeverRed-MacOS-GateKeeper-Confirmación.png' | relative_url }})
+4. A app arranca o seu servidor e abre-se no teu navegador. Isto só acontece da primeira vez.
+
+Precisa de **Python 3**. Se a app não abrir, instala-o a partir de [python.org](https://www.python.org/downloads/) ou escreve `xcode-select --install` no Terminal e volta a abri-la.
+
+A partir daí abre-se normalmente. As atualizações seguintes chegam sozinhas pela app e não exigem repetir este passo.
+
+> **Atalho pelo Terminal**: se preferires saltar os passos 2 e 3, executa uma única vez `xattr -cr /Applications/NeverRed.app` antes do primeiro duplo clique (retira a marca de descarga da Internet).
+
+## Instalar em Windows (primeira vez) {#instalar-en-windows-primera-vez}
+
+1. Descarrega `NeverRed-setup-*.exe` das [Releases](https://github.com/emilio-devesa/NeverRed/releases) e faz duplo clique. O assistente está em espanhol e **instala sem permissões de administrador** (para o teu utilizador), com atalhos no menu Iniciar e, se os assinalares, no ambiente de trabalho.
+2. Abre o NeverRed a partir do menu Iniciar: arranca o seu servidor e abre-se no teu navegador. Não precisas de instalar Python nem mais nada.
+3. No primeiro arranque pode aparecer o aviso do SmartScreen (**“O Windows protegeu o computador”**). Não é um vírus: clica em **Mais informações → Executar mesmo assim**. Só acontece da primeira vez. O programa não tem, de propósito, certificado Authenticode, tal como não assinamos com certificado da Apple; a integridade é garantida pela assinatura Ed25519 que acompanha cada release.
+
+Os teus dados ficam em `%APPDATA%\NeverRed` e **conservam-se** se um dia desinstalares (Aplicações e funcionalidades → NeverRed remove o programa, não os dados). As atualizações chegam sozinhas pela app.
+
+Também há um **ZIP portátil** (`NeverRed-windows-*-portable.zip`) para o levar numa pasta sem instalar; precisa de Python 3.12 no computador (arranca com `NeverRed.bat` e para com `NeverRed-stop.bat`).
+
+## Entrar {#entrar}
+
+Começa-se pelo início de sessão, com a caixa **Lembrar-me da próxima vez**.
+Por cima vês quem usou a app neste navegador, com avatar, nome e email
+mascarado (`dem***@...`): um clique e só pede a palavra-passe.
+És novo? Separador **Registar**. Curioso? **Experimentar a demo**, sempre a
+última da lista: entras diretamente com 6 meses de dados de exemplo, sem
+palavra-passe. Cada visitante tem a sua própria demo, que é apagada ao fim de algumas horas.
+
+O botão do sol ou da lua, no ecrã de entrada e no cabeçalho, alterna entre o
+tema claro e o escuro. Por omissão usa o do sistema; se escolheres o outro,
+este navegador lembra-se.
+
+Desde a 2.15.0 a app está disponível em dez idiomas: espanhol, galego, inglês,
+português, alemão, francês, italiano, japonês, chinês e russo. Por omissão usa
+o do teu navegador; muda-lo no ecrã de entrada ou no menu da tua conta →
+**Idioma**, e a tua conta lembra-o em todos os teus dispositivos e para os
+emails. Os números, as datas e os meses seguem o idioma escolhido. As tuas
+contas e os teus lançamentos não se traduzem: são os teus dados.
+
+## A ideia em 30 segundos {#la-idea-en-30-segundos}
+
+Cada movimento regista-se **duas vezes** pelo mesmo montante: uma a **débito** e outra a **crédito**. Exemplo: recebes 1500 € → `Débito: Banco 1500` / `Crédito: Ordenados 1500`. Se algo não bater certo, o NeverRed não te deixa guardar. Cada montante admite duas casas decimais e no máximo 9 999 999 999 999,99.
+
+## Separadores {#pestanas}
+
+Em cima há quatro separadores: **Início**, **Contabilidade**, **Orçamentos** e **Ferramentas**. Contabilidade agrupa Diário, Razão, Contas e Relatórios e, ao voltares, abre o último que usaste. As setas do teclado passam de um separador para outro. À direita: os indicadores de sincronização e de equilíbrio, o botão de tema e o menu com o teu nome (ver [A tua conta](#tu-cuenta)).
+
+## Início {#inicio}
+
+Vista geral: atalhos (novo lançamento, ordenado, gasto, transferência) e, por baixo, os avisos de cópia de segurança e de orçamento. Depois, os indicadores (património líquido, ativo, passivo e resultado do mês) com a variação face ao mês anterior; o resultado compara-se com o mês anterior até ao mesmo dia. Por baixo, o gráfico de rendimentos vs gastos (6 meses) com a taxa de poupança do mês, **Para onde vai o dinheiro?** (o gasto do mês por categoria, com um traço na média dos três meses anteriores até ao mesmo dia), e, no fim, os últimos lançamentos, cada um com o seu débito e crédito e um botão **Editar**, ao lado da equação fundamental ao vivo com a explicação das partidas dobradas. Se não exportares uma cópia há mais de 30 dias, verás um lembrete com um botão direto (exportar conta como feito).
+
+## Diário {#diario}
+
+O livro de todos os teus lançamentos: cria-os (com N linhas), edita-os, **duplica-os**, marca-os como **↻ Mensal**, apaga-os e procura-os. Mostram-se mês a mês com **‹ Mês anterior / Mês seguinte ›** por cima da lista (50 de cada vez, com o botão **Mostrar mais** se houver mais). Se escolheres um intervalo de **datas Desde/Até** (mesmo abrangendo vários meses), a navegação por mês esconde-se e o título mostra o intervalo; **Voltar ao mês atual** retira o filtro. O botão **Importar CSV** serve para trazer movimentos do banco (`data;descrição;montante`).
+
+Por baixo ficam os **Lançamentos recorrentes**: modelos mensais (ordenado, renda) e o botão **Gerar pendentes**, que cria o que faltar sem duplicados.
+
+## Razão {#mayor}
+
+Movimentos e saldo acumulado de cada conta, com a sua natureza (**devedora**: Ativo/Gasto; **credora**: Passivo/Capital próprio/Rendimento) e um filtro de texto. Ao entrar abre-se a conta com mais movimentos. No ativo e no passivo, um gráfico mostra a evolução do saldo; toca ou aponta para um ponto para ver o seu valor. A ligação **Vista mensal** mostra um mês com a sua navegação (‹ Mês anterior / Mês seguinte ›) e uma linha de **saldo inicial**; **Vista global** volta à lista completa.
+
+## Contas {#cuentas}
+
+O teu plano de contas em 5 tipos. Cria, edita ou arquiva contas: arquivar esconde a conta das listas pendentes, mas o seu saldo continua a contar em todos os relatórios. Se editares ou duplicares um lançamento que usa uma conta arquivada, ela mantém-se e aparece marcada como “arquivada”.
+
+## Relatórios {#informes}
+
+Balanço e demonstração de resultados lado a lado em cima. Por baixo, **Do rendimento à poupança** (cada gasto do mês subtraído aos rendimentos até ao que sobra, com o seu próprio seletor de mês), a **taxa de poupança** dos últimos 12 meses e o **gasto de cada dia** das últimas 26 semanas (toca num dia para ver o seu montante; também em tabela, por dias e por semanas). Depois, **Evolução dos ativos** e **Evolução dos passivos** (saldo diário de ~180 dias mais o seu total, com o valor sob o ponteiro e uma tabela de fins de mês) e o **Balancete** (descarregável em CSV): os três cartões recolhem-se para uma página mais compacta. A ligação **Vista mensal** do resultado mostra um mês com a sua navegação (‹ Mês anterior / Mês seguinte ›); **Voltar à vista acumulada** repõe o total.
+
+## Orçamentos {#presupuestos}
+
+Um separador próprio com os **orçamentos do mês**: fixa um limite a cada conta de gasto e recebes um aviso aos 80 % e quando o ultrapassas. Um traço em cada barra marca quanto do mês já passou: se a barra o ultrapassa, vais acima do ritmo, supondo um gasto repartido por igual (uma renda no início do mês adianta-a). Os avisos aparecem também em Início, com as palavras “Perto do limite” ou “Ultrapassado”; a barra de um orçamento ultrapassado aparece riscada.
+
+## Ferramentas {#herramientas}
+
+Três utilitários que não mexem na tua contabilidade.
+
+**Mercado**: adiciona tickers de valores cotados (AAPL, GOOG, AIR.MC…) e vê o seu gráfico dos últimos meses a verde (a subir), vermelho (a descer) ou branco (estável), com máximos, mínimos e variação do período; o nome de cada ticker liga à sua ficha no Yahoo Finance. Precisas da tua **chave gratuita da Alpha Vantage** (25 pedidos/dia): pedes-la num minuto em [alphavantage.co/support](https://www.alphavantage.co/support/) e colas-la no fundo do separador. Cada utilizador guarda a sua; a app mostra-te quanto te resta da quota diária e guarda cada série em cache 24 h para não a gastar. Os tickers reordenam-se arrastando-os (ou com ↑/↓) e a ordem mantém-se. Se algo falhar, a mensagem diz-te se é a ligação, o ritmo de pedidos ou a quota diária.
+
+**Simulador de empréstimos**: montante, TAN anual e anos → prestação constante, total, juros e TAEG, com gráfico anual empilhado (capital/juros) e tabela ano a ano. Em **Mais opções**: capitalização (diária, mensal, trimestral, semestral ou anual), periodicidade da prestação, meses de carência, comissões de abertura e de amortização antecipada, amortizações parciais (reduzindo a prestação ou o prazo) e liquidação total num mês dado.
+
+**Simulador de investimento**: capital inicial, entrega, rentabilidade anual e anos → entregue, valor final e ganho com juro composto, com gráfico anual empilhado e tabela ano a ano. Em **Mais opções**: capitalização, frequência e momento das entregas, aumento anual, levantamentos, comissão de gestão, imposto sobre o ganho e inflação.
+
+Ambos recalculam sozinhos quando mudas um dado (também com Enter ou com o botão **Calcular**). São estimativas.
+
+Tudo se calcula no teu navegador: nada se guarda nem se envia.
+
+## A tua conta {#tu-cuenta}
+
+O botão com o teu nome, em cima à direita, abre o menu da tua conta. Em **Conta**: mudar o nome ou a palavra-passe, o idioma, ver as sessões ativas (e terminar as outras) e a telemetria. Em **Dados**: exportar, importar e histórico. À parte e a vermelho, as **Ações que apagam dados**: apagar tudo ou eliminar a tua conta com todos os seus dados. **Sair** termina a sessão. O menu fecha-se com Escape ou tocando fora. Esqueceste a palavra-passe? A ligação de recuperação do ecrã de entrada chega por email, e só se o servidor tiver SMTP configurado (`NEVERRED_SMTP_*`, ver [Implementação]({{ '/pt/despliegue/' | relative_url }}#variables)). A app de computador não o traz configurado: guarda bem a tua palavra-passe e exporta cópias.
+
+## Sincronização entre dispositivos {#sincronizacion-entre-dispositivos}
+
+O indicador de sincronização, no cabeçalho, mostra o estado: ✓ sincronizado, ● a enviar, ⚠ rever. Se editares em dois sítios ao mesmo tempo, a app avisa-te e escolhes: recarregar esses dados ou manter os teus.
+
+Se o servidor não responder ao entrar (ou a ligação cair), verás uma barra de aviso com dois botões: **Recarregar** e **Trabalhar sem ligação**. Os teus dados nunca são substituídos sozinhos: sem a tua escolha, a app espera e volta a tentar. Se saíres com alterações por sincronizar, avisa-te antes.
+
+## Histórico e cópias {#historial}
+
+O grupo **Dados** do menu da tua conta reúne Exportar, Importar e **Histórico**, que mostra as versões guardadas no servidor: no máximo uma automática por hora, outra ao importar e outra antes de restaurar. Podes descarregá-las ou restaurá-las. Guardam-se as últimas 20 (5 MB por utilizador). **Apagar tudo** pede a tua palavra-passe e elimina-as todas menos uma cópia do que apagas, caso mudes de ideias. Mesmo assim não substituem uma cópia de segurança: exporta o teu JSON de vez em quando.
+
+Se os teus dados guardados se danificarem, a app explica-o e propõe restaurar a última versão válida. Se importares um ficheiro inválido, os teus dados não mudam.
+
+## Telemetria (opcional) {#telemetria}
+
+Está **desativada** até a aceitares. Se a aceitares, regista-se quantas vezes usas cada função e a que hora, a versão da app, o sistema operativo e o número de envios. Desde a 2.13.0 contam-se também os guardados e importações falhados (só o tipo de erro), os tempos de carregamento e de gravação por escalões, os teus primeiros passos (boas-vindas, primeira conta, primeiro lançamento, primeira cópia), os lançamentos da demo à parte, o modo de instalação (computador, Docker ou servidor), a versão principal do sistema, as contas ativas por dia e o tamanho do livro por escalões. Desde a 2.15.0, também o idioma da interface e o país aproximado, que o recetor deduz do endereço IP de cada envio sem guardar o endereço. Nunca montantes, textos, nomes, emails nem mensagens de erro.
+
+Nos pacotes oficiais estes dados enviam-se a quem mantém o NeverRed com um identificador aleatório e fixo da tua instalação: são pseudónimos, não anónimos. A partir do código ou com Docker não há recetor e nada sai do teu servidor.
+
+Podes alterá-la no menu da tua conta → **Telemetria**. Ao desativá-la apaga-se o que estiver guardado no teu computador, mas o que já foi enviado fica no recetor. Desde a 2.9.2 volta a perguntar-se a quem a tinha aceitado, porque agora se explica melhor o que se envia, e outra vez na 2.13.0 e na 2.15.0, porque se enviam mais dados. Enquanto não responderes, não se regista nada.
+
+## Fechar a app (macOS e Windows) {#cerrar-la-app}
+
+Em macOS o NeverRed vive na Dock enquanto está aberto. Ao saíres (cmd+Q ou botão direito → Sair) o servidor para sem deixar atividade em segundo plano. Em Windows fecha a janela do navegador: nada fica a correr no teu utilizador. Em ambos os sistemas, se fechares o **último separador** do NeverRed no navegador, tudo se desliga sozinho em cerca de 20 segundos. Os teus outros separadores não são afetados.
+
+## Atualizações (todas as plataformas) {#actualizaciones}
+
+Ao abrir, a app verifica se há uma versão nova: verás o diálogo do sistema com as alterações e três opções: **Instalar** (descarrega, substitui e reabre sozinha), **Ignorar esta versão** ou **Mais tarde**.

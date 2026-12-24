@@ -1,0 +1,82 @@
+---
+layout: page
+title: Despregamento
+lang: gl
+ref: /despliegue/
+permalink: /gl/despliegue/
+eyebrow: Documentación
+description: Docker, VPS con Python, variables de contorno e copias de seguridade.
+---
+
+<div class="quick-grid">
+  <article class="code-card">
+    <header>
+      <h3>Docker</h3>
+      <button class="copy-button" type="button" data-copy-target="snippet-docker">Copiar</button>
+    </header>
+    <p>A imaxe publícase en GHCR con cada release. A base de datos persiste no volume <code>neverred-data</code>.</p>
+    <pre id="snippet-docker"><code>docker run -d --name neverred -p 127.0.0.1:8000:8000 \
+  -v neverred-data:/data --restart unless-stopped \
+  ghcr.io/emilio-devesa/neverred:latest</code></pre>
+  </article>
+
+  <article class="code-card">
+    <header>
+      <h3>Servidor propio</h3>
+      <button class="copy-button" type="button" data-copy-target="snippet-vps">Copiar</button>
+    </header>
+    <p>Arrinca o servidor con Python e publícao só por HTTPS, detrás de Caddy ou con TLS directo.</p>
+    <pre id="snippet-vps"><code>python3 backend/server.py --host 127.0.0.1 --port 8000</code></pre>
+  </article>
+</div>
+
+## Docker {#docker}
+
+A imaxe constrúea e publícaa o workflow de Release en cada tag (`ghcr.io/emilio-devesa/neverred:2.15.1`, tamén como `:2.15` e `:latest`). Tamén podes usar o `compose.yaml` incluído: `docker compose up -d --build`. A base de datos persiste no volume.
+
+O exemplo só escoita no teu equipo. Para acceder desde outro, pon diante un proxy con TLS: non expoñas o porto en claro.
+
+## VPS clásico {#vps}
+
+Serve sempre por **HTTPS**: detrás de Caddy con TLS automático (exemplo en `Caddyfile`) ou con TLS directo mediante `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`.
+
+## Variables de contorno {#variables}
+
+| Variable | Por defecto | Para que |
+|---|---|---|
+| `HOST`, `PORT` | `127.0.0.1`, `8000` | Escoita |
+| `NEVERRED_DB` | `backend/neverred.db` | Ruta da BD (`/data/neverred.db` en Docker) |
+| `NEVERRED_TLS_CERT`, `NEVERRED_TLS_KEY` | — | HTTPS directo |
+| `NEVERRED_SESSION_DAYS` | `30` | Vixencia das sesións |
+| `NEVERRED_SESSION_IDLE_DAYS` | `7` | Caducidade por inactividade |
+| `NEVERRED_TRUST_PROXY` | — | `1` só se o teu proxy (Caddy, nginx) é de confianza: entón o límite faise sobre a IP real, o último valor de `X-Forwarded-For` |
+| `NEVERRED_METRICS` | — | `1` = métricas de latencia por petición (JSON na consola); `NEVERRED_LOG_FILE` escríbeas nun ficheiro. Sen corpos e sen `/api/ping` |
+| `NEVERRED_ALPHA_VANTAGE_KEY` | — | Clave do servidor para Ferramentas → Mercado (cada usuario tamén pode gardar a súa) |
+| `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = detén o servidor ao pechar a última lapela (modo `.app` de macOS) |
+| `NEVERRED_IDLE_TIMEOUT` | `20` | Segundos sen latidos antes de deterse |
+| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Protección contra forza bruta. Unha rede IPv6 /64 conta como un só cliente |
+| `NEVERRED_BACKUP_DIR` | — | Cartafol onde o servidor fai unha copia diaria da BD (garda 14). Mellor fóra do volume ou do disco da BD |
+| `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Correos de recuperación. Sen SMTP non se envía ningunha ligazón |
+| `NEVERRED_DEBUG` | — | `1` = sen SMTP, amosa a ligazón de recuperación na consola. Só para uso local |
+| `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | Ligazóns nos correos |
+| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = servizo público: confirmar o correo no rexistro, aceptar as condicións e cota por libro. Esixe SMTP e `NEVERRED_APP_URL` para arrincar |
+| `NEVERRED_USER_MAX_BYTES` | `0` (5 MB con `NEVERRED_VERIFY_EMAIL=1`) | Tamaño máximo do libro de cada usuario. Un gardado que o supere só se rexeita se fai medrar o libro |
+| `NEVERRED_INACTIVE_DAYS` | `0` (nunca) | Días sen entrar tras os que se avisa por correo; a conta bórrase 30 días despois se ninguén entra |
+| `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` xunto á BD | Chave que cifra as claves de Alpha Vantage na BD. Gárdaa fóra do volume das copias |
+| `NEVERRED_VERSION` | (de `backend/config.py`) | Anula a versión que informa `/api/health`; mellor non tocala |
+
+Desde a 2.15.0 os correos da conta saen no idioma de cada usuario (en español se non escolleu ningún).
+
+## Telemetría {#telemetria}
+
+Un servidor arrincado desde o código ou con Docker non ten receptor de telemetría: non envía nada. Os paquetes oficiais de escritorio traen un, pero non o contactan ata que alguén da instalación o acepta. Máis detalles na [guía de uso]({{ '/gl/guia/' | relative_url }}#telemetria).
+
+## Copias de seguridade {#copias}
+
+```bash
+python3 backend/backup.py   # backend/backups/, garda as últimas 14
+```
+
+Automatízao con cron cada noite (ver a cabeceira do script) ou deixa que o faga o servidor con `NEVERRED_BACKUP_DIR`. En Docker, apunta ese cartafol a un segundo volume ou a un cartafol do anfitrión: dentro do volume da BD perderíase con ela. A app tamén exporta JSON a man.
+
+O historial de versións da app non substitúe estas copias: vive na mesma base de datos.

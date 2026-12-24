@@ -1,0 +1,172 @@
+{
+ "badge": "v2.15.1 · released and signed",
+ "h1a": "Double-entry personal accounting.",
+ "h1b": "Never in the red.",
+ "lead": "Every euro has two sides: where it comes from and where it goes. If <strong>debit = credit</strong>, you will never be in the red without knowing it. Simple to start, rigorous to keep up.",
+ "download_latest": "Download the latest version",
+ "start": "Get started in 1 minute",
+ "st_platforms": "Platforms",
+ "st_install": "Installation",
+ "st_install_v": "No administrator rights",
+ "st_updates": "Updates",
+ "st_updates_v": "Automatic and signed",
+ "hero_alt": "NeverRed home screen with shortcuts, budget alerts, balances and trends",
+ "hero_caption": "Home: balances, trends and quick access to everything.",
+ "f_eyebrow": "Features",
+ "f_title": "Everything you need to know where every euro is.",
+ "f_lead": "No spreadsheets and no dependencies: double entry, reports, budgets, markets and backups in a single app that lives on your computer.",
+ "features": [
+  [
+   "Real double entry",
+   "Every entry needs at least two lines and must balance to the cent: if debits do not equal credits, NeverRed will not let you save it."
+  ],
+  [
+   "A complete journal",
+   "Entries with any number of lines, editing, duplicating, search, date filters, CSV import from your bank and recurring templates without duplicates."
+  ],
+  [
+   "Ledger and chart of accounts",
+   "Running balance per account with its trend chart, debit or credit nature, five account families and archivable accounts that still count in the reports."
+  ],
+  [
+   "Reports that balance",
+   "Balance sheet, income statement, a waterfall from income to savings, monthly savings rate, a daily spending calendar, asset and liability trends and an exportable trial balance. Budgets, with alerts at 80 % and the month's pace, have their own tab."
+  ],
+  [
+   "A dashboard at a glance",
+   "Shortcuts for salary, expenses and transfers, indicators with their change from the previous month, backup and budget alerts alongside, six months of income and expenses, where your money goes this month and the accounting equation, live."
+  ],
+  [
+   "Calculation tools",
+   "A market view with ticker charts and two simulators (loans and investments) with compounding, fees, prepayments or inflation, recalculated in your browser as you type, without saving anything."
+  ],
+  [
+   "Sync and PWA",
+   "Install it as an app, work with the offline shell and sync your data across devices. If there is a conflict, you decide what to keep."
+  ],
+  [
+   "Worry-free backups",
+   "A version history you can restore from the app, JSON export, scheduled backups keeping the last 14 and a reminder if you have gone 30 days without saving your own."
+  ],
+  [
+   "Private by design",
+   "Each user's books are isolated. Passwords with PBKDF2-HMAC-SHA256, HttpOnly sessions and complete account deletion. Telemetry stays off until you accept it."
+  ],
+  [
+   "Cross-platform",
+   "Universal DMG for macOS, installer and portable ZIP for Windows, AppImage for Linux, a Docker image and a Python server for your VPS."
+  ],
+  [
+   "Signed updates",
+   "The app checks for a new version, downloads it, verifies its Ed25519 signature and updates itself. Without a valid signature, it installs nothing."
+  ],
+  [
+   "No dependencies",
+   "A backend on Python's standard library, a vanilla JavaScript frontend and SQLite as the database. Easy to audit and to maintain."
+  ]
+ ],
+ "s_eyebrow": "Screenshots",
+ "s_title": "A sober app, built for work.",
+ "s_lead": "The same screens in dark and light themes, with your accounts always in view and no needless noise.",
+ "shots": [
+  [
+   "NeverRed sign-in screen with remembered users, sign-up and demo",
+   "Sign in",
+   "remembered users, sign-up, a demo with sample data and the theme button."
+  ],
+  [
+   "Journal with entries, date filters and recurring entries",
+   "Journal",
+   "entries, date filters, recurring entries and CSV import."
+  ],
+  [
+   "Reports with the balance sheet, income statement and the waterfall from income to savings, in the Bookkeeping tab",
+   "Reports",
+   "balance sheet, income statement, from income to savings, savings rate, daily spending and trends, under Bookkeeping."
+  ],
+  [
+   "Tools with the market, loan simulator and investment simulator",
+   "Tools",
+   "market, loan simulator and investment simulator."
+  ]
+ ],
+ "e_eyebrow": "Get started",
+ "e_title": "From zero to your first account in a minute.",
+ "e_lead": "Download the app for your system or start the server from the source code. Your data stays on your computer.",
+ "mac": "Download the universal <code>.dmg</code>, drag it to Applications and open it. It needs Python 3: if it is missing, install it from <a href=\"https://www.python.org/downloads/\">python.org</a>. If Gatekeeper blocks it the first time, use this shortcut or follow the <a href=\"%GUIA%#instalar-en-macos-primera-vez\">step-by-step guide</a>.",
+ "win": "Download the <code>NeverRed-setup-*.exe</code> installer and run it without administrator rights. If SmartScreen warns you, click <strong>More info → Run anyway</strong>. The portable ZIP needs Python 3.12 and starts like this:",
+ "linux": "Download the <code>.AppImage</code>, make it executable and double-click it. It needs <code>python3</code>, which almost every distribution already ships. To stop it completely, use <code>--stop</code>.",
+ "source_title": "From source",
+ "source": "Clone the repository and start the server. Open <a href=\"http://127.0.0.1:8000\">127.0.0.1:8000</a> and create your account. To try it with data: <code>python3 backend/seed_demo.py</code> (<code>demo@neverred.local</code> / <code>DemoNeverRed2026</code>).",
+ "req_title": "Before you start",
+ "req": [
+  "macOS (Intel or Apple Silicon) or Linux (AppImage), with Python 3 installed.",
+  "Windows: the installer includes everything; the portable ZIP needs Python 3.12.",
+  "For the source: Python 3.12 (as in CI) and Git; the backend needs no external dependencies.",
+  "For Docker: Docker Engine or Docker Desktop and a volume for <code>/data</code>.",
+  "Your data lives in SQLite; updates and reinstalls do not delete it."
+ ],
+ "d_eyebrow": "Deployment",
+ "d_title": "Your books, on your server.",
+ "d_lead": "The same app you use on the desktop can run in Docker or on a VPS with Python. The SQLite database persists in a volume and updates do not touch your data.",
+ "docker": "The image is published on GHCR with every release. Mount the <code>neverred-data</code> volume to keep the database.",
+ "server_title": "Your own server",
+ "server": "Start the server with Python and publish it over HTTPS only, behind Caddy or with direct TLS. The full guide is in <a href=\"%DESPLIEGUE%\">Deployment</a>.",
+ "vars_title": "Variables worth knowing",
+ "vars": [
+  "<code>NEVERRED_DB</code> — database path (<code>/data/neverred.db</code> in Docker).",
+  "<code>NEVERRED_TLS_CERT</code> and <code>NEVERRED_TLS_KEY</code> — direct HTTPS.",
+  "<code>NEVERRED_TRUST_PROXY=1</code> — only if your proxy is trusted.",
+  "<code>NEVERRED_SMTP_*</code> — password recovery by email."
+ ],
+ "doc_eyebrow": "Documentation",
+ "doc_title": "Everything behind it, no black boxes.",
+ "doc_lead": "Guides for use, deployment, the API and development, plus the full version history.",
+ "docs": [
+  [
+   "User guide",
+   "Installing on macOS, Windows and Linux, first steps, journal, reports and tools.",
+   "Read the guide →"
+  ],
+  [
+   "Deployment",
+   "Docker, a VPS with Python, environment variables, HTTPS and backups.",
+   "See deployment →"
+  ],
+  [
+   "API",
+   "HTTP endpoints, session authentication, market data, telemetry and response codes.",
+   "Browse the API →"
+  ],
+  [
+   "Development",
+   "Code structure, tests, CI and the release process with Ed25519 signatures.",
+   "See development →"
+  ],
+  [
+   "Changelog",
+   "The full history, version by version, with the details of every change (in Spanish).",
+   "Open the CHANGELOG →"
+  ],
+  [
+   "Releases",
+   "Downloads for macOS, Windows and Linux, release notes and signed assets.",
+   "See the releases →"
+  ]
+ ],
+ "n_eyebrow": "What's new",
+ "n_title": "Latest versions.",
+ "n_lead": "A quick look at what has changed. The full history is in the CHANGELOG.",
+ "news": [
+  "A reordered home view: shortcuts at the top, backup and budget alerts below them, and the latest entries with their debit and credit and an Edit button. Your data does not change.",
+  "Ten languages: the app, the legal texts and the emails in Spanish, Galician, English, Portuguese, German, French, Italian, Japanese, Chinese and Russian. Your account remembers the language, and numbers and dates follow it. Your data does not change.",
+  "New charts: where your money goes, savings rate, from income to savings, a daily spending calendar and the balance trend in the Ledger, each with its table. Changes from the previous month on Home and an accessibility review on mobile. No changes to your data."
+ ],
+ "see_release": "See the release →",
+ "all_title": "Everything new",
+ "all_text": "The full history, from the first version to the latest, with every detail.",
+ "cta_title": "Take your finances seriously.",
+ "cta_text": "Download NeverRed, create your opening entry and let double entry do the rest.",
+ "cta_download": "Download NeverRed",
+ "cta_github": "View on GitHub"
+}

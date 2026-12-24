@@ -1,0 +1,102 @@
+---
+layout: page
+title: API
+lang: de
+ref: /api/
+permalink: /de/api/
+eyebrow: Dokumentation
+description: HTTP-Endpunkte, Sitzungsauthentifizierung, Markt, Telemetrie und Antwortcodes.
+---
+
+Sitzung im `HttpOnly`-Cookie; für Skripte wird auch `Authorization: Bearer` akzeptiert. CORS ist auf denselben Ursprung beschränkt.
+
+<div class="doc-grid">
+  <a class="doc-card" href="#autenticacion">
+    <h3>Authentifizierung und Konto</h3>
+    <p>Registrierung, Anmeldung, Passwort-Wiederherstellung, Demo und Löschen des Kontos.</p>
+    <span aria-hidden="true">Endpunkte ansehen →</span>
+  </a>
+  <a class="doc-card" href="#sesiones">
+    <h3>Sitzungen</h3>
+    <p>Eigene Sitzungen abfragen und rotieren, um die anderen zu beenden.</p>
+    <span aria-hidden="true">Endpunkte ansehen →</span>
+  </a>
+  <a class="doc-card" href="#contabilidad">
+    <h3>Buchhaltung</h3>
+    <p>Konten, Buchungen, Budgets und wiederkehrende Buchungen lesen und speichern.</p>
+    <span aria-hidden="true">Endpunkte ansehen →</span>
+  </a>
+  <a class="doc-card" href="#mercado">
+    <h3>Markt</h3>
+    <p>Alpha-Vantage-Schlüssel, Ticker, eigene Reihenfolge und Verlauf.</p>
+    <span aria-hidden="true">Endpunkte ansehen →</span>
+  </a>
+  <a class="doc-card" href="#sistema">
+    <h3>System und Telemetrie</h3>
+    <p>Zustand des Dienstes, Lebenszeichen des Tabs und Zustimmung zur Telemetrie.</p>
+    <span aria-hidden="true">Endpunkte ansehen →</span>
+  </a>
+</div>
+
+## Authentifizierung und Konto {#autenticacion}
+
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| POST | `/api/register` | `{name, email, password}` (und seit 2.15.0 optional `lang`) → `201 {token, user}` (409, wenn es existiert). Mit `NEVERRED_VERIFY_EMAIL=1` immer `202 {pending: true}` und ohne Sitzung: Der Link kommt per E-Mail; außerdem ist `terms` mit der Version aus `/api/health` nötig (400 mit `code: "terms"`, wenn es fehlt) |
+| POST | `/api/verify` | `{token}` aus dem Bestätigungslink → `200 {token, user}` und öffnet eine Sitzung |
+| POST | `/api/terms` | `{version}` nimmt die geltenden Bedingungen an; sie werden verlangt, wenn `user.terms_required` ihre Version enthält (409, wenn sie nicht mehr gilt) |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 bei Fehler, 429 beim Rate-Limit; 403 mit `code: "unverified"`, wenn die E-Mail noch nicht bestätigt ist, und der Link wird erneut gesendet) |
+| POST | `/api/logout` | Beendet die aktuelle Sitzung |
+| POST | `/api/password` | `{current, new}` ändert das Passwort und beendet die anderen Sitzungen |
+| POST | `/api/reset-request` | `{email}` sendet einen Wiederherstellungslink (1 h) |
+| POST | `/api/reset-confirm` | `{token, new}` schließt die Wiederherstellung ab |
+| POST | `/api/demo` | Legt eine eigene, vorübergehende Demo an (`user.demo: true`) und öffnet eine Sitzung, ohne Registrierung; sie wird nach 4 h gelöscht. `503`, wenn es zu viele gleichzeitig gibt |
+| DELETE | `/api/account` | Löscht den Nutzer und alle seine Daten (auch spurlos im internen Ereignisprotokoll) |
+| GET | `/api/me` | Aktueller Nutzer + `last_export` (letzte manuelle Sicherung) |
+| PUT | `/api/me` | `{name}` ändert den Namen des Kontos (1 bis 40 Zeichen); `{lang}` (2.15.0) die Sprache der Oberfläche und der E-Mails: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` oder `ru` (400 bei anderen) |
+
+## Sitzungen {#sesiones}
+
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| GET | `/api/sessions` | Eigene Sitzungen |
+| POST | `/api/sessions/rotate` | Beendet die anderen Sitzungen |
+
+## Buchhaltung {#contabilidad}
+
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| GET | `/api/data` | Buchhaltung des Nutzers, mit Dezimalbeträgen und `ETag`. Sind die gespeicherten Daten beschädigt, `500` mit `code: "data_unreadable"` |
+| PUT | `/api/data` | Speichert `{accounts, entries, seq, currency, budgets, recurring}` vollständig oder gar nicht (400, wenn etwas ungültig ist). Mit `If-Match` 409, wenn ein anderes Gerät vorher gespeichert hat. `413` mit `code: "quota"`, wenn es `NEVERRED_USER_MAX_BYTES` überschreitet und das Buch wachsen lässt |
+| DELETE | `/api/data` | `{current}`: Mit deinem Passwort löscht es deine Buchhaltungsdaten und deinen Verlauf; es bleibt eine Version „Vor dem Löschen“, die du wiederherstellen kannst (403, wenn das Passwort falsch ist) |
+| GET | `/api/data/snapshots` | Versionsverlauf: Datum, Anlass und Größe |
+| POST | `/api/data/snapshots` | `{reason: "import"}` speichert vor dem Importieren eine Kopie |
+| POST | `/api/data/snapshots/<id>/restore` | Stellt diese Version wieder her; verlangt `If-Match` und speichert vorher die aktuelle |
+| GET | `/api/data/snapshots/<id>/download` | Lädt diese Version als JSON herunter |
+| GET | `/api/diagnose` | Diagnose deiner Daten, nur lesend |
+| POST | `/api/export-log` | Vermerkt einen manuellen Export (für die Erinnerung an die Sicherung) |
+
+Beträge werden mit Ziffern und Dezimalpunkt geschrieben, mit höchstens zwei Nachkommastellen und bis `9999999999999.99`. Exponenten (`1e3`), Tausendertrennzeichen und größere Beträge erhalten eine 400.
+
+## Markt {#mercado}
+
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| GET | `/api/market/status` | Gibt es einen eigenen Schlüssel? + Anzahl der Ticker + verbleibendes Tageskontingent |
+| POST | `/api/market/key` | `{key}` speichert deinen persönlichen Alpha-Vantage-Schlüssel (er liegt nur auf dem Server) |
+| DELETE | `/api/market/key` | Vergisst deinen Alpha-Vantage-Schlüssel |
+| GET | `/api/market/tickers` | Deine Ticker mit letztem Schlusskurs und Tendenz (aus dem Cache, ohne Kontingent zu verbrauchen) |
+| POST | `/api/market/tickers` | `{symbol}` fügt einen Ticker hinzu (prüft ihn und lädt seine Reihe; antwortet Alpha Vantage nicht, 429 „antwortet nicht“, ohne Kontingent zu verbrauchen) |
+| POST | `/api/market/order` | `{order}` speichert deine eigene Reihenfolge der Ticker (Liste deiner Symbole) |
+| DELETE | `/api/market/tickers?symbol=X` | Entfernt einen Ticker |
+| GET | `/api/market/history?symbol=X` | Tägliche Schlusskurse (~100 Handelstage; nicht bereinigt, die bereinigte ist Premium) + Min/Max/Veränderung + Dividenden/Splits (`&refresh=1` erzwingt den Download) |
+
+## System und Telemetrie {#sistema}
+
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| POST | `/api/ping` | `{tab}` Lebenszeichen des Tabs für das automatische Beenden (ohne Auth) |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` ist `"low"` bei weniger als 500 MB frei; im öffentlichen Dienst antwortet er dann mit `503` und `ok: false` |
+| POST | `/api/telemetry` | Erfasst die Nutzung der Funktionen (403 ohne Zustimmung; 400 bei einem Ereignis außerhalb des Katalogs oder einem dem Server vorbehaltenen wie `modo_*`, `so_*`, `libro_*` oder `cuenta_activa_dia`) |
+| GET | `/api/telemetry-consent` | Status der Telemetrie-Option |
+| PUT | `/api/telemetry-consent` | `{enabled}` schaltet sie ein oder aus. Ausschalten löscht, was auf deinem Server gespeichert ist, nicht bereits Gesendetes |

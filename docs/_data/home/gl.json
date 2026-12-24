@@ -1,0 +1,172 @@
+{
+ "badge": "v2.15.1 · publicada e asinada",
+ "h1a": "Contabilidade persoal por partida dobre.",
+ "h1b": "Nunca en vermello.",
+ "lead": "Cada euro ten dúas caras: de onde vén e a onde vai. Se <strong>debe = haber</strong>, nunca estarás en vermello sen sabelo. Sinxela para comezar, rigorosa para manter.",
+ "download_latest": "Descargar a última versión",
+ "start": "Comezar nun minuto",
+ "st_platforms": "Plataformas",
+ "st_install": "Instalación",
+ "st_install_v": "Sen permisos de administrador",
+ "st_updates": "Actualizacións",
+ "st_updates_v": "Automáticas e asinadas",
+ "hero_alt": "Pantalla de inicio de NeverRed con accesos rápidos, avisos de orzamento, saldos e evolución",
+ "hero_caption": "Inicio: saldos, evolución e acceso rápido a todo.",
+ "f_eyebrow": "Funcións",
+ "f_title": "Todo o que precisas para saber onde está cada euro.",
+ "f_lead": "Sen follas de cálculo nin dependencias: partida dobre, informes, orzamentos, mercado e copias de seguranza nunha soa app que vive no teu equipo.",
+ "features": [
+  [
+   "Partida dobre de verdade",
+   "Todo asento esixe polo menos dúas liñas e cadra ao céntimo: se o debe non é igual ao haber, NeverRed non te deixa gardalo."
+  ],
+  [
+   "Libro diario completo",
+   "Asentos con N liñas, edición, duplicado, busca, filtros por data, importación CSV do banco e modelos recorrentes sen duplicados."
+  ],
+  [
+   "Maior e plan de contas",
+   "Saldo acumulado por conta coa súa gráfica de evolución, natureza debedora ou acredora, cinco familias contables e contas arquivables que seguen contando nos informes."
+  ],
+  [
+   "Informes que cadran",
+   "Balance xeral, conta de resultados, fervenza do ingreso ao aforro, taxa de aforro mensual, calendario do gasto diario, evolución de activos e pasivos e balance de comprobación exportable. Os orzamentos, con avisos ao 80 % e o ritmo do mes, teñen a súa propia lapela."
+  ],
+  [
+   "Panel dunha ollada",
+   "Accesos rápidos a soldo, gasto e transferencia, indicadores co seu cambio fronte ao mes anterior, avisos de copia e de orzamento ao lado, ingresos e gastos de seis meses, en que se vai o diñeiro este mes e a ecuación fundamental en vivo."
+  ],
+  [
+   "Ferramentas de cálculo",
+   "Mercado con gráficas de tickers e dous simuladores (préstamos e rendementos) con capitalización, comisións, amortizacións ou inflación, que se recalculan sós no teu navegador sen gardar nada."
+  ],
+  [
+   "Sincronización e PWA",
+   "Instálaa como app, traballa coa carcasa sen conexión e sincroniza os teus datos entre dispositivos. Se hai conflito, decides ti que conservar."
+  ],
+  [
+   "Copias sen sustos",
+   "Historial de versións restaurable desde a app, exportación a JSON, copias programadas coas 14 últimas e un aviso se levas 30 días sen gardar a túa."
+  ],
+  [
+   "Privacidade desde o deseño",
+   "Cada usuario ten a súa contabilidade illada. Contrasinais con PBKDF2-HMAC-SHA256, sesións HttpOnly e borrado completo da conta. A telemetría está apagada ata que ti a aceptes."
+  ],
+  [
+   "Multiplataforma",
+   "DMG universal para macOS, instalador e ZIP portátil para Windows, AppImage para Linux, imaxe Docker e servidor Python para o teu VPS."
+  ],
+  [
+   "Actualizacións asinadas",
+   "A app comproba se hai versión nova, descárgaa, verifica a sinatura Ed25519 e actualízase soa. Sen sinatura válida, non instala nada."
+  ],
+  [
+   "Sen dependencias",
+   "Backend coa biblioteca estándar de Python, frontend en JavaScript puro e SQLite como base de datos. Doado de auditar e de manter."
+  ]
+ ],
+ "s_eyebrow": "Capturas",
+ "s_title": "Unha app sobria, pensada para traballar.",
+ "s_lead": "As mesmas pantallas en tema escuro e claro, coa contabilidade sempre á vista e sen ruído innecesario.",
+ "shots": [
+  [
+   "Pantalla de acceso de NeverRed con usuarios lembrados, rexistro e demo",
+   "Acceso",
+   "usuarios lembrados, rexistro, demo con datos de exemplo e botón de tema."
+  ],
+  [
+   "Libro diario con asentos, filtros por data e asentos recorrentes",
+   "Libro diario",
+   "asentos, filtros por data, recorrentes e importación CSV."
+  ],
+  [
+   "Informes con balance, conta de resultados e a fervenza do ingreso ao aforro, dentro da lapela Contabilidade",
+   "Informes",
+   "balance, PeG, do ingreso ao aforro, taxa de aforro, gasto diario e evolucións, en Contabilidade."
+  ],
+  [
+   "Ferramentas con mercado, simulador de préstamos e simulador de rendementos",
+   "Ferramentas",
+   "mercado, simulador de préstamos e de rendementos."
+  ]
+ ],
+ "e_eyebrow": "Comezar",
+ "e_title": "De cero á túa primeira conta nun minuto.",
+ "e_lead": "Descarga a app para o teu sistema ou arrinca o servidor desde o código. Os teus datos quedan no teu equipo.",
+ "mac": "Descarga o <code>.dmg</code> universal, arrástrao a Aplicacións e ábreo. Precisa Python 3: se falta, instálao desde <a href=\"https://www.python.org/downloads/\">python.org</a>. Se Gatekeeper o bloquea a primeira vez, usa este atallo ou segue a <a href=\"%GUIA%#instalar-en-macos-primera-vez\">guía paso a paso</a>.",
+ "win": "Descarga o instalador <code>NeverRed-setup-*.exe</code> e execútao sen permisos de administrador. Se SmartScreen avisa, preme <strong>Máis información → Executar de todos os xeitos</strong>. O ZIP portátil require Python 3.12 e arrincase así:",
+ "linux": "Descarga o <code>.AppImage</code>, dálle permiso de execución e fai dobre clic. Precisa <code>python3</code>, que case todas as distribucións xa traen. Para detelo de todo, usa <code>--stop</code>.",
+ "source_title": "Desde o código",
+ "source": "Clona o repositorio e arrinca o servidor. Abre <a href=\"http://127.0.0.1:8000\">127.0.0.1:8000</a> e crea a túa conta. Para probar con datos: <code>python3 backend/seed_demo.py</code> (<code>demo@neverred.local</code> / <code>DemoNeverRed2026</code>).",
+ "req_title": "Antes de comezar",
+ "req": [
+  "macOS (Intel ou Apple Silicon) ou Linux (AppImage), con Python 3 instalado.",
+  "Windows: o instalador leva todo; o ZIP portátil precisa Python 3.12.",
+  "Para o código: Python 3.12 (como na CI) e Git; o backend non precisa dependencias externas.",
+  "Para Docker: Docker Engine ou Docker Desktop e un volume para <code>/data</code>.",
+  "Os teus datos viven en SQLite; as actualizacións e reinstalacións non os borran."
+ ],
+ "d_eyebrow": "Despregamento",
+ "d_title": "A túa contabilidade, no teu servidor.",
+ "d_lead": "A mesma app que usas no escritorio pode correr en Docker ou nun VPS con Python. A base SQLite persiste nun volume e as actualizacións non tocan os teus datos.",
+ "docker": "A imaxe publícase en GHCR con cada release. Monta o volume <code>neverred-data</code> para conservar a base de datos.",
+ "server_title": "Servidor propio",
+ "server": "Arrinca o servidor con Python e publícao só por HTTPS, detrás de Caddy ou con TLS directo. A guía completa está en <a href=\"%DESPLIEGUE%\">Despregamento</a>.",
+ "vars_title": "Variables que convén coñecer",
+ "vars": [
+  "<code>NEVERRED_DB</code> — ruta da base de datos (<code>/data/neverred.db</code> en Docker).",
+  "<code>NEVERRED_TLS_CERT</code> e <code>NEVERRED_TLS_KEY</code> — HTTPS directo.",
+  "<code>NEVERRED_TRUST_PROXY=1</code> — só se o teu proxy é de confianza.",
+  "<code>NEVERRED_SMTP_*</code> — recuperación do contrasinal por correo."
+ ],
+ "doc_eyebrow": "Documentación",
+ "doc_title": "Todo o que hai detrás, sen caixas negras.",
+ "doc_lead": "Guías de uso, despregamento, API e desenvolvemento, máis o historial completo de versións.",
+ "docs": [
+  [
+   "Guía de uso",
+   "Instalación en macOS, Windows e Linux, primeiros pasos, diario, informes e ferramentas.",
+   "Ler a guía →"
+  ],
+  [
+   "Despregamento",
+   "Docker, VPS con Python, variables de contorno, HTTPS e copias de seguranza.",
+   "Ver o despregamento →"
+  ],
+  [
+   "API",
+   "Endpoints HTTP, autenticación por sesión, mercado, telemetría e códigos de resposta.",
+   "Consultar a API →"
+  ],
+  [
+   "Desenvolvemento",
+   "Estrutura do código, probas, CI e proceso de release con sinatura Ed25519.",
+   "Ver o desenvolvemento →"
+  ],
+  [
+   "Changelog",
+   "O historial completo, versión a versión, cos detalles de cada cambio (en español).",
+   "Abrir o CHANGELOG →"
+  ],
+  [
+   "Releases",
+   "Descargas para macOS, Windows e Linux, notas de versión e assets asinados.",
+   "Ver as releases →"
+  ]
+ ],
+ "n_eyebrow": "Novidades",
+ "n_title": "Últimas versións.",
+ "n_lead": "Un repaso rápido ao que cambiou. O historial completo está no CHANGELOG.",
+ "news": [
+  "Inicio reordenado: os atallos arriba, os avisos de copia e de orzamentos debaixo, e os últimos asentos co seu debe e o seu haber e un botón Editar. Os teus datos non cambian.",
+  "Dez idiomas: a aplicación, os textos legais e os correos en español, galego, inglés, portugués, alemán, francés, italiano, xaponés, chinés e ruso. A conta lembra o idioma; números e datas seguen. Os teus datos non cambian.",
+  "Gráficos novos: en que se vai o diñeiro, taxa de aforro, do ingreso ao aforro, calendario do gasto diario e evolución do saldo no Maior, coa súa táboa ao lado. Cambios fronte ao mes anterior en Inicio e repaso de accesibilidade no móbil. Sen cambios nos teus datos."
+ ],
+ "see_release": "Ver a release →",
+ "all_title": "Todas as novidades",
+ "all_text": "O historial completo, desde a primeira versión ata a última, con cada detalle.",
+ "cta_title": "Leva as túas contas en serio.",
+ "cta_text": "Descarga NeverRed, crea o teu asento de apertura e deixa que a partida dobre faga o resto.",
+ "cta_download": "Descargar NeverRed",
+ "cta_github": "Ver en GitHub"
+}

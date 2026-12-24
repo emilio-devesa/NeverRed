@@ -1,0 +1,172 @@
+{
+ "badge": "v2.15.1 · publiée et signée",
+ "h1a": "Comptabilité personnelle en partie double.",
+ "h1b": "Jamais dans le rouge.",
+ "lead": "Chaque euro a deux faces : d’où il vient et où il va. Si <strong>débit = crédit</strong>, tu ne seras jamais dans le rouge sans le savoir. Simple pour commencer, rigoureuse pour durer.",
+ "download_latest": "Télécharger la dernière version",
+ "start": "Commencer en 1 minute",
+ "st_platforms": "Plateformes",
+ "st_install": "Installation",
+ "st_install_v": "Sans droits d’administrateur",
+ "st_updates": "Mises à jour",
+ "st_updates_v": "Automatiques et signées",
+ "hero_alt": "Écran d’accueil de NeverRed avec raccourcis, alertes de budget, soldes et évolution",
+ "hero_caption": "Accueil : soldes, évolution et accès rapide à tout.",
+ "f_eyebrow": "Fonctions",
+ "f_title": "Tout ce qu’il te faut pour savoir où est chaque euro.",
+ "f_lead": "Sans tableur ni dépendances : partie double, rapports, budgets, marché et sauvegardes dans une seule app qui vit sur ton ordinateur.",
+ "features": [
+  [
+   "Une vraie partie double",
+   "Chaque écriture exige au moins deux lignes et s’équilibre au centime près : si le débit n’égale pas le crédit, NeverRed ne te laisse pas l’enregistrer."
+  ],
+  [
+   "Un journal complet",
+   "Écritures à N lignes, modification, duplication, recherche, filtres par date, import CSV de la banque et modèles récurrents sans doublons."
+  ],
+  [
+   "Grand livre et plan de comptes",
+   "Solde cumulé par compte avec son graphique d’évolution, nature débitrice ou créditrice, cinq familles de comptes et des comptes archivables qui comptent toujours dans les rapports."
+  ],
+  [
+   "Des rapports qui tombent juste",
+   "Bilan, compte de résultat, cascade du revenu à l’épargne, taux d’épargne mensuel, calendrier des dépenses quotidiennes, évolution de l’actif et du passif et balance de vérification exportable. Les budgets, avec alertes à 80 % et le rythme du mois, ont leur propre onglet."
+  ],
+  [
+   "Un tableau de bord d’un coup d’œil",
+   "Raccourcis pour le salaire, la dépense et le virement, indicateurs avec leur variation par rapport au mois précédent, alertes de sauvegarde et de budget à côté, six mois de revenus et de dépenses, où part l’argent ce mois-ci et l’équation comptable en direct."
+  ],
+  [
+   "Des outils de calcul",
+   "Marché avec graphiques des tickers et deux simulateurs (prêt et placement) avec capitalisation, frais, remboursements anticipés ou inflation, recalculés seuls dans ton navigateur sans rien enregistrer."
+  ],
+  [
+   "Synchronisation et PWA",
+   "Installe-la comme une app, travaille avec la coque hors ligne et synchronise tes données entre appareils. En cas de conflit, c’est toi qui choisis quoi garder."
+  ],
+  [
+   "Des sauvegardes sans frayeur",
+   "Historique des versions restaurable depuis l’app, export JSON, sauvegardes programmées qui gardent les 14 dernières et un rappel si tu n’as pas sauvegardé la tienne depuis 30 jours."
+  ],
+  [
+   "Confidentialité dès la conception",
+   "La comptabilité de chaque utilisateur est isolée. Mots de passe en PBKDF2-HMAC-SHA256, sessions HttpOnly et suppression complète du compte. La télémétrie reste désactivée tant que tu ne l’acceptes pas."
+  ],
+  [
+   "Multiplateforme",
+   "DMG universel pour macOS, installeur et ZIP portable pour Windows, AppImage pour Linux, image Docker et serveur Python pour ton VPS."
+  ],
+  [
+   "Mises à jour signées",
+   "L’app vérifie s’il existe une nouvelle version, la télécharge, contrôle la signature Ed25519 et se met à jour seule. Sans signature valide, elle n’installe rien."
+  ],
+  [
+   "Sans dépendances",
+   "Backend avec la bibliothèque standard de Python, frontend en JavaScript pur et SQLite comme base de données. Facile à auditer et à maintenir."
+  ]
+ ],
+ "s_eyebrow": "Captures",
+ "s_title": "Une app sobre, pensée pour travailler.",
+ "s_lead": "Les mêmes écrans en thème sombre et clair, avec la comptabilité toujours en vue et sans bruit inutile.",
+ "shots": [
+  [
+   "Écran de connexion de NeverRed avec utilisateurs mémorisés, inscription et démo",
+   "Connexion",
+   "utilisateurs mémorisés, inscription, démo avec données d’exemple et bouton de thème."
+  ],
+  [
+   "Journal avec écritures, filtres par date et écritures récurrentes",
+   "Journal",
+   "écritures, filtres par date, récurrentes et import CSV."
+  ],
+  [
+   "Rapports avec bilan, compte de résultat et cascade du revenu à l’épargne, dans l’onglet Comptabilité",
+   "Rapports",
+   "bilan, compte de résultat, du revenu à l’épargne, taux d’épargne, dépense quotidienne et évolutions, dans Comptabilité."
+  ],
+  [
+   "Outils avec marché, simulateur de prêt et simulateur de placement",
+   "Outils",
+   "marché, simulateur de prêt et de placement."
+  ]
+ ],
+ "e_eyebrow": "Commencer",
+ "e_title": "De zéro à ton premier compte en une minute.",
+ "e_lead": "Télécharge l’app pour ton système ou lance le serveur depuis le code. Tes données restent sur ton ordinateur.",
+ "mac": "Télécharge le <code>.dmg</code> universel, glisse-le dans Applications et ouvre-le. Il faut Python 3 : s’il manque, installe-le depuis <a href=\"https://www.python.org/downloads/\">python.org</a>. Si Gatekeeper le bloque la première fois, utilise ce raccourci ou suis le <a href=\"%GUIA%#instalar-en-macos-primera-vez\">guide pas à pas</a>.",
+ "win": "Télécharge l’installeur <code>NeverRed-setup-*.exe</code> et lance-le sans droits d’administrateur. Si SmartScreen t’avertit, clique sur <strong>Informations complémentaires → Exécuter quand même</strong>. Le ZIP portable demande Python 3.12 et se lance ainsi :",
+ "linux": "Télécharge l’<code>.AppImage</code>, rends-le exécutable et double-clique dessus. Il faut <code>python3</code>, que presque toutes les distributions fournissent déjà. Pour l’arrêter complètement, utilise <code>--stop</code>.",
+ "source_title": "Depuis le code",
+ "source": "Clone le dépôt et lance le serveur. Ouvre <a href=\"http://127.0.0.1:8000\">127.0.0.1:8000</a> et crée ton compte. Pour essayer avec des données : <code>python3 backend/seed_demo.py</code> (<code>demo@neverred.local</code> / <code>DemoNeverRed2026</code>).",
+ "req_title": "Avant de commencer",
+ "req": [
+  "macOS (Intel ou Apple Silicon) ou Linux (AppImage), avec Python 3 installé.",
+  "Windows : l’installeur contient tout ; le ZIP portable demande Python 3.12.",
+  "Pour le code : Python 3.12 (comme en CI) et Git ; le backend n’a besoin d’aucune dépendance externe.",
+  "Pour Docker : Docker Engine ou Docker Desktop et un volume pour <code>/data</code>.",
+  "Tes données vivent dans SQLite ; les mises à jour et réinstallations ne les effacent pas."
+ ],
+ "d_eyebrow": "Déploiement",
+ "d_title": "Ta comptabilité, sur ton serveur.",
+ "d_lead": "La même app que sur ton ordinateur peut tourner dans Docker ou sur un VPS avec Python. La base SQLite persiste dans un volume et les mises à jour ne touchent pas tes données.",
+ "docker": "L’image est publiée sur GHCR à chaque release. Monte le volume <code>neverred-data</code> pour conserver la base de données.",
+ "server_title": "Ton propre serveur",
+ "server": "Lance le serveur avec Python et publie-le uniquement en HTTPS, derrière Caddy ou avec TLS direct. Le guide complet est dans <a href=\"%DESPLIEGUE%\">Déploiement</a>.",
+ "vars_title": "Variables à connaître",
+ "vars": [
+  "<code>NEVERRED_DB</code> — chemin de la base de données (<code>/data/neverred.db</code> dans Docker).",
+  "<code>NEVERRED_TLS_CERT</code> et <code>NEVERRED_TLS_KEY</code> — HTTPS direct.",
+  "<code>NEVERRED_TRUST_PROXY=1</code> — seulement si ton proxy est de confiance.",
+  "<code>NEVERRED_SMTP_*</code> — récupération du mot de passe par e-mail."
+ ],
+ "doc_eyebrow": "Documentation",
+ "doc_title": "Tout ce qu’il y a derrière, sans boîte noire.",
+ "doc_lead": "Guides d’utilisation, de déploiement, de l’API et du développement, plus l’historique complet des versions.",
+ "docs": [
+  [
+   "Guide d’utilisation",
+   "Installation sur macOS, Windows et Linux, premiers pas, journal, rapports et outils.",
+   "Lire le guide →"
+  ],
+  [
+   "Déploiement",
+   "Docker, VPS avec Python, variables d’environnement, HTTPS et sauvegardes.",
+   "Voir le déploiement →"
+  ],
+  [
+   "API",
+   "Endpoints HTTP, authentification par session, marché, télémétrie et codes de réponse.",
+   "Consulter l’API →"
+  ],
+  [
+   "Développement",
+   "Structure du code, tests, CI et processus de release avec signature Ed25519.",
+   "Voir le développement →"
+  ],
+  [
+   "Changelog",
+   "L’historique complet, version par version, avec le détail de chaque changement (en espagnol).",
+   "Ouvrir le CHANGELOG →"
+  ],
+  [
+   "Releases",
+   "Téléchargements pour macOS, Windows et Linux, notes de version et assets signés.",
+   "Voir les releases →"
+  ]
+ ],
+ "n_eyebrow": "Nouveautés",
+ "n_title": "Dernières versions.",
+ "n_lead": "Un rapide tour de ce qui a changé. L’historique complet est dans le CHANGELOG.",
+ "news": [
+  "Accueil réorganisé : les raccourcis en haut, les rappels de sauvegarde et de budgets en dessous, et les dernières écritures avec leur débit et leur crédit et un bouton Modifier. Vos données ne changent pas.",
+  "Dix langues : l’application, les textes juridiques et les e-mails en espagnol, galicien, anglais, portugais, allemand, français, italien, japonais, chinois et russe. Le compte retient la langue ; nombres et dates la suivent. Vos données ne changent pas.",
+  "Nouveaux graphiques : où part l’argent, taux d’épargne, du revenu à l’épargne, calendrier des dépenses quotidiennes et évolution du solde dans le Grand livre, chacun avec son tableau. Variations par rapport au mois précédent dans Accueil et revue d’accessibilité sur mobile. Aucun changement dans tes données."
+ ],
+ "see_release": "Voir la release →",
+ "all_title": "Toutes les nouveautés",
+ "all_text": "L’historique complet, de la première version à la dernière, avec chaque détail.",
+ "cta_title": "Prends tes comptes au sérieux.",
+ "cta_text": "Télécharge NeverRed, crée ton écriture d’ouverture et laisse la partie double faire le reste.",
+ "cta_download": "Télécharger NeverRed",
+ "cta_github": "Voir sur GitHub"
+}

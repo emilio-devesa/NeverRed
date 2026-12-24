@@ -35,8 +35,8 @@ description: Estructura del código, pruebas y proceso de release de NeverRed.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>367 tests</h3>
-    <p>236 pruebas de backend, 103 de frontend y 28 del selftest de Windows. CI en push a <code>main</code> y a las ramas de desarrollo, y en pull requests.</p>
+    <h3>674 tests</h3>
+    <p>331 pruebas de backend, 299 de frontend y 44 del selftest de Windows. CI en push a <code>main</code> y a las ramas de desarrollo, y en pull requests.</p>
   </article>
 </div>
 
@@ -44,13 +44,14 @@ description: Estructura del código, pruebas y proceso de release de NeverRed.
 
 Sin dependencias de terceros: Python stdlib en el backend y JS vainilla en el frontal.
 
-- `app.js` (composición y arranque) + `js/` (módulos ES: `core`, `views`, `data` y `ui`) + `lib/contabilidad.js` (lógica pura compartida con los tests)
+- `app.js` (composición y arranque) + `js/` (módulos ES: `core`, `views`, `data`, `ui` e `i18n`) + `lib/contabilidad.js` (lógica pura compartida con los tests)
+- `js/i18n/` — traducciones (desde la 2.15.0): la clave es el texto en español y cada idioma es una tabla JSON (`en.json`, `de.json`…); lo que falta se muestra en español
 - `index.html`, `styles.css`, `icon.svg`, PWA (`manifest.webmanifest`, `sw.js`)
 - `backend/`:
   - `server.py` — servidor HTTP (Handler, tabla de rutas, sesiones) y arranque
   - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — rutas de cuenta, datos, mercado y telemetría
-  - `ratelimit.py`, `auditlog.py`, `mail.py` — límites de intentos, registro de auditoría y correo de recuperación
-  - `config.py` — rutas, directorios y la **versión única** (ahora `2.12.0`)
+  - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — límites de intentos, registro de auditoría y correos de la cuenta en el idioma de cada usuario
+  - `config.py` — rutas, directorios y la **versión única** (ahora `2.15.1`)
   - `schema.py` — conexión SQLite (WAL, FKs), esquema y migraciones
   - `auth.py` — contraseñas (PBKDF2) y usuarios
   - `validation.py` — validación y reparación de los datos contables (mismas reglas que el frontal)

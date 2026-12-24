@@ -30,7 +30,7 @@ description: Docker, VPS con Python, variables de entorno y copias de seguridad.
 
 ## Docker {#docker}
 
-La imagen la construye y publica el workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.14.3`, con también `:2.14` y `:latest`). También puedes usar el `compose.yaml` incluido: `docker compose up -d --build`. La base de datos persiste en el volumen.
+La imagen la construye y publica el workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.15.1`, con también `:2.15` y `:latest`). También puedes usar el `compose.yaml` incluido: `docker compose up -d --build`. La base de datos persiste en el volumen.
 
 El ejemplo solo escucha en tu equipo. Para acceder desde otro, pon delante un proxy con TLS: no expongas el puerto en claro.
 
@@ -62,6 +62,8 @@ Sirve siempre por **HTTPS**: tras Caddy con TLS automático (ejemplo en `Caddyfi
 | `NEVERRED_INACTIVE_DAYS` | `0` (nunca) | Días sin entrar tras los que se avisa por correo; la cuenta se borra 30 días después si nadie entra |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` junto a la BD | Clave que cifra las claves de Alpha Vantage en la BD. Guárdala fuera del volumen de las copias |
 | `NEVERRED_VERSION` | (de `backend/config.py`) | Anula la versión que informa `/api/health`; mejor no tocarla |
+
+Desde la 2.15.0 los correos de la cuenta salen en el idioma de cada usuario (en español si no ha elegido ninguno).
 
 ## Telemetría {#telemetria}
 

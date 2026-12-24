@@ -1,10 +1,19 @@
+{%- assign lang = page.lang | default: "es" -%}
+{%- assign t = site.data.i18n[lang] -%}
+{%- if lang == "es" -%}{%- assign base = "" -%}{%- else -%}{%- assign base = "/" | append: lang -%}{%- endif -%}
+{%- assign ref = page.ref | default: page.url -%}
 <!DOCTYPE html>
-<html lang="es" data-theme="dark">
+<html lang="{{ lang }}" data-theme="dark" data-t-light="{{ t.to_light }}" data-t-dark="{{ t.to_dark }}" data-t-copy="{{ t.copy }}" data-t-copied="{{ t.copied }}" data-t-select="{{ t.select_code }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% if page.title %}{{ page.title }} · {% endif %}{{ site.title }}</title>
-  <meta name="description" content="{{ page.description | default: site.description }}">
+  <meta name="description" content="{{ page.description | default: t.description }}">
+  {%- for l in site.data.i18n.order -%}
+    {%- if l == "es" -%}{%- assign lb = "" -%}{%- else -%}{%- assign lb = "/" | append: l -%}{%- endif %}
+  <link rel="alternate" hreflang="{{ l }}" href="{{ lb | append: ref | absolute_url }}">
+  {%- endfor %}
+  <link rel="alternate" hreflang="x-default" href="{{ ref | absolute_url }}">
   <link rel="icon" type="image/svg+xml" href="{{ '/assets/favicon.svg' | relative_url }}">
   <link rel="stylesheet" href="{{ '/assets/site.css' | relative_url }}">
   <meta name="theme-color" content="#0b1020">
@@ -22,26 +31,36 @@
   </script>
 </head>
 <body>
-  <a class="skip-link" href="#content">Saltar al contenido</a>
+  <a class="skip-link" href="#content">{{ t.skip }}</a>
 
   <header class="site-header" id="site-header">
     <div class="header-inner wrap">
-      <a class="brand" href="{{ '/' | relative_url }}">
+      <a class="brand" href="{{ base | append: '/' | relative_url }}">
         <img class="brand-mark" src="{{ '/assets/favicon.svg' | relative_url }}" alt="" width="40" height="40">
         <span class="brand-text"><strong>NeverRed</strong></span>
       </a>
-      <button class="nav-toggle" type="button" aria-label="Menú" aria-expanded="false" aria-controls="site-nav">
+      <button class="nav-toggle" type="button" aria-label="{{ t.menu }}" aria-expanded="false" aria-controls="site-nav">
         <span class="nav-toggle-bars" aria-hidden="true"></span>
       </button>
-      <nav class="site-nav" id="site-nav" aria-label="Principal">
+      <nav class="site-nav" id="site-nav" aria-label="{{ t.nav }}">
         {% for p in site.header_pages %}
-          {% assign target = site.pages | where: "path", p | first %}
+          {% if lang == "es" %}{% assign path = p %}{% else %}{% assign path = lang | append: "/" | append: p %}{% endif %}
+          {% assign target = site.pages | where: "path", path | first %}
           {% if target %}
             <a href="{{ target.url | relative_url }}"{% if page.url == target.url %} aria-current="page"{% endif %}>{{ target.title | default: target.name }}</a>
           {% endif %}
         {% endfor %}
         <a class="nav-github" href="https://github.com/emilio-devesa/NeverRed" target="_blank" rel="noopener">GitHub</a>
-        <button class="theme-toggle" type="button" id="theme-toggle" aria-label="Cambiar a tema claro" title="Cambiar a tema claro">
+        <details class="lang-menu">
+          <summary title="{{ t.language }}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="sr-only">{{ t.language }}: </span><span>{{ t.name }}</span></summary>
+          <ul>
+            {%- for l in site.data.i18n.order -%}
+              {%- if l == "es" -%}{%- assign lb = "" -%}{%- else -%}{%- assign lb = "/" | append: l -%}{%- endif %}
+            <li><a href="{{ lb | append: ref | relative_url }}" hreflang="{{ l }}" lang="{{ l }}"{% if l == lang %} aria-current="true"{% endif %}>{{ site.data.i18n[l].name }}</a></li>
+            {%- endfor %}
+          </ul>
+        </details>
+        <button class="theme-toggle" type="button" id="theme-toggle" aria-label="{{ t.to_light }}" title="{{ t.to_light }}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
         </button>
       </nav>
@@ -54,12 +73,12 @@
 
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <p>NeverRed · contabilidad personal por partida doble.</p>
-      <nav aria-label="Pie">
-        <a href="{{ '/guia/' | relative_url }}">Guía</a>
-        <a href="{{ '/despliegue/' | relative_url }}">Despliegue</a>
-        <a href="{{ '/api/' | relative_url }}">API</a>
-        <a href="{{ '/desarrollo/' | relative_url }}">Desarrollo</a>
+      <p>{{ t.tagline }}{% if t.note != "" %}<br><span class="footer-note">{{ t.note }}</span>{% endif %}</p>
+      <nav aria-label="{{ t.footer_nav }}">
+        <a href="{{ base | append: '/guia/' | relative_url }}">{{ t.guide }}</a>
+        <a href="{{ base | append: '/despliegue/' | relative_url }}">{{ t.deploy }}</a>
+        <a href="{{ base | append: '/api/' | relative_url }}">{{ t.api }}</a>
+        <a href="{{ base | append: '/desarrollo/' | relative_url }}">{{ t.dev }}</a>
         <a href="https://github.com/emilio-devesa/NeverRed">GitHub</a>
       </nav>
     </div>

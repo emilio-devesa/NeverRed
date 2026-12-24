@@ -1,0 +1,214 @@
+# Textos de la web en cada idioma (2.15.0). El español vive en la raíz del
+# sitio; los demás, en /<código>/ con los mismos caminos. `note` aparece en el
+# pie de las páginas traducidas.
+order: [es, gl, en, pt, de, fr, it, ja, zh, ru]
+
+es:
+  name: Español
+  description: Contabilidad personal por partida doble. Nunca en rojo.
+  skip: Saltar al contenido
+  menu: Menú
+  nav: Principal
+  footer_nav: Pie
+  language: Idioma
+  to_light: Cambiar a tema claro
+  to_dark: Cambiar a tema oscuro
+  copy: Copiar
+  copied: Copiado
+  select_code: Selecciona el código
+  tagline: NeverRed · contabilidad personal por partida doble.
+  docs: Documentación
+  guide: Guía
+  deploy: Despliegue
+  api: API
+  dev: Desarrollo
+  note: ""
+
+gl:
+  name: Galego
+  description: Contabilidade persoal por partida dobre. Nunca en vermello.
+  skip: Saltar ao contido
+  menu: Menú
+  nav: Principal
+  footer_nav: Pé
+  language: Idioma
+  to_light: Cambiar ao tema claro
+  to_dark: Cambiar ao tema escuro
+  copy: Copiar
+  copied: Copiado
+  select_code: Selecciona o código
+  tagline: NeverRed · contabilidade persoal por partida dobre.
+  docs: Documentación
+  guide: Guía
+  deploy: Despregamento
+  api: API
+  dev: Desenvolvemento
+  note: Tradución do orixinal en español; se hai diferenzas, vale o español. As capturas mostran a app en español.
+
+en:
+  name: English
+  description: Double-entry personal accounting. Never in the red.
+  skip: Skip to content
+  menu: Menu
+  nav: Main
+  footer_nav: Footer
+  language: Language
+  to_light: Switch to light theme
+  to_dark: Switch to dark theme
+  copy: Copy
+  copied: Copied
+  select_code: Select the code
+  tagline: NeverRed · double-entry personal accounting.
+  docs: Documentation
+  guide: Guide
+  deploy: Deployment
+  api: API
+  dev: Development
+  note: Translated from the Spanish original; if they differ, the Spanish text prevails. Screenshots show the app in Spanish.
+
+pt:
+  name: Português
+  description: Contabilidade pessoal por partidas dobradas. Nunca no vermelho.
+  skip: Saltar para o conteúdo
+  menu: Menu
+  nav: Principal
+  footer_nav: Rodapé
+  language: Idioma
+  to_light: Mudar para o tema claro
+  to_dark: Mudar para o tema escuro
+  copy: Copiar
+  copied: Copiado
+  select_code: Seleciona o código
+  tagline: NeverRed · contabilidade pessoal por partidas dobradas.
+  docs: Documentação
+  guide: Guia
+  deploy: Implementação
+  api: API
+  dev: Desenvolvimento
+  note: Tradução do original em espanhol; em caso de diferença, prevalece o espanhol. As capturas mostram a app em espanhol.
+
+de:
+  name: Deutsch
+  description: Private Buchhaltung mit doppelter Buchführung. Nie im Minus.
+  skip: Zum Inhalt springen
+  menu: Menü
+  nav: Hauptnavigation
+  footer_nav: Fußzeile
+  language: Sprache
+  to_light: Zum hellen Design wechseln
+  to_dark: Zum dunklen Design wechseln
+  copy: Kopieren
+  copied: Kopiert
+  select_code: Code markieren
+  tagline: NeverRed · private Buchhaltung mit doppelter Buchführung.
+  docs: Dokumentation
+  guide: Anleitung
+  deploy: Betrieb
+  api: API
+  dev: Entwicklung
+  note: Übersetzung des spanischen Originals; bei Abweichungen gilt der spanische Text. Die Screenshots zeigen die App auf Spanisch.
+
+fr:
+  name: Français
+  description: Comptabilité personnelle en partie double. Jamais dans le rouge.
+  skip: Aller au contenu
+  menu: Menu
+  nav: Principale
+  footer_nav: Pied de page
+  language: Langue
+  to_light: Passer au thème clair
+  to_dark: Passer au thème sombre
+  copy: Copier
+  copied: Copié
+  select_code: Sélectionne le code
+  tagline: NeverRed · comptabilité personnelle en partie double.
+  docs: Documentation
+  guide: Guide
+  deploy: Déploiement
+  api: API
+  dev: Développement
+  note: Traduction de l’original espagnol ; en cas de différence, le texte espagnol fait foi. Les captures montrent l’app en espagnol.
+
+it:
+  name: Italiano
+  description: Contabilità personale in partita doppia. Mai in rosso.
+  skip: Vai al contenuto
+  menu: Menu
+  nav: Principale
+  footer_nav: Piè di pagina
+  language: Lingua
+  to_light: Passa al tema chiaro
+  to_dark: Passa al tema scuro
+  copy: Copia
+  copied: Copiato
+  select_code: Seleziona il codice
+  tagline: NeverRed · contabilità personale in partita doppia.
+  docs: Documentazione
+  guide: Guida
+  deploy: Distribuzione
+  api: API
+  dev: Sviluppo
+  note: Traduzione dell’originale spagnolo; in caso di differenze prevale lo spagnolo. Le schermate mostrano l’app in spagnolo.
+
+ja:
+  name: 日本語
+  description: 複式簿記による個人会計。赤字知らず。
+  skip: 本文へスキップ
+  menu: メニュー
+  nav: メイン
+  footer_nav: フッター
+  language: 言語
+  to_light: ライトテーマに切り替える
+  to_dark: ダークテーマに切り替える
+  copy: コピー
+  copied: コピーしました
+  select_code: コードを選択してください
+  tagline: NeverRed · 複式簿記による個人会計。
+  docs: ドキュメント
+  guide: ガイド
+  deploy: デプロイ
+  api: API
+  dev: 開発
+  note: スペイン語の原文からの翻訳です。内容に差異がある場合はスペイン語版が優先されます。スクリーンショットはスペイン語のアプリです。
+
+zh:
+  name: 中文
+  description: 复式记账的个人财务。永不赤字。
+  skip: 跳到正文
+  menu: 菜单
+  nav: 主导航
+  footer_nav: 页脚
+  language: 语言
+  to_light: 切换到浅色主题
+  to_dark: 切换到深色主题
+  copy: 复制
+  copied: 已复制
+  select_code: 请选中代码
+  tagline: NeverRed · 复式记账的个人财务。
+  docs: 文档
+  guide: 指南
+  deploy: 部署
+  api: API
+  dev: 开发
+  note: 本页译自西班牙语原文；如有出入，以西班牙语版本为准。截图显示的是西班牙语界面。
+
+ru:
+  name: Русский
+  description: Личный учёт по двойной записи. Никогда в минусе.
+  skip: Перейти к содержимому
+  menu: Меню
+  nav: Основная навигация
+  footer_nav: Подвал
+  language: Язык
+  to_light: Включить светлую тему
+  to_dark: Включить тёмную тему
+  copy: Копировать
+  copied: Скопировано
+  select_code: Выделите код
+  tagline: NeverRed · личный учёт по двойной записи.
+  docs: Документация
+  guide: Руководство
+  deploy: Развёртывание
+  api: API
+  dev: Разработка
+  note: Перевод испанского оригинала; при расхождениях действует испанский текст. На снимках экрана приложение на испанском.

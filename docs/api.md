@@ -40,7 +40,7 @@ Sesión en cookie `HttpOnly`; para scripts también se acepta `Authorization: Be
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/api/register` | `{name, email, password}` → `201 {token, user}` (409 si existe). Con `NEVERRED_VERIFY_EMAIL=1`, siempre `202 {pending: true}` y sin sesión: el enlace llega por correo; además exige `terms` con la versión de `/api/health` (400 con `code: "terms"` si falta) |
+| POST | `/api/register` | `{name, email, password}` (y, desde la 2.15.0, `lang` opcional) → `201 {token, user}` (409 si existe). Con `NEVERRED_VERIFY_EMAIL=1`, siempre `202 {pending: true}` y sin sesión: el enlace llega por correo; además exige `terms` con la versión de `/api/health` (400 con `code: "terms"` si falta) |
 | POST | `/api/verify` | `{token}` del enlace de confirmación → `200 {token, user}` y abre sesión |
 | POST | `/api/terms` | `{version}` acepta las condiciones vigentes; se piden cuando `user.terms_required` trae su versión (409 si ya no es la vigente) |
 | POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 si falla, 429 con rate-limit; 403 con `code: "unverified"` si falta confirmar el correo, y se reenvía el enlace) |
@@ -51,7 +51,7 @@ Sesión en cookie `HttpOnly`; para scripts también se acepta `Authorization: Be
 | POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión, sin registro; se borra a las 4 h. `503` si hay demasiadas a la vez |
 | DELETE | `/api/account` | Elimina el usuario y todos sus datos (también sin rastro en el registro interno de eventos) |
 | GET | `/api/me` | Usuario actual + `last_export` (última copia manual) |
-| PUT | `/api/me` | `{name}` cambia el nombre de la cuenta (de 1 a 40 caracteres) |
+| PUT | `/api/me` | `{name}` cambia el nombre de la cuenta (de 1 a 40 caracteres); `{lang}` (2.15.0), el idioma de la interfaz y de los correos: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` o `ru` (400 con otro) |
 
 ## Sesiones {#sesiones}
 

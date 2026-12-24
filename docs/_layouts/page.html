@@ -3,7 +3,7 @@ layout: default
 ---
 <section class="page-hero">
   <div class="wrap">
-    <p class="eyebrow">{{ page.eyebrow | default: "Documentación" }}</p>
+    <p class="eyebrow">{% assign lang = page.lang | default: "es" %}{{ page.eyebrow | default: site.data.i18n[lang].docs }}</p>
     <h1>{{ page.title }}</h1>
     {% if page.description %}<p class="lead">{{ page.description }}</p>{% endif %}
   </div>

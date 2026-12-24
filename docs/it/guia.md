@@ -1,0 +1,176 @@
+---
+layout: page
+title: Guida all’uso
+lang: it
+ref: /guia/
+permalink: /it/guia/
+eyebrow: Documentazione
+description: Installazione su macOS, Windows e Linux, primi passi e giro delle schermate di NeverRed.
+---
+
+<div class="doc-grid">
+  <a class="doc-card" href="#instalar-en-macos-primera-vez">
+    <h3>macOS</h3>
+    <p>Prima apertura, Gatekeeper e scorciatoia dal Terminale.</p>
+    <span aria-hidden="true">Vai alla sezione →</span>
+  </a>
+  <a class="doc-card" href="#instalar-en-windows-primera-vez">
+    <h3>Windows</h3>
+    <p>Installer senza permessi di amministratore, SmartScreen e ZIP portatile.</p>
+    <span aria-hidden="true">Vai alla sezione →</span>
+  </a>
+  <a class="doc-card" href="#entrar">
+    <h3>Primi passi</h3>
+    <p>Accedere, registrarsi, provare la demo e capire la partita doppia.</p>
+    <span aria-hidden="true">Vai alla sezione →</span>
+  </a>
+  <a class="doc-card" href="#diario">
+    <h3>Giornale e mastro</h3>
+    <p>Scritture, filtri, ricorrenti, importazione CSV e saldi per conto.</p>
+    <span aria-hidden="true">Vai alla sezione →</span>
+  </a>
+  <a class="doc-card" href="#informes">
+    <h3>Report e strumenti</h3>
+    <p>Stato patrimoniale, conto economico, budget, mercato e simulatori.</p>
+    <span aria-hidden="true">Vai alla sezione →</span>
+  </a>
+  <a class="doc-card" href="#sincronizacion-entre-dispositivos">
+    <h3>Sincronizzazione</h3>
+    <p>Stato tra dispositivi, conflitti e lavoro offline.</p>
+    <span aria-hidden="true">Vai alla sezione →</span>
+  </a>
+  <a class="doc-card" href="#telemetria">
+    <h3>Telemetria</h3>
+    <p>Cosa viene inviato se la accetti, a chi e come disattivarla.</p>
+    <span aria-hidden="true">Vai alla sezione →</span>
+  </a>
+</div>
+
+## Installare su macOS (la prima volta) {#instalar-en-macos-primera-vez}
+
+1. Scarica il `.dmg` dalle [Releases](https://github.com/emilio-devesa/NeverRed/releases) (funziona su Intel e Apple Silicon), aprilo e trascina **NeverRed** in **Applicazioni**.
+2. Fai doppio clic su NeverRed. Poiché l’app non ha ancora una firma Apple a pagamento, macOS la blocca con il messaggio **Impossibile aprire “NeverRed.app”**. Non è un virus: fai clic su **Fine**.
+
+   ![Avviso di Gatekeeper]({{ '/assets/screenshots/NeverRed-MacOS-GateKeeper-Alerta.png' | relative_url }})
+3. Apri **Impostazioni di Sistema → Privacy e sicurezza**, scorri fino alla sezione sicurezza e vedrai l’avviso del blocco con il pulsante **Apri comunque**. Premilo e conferma ancora una volta.
+
+   ![Apri comunque in Privacy e sicurezza]({{ '/assets/screenshots/NeverRed-MacOS-Ajustes-Privacidad-y-seguridad.png' | relative_url }})
+
+   ![Conferma]({{ '/assets/screenshots/NeverRed-MacOS-GateKeeper-Confirmación.png' | relative_url }})
+4. L’app avvia il suo server e si apre nel browser. Succede solo la prima volta.
+
+Serve **Python 3**. Se l’app non si apre, installalo da [python.org](https://www.python.org/downloads/) oppure scrivi `xcode-select --install` nel Terminale e riaprila.
+
+Da lì in poi si apre normalmente. Gli aggiornamenti successivi arrivano da soli dall’app e non richiedono di ripetere questo passaggio.
+
+> **Scorciatoia dal Terminale**: se preferisci saltare i passaggi 2 e 3, esegui una sola volta `xattr -cr /Applications/NeverRed.app` prima del primo doppio clic (rimuove il segno di download da Internet).
+
+## Installare su Windows (la prima volta) {#instalar-en-windows-primera-vez}
+
+1. Scarica `NeverRed-setup-*.exe` dalle [Releases](https://github.com/emilio-devesa/NeverRed/releases) e fai doppio clic. La procedura guidata è in spagnolo e **installa senza permessi di amministratore** (per il tuo utente), con collegamenti nel menu Start e, se li selezioni, sul desktop.
+2. Apri NeverRed dal menu Start: avvia il suo server e si apre nel browser. Non serve installare Python né altro.
+3. Al primo avvio può comparire l’avviso di SmartScreen (**“PC protetto da Windows”**). Non è un virus: fai clic su **Ulteriori informazioni → Esegui comunque**. Succede solo la prima volta. Il programma non ha di proposito un certificato Authenticode, così come non firmiamo con un certificato Apple; l’integrità è garantita dalla firma Ed25519 che accompagna ogni release.
+
+I tuoi dati restano in `%APPDATA%\NeverRed` e **si conservano** se un giorno disinstalli (App e funzionalità → NeverRed rimuove il programma, non i dati). Gli aggiornamenti arrivano da soli dall’app.
+
+C’è anche uno **ZIP portatile** (`NeverRed-windows-*-portable.zip`) per portarlo in una cartella senza installare; richiede Python 3.12 sul computer (si avvia con `NeverRed.bat` e si chiude con `NeverRed-stop.bat`).
+
+## Accedere {#entrar}
+
+Si parte dall’accesso, con la casella **Ricordami la prossima volta**.
+Sopra vedi chi ha usato l’app in questo browser, con avatar, nome ed email
+mascherata (`dem***@...`): un clic e chiede solo la password.
+Sei nuovo? Scheda **Registrati**. Curioso? **Prova la demo**, sempre l’ultima
+della lista: entri subito con 6 mesi di dati di esempio, senza password.
+Ogni visitatore ha la propria demo, che viene cancellata dopo qualche ora.
+
+Il pulsante con il sole o la luna, nella schermata di accesso e nell’intestazione,
+passa dal tema chiaro a quello scuro. Per impostazione predefinita si usa quello
+del sistema; se scegli l’altro, questo browser lo ricorda.
+
+Dalla 2.15.0 l’app è disponibile in dieci lingue: spagnolo, galiziano, inglese,
+portoghese, tedesco, francese, italiano, giapponese, cinese e russo. Per
+impostazione predefinita usa quella del browser; la cambi nella schermata di
+accesso o nel menu del tuo account → **Lingua**, e il tuo account la ricorda su
+tutti i dispositivi e per le email. Numeri, date e mesi seguono la lingua scelta.
+I tuoi conti e le tue scritture non vengono tradotti: sono i tuoi dati.
+
+## L’idea in 30 secondi {#la-idea-en-30-segundos}
+
+Ogni movimento si registra **due volte** per lo stesso importo: una in **dare** e una in **avere**. Esempio: ricevi 1.500 € → `Dare: Banca 1.500` / `Avere: Stipendi 1.500`. Se qualcosa non quadra, NeverRed non ti lascia salvare. Ogni importo ammette due decimali e al massimo 9.999.999.999.999,99.
+
+## Schede {#pestanas}
+
+In alto ci sono quattro schede: **Home**, **Contabilità**, **Budget** e **Strumenti**. Contabilità raggruppa Giornale, Mastro, Conti e Report e, quando ci torni, apre l’ultimo usato. Le frecce della tastiera passano da una scheda all’altra. A destra: gli indicatori di sincronizzazione e di quadratura, il pulsante del tema e il menu con il tuo nome (vedi [Il tuo account](#tu-cuenta)).
+
+## Home {#inicio}
+
+Panoramica: scorciatoie (nuova scrittura, stipendio, spesa, trasferimento) e, sotto, gli avvisi di backup e di budget. Poi gli indicatori (patrimonio netto, attività, passività e risultato del mese) con la variazione rispetto al mese precedente; il risultato si confronta con il mese precedente fino allo stesso giorno. Sotto, il grafico entrate vs uscite (6 mesi) con il tasso di risparmio del mese, **Dove vanno i soldi?** (la spesa del mese per categoria, con un segno sulla media dei tre mesi precedenti fino allo stesso giorno), e, in fondo, le ultime scritture, ognuna con dare e avere e un pulsante **Modifica**, accanto all’equazione contabile dal vivo con la spiegazione della partita doppia. Se non esporti un backup da più di 30 giorni, vedrai un promemoria con un pulsante diretto (esportare conta come fatto).
+
+## Giornale {#diario}
+
+Il libro di tutte le tue scritture: creale (con N righe), modificale, **duplicale**, segnale come **↻ Mensile**, eliminale e cercale. Si mostrano mese per mese con **‹ Mese precedente / Mese successivo ›** sopra l’elenco (50 alla volta, con il pulsante **Mostra altri** se ce ne sono di più). Se scegli un intervallo di **date Dal/Al** (anche a cavallo di più mesi), la navigazione per mese si nasconde e il titolo mostra l’intervallo; **Torna al mese in corso** toglie il filtro. Il pulsante **Importa CSV** serve a importare i movimenti della banca (`data;descrizione;importo`).
+
+Sotto ci sono le **Scritture ricorrenti**: modelli mensili (stipendio, affitto) e il pulsante **Genera in sospeso**, che crea ciò che manca senza duplicati.
+
+## Mastro {#mayor}
+
+Movimenti e saldo progressivo di ogni conto, con la sua natura (**dare**: Attività/Costo; **avere**: Passività/Patrimonio netto/Ricavo) e un filtro di testo. All’ingresso si apre il conto con più movimenti. Nelle attività e nelle passività un grafico mostra l’andamento del saldo; tocca o punta un punto per vederne il valore. Il link **Vista mensile** mostra un mese con la sua navigazione (‹ Mese precedente / Mese successivo ›) e una riga di **saldo iniziale**; **Vista globale** torna all’elenco completo.
+
+## Conti {#cuentas}
+
+Il tuo piano dei conti in 5 tipi. Crea, modifica o archivia conti: archiviare nasconde il conto dagli elenchi a discesa, ma il suo saldo conta comunque in tutti i report. Se modifichi o duplichi una scrittura che usa un conto archiviato, lo conserva e appare segnato come “archiviato”.
+
+## Report {#informes}
+
+Stato patrimoniale e conto economico affiancati in alto. Sotto, **Dalle entrate al risparmio** (ogni spesa del mese sottratta dalle entrate fino a ciò che resta, con il proprio selettore del mese), il **tasso di risparmio** degli ultimi 12 mesi e la **spesa giornaliera** delle ultime 26 settimane (tocca un giorno per vederne l’importo; anche in tabella, per giorni e settimane). Poi **Andamento delle attività** e **Andamento delle passività** (saldo giornaliero su ~180 giorni più il totale, con il valore sotto il puntatore e una tabella di fine mese) e il **Bilancio di verifica** (scaricabile in CSV): le tre schede si richiudono per una pagina più compatta. Il link **Vista mensile** del risultato mostra un mese con la sua navigazione (‹ Mese precedente / Mese successivo ›); **Torna alla vista cumulata** ripristina il totale.
+
+## Budget {#presupuestos}
+
+Una scheda propria con i **budget del mese**: fissa un limite a ogni conto di costo e ricevi un avviso all’80 % e quando lo superi. Un segno su ogni barra indica quanta parte del mese è già passata: se la barra lo supera, vai più veloce del ritmo, supponendo una spesa distribuita in modo uniforme (un affitto a inizio mese la fa avanzare). Gli avvisi compaiono anche in Home, con le parole “Vicino al limite” o “Superato”; la barra di un budget superato è a righe.
+
+## Strumenti {#herramientas}
+
+Tre utilità che non toccano la tua contabilità.
+
+**Mercato**: aggiungi ticker di titoli quotati (AAPL, GOOG, AIR.MC…) e vedi il loro grafico degli ultimi mesi in verde (in rialzo), rosso (in ribasso) o bianco (laterale), con massimi, minimi e variazione del periodo; il nome di ogni ticker rimanda alla sua scheda su Yahoo Finance. Serve la tua **chiave gratuita di Alpha Vantage** (25 richieste/giorno): la chiedi in un minuto su [alphavantage.co/support](https://www.alphavantage.co/support/) e la incolli in fondo alla scheda. Ogni utente salva la propria; l’app ti mostra quanta quota giornaliera ti resta e tiene in cache ogni serie per 24 h per non sprecarla. I ticker si riordinano trascinandoli (o con ↑/↓) e l’ordine si conserva. Se qualcosa non va, il messaggio ti dice se è la connessione, il ritmo delle richieste o la quota giornaliera.
+
+**Simulatore di prestiti**: importo, TAN annuo e anni → rata costante (alla francese), totale, interessi e TAEG, con un grafico annuale impilato (capitale/interessi) e una tabella anno per anno. In **Più opzioni**: capitalizzazione (giornaliera, mensile, trimestrale, semestrale o annuale), periodicità della rata, mesi di preammortamento, commissioni di apertura e di estinzione anticipata, rimborsi parziali (riducendo la rata o la durata) ed estinzione totale in un mese dato.
+
+**Simulatore di investimento**: capitale iniziale, versamento, rendimento annuo e anni → versato, valore finale e guadagno con interesse composto, con un grafico annuale impilato e una tabella anno per anno. In **Più opzioni**: capitalizzazione, frequenza e momento dei versamenti, aumento annuo, prelievi, commissione di gestione, imposta sul guadagno e inflazione.
+
+Entrambi ricalcolano da soli quando cambi un dato (anche con Invio o con il pulsante **Calcola**). Sono stime.
+
+Tutto si calcola nel tuo browser: non si salva né si invia nulla.
+
+## Il tuo account {#tu-cuenta}
+
+Il pulsante con il tuo nome, in alto a destra, apre il menu del tuo account. In **Conto**: cambiare nome o password, la lingua, vedere le sessioni attive (e chiudere le altre) e la telemetria. In **Dati**: esportare, importare e cronologia. A parte e in rosso, le **Azioni che cancellano dati**: cancellare tutto o eliminare il tuo account con tutti i suoi dati. **Esci** chiude la sessione. Il menu si chiude con Esc o toccando fuori. Password dimenticata? Il link di recupero della schermata di accesso arriva per email, e solo se il server ha SMTP configurato (`NEVERRED_SMTP_*`, vedi [Distribuzione]({{ '/it/despliegue/' | relative_url }}#variables)). L’app desktop non lo ha configurato: conserva bene la password ed esporta i backup.
+
+## Sincronizzazione tra dispositivi {#sincronizacion-entre-dispositivos}
+
+L’indicatore di sincronizzazione, nell’intestazione, mostra lo stato: ✓ sincronizzato, ● caricamento in corso, ⚠ da controllare. Se modifichi in due posti contemporaneamente, l’app ti avvisa e scegli tu: ricaricare quei dati o mantenere i tuoi.
+
+Se il server non risponde all’accesso (o cade la connessione), vedrai una barra di avviso con due pulsanti: **Ricarica** e **Lavora offline**. I tuoi dati non vengono mai sovrascritti da soli: senza la tua scelta l’app aspetta e riprova. Se esci con modifiche non sincronizzate, ti avvisa prima.
+
+## Cronologia e backup {#historial}
+
+Il gruppo **Dati** del menu del tuo account riunisce Esporta, Importa e **Cronologia**, che mostra le versioni salvate sul server: al massimo una automatica all’ora, un’altra all’importazione e un’altra prima di ripristinare. Puoi scaricarle o ripristinarle. Si conservano le ultime 20 (5 MB per utente). **Cancella tutto** chiede la password e le elimina tutte tranne una copia di ciò che cancelli, nel caso cambiassi idea. Comunque non sostituiscono un backup: esporta il tuo JSON ogni tanto.
+
+Se i tuoi dati salvati si danneggiano, l’app lo spiega e ti propone di ripristinare l’ultima versione valida. Se importi un file non valido, i tuoi dati non cambiano.
+
+## Telemetria (facoltativa) {#telemetria}
+
+È **disattivata** finché non la accetti. Se la accetti, si registra quante volte usi ogni funzione e a che ora, la versione dell’app, il sistema operativo e il numero di invii. Dalla 2.13.0 si contano anche i salvataggi e le importazioni non riusciti (solo il tipo di errore), i tempi di caricamento e di salvataggio per fasce, i tuoi primi passi (benvenuto, primo conto, prima scrittura, primo backup), le scritture della demo a parte, la modalità di installazione (desktop, Docker o server), la versione principale del sistema, gli account attivi al giorno e la dimensione del libro per fasce. Dalla 2.15.0 anche la lingua dell’interfaccia e il paese approssimativo, che il ricevitore deduce dall’indirizzo IP di ogni invio senza conservare l’indirizzo. Mai importi, testi, nomi, email né messaggi di errore.
+
+Nei pacchetti ufficiali questi dati si inviano a chi mantiene NeverRed con un identificatore casuale e fisso della tua installazione: sono pseudonimi, non anonimi. Dal codice sorgente o con Docker non c’è ricevitore e nulla esce dal tuo server.
+
+Puoi cambiarla nel menu del tuo account → **Telemetria**. Disattivarla cancella ciò che è salvato sul tuo computer, ma ciò che è già stato inviato resta al ricevitore. Dalla 2.9.2 si richiede di nuovo a chi l’aveva accettata, perché ora si spiega meglio cosa si invia, e di nuovo nella 2.13.0 e nella 2.15.0, perché si inviano più dati. Finché non rispondi non si registra nulla.
+
+## Chiudere l’app (macOS e Windows) {#cerrar-la-app}
+
+Su macOS NeverRed vive nel Dock mentre è aperta. Quando la chiudi (cmd+Q o clic destro → Esci) il server si ferma senza lasciare attività in background. Su Windows chiudi la finestra del browser: nel tuo utente non resta nulla in esecuzione. Su entrambi i sistemi, se chiudi l’**ultima scheda** di NeverRed nel browser, tutto si spegne da solo in circa 20 secondi. Le altre schede non ne risentono.
+
+## Aggiornamenti (tutte le piattaforme) {#actualizaciones}
+
+All’apertura l’app controlla se c’è una nuova versione: vedrai la finestra di dialogo del sistema con le modifiche e tre opzioni: **Installa** (scarica, sostituisce e si riapre da sola), **Salta questa versione** o **Più tardi**.

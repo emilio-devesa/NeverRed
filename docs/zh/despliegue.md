@@ -1,0 +1,82 @@
+---
+layout: page
+title: 部署
+lang: zh
+ref: /despliegue/
+permalink: /zh/despliegue/
+eyebrow: 文档
+description: Docker、使用 Python 的 VPS、环境变量和备份。
+---
+
+<div class="quick-grid">
+  <article class="code-card">
+    <header>
+      <h3>Docker</h3>
+      <button class="copy-button" type="button" data-copy-target="snippet-docker">复制</button>
+    </header>
+    <p>镜像随每个版本发布到 GHCR。数据库保存在卷 <code>neverred-data</code> 中。</p>
+    <pre id="snippet-docker"><code>docker run -d --name neverred -p 127.0.0.1:8000:8000 \
+  -v neverred-data:/data --restart unless-stopped \
+  ghcr.io/emilio-devesa/neverred:latest</code></pre>
+  </article>
+
+  <article class="code-card">
+    <header>
+      <h3>自己的服务器</h3>
+      <button class="copy-button" type="button" data-copy-target="snippet-vps">复制</button>
+    </header>
+    <p>用 Python 启动服务器，并且只通过 HTTPS 对外提供，放在 Caddy 后面或直接使用 TLS。</p>
+    <pre id="snippet-vps"><code>python3 backend/server.py --host 127.0.0.1 --port 8000</code></pre>
+  </article>
+</div>
+
+## Docker {#docker}
+
+镜像由 Release 工作流在每个标签上构建并发布（`ghcr.io/emilio-devesa/neverred:2.15.1`，也有 `:2.15` 和 `:latest`）。也可以使用附带的 `compose.yaml`：`docker compose up -d --build`。数据库保存在卷中。
+
+示例只在你的电脑上监听。要从另一台电脑访问，请在前面放一个带 TLS 的代理：不要以明文开放端口。
+
+## 普通 VPS {#vps}
+
+始终通过 **HTTPS** 提供服务：放在自动 TLS 的 Caddy 后面（示例见 `Caddyfile`），或通过 `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY` 直接使用 TLS。
+
+## 环境变量 {#variables}
+
+| 变量 | 默认值 | 用途 |
+|---|---|---|
+| `HOST`, `PORT` | `127.0.0.1`, `8000` | 监听地址和端口 |
+| `NEVERRED_DB` | `backend/neverred.db` | 数据库路径（Docker 中为 `/data/neverred.db`） |
+| `NEVERRED_TLS_CERT`, `NEVERRED_TLS_KEY` | — | 直接 HTTPS |
+| `NEVERRED_SESSION_DAYS` | `30` | 会话有效期 |
+| `NEVERRED_SESSION_IDLE_DAYS` | `7` | 闲置过期 |
+| `NEVERRED_TRUST_PROXY` | — | 仅当你的代理（Caddy、nginx）可信时设为 `1`：此时限流基于真实 IP，即 `X-Forwarded-For` 的最后一个值 |
+| `NEVERRED_METRICS` | — | `1` = 每个请求的延迟指标（在控制台输出 JSON）；`NEVERRED_LOG_FILE` 将其写入文件。不含请求体，也不含 `/api/ping` |
+| `NEVERRED_ALPHA_VANTAGE_KEY` | — | 工具 → 行情所用的服务器密钥（每位用户也可以保存自己的） |
+| `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = 关闭最后一个标签页时停止服务器（macOS 的 `.app` 模式） |
+| `NEVERRED_IDLE_TIMEOUT` | `20` | 停止前没有心跳的秒数 |
+| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | 防暴力破解。一个 IPv6 /64 网络算作一个客户端 |
+| `NEVERRED_BACKUP_DIR` | — | 服务器每天复制一份数据库的文件夹（保留 14 份）。最好放在数据库所在卷或磁盘之外 |
+| `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | 找回密码的邮件。没有 SMTP 就不会发送任何链接 |
+| `NEVERRED_DEBUG` | — | `1` = 没有 SMTP 时，在控制台显示找回链接。仅限本地使用 |
+| `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | 邮件中的链接 |
+| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = 公共服务：注册时确认邮箱、接受条款，并对每个账簿设置配额。启动需要 SMTP 和 `NEVERRED_APP_URL` |
+| `NEVERRED_USER_MAX_BYTES` | `0`（`NEVERRED_VERIFY_EMAIL=1` 时为 5 MB） | 每位用户账簿的最大大小。超出时，只有让账簿变大的保存才会被拒绝 |
+| `NEVERRED_INACTIVE_DAYS` | `0`（从不） | 多少天未登录后发送邮件提醒；如果 30 天后仍无人登录，账户将被删除 |
+| `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | 数据库旁的 `secret.key` | 用于加密数据库中 Alpha Vantage 密钥的密钥。请将其保存在备份卷之外 |
+| `NEVERRED_VERSION` | （来自 `backend/config.py`） | 覆盖 `/api/health` 报告的版本；最好不要改动 |
+
+从 2.15.0 起，账户邮件以每位用户的语言发送（未选择时为西班牙语）。
+
+## 遥测 {#telemetria}
+
+从源代码或 Docker 启动的服务器没有遥测接收方：它什么也不发送。官方桌面安装包带有一个接收方，但在安装中有人同意之前不会联系它。详情见 [使用指南]({{ '/zh/guia/' | relative_url }}#telemetria)。
+
+## 备份 {#copias}
+
+```bash
+python3 backend/backup.py   # backend/backups/，保留最近 14 份
+```
+
+可以用 cron 每晚自动执行（见脚本开头），或通过 `NEVERRED_BACKUP_DIR` 交给服务器完成。在 Docker 中，请把该文件夹指向第二个卷或主机上的文件夹：放在数据库所在的卷里，会和数据库一起丢失。应用也可以手动导出 JSON。
+
+应用的版本历史不能替代这些备份：它和数据库存放在一起。

@@ -86,6 +86,13 @@ El botón del sol o la luna, en el acceso y en la cabecera, cambia entre el
 tema claro y el oscuro. Por defecto se usa el del sistema; si eliges el otro,
 ese navegador lo recuerda.
 
+Desde la 2.15.0 la app está en diez idiomas: español, galego, English,
+português, Deutsch, français, italiano, 日本語, 中文 y русский. Por defecto usa
+el de tu navegador; lo cambias en el acceso o en el menú de tu cuenta →
+**Idioma**, y tu cuenta lo recuerda en todos tus dispositivos y para los
+correos. Los números, las fechas y los meses siguen el idioma elegido. Tus
+cuentas y asientos no se traducen: son tus datos.
+
 ## La idea en 30 segundos {#la-idea-en-30-segundos}
 
 Cada movimiento se registra **dos veces** por el mismo importe: un **debe** y un **haber**. Ejemplo: cobras 1.500 € → `Debe: Banco 1.500` / `Haber: Sueldos 1.500`. Si algo no cuadra, NeverRed no te deja guardarlo. Cada importe admite dos decimales y un máximo de 9.999.999.999.999,99.
@@ -96,7 +103,7 @@ Arriba hay cuatro pestañas: **Inicio**, **Contabilidad**, **Presupuestos** y **
 
 ## Inicio {#inicio}
 
-Vista general: accesos rápidos (sueldo, gasto, transferencia) e indicadores (patrimonio neto, activo, pasivo y resultado del mes) con su cambio frente al mes anterior; el resultado se compara con el mes anterior hasta el mismo día. Al lado, los avisos de copia y de presupuesto. Debajo, el gráfico de ingresos vs gastos (6 meses) con la tasa de ahorro del mes, **¿En qué se va el dinero?** (el gasto del mes por categoría, con una raya en la media de los tres meses anteriores hasta el mismo día), los últimos asientos (una fila cada uno; púlsala para abrirlo) y, al final, la ecuación fundamental en vivo con la explicación de la doble partida. Si llevas más de 30 días sin exportar copia, verás un recordatorio con botón directo (Exportar cuenta como hecha).
+Vista general: accesos rápidos (nuevo asiento, sueldo, gasto, transferencia) y, debajo, los avisos de copia y de presupuesto. Después, los indicadores (patrimonio neto, activo, pasivo y resultado del mes) con su cambio frente al mes anterior; el resultado se compara con el mes anterior hasta el mismo día. Debajo, el gráfico de ingresos vs gastos (6 meses) con la tasa de ahorro del mes, **¿En qué se va el dinero?** (el gasto del mes por categoría, con una raya en la media de los tres meses anteriores hasta el mismo día), y, al final, los últimos asientos, con su debe y su haber y un botón **Editar** en cada uno, junto a la ecuación fundamental en vivo con la explicación de la doble partida. Si llevas más de 30 días sin exportar copia, verás un recordatorio con botón directo (Exportar cuenta como hecha).
 
 ## Diario {#diario}
 
@@ -136,7 +143,7 @@ Todo se calcula en tu navegador: nada se guarda ni se envía.
 
 ## Tu cuenta {#tu-cuenta}
 
-El botón con tu nombre, arriba a la derecha, abre el menú de tu cuenta. En **Cuenta**: cambiar tu nombre o tu contraseña, ver sesiones activas (y cerrar las demás) y la telemetría. En **Datos**: exportar, importar e historial. Aparte y en rojo, **Acciones que borran datos**: borrar todo o eliminar tu cuenta con todos sus datos. **Salir** cierra la sesión. El menú se cierra con Escape o tocando fuera. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no lo trae configurado: guarda bien tu contraseña y exporta copias.
+El botón con tu nombre, arriba a la derecha, abre el menú de tu cuenta. En **Cuenta**: cambiar tu nombre o tu contraseña, el idioma, ver sesiones activas (y cerrar las demás) y la telemetría. En **Datos**: exportar, importar e historial. Aparte y en rojo, **Acciones que borran datos**: borrar todo o eliminar tu cuenta con todos sus datos. **Salir** cierra la sesión. El menú se cierra con Escape o tocando fuera. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no lo trae configurado: guarda bien tu contraseña y exporta copias.
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 
@@ -152,11 +159,11 @@ Si tus datos guardados se dañan, la app lo explica y te ofrece restaurar la úl
 
 ## Telemetría (opcional) {#telemetria}
 
-Está **apagada** hasta que la aceptas. Si lo haces, se registra cuántas veces usas cada función y a qué hora, la versión de la app, el sistema operativo y el recuento de envíos. Desde la 2.13.0 también se cuentan los guardados e importaciones fallidos (solo el tipo de error), los tiempos de carga y de guardado por tramos, tus primeros pasos (bienvenida, primera cuenta, primer asiento, primera copia), los asientos de la demo aparte, la forma de instalación (escritorio, Docker o servidor), la versión principal del sistema, las cuentas activas al día y el tamaño del libro por tramos. Nunca importes, textos, nombres, correos ni mensajes de error.
+Está **apagada** hasta que la aceptas. Si lo haces, se registra cuántas veces usas cada función y a qué hora, la versión de la app, el sistema operativo y el recuento de envíos. Desde la 2.13.0 también se cuentan los guardados e importaciones fallidos (solo el tipo de error), los tiempos de carga y de guardado por tramos, tus primeros pasos (bienvenida, primera cuenta, primer asiento, primera copia), los asientos de la demo aparte, la forma de instalación (escritorio, Docker o servidor), la versión principal del sistema, las cuentas activas al día y el tamaño del libro por tramos. Desde la 2.15.0, además, el idioma de la interfaz y el país aproximado, que el receptor deduce de la dirección IP de cada envío sin guardar la dirección. Nunca importes, textos, nombres, correos ni mensajes de error.
 
 En los paquetes oficiales esos datos se envían a quien mantiene NeverRed con un identificador aleatorio y fijo de tu instalación: son seudónimos, no anónimos. Desde el código o con Docker no hay receptor y no sale nada de tu servidor.
 
-Puedes cambiarlo en el menú de tu cuenta → **Telemetría**. Al desactivarla se borra lo guardado en tu equipo, pero lo ya enviado permanece en el receptor. Desde la 2.9.2 se vuelve a preguntar a quien la había aceptado, porque ahora se explica mejor qué se envía, y otra vez en la 2.13.0, porque se envían más datos. Hasta que respondas no se registra nada.
+Puedes cambiarlo en el menú de tu cuenta → **Telemetría**. Al desactivarla se borra lo guardado en tu equipo, pero lo ya enviado permanece en el receptor. Desde la 2.9.2 se vuelve a preguntar a quien la había aceptado, porque ahora se explica mejor qué se envía, y otra vez en la 2.13.0 y en la 2.15.0, porque se envían más datos. Hasta que respondas no se registra nada.
 
 ## Cerrar la app (macOS y Windows) {#cerrar-la-app}
 

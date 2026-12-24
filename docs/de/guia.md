@@ -1,0 +1,177 @@
+---
+layout: page
+title: Anleitung
+lang: de
+ref: /guia/
+permalink: /de/guia/
+eyebrow: Dokumentation
+description: Installation auf macOS, Windows und Linux, erste Schritte und ein Rundgang durch die Ansichten von NeverRed.
+---
+
+<div class="doc-grid">
+  <a class="doc-card" href="#instalar-en-macos-primera-vez">
+    <h3>macOS</h3>
+    <p>Erster Start, Gatekeeper und die Abkürzung über das Terminal.</p>
+    <span aria-hidden="true">Zum Abschnitt →</span>
+  </a>
+  <a class="doc-card" href="#instalar-en-windows-primera-vez">
+    <h3>Windows</h3>
+    <p>Installer ohne Administratorrechte, SmartScreen und portables ZIP.</p>
+    <span aria-hidden="true">Zum Abschnitt →</span>
+  </a>
+  <a class="doc-card" href="#entrar">
+    <h3>Erste Schritte</h3>
+    <p>Anmelden, registrieren, die Demo ausprobieren und die doppelte Buchführung verstehen.</p>
+    <span aria-hidden="true">Zum Abschnitt →</span>
+  </a>
+  <a class="doc-card" href="#diario">
+    <h3>Journal und Hauptbuch</h3>
+    <p>Buchungen, Filter, wiederkehrende Buchungen, CSV-Import und Salden je Konto.</p>
+    <span aria-hidden="true">Zum Abschnitt →</span>
+  </a>
+  <a class="doc-card" href="#informes">
+    <h3>Berichte und Werkzeuge</h3>
+    <p>Bilanz, GuV, Budgets, Markt und Rechner.</p>
+    <span aria-hidden="true">Zum Abschnitt →</span>
+  </a>
+  <a class="doc-card" href="#sincronizacion-entre-dispositivos">
+    <h3>Synchronisierung</h3>
+    <p>Status zwischen Geräten, Konflikte und Arbeiten ohne Verbindung.</p>
+    <span aria-hidden="true">Zum Abschnitt →</span>
+  </a>
+  <a class="doc-card" href="#telemetria">
+    <h3>Telemetrie</h3>
+    <p>Was gesendet wird, wenn du zustimmst, an wen und wie du sie abschaltest.</p>
+    <span aria-hidden="true">Zum Abschnitt →</span>
+  </a>
+</div>
+
+## Installation auf macOS (erstes Mal) {#instalar-en-macos-primera-vez}
+
+1. Lade das `.dmg` von den [Releases](https://github.com/emilio-devesa/NeverRed/releases) herunter (es funktioniert auf Intel und Apple Silicon), öffne es und zieh **NeverRed** in **Programme**.
+2. Doppelklicke auf NeverRed. Da die App noch keine kostenpflichtige Apple-Signatur hat, blockiert macOS sie mit der Meldung **„NeverRed.app“ wurde nicht geöffnet**. Das ist kein Virus: Klicke auf **Fertig**.
+
+   ![Gatekeeper-Warnung]({{ '/assets/screenshots/NeverRed-MacOS-GateKeeper-Alerta.png' | relative_url }})
+3. Öffne **Systemeinstellungen → Datenschutz & Sicherheit**, scrolle zum Abschnitt Sicherheit, dort siehst du den Hinweis auf die Blockierung mit der Taste **Dennoch öffnen**. Klicke darauf und bestätige noch einmal.
+
+   ![Dennoch öffnen unter Datenschutz & Sicherheit]({{ '/assets/screenshots/NeverRed-MacOS-Ajustes-Privacidad-y-seguridad.png' | relative_url }})
+
+   ![Bestätigung]({{ '/assets/screenshots/NeverRed-MacOS-GateKeeper-Confirmación.png' | relative_url }})
+4. Die App startet ihren Server und öffnet sich in deinem Browser. Das passiert nur beim ersten Mal.
+
+Sie braucht **Python 3**. Öffnet sich die App nicht, installiere es von [python.org](https://www.python.org/downloads/) oder gib `xcode-select --install` im Terminal ein und öffne sie erneut.
+
+Danach öffnet sich die App ganz normal. Spätere Updates kommen direkt über die App und erfordern diesen Schritt nicht noch einmal.
+
+> **Abkürzung über das Terminal**: Wenn du die Schritte 2 und 3 überspringen willst, führe vor dem ersten Doppelklick einmal `xattr -cr /Applications/NeverRed.app` aus (das entfernt die Markierung als Download aus dem Internet).
+
+## Installation auf Windows (erstes Mal) {#instalar-en-windows-primera-vez}
+
+1. Lade `NeverRed-setup-*.exe` von den [Releases](https://github.com/emilio-devesa/NeverRed/releases) herunter und doppelklicke darauf. Der Assistent ist auf Spanisch und **installiert ohne Administratorrechte** (für deinen Benutzer), mit Verknüpfungen im Startmenü und, wenn du sie ankreuzt, auf dem Desktop.
+2. Öffne NeverRed über das Startmenü: Es startet seinen Server und öffnet sich in deinem Browser. Du musst weder Python noch sonst etwas installieren.
+3. Beim ersten Start kann die SmartScreen-Warnung erscheinen (**„Der Computer wurde durch Windows geschützt“**). Das ist kein Virus: Klicke auf **Weitere Informationen → Trotzdem ausführen**. Das passiert nur beim ersten Mal. Das Programm hat absichtlich kein Authenticode-Zertifikat, so wie wir auch nicht mit einem Apple-Zertifikat signieren; die Integrität garantiert die Ed25519-Signatur, die jedes Release begleitet.
+
+Deine Daten liegen in `%APPDATA%\NeverRed` und **bleiben erhalten**, falls du irgendwann deinstallierst (Apps und Features → NeverRed entfernt das Programm, nicht die Daten). Updates kommen direkt über die App.
+
+Es gibt auch ein **portables ZIP** (`NeverRed-windows-*-portable.zip`), um sie ohne Installation in einem Ordner mitzunehmen; es braucht Python 3.12 auf dem Rechner (Start mit `NeverRed.bat`, Beenden mit `NeverRed-stop.bat`).
+
+## Anmelden {#entrar}
+
+Zuerst kommt die Anmeldung mit dem Kästchen **Beim nächsten Mal an mich erinnern**.
+Darüber siehst du, wer die App in diesem Browser benutzt hat, mit Avatar, Name
+und maskierter E-Mail (`dem***@...`): Ein Klick, und sie fragt nur noch nach dem Passwort.
+Neu? Tab **Registrieren**. Neugierig? **Demo ausprobieren**, immer der letzte
+Eintrag der Liste: Du kommst direkt mit 6 Monaten Beispieldaten hinein, ohne
+Passwort. Jeder Besucher bekommt eine eigene Demo, die nach einigen Stunden gelöscht wird.
+
+Die Taste mit Sonne oder Mond, auf der Anmeldeseite und in der Kopfzeile,
+wechselt zwischen hellem und dunklem Design. Standardmäßig gilt das des
+Systems; wählst du das andere, merkt es sich dieser Browser.
+
+Seit 2.15.0 gibt es die App in zehn Sprachen: Spanisch, Galicisch, Englisch,
+Portugiesisch, Deutsch, Französisch, Italienisch, Japanisch, Chinesisch und
+Russisch. Standardmäßig nimmt sie die Sprache deines Browsers; du änderst sie
+auf der Anmeldeseite oder im Menü deines Kontos → **Sprache**, und dein Konto
+merkt sie sich auf allen deinen Geräten und für die E-Mails. Zahlen, Datumsangaben
+und Monate folgen der gewählten Sprache. Deine Konten und Buchungen werden
+nicht übersetzt: Das sind deine Daten.
+
+## Die Idee in 30 Sekunden {#la-idea-en-30-segundos}
+
+Jede Bewegung wird **zweimal** mit demselben Betrag erfasst: einmal im **Soll** und einmal im **Haben**. Beispiel: Du bekommst 1.500 € → `Soll: Bank 1.500` / `Haben: Gehälter 1.500`. Geht etwas nicht auf, lässt NeverRed dich nicht speichern. Jeder Betrag erlaubt zwei Nachkommastellen und höchstens 9.999.999.999.999,99.
+
+## Tabs {#pestanas}
+
+Oben gibt es vier Tabs: **Start**, **Buchhaltung**, **Budgets** und **Werkzeuge**. Buchhaltung fasst Journal, Hauptbuch, Konten und Berichte zusammen und öffnet beim Zurückkehren das zuletzt benutzte. Mit den Pfeiltasten wechselst du zwischen den Tabs. Rechts: die Anzeigen für Synchronisierung und Ausgleich, die Design-Taste und das Menü mit deinem Namen (siehe [Dein Konto](#tu-cuenta)).
+
+## Start {#inicio}
+
+Überblick: Schnellzugriffe (neue Buchung, Gehalt, Ausgabe, Umbuchung) und darunter die Hinweise zu Sicherung und Budget. Danach die Kennzahlen (Reinvermögen, Vermögen, Verbindlichkeiten und Ergebnis des Monats) mit ihrer Veränderung zum Vormonat; das Ergebnis wird mit dem Vormonat bis zum selben Tag verglichen. Darunter das Diagramm Einnahmen und Ausgaben (6 Monate) mit der Sparquote des Monats, **Wohin geht das Geld?** (die Ausgaben des Monats nach Kategorie, mit einem Strich beim Durchschnitt der drei vorherigen Monate bis zum selben Tag), und ganz unten die letzten Buchungen, jede mit Soll und Haben und einer Taste **Bearbeiten**, neben der Bilanzgleichung live mit der Erklärung der doppelten Buchführung. Hast du seit mehr als 30 Tagen keine Sicherung exportiert, siehst du eine Erinnerung mit direkter Taste (Exportieren zählt als erledigt).
+
+## Journal {#diario}
+
+Das Buch aller deiner Buchungen: anlegen (mit beliebig vielen Zeilen), bearbeiten, **duplizieren**, als **↻ Monatlich** markieren, löschen und suchen. Sie werden Monat für Monat angezeigt, mit **‹ Vorheriger Monat / Nächster Monat ›** über der Liste (50 auf einmal, mit der Taste **Mehr anzeigen**, wenn es mehr gibt). Wählst du einen Zeitraum **Von/Bis** (auch über Monate hinweg), wird die Monatsnavigation ausgeblendet und der Titel zeigt den Zeitraum; **Zurück zum laufenden Monat** hebt den Filter auf. Mit der Taste **CSV importieren** holst du Bewegungen von der Bank (`datum;beschreibung;betrag`).
+
+Darunter liegen die **Wiederkehrenden Buchungen**: monatliche Vorlagen (Gehalt, Miete) und die Taste **Ausstehende erzeugen**, die anlegt, was fehlt, ohne etwas doppelt zu erzeugen.
+
+## Hauptbuch {#mayor}
+
+Bewegungen und laufender Saldo jedes Kontos, mit seiner Natur (**Soll**: Vermögen/Aufwand; **Haben**: Verbindlichkeiten/Eigenkapital/Ertrag) und einem Textfilter. Beim Öffnen erscheint das Konto mit den meisten Bewegungen. Bei Vermögen und Verbindlichkeiten zeigt ein Diagramm den Verlauf des Saldos; tippe oder zeige auf einen Punkt, um seinen Wert zu sehen. Der Link **Monatsansicht** zeigt einen Monat mit seiner Navigation (‹ Vorheriger Monat / Nächster Monat ›) und einer Zeile mit dem **Anfangssaldo**; **Gesamtansicht** bringt dich zur vollständigen Liste zurück.
+
+## Konten {#cuentas}
+
+Dein Kontenplan in 5 Arten. Lege Konten an, bearbeite oder archiviere sie: Archivieren blendet das Konto in den Auswahllisten aus, sein Saldo zählt aber in allen Berichten weiter. Bearbeitest oder duplizierst du eine Buchung mit einem archivierten Konto, bleibt es erhalten und wird als „archiviert“ markiert.
+
+## Berichte {#informes}
+
+Oben Bilanz und GuV nebeneinander. Darunter **Von den Einnahmen zum Sparen** (jede Ausgabe des Monats von den Einnahmen abgezogen bis zu dem, was übrig bleibt, mit eigener Monatsauswahl), die **Sparquote** der letzten 12 Monate und die **Ausgaben pro Tag** der letzten 26 Wochen (tippe auf einen Tag, um seinen Betrag zu sehen; auch als Tabelle, nach Tagen und Wochen). Danach **Entwicklung des Vermögens** und **Entwicklung der Verbindlichkeiten** (täglicher Saldo über ~180 Tage plus Summe, mit Wert unter dem Zeiger und Tabelle der Monatsenden) und die **Summen- und Saldenliste** (als CSV herunterladbar): Die drei Karten lassen sich einklappen, damit die Seite übersichtlicher bleibt. Der Link **Monatsansicht** beim Ergebnis zeigt einen Monat mit seiner Navigation (‹ Vorheriger Monat / Nächster Monat ›); **Zurück zur kumulierten Ansicht** bringt die Summe zurück.
+
+## Budgets {#presupuestos}
+
+Ein eigener Tab mit den **Budgets des Monats**: Setze für jedes Aufwandskonto ein Limit, und du wirst bei 80 % und beim Überschreiten gewarnt. Ein Strich auf jedem Balken markiert, wie viel vom Monat schon vergangen ist: Geht der Balken darüber hinaus, bist du dem Tempo voraus, wenn man gleichmäßig verteilte Ausgaben annimmt (eine Miete am Monatsanfang zieht ihn nach vorn). Die Warnungen erscheinen auch auf Start, mit den Worten „Nahe am Limit“ oder „Überschritten“; der Balken eines überschrittenen Budgets ist gestreift.
+
+## Werkzeuge {#herramientas}
+
+Drei Hilfsmittel, die deine Buchhaltung nicht anrühren.
+
+**Markt**: Füge Ticker börsennotierter Werte hinzu (AAPL, GOOG, AIR.MC…) und sieh ihr Diagramm der letzten Monate in Grün (steigend), Rot (fallend) oder Weiß (seitwärts), mit Hoch, Tief und Veränderung im Zeitraum; der Name jedes Tickers verlinkt auf seine Seite bei Yahoo Finance. Dafür brauchst du deinen **kostenlosen Alpha-Vantage-Schlüssel** (25 Abfragen/Tag): Du bekommst ihn in einer Minute unter [alphavantage.co/support](https://www.alphavantage.co/support/) und fügst ihn unten im Tab ein. Jeder Nutzer speichert seinen eigenen; die App zeigt dir, wie viel Tageskontingent noch übrig ist, und speichert jede Reihe 24 h im Cache, um es zu schonen. Die Ticker lassen sich per Ziehen (oder mit ↑/↓) umsortieren, und die Reihenfolge bleibt erhalten. Wenn etwas schiefgeht, sagt dir die Meldung, ob es an der Verbindung, an der Abfragerate oder am Tageskontingent liegt.
+
+**Kreditrechner**: Betrag, Sollzins pro Jahr und Jahre → Annuitätenrate, Gesamtbetrag, Zinsen und Effektivzins, mit gestapeltem Jahresdiagramm (Tilgung/Zinsen) und Tabelle Jahr für Jahr. Unter **Weitere Optionen**: Verzinsung (täglich, monatlich, vierteljährlich, halbjährlich oder jährlich), Ratenrhythmus, tilgungsfreie Monate, Bearbeitungs- und Vorfälligkeitsgebühren, Sondertilgungen (mit niedrigerer Rate oder kürzerer Laufzeit) und vollständige Ablösung in einem bestimmten Monat.
+
+**Anlagerechner**: Startkapital, Sparbeitrag, jährliche Rendite und Jahre → eingezahlt, Endwert und Gewinn mit Zinseszins, mit gestapeltem Jahresdiagramm und Tabelle Jahr für Jahr. Unter **Weitere Optionen**: Verzinsung, Rhythmus und Zeitpunkt der Einzahlungen, jährliche Erhöhung, Entnahmen, Verwaltungsgebühr, Steuer auf den Gewinn und Inflation.
+
+Beide rechnen bei jeder Änderung von selbst neu (auch mit der Eingabetaste oder der Taste **Berechnen**). Es sind Schätzungen.
+
+Alles wird in deinem Browser berechnet: Nichts wird gespeichert oder gesendet.
+
+## Dein Konto {#tu-cuenta}
+
+Die Taste mit deinem Namen oben rechts öffnet das Menü deines Kontos. Unter **Konto**: Namen oder Passwort ändern, die Sprache, aktive Sitzungen ansehen (und die anderen beenden) und die Telemetrie. Unter **Daten**: Exportieren, Importieren und Verlauf. Abgesetzt und in Rot die **Aktionen, die Daten löschen**: alles löschen oder dein Konto mit allen Daten entfernen. **Abmelden** beendet die Sitzung. Das Menü schließt sich mit Escape oder einem Tipp daneben. Passwort vergessen? Der Wiederherstellungslink von der Anmeldeseite kommt per E-Mail, und nur, wenn der Server SMTP eingerichtet hat (`NEVERRED_SMTP_*`, siehe [Betrieb]({{ '/de/despliegue/' | relative_url }}#variables)). Die Desktop-App bringt es nicht eingerichtet mit: Bewahre dein Passwort gut auf und exportiere Sicherungen.
+
+## Synchronisierung zwischen Geräten {#sincronizacion-entre-dispositivos}
+
+Die Synchronisierungsanzeige in der Kopfzeile zeigt den Status: ✓ synchronisiert, ● wird hochgeladen, ⚠ prüfen. Bearbeitest du an zwei Stellen gleichzeitig, warnt dich die App, und du wählst: diese Daten neu laden oder deine behalten.
+
+Antwortet der Server beim Anmelden nicht (oder bricht die Verbindung ab), siehst du eine Hinweisleiste mit zwei Tasten: **Neu laden** und **Offline arbeiten**. Deine Daten werden nie von selbst überschrieben: Ohne deine Wahl wartet die App und versucht es erneut. Meldest du dich mit nicht synchronisierten Änderungen ab, warnt sie dich vorher.
+
+## Verlauf und Sicherungen {#historial}
+
+Die Gruppe **Daten** im Menü deines Kontos enthält Exportieren, Importieren und **Verlauf**, der die auf dem Server gespeicherten Versionen zeigt: höchstens eine automatische pro Stunde, eine beim Importieren und eine vor dem Wiederherstellen. Du kannst sie herunterladen oder wiederherstellen. Die letzten 20 werden aufbewahrt (5 MB pro Nutzer). **Alles löschen** fragt nach deinem Passwort und löscht sie alle bis auf eine Kopie dessen, was du löschst, falls du es dir anders überlegst. Trotzdem ersetzen sie keine Sicherung: Exportiere dein JSON ab und zu.
+
+Werden deine gespeicherten Daten beschädigt, erklärt die App das und bietet an, die letzte gültige Version wiederherzustellen. Importierst du eine ungültige Datei, ändern sich deine Daten nicht.
+
+## Telemetrie (optional) {#telemetria}
+
+Sie ist **aus**, bis du zustimmst. Tust du das, wird erfasst, wie oft du jede Funktion nutzt und zu welcher Uhrzeit, die App-Version, das Betriebssystem und die Zahl der Sendungen. Seit 2.13.0 werden außerdem fehlgeschlagene Speichervorgänge und Importe (nur die Art des Fehlers), Lade- und Speicherzeiten in Stufen, deine ersten Schritte (Willkommen, erstes Konto, erste Buchung, erste Sicherung), die Buchungen der Demo getrennt, die Installationsart (Desktop, Docker oder Server), die Hauptversion des Systems, die aktiven Konten pro Tag und die Größe des Buchs in Stufen gezählt. Seit 2.15.0 zusätzlich die Sprache der Oberfläche und das ungefähre Land, das der Empfänger aus der IP-Adresse jeder Sendung ableitet, ohne die Adresse zu speichern. Niemals Beträge, Texte, Namen, E-Mails oder Fehlermeldungen.
+
+In den offiziellen Paketen werden diese Daten mit einer zufälligen, festen Kennung deiner Installation an die Person gesendet, die NeverRed pflegt: Sie sind pseudonym, nicht anonym. Aus dem Quellcode oder mit Docker gibt es keinen Empfänger, und nichts verlässt deinen Server.
+
+Du kannst es im Menü deines Kontos → **Telemetrie** ändern. Beim Abschalten wird gelöscht, was auf deinem Rechner gespeichert ist, aber bereits Gesendetes bleibt beim Empfänger. Seit 2.9.2 wird erneut gefragt, wer zugestimmt hatte, weil jetzt besser erklärt wird, was gesendet wird, und noch einmal in 2.13.0 und 2.15.0, weil mehr Daten gesendet werden. Bis du antwortest, wird nichts erfasst.
+
+## Die App schließen (macOS und Windows) {#cerrar-la-app}
+
+Auf macOS lebt NeverRed im Dock, solange es geöffnet ist. Beendest du es (cmd+Q oder Rechtsklick → Beenden), stoppt der Server, ohne im Hintergrund etwas laufen zu lassen. Unter Windows schließt du das Browserfenster: In deinem Benutzerkonto läuft dann nichts weiter. Auf beiden Systemen fährt alles in etwa 20 Sekunden von selbst herunter, wenn du den **letzten Tab** von NeverRed im Browser schließt. Deine anderen Tabs sind nicht betroffen.
+
+## Updates (alle Plattformen) {#actualizaciones}
+
+Beim Öffnen prüft die App, ob es eine neue Version gibt: Du siehst den Systemdialog mit den Änderungen und drei Optionen: **Installieren** (lädt herunter, ersetzt und öffnet sich neu), **Version überspringen** oder **Später**.

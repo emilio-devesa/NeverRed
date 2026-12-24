@@ -1,0 +1,102 @@
+---
+layout: page
+title: API
+lang: ja
+ref: /api/
+permalink: /ja/api/
+eyebrow: ドキュメント
+description: HTTP エンドポイント、セッションによる認証、マーケット、テレメトリー、レスポンスコード。
+---
+
+セッションは `HttpOnly` の cookie に保持されます。スクリプト用に `Authorization: Bearer` も受け付けます。CORS は同一オリジンに限定されます。
+
+<div class="doc-grid">
+  <a class="doc-card" href="#autenticacion">
+    <h3>認証とアカウント</h3>
+    <p>登録、ログイン、パスワードの再設定、デモ、アカウントの削除。</p>
+    <span aria-hidden="true">エンドポイントを見る →</span>
+  </a>
+  <a class="doc-card" href="#sesiones">
+    <h3>セッション</h3>
+    <p>自分のセッションの確認と、ほかのセッションを終了するためのローテーション。</p>
+    <span aria-hidden="true">エンドポイントを見る →</span>
+  </a>
+  <a class="doc-card" href="#contabilidad">
+    <h3>帳簿</h3>
+    <p>勘定、仕訳、予算、定期仕訳の読み込みと保存。</p>
+    <span aria-hidden="true">エンドポイントを見る →</span>
+  </a>
+  <a class="doc-card" href="#mercado">
+    <h3>マーケット</h3>
+    <p>Alpha Vantage のキー、ティッカー、独自の並び順、履歴。</p>
+    <span aria-hidden="true">エンドポイントを見る →</span>
+  </a>
+  <a class="doc-card" href="#sistema">
+    <h3>システムとテレメトリー</h3>
+    <p>サービスの状態、タブの信号、テレメトリーへの同意。</p>
+    <span aria-hidden="true">エンドポイントを見る →</span>
+  </a>
+</div>
+
+## 認証とアカウント {#autenticacion}
+
+| メソッド | パス | 説明 |
+|---|---|---|
+| POST | `/api/register` | `{name, email, password}`（2.15.0 から任意の `lang` も）→ `201 {token, user}`（既に存在すれば 409）。`NEVERRED_VERIFY_EMAIL=1` では常に `202 {pending: true}` でセッションなし：リンクはメールで届きます。`/api/health` のバージョンを持つ `terms` も必要です（ない場合は `code: "terms"` 付きの 400） |
+| POST | `/api/verify` | 確認リンクの `{token}` → `200 {token, user}` でセッションを開始 |
+| POST | `/api/terms` | `{version}` で現行の利用条件に同意。`user.terms_required` にそのバージョンが入っているときに求められます（現行でなくなっていれば 409） |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}`（失敗時は 401、制限時は 429。メールが未確認なら `code: "unverified"` 付きの 403 で、リンクを再送します） |
+| POST | `/api/logout` | 現在のセッションを終了 |
+| POST | `/api/password` | `{current, new}` でパスワードを変更し、ほかのセッションを終了 |
+| POST | `/api/reset-request` | `{email}` に再設定リンク（1 時間）を送信 |
+| POST | `/api/reset-confirm` | `{token, new}` で再設定を完了 |
+| POST | `/api/demo` | 登録なしで自分専用の一時的なデモ（`user.demo: true`）を作成し、セッションを開始。4 時間後に削除されます。同時に多すぎる場合は `503` |
+| DELETE | `/api/account` | ユーザーとそのすべてのデータを削除（内部のイベントログにも痕跡を残しません） |
+| GET | `/api/me` | 現在のユーザー + `last_export`（最後の手動バックアップ） |
+| PUT | `/api/me` | `{name}` でアカウント名を変更（1〜40 文字）。`{lang}`（2.15.0）でインターフェースとメールの言語：`es`、`gl`、`en`、`pt`、`de`、`fr`、`it`、`ja`、`zh`、`ru`（それ以外は 400） |
+
+## セッション {#sesiones}
+
+| メソッド | パス | 説明 |
+|---|---|---|
+| GET | `/api/sessions` | 自分のセッション |
+| POST | `/api/sessions/rotate` | ほかのセッションを終了 |
+
+## 帳簿 {#contabilidad}
+
+| メソッド | パス | 説明 |
+|---|---|---|
+| GET | `/api/data` | ユーザーの帳簿。金額は 10 進数で、`ETag` 付き。保存データが壊れている場合は `code: "data_unreadable"` 付きの `500` |
+| PUT | `/api/data` | `{accounts, entries, seq, currency, budgets, recurring}` をすべて保存するか、何も保存しないか（どこかが無効なら 400）。`If-Match` 付きで、別のデバイスが先に保存していれば 409。`NEVERRED_USER_MAX_BYTES` を超えて帳簿が大きくなる場合は `code: "quota"` 付きの `413` |
+| DELETE | `/api/data` | `{current}`：パスワードを使って帳簿データと履歴を削除。復元できる「すべて削除する前」のバージョンが 1 件残ります（パスワードが違えば 403） |
+| GET | `/api/data/snapshots` | バージョン履歴：日付、理由、サイズ |
+| POST | `/api/data/snapshots` | `{reason: "import"}` でインポート前にコピーを保存 |
+| POST | `/api/data/snapshots/<id>/restore` | そのバージョンを復元。`If-Match` が必要で、先に現在のものを保存します |
+| GET | `/api/data/snapshots/<id>/download` | そのバージョンを JSON でダウンロード |
+| GET | `/api/diagnose` | データの診断（読み取り専用） |
+| POST | `/api/export-log` | 手動エクスポートを記録（バックアップのリマインダー用） |
+
+金額は数字と小数点で書き、小数点以下は 2 桁まで、上限は `9999999999999.99` です。指数表記（`1e3`）、桁区切り、それより大きい金額は 400 になります。
+
+## マーケット {#mercado}
+
+| メソッド | パス | 説明 |
+|---|---|---|
+| GET | `/api/market/status` | 自分のキーの有無 + ティッカーの数 + 1 日の残りクォータ |
+| POST | `/api/market/key` | `{key}` で個人の Alpha Vantage キーを保存（サーバーにのみ保存されます） |
+| DELETE | `/api/market/key` | Alpha Vantage キーを削除 |
+| GET | `/api/market/tickers` | あなたのティッカーと最新の終値・トレンド（キャッシュから。クォータを消費しません） |
+| POST | `/api/market/tickers` | `{symbol}` でティッカーを追加（検証して系列をダウンロード。Alpha Vantage が応答しなければ 429「応答なし」で、クォータは消費しません） |
+| POST | `/api/market/order` | `{order}` でティッカーの独自の並び順を保存（あなたのシンボルのリスト） |
+| DELETE | `/api/market/tickers?symbol=X` | ティッカーを削除 |
+| GET | `/api/market/history?symbol=X` | 日次の終値系列（約 100 営業日。未調整で、調整済みはプレミアム）+ 最小/最大/変化 + 配当/分割（`&refresh=1` でダウンロードを強制） |
+
+## システムとテレメトリー {#sistema}
+
+| メソッド | パス | 説明 |
+|---|---|---|
+| POST | `/api/ping` | `{tab}` 自動停止のためのタブの信号（認証不要） |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`。空きが 500 MB 未満だと `disk` は `"low"` になり、公開サービスでは `ok: false` 付きの `503` を返します |
+| POST | `/api/telemetry` | 機能の利用を記録（同意がなければ 403。カタログ外の、または `modo_*`、`so_*`、`libro_*`、`cuenta_activa_dia` のようなサーバー専用のイベントは 400） |
+| GET | `/api/telemetry-consent` | テレメトリー設定の状態 |
+| PUT | `/api/telemetry-consent` | `{enabled}` でオン/オフ。オフにするとサーバーに保存されたものは削除されますが、すでに送ったものは削除されません |

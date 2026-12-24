@@ -1,0 +1,82 @@
+---
+layout: page
+title: Déploiement
+lang: fr
+ref: /despliegue/
+permalink: /fr/despliegue/
+eyebrow: Documentation
+description: Docker, VPS avec Python, variables d’environnement et sauvegardes.
+---
+
+<div class="quick-grid">
+  <article class="code-card">
+    <header>
+      <h3>Docker</h3>
+      <button class="copy-button" type="button" data-copy-target="snippet-docker">Copier</button>
+    </header>
+    <p>L’image est publiée sur GHCR à chaque release. La base de données persiste dans le volume <code>neverred-data</code>.</p>
+    <pre id="snippet-docker"><code>docker run -d --name neverred -p 127.0.0.1:8000:8000 \
+  -v neverred-data:/data --restart unless-stopped \
+  ghcr.io/emilio-devesa/neverred:latest</code></pre>
+  </article>
+
+  <article class="code-card">
+    <header>
+      <h3>Ton propre serveur</h3>
+      <button class="copy-button" type="button" data-copy-target="snippet-vps">Copier</button>
+    </header>
+    <p>Lance le serveur avec Python et publie-le uniquement en HTTPS, derrière Caddy ou avec TLS direct.</p>
+    <pre id="snippet-vps"><code>python3 backend/server.py --host 127.0.0.1 --port 8000</code></pre>
+  </article>
+</div>
+
+## Docker {#docker}
+
+L’image est construite et publiée par le workflow de Release à chaque tag (`ghcr.io/emilio-devesa/neverred:2.15.1`, ainsi que `:2.15` et `:latest`). Tu peux aussi utiliser le `compose.yaml` fourni : `docker compose up -d --build`. La base de données persiste dans le volume.
+
+L’exemple n’écoute que sur ton ordinateur. Pour y accéder depuis un autre, place devant un proxy avec TLS : n’expose pas le port en clair.
+
+## VPS classique {#vps}
+
+Sers toujours en **HTTPS** : derrière Caddy avec TLS automatique (exemple dans `Caddyfile`) ou avec TLS direct via `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`.
+
+## Variables d’environnement {#variables}
+
+| Variable | Défaut | À quoi elle sert |
+|---|---|---|
+| `HOST`, `PORT` | `127.0.0.1`, `8000` | Écoute |
+| `NEVERRED_DB` | `backend/neverred.db` | Chemin de la base (`/data/neverred.db` dans Docker) |
+| `NEVERRED_TLS_CERT`, `NEVERRED_TLS_KEY` | — | HTTPS direct |
+| `NEVERRED_SESSION_DAYS` | `30` | Expiration des sessions |
+| `NEVERRED_SESSION_IDLE_DAYS` | `7` | Expiration par inactivité |
+| `NEVERRED_TRUST_PROXY` | — | `1` seulement si ton proxy (Caddy, nginx) est de confiance : la limitation se fait alors sur l’IP réelle, la dernière valeur de `X-Forwarded-For` |
+| `NEVERRED_METRICS` | — | `1` = métriques de latence par requête (JSON sur la console) ; `NEVERRED_LOG_FILE` les écrit dans un fichier. Sans corps et sans `/api/ping` |
+| `NEVERRED_ALPHA_VANTAGE_KEY` | — | Clé du serveur pour Outils → Marché (chaque utilisateur peut aussi enregistrer la sienne) |
+| `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = arrête le serveur à la fermeture du dernier onglet (mode `.app` macOS) |
+| `NEVERRED_IDLE_TIMEOUT` | `20` | Secondes sans signal avant l’arrêt |
+| `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Protection contre la force brute. Un réseau IPv6 /64 compte comme un seul client |
+| `NEVERRED_BACKUP_DIR` | — | Dossier où le serveur fait une copie quotidienne de la base (en garde 14). De préférence hors du volume ou du disque de la base |
+| `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | E-mails de récupération. Sans SMTP, aucun lien n’est envoyé |
+| `NEVERRED_DEBUG` | — | `1` = sans SMTP, affiche le lien de récupération sur la console. Usage local uniquement |
+| `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | Liens des e-mails |
+| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = service public : confirmer l’e-mail à l’inscription, accepter les conditions et quota par livre. Exige SMTP et `NEVERRED_APP_URL` pour démarrer |
+| `NEVERRED_USER_MAX_BYTES` | `0` (5 Mo avec `NEVERRED_VERIFY_EMAIL=1`) | Taille maximale du livre de chaque utilisateur. Un enregistrement qui la dépasse n’est refusé que s’il fait grossir le livre |
+| `NEVERRED_INACTIVE_DAYS` | `0` (jamais) | Jours sans connexion après lesquels un e-mail d’avertissement est envoyé ; le compte est supprimé 30 jours plus tard si personne ne se connecte |
+| `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` à côté de la base | Clé qui chiffre les clés Alpha Vantage dans la base. Garde-la hors du volume des sauvegardes |
+| `NEVERRED_VERSION` | (de `backend/config.py`) | Remplace la version qu’annonce `/api/health` ; mieux vaut ne pas y toucher |
+
+Depuis la 2.15.0, les e-mails du compte partent dans la langue de chaque utilisateur (en espagnol s’il n’en a choisi aucune).
+
+## Télémétrie {#telemetria}
+
+Un serveur lancé depuis le code ou avec Docker n’a pas de récepteur de télémétrie : il n’envoie rien. Les paquets de bureau officiels en ont un, mais ne le contactent pas tant que quelqu’un de l’installation ne l’accepte pas. Plus de détails dans le [guide d’utilisation]({{ '/fr/guia/' | relative_url }}#telemetria).
+
+## Sauvegardes {#copias}
+
+```bash
+python3 backend/backup.py   # backend/backups/, garde les 14 dernières
+```
+
+Automatise-la par cron chaque nuit (voir l’en-tête du script) ou laisse le serveur s’en charger avec `NEVERRED_BACKUP_DIR`. Dans Docker, fais pointer ce dossier vers un second volume ou un dossier de l’hôte : dans le volume de la base, il serait perdu avec elle. L’app exporte aussi du JSON à la main.
+
+L’historique des versions de l’app ne remplace pas ces sauvegardes : il vit dans la même base de données.

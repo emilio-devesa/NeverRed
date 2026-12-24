@@ -397,6 +397,74 @@ main hr {
   color: var(--text);
 }
 
+/* Idioma (2.15.0): un <details> nativo, sin JavaScript. */
+.lang-menu {
+  position: relative;
+  margin-left: 6px;
+}
+
+.lang-menu summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.95rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.lang-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.lang-menu summary:hover {
+  border-color: var(--border-strong);
+}
+
+.lang-menu summary svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.lang-menu ul {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  min-width: 170px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  list-style: none;
+}
+
+.site-nav .lang-menu a {
+  display: block;
+  padding: 8px 12px;
+}
+
+.site-nav .lang-menu a[aria-current="true"] {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--surface-2);
+}
+
+.footer-note {
+  font-size: 0.85em;
+  opacity: 0.85;
+}
+
 .theme-toggle {
   display: grid;
   place-items: center;
@@ -1059,6 +1127,16 @@ html[data-theme="light"] .icon-moon {
   .theme-toggle {
     width: 100%;
     margin-left: 0;
+  }
+
+  .lang-menu {
+    margin-left: 0;
+  }
+
+  .lang-menu ul {
+    position: static;
+    margin-top: 4px;
+    box-shadow: none;
   }
 
   .header-inner {
