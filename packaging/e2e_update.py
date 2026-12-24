@@ -442,9 +442,22 @@ def linux(release, src, key, wrong_key):
                 stop(app)
                 check((data / "aviso-fallo").exists(), "avisa de que no se pudo instalar")
                 (data / "aviso-fallo").unlink()
-                say("Linux: si la nueva no arranca se repone la anterior")
+                say("Linux: una versión antigua con firma válida no pasa por nueva")
                 broken = WORK / built[NEXT].name
-                broken.write_text("#!/bin/sh\nexit 1\n")
+                shutil.copy2(str(built[OLD]), str(broken))
+                release.publish(NEXT, [broken], key)
+                launch(icon, app)
+                app.wait(NEW)
+                stop(app)
+                check((data / "aviso-fallo").exists(), "avisa de que no se pudo instalar")
+                check("dentro=%s remoto=v%s" % (OLD, NEXT) in (data / "update.log").read_text(),
+                      "por la versión que lleva dentro")
+                (data / "aviso-fallo").unlink()
+                say("Linux: si la nueva no arranca se repone la anterior")
+                broken.write_text("""#!/bin/sh
+[ "${1:-}" = --appimage-extract ] || exit 1
+mkdir squashfs-root && echo %s > squashfs-root/VERSION
+""" % NEXT)
                 release.publish(NEXT, [broken], key)
                 launch(icon, app)
                 app.wait(NEW)

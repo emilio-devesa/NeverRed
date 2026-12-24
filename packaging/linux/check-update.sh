@@ -119,9 +119,26 @@ fallo() { # $1=motivo para update.log
   exit 0
 }
 
+# Versión que lleva dentro una AppImage. La extrae el propio formato: no monta
+# nada ni abre la app.
+inner_version() { # $1=AppImage (ruta absoluta)
+  _dir="$(mktemp -d "$DATA/.version.XXXXXX")" || return 0
+  (cd "$_dir" && "$1" --appimage-extract VERSION) >/dev/null 2>&1
+  cat "$_dir/squashfs-root/VERSION" 2>/dev/null
+  rm -rf "$_dir"
+}
+
 NEW="$DATA/$(basename "$ASSET")"
 download_signed "$ASSET" "$NEW" "$ASSET_SIG" 300 || fallo "no se pudo descargar o verificar la $REMOTE"
 chmod +x "$NEW"
+# La firma dice que el paquete es nuestro, no cuál es: una versión antigua, con
+# su firma auténtica, podría anunciarse como nueva (S-64). Como en macOS y
+# Windows, sin la versión anunciada dentro no se instala.
+INNER="$(inner_version "$NEW")"
+if [ "$INNER" != "${REMOTE#v}" ]; then
+  rm -f "$NEW"
+  fallo "descarga no verificada (dentro=${INNER:-?} remoto=$REMOTE); se conserva la $LOCAL"
+fi
 rm -f "$OKF"
 printf '%s\n' "$REMOTE" > "$PEND"
 
