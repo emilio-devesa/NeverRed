@@ -33,6 +33,7 @@ from urllib.parse import urlparse, urlsplit
 
 import config
 import mail
+import secretbox
 from auditlog import AUDIT_DAYS, audit
 from auth import ServerBusy, token_hash
 from config import BASE_DIR, DB_PATH, SHELL, VERSION  # BASE_DIR se re-exporta para tests
@@ -1010,6 +1011,7 @@ def main():
         except (OSError, ValueError) as e:
             raise SystemExit("[neverred] TLS: certificado o clave no válidos (%s)." % e)
     config.check_public_setup()
+    secretbox.check()
     init_db()
     for p in (DB_PATH, DB_PATH + "-wal", DB_PATH + "-shm", DB_PATH + "-journal"):
         try:

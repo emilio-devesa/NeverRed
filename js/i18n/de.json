@@ -972,6 +972,7 @@
 "Antes de resolver un conflicto": "Vor dem Lösen eines Konflikts",
 "La demo no puede enviar los datos a mano.": "Die Demo kann die Daten nicht von Hand senden.",
 "Se acaban de enviar. Espera un minuto.": "Sie wurden gerade gesendet. Warte eine Minute.",
+"No se ha guardado: este servidor no puede cifrar tu clave (revisa su secret.key).": "Nicht gespeichert: Dieser Server kann deinen Schlüssel nicht verschlüsseln (prüfe seine secret.key).",
 "Demasiadas peticiones a la vez desde tu red. Inténtalo de nuevo en unos segundos.": "Zu viele gleichzeitige Anfragen aus deinem Netz. Versuche es in einigen Sekunden erneut.",
 "Esta copia de NeverRed solo se puede abrir desde este equipo.": "Diese Kopie von NeverRed lässt sich nur auf diesem Computer öffnen."
 }

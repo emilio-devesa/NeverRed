@@ -4,6 +4,7 @@ import ssl
 import time
 
 import mail_i18n
+from auth import email_ok
 
 APP_URL = os.environ.get("NEVERRED_APP_URL", "http://127.0.0.1:8000").rstrip("/")
 RESET_TTL = int(os.environ.get("NEVERRED_RESET_TTL", "3600"))
@@ -17,6 +18,8 @@ def ttl_text(seconds, lang="es"):
 def _send(to, subject, text, what):
     """Envía un correo (stdlib). Sin SMTP no envía nada y no escribe el enlace:
     acabaría en el registro en claro. Solo NEVERRED_DEBUG=1 lo muestra."""
+    if not email_ok(to):  # una cuenta anterior a S-56: no se sabe a quién llegaría
+        raise ValueError("la dirección de la cuenta no es válida")
     host = os.environ.get("NEVERRED_SMTP_HOST")
     if not host:
         if os.environ.get("NEVERRED_DEBUG") == "1":
@@ -41,7 +44,7 @@ def _send(to, subject, text, what):
             cafile=os.environ.get("NEVERRED_SMTP_CA") or None))
         if os.environ.get("NEVERRED_SMTP_USER"):
             s.login(os.environ["NEVERRED_SMTP_USER"], os.environ.get("NEVERRED_SMTP_PASS", ""))
-        s.send_message(msg)
+        s.send_message(msg, to_addrs=[to])
 
 
 def _send_reset_email(to, link, lang="es"):

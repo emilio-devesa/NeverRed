@@ -972,6 +972,7 @@
 "Antes de resolver un conflicto": "Before resolving a conflict",
 "La demo no puede enviar los datos a mano.": "The demo can't send the data manually.",
 "Se acaban de enviar. Espera un minuto.": "They have just been sent. Wait a minute.",
+"No se ha guardado: este servidor no puede cifrar tu clave (revisa su secret.key).": "Not saved: this server can't encrypt your key (check its secret.key).",
 "Demasiadas peticiones a la vez desde tu red. Inténtalo de nuevo en unos segundos.": "Too many requests at once from your network. Try again in a few seconds.",
 "Esta copia de NeverRed solo se puede abrir desde este equipo.": "This copy of NeverRed can only be opened from this computer."
 }

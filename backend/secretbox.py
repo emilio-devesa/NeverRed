@@ -26,8 +26,14 @@ PREFIX = "v1:"
 NONCE_LEN = 16
 TAG_LEN = 32
 MIN_ENV_LEN = 32
+MIN_FILE_BYTES = 16  # las que crea la app tienen 32
 _lock = threading.Lock()
 _keys = None  # (clave de cifrado, clave de autenticación)
+
+
+class SecretKeyError(Exception):
+    """La clave del servidor no vale o no se puede crear. El libro no depende de
+    ella: solo se quedan sin guardar o sin leer las claves de Mercado."""
 
 
 def key_path():
@@ -41,19 +47,26 @@ def _master():
     env = os.environ.get("NEVERRED_SECRET_KEY", "").strip()
     if env:
         if len(env) < MIN_ENV_LEN:
-            raise SystemExit("[neverred] NEVERRED_SECRET_KEY debe tener al menos %d caracteres."
-                             % MIN_ENV_LEN)
+            raise SecretKeyError("NEVERRED_SECRET_KEY debe tener al menos %d caracteres."
+                                 % MIN_ENV_LEN)
         return hashlib.sha256(env.encode()).digest()
     path = key_path()
     try:
         with open(path, "rb") as f:
-            raw = f.read().strip()
-        return bytes.fromhex(raw.decode("ascii"))
+            key = bytes.fromhex(f.read().strip().decode("ascii"))
+        if len(key) >= MIN_FILE_BYTES:
+            return key
     except FileNotFoundError:
-        pass
-    except (ValueError, UnicodeDecodeError):
-        raise SystemExit("[neverred] %s no es válido: restáuralo o bórralo para crear uno "
-                         "nuevo (habrá que volver a escribir las claves de Mercado)." % path)
+        key = None
+    except ValueError:
+        key = b""
+    except OSError as e:
+        raise SecretKeyError("No se pudo leer %s: %s." % (path, e.strerror))
+    if key is not None:
+        # Vacío o recortado también es un fichero dañado: antes servía de clave,
+        # y cualquiera con la base de datos podía descifrar los secretos (S-57).
+        raise SecretKeyError("%s no es válido: restáuralo o bórralo para crear uno nuevo "
+                             "(habrá que volver a escribir las claves de Mercado)." % path)
     key = secrets.token_bytes(32)
     # O_EXCL: si dos procesos arrancan a la vez, gana uno y el otro lo lee.
     try:
@@ -61,7 +74,7 @@ def _master():
     except FileExistsError:
         return _master()
     except OSError as e:  # p. ej., la carpeta de NEVERRED_SECRET_KEY_FILE no existe
-        raise SystemExit("[neverred] No se pudo crear %s: %s" % (path, e.strerror))
+        raise SecretKeyError("No se pudo crear %s: %s." % (path, e.strerror))
     with os.fdopen(fd, "w") as f:
         f.write(key.hex() + "\n")
     return key
@@ -75,6 +88,18 @@ def _derived():
             _keys = (hmac.new(master, b"neverred-enc", hashlib.sha256).digest(),
                      hmac.new(master, b"neverred-mac", hashlib.sha256).digest())
         return _keys
+
+
+def check():
+    """Al arrancar: avisa si la clave no vale, sin crear ninguna. No impide
+    arrancar, porque el libro no la usa."""
+    if not os.environ.get("NEVERRED_SECRET_KEY", "").strip() and not os.path.exists(key_path()):
+        return  # se creará cuando haga falta
+    try:
+        _derived()
+    except SecretKeyError as e:
+        print("[neverred] Aviso: %s Mientras tanto no se pueden guardar ni usar claves de "
+              "Mercado; la contabilidad no se ve afectada." % e)
 
 
 def reset():
@@ -103,8 +128,8 @@ def encrypt(text):
 
 
 def decrypt(token):
-    """Texto en claro, o None si no es de este formato, se ha manipulado o
-    se cifró con otra clave."""
+    """Texto en claro, o None si no es de este formato, se ha manipulado, se
+    cifró con otra clave o la del servidor no vale."""
     if not isinstance(token, str) or not token.startswith(PREFIX):
         return None
     try:
@@ -114,7 +139,10 @@ def decrypt(token):
     if len(raw) < NONCE_LEN + TAG_LEN:
         return None
     nonce, ct, tag = raw[:NONCE_LEN], raw[NONCE_LEN:-TAG_LEN], raw[-TAG_LEN:]
-    enc_key, mac_key = _derived()
+    try:
+        enc_key, mac_key = _derived()
+    except SecretKeyError:
+        return None
     good = hmac.new(mac_key, PREFIX.encode() + nonce + ct, hashlib.sha256).digest()
     if not hmac.compare_digest(tag, good):
         return None

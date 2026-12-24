@@ -972,6 +972,7 @@
 "Antes de resolver un conflicto": "Prima di risolvere un conflitto",
 "La demo no puede enviar los datos a mano.": "La demo non può inviare i dati a mano.",
 "Se acaban de enviar. Espera un minuto.": "Sono appena stati inviati. Aspetta un minuto.",
+"No se ha guardado: este servidor no puede cifrar tu clave (revisa su secret.key).": "Non salvata: questo server non può cifrare la tua chiave (controlla il suo secret.key).",
 "Demasiadas peticiones a la vez desde tu red. Inténtalo de nuevo en unos segundos.": "Troppe richieste contemporanee dalla tua rete. Riprova tra qualche secondo.",
 "Esta copia de NeverRed solo se puede abrir desde este equipo.": "Questa copia di NeverRed si può aprire solo da questo computer."
 }

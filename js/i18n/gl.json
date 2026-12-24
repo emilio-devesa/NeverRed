@@ -972,6 +972,7 @@
 "Antes de resolver un conflicto": "Antes de resolver un conflito",
 "La demo no puede enviar los datos a mano.": "A demo non pode enviar os datos a man.",
 "Se acaban de enviar. Espera un minuto.": "Acaban de enviarse. Agarda un minuto.",
+"No se ha guardado: este servidor no puede cifrar tu clave (revisa su secret.key).": "Non se gardou: este servidor non pode cifrar a túa clave (revisa o seu secret.key).",
 "Demasiadas peticiones a la vez desde tu red. Inténtalo de nuevo en unos segundos.": "Demasiadas peticións á vez desde a túa rede. Inténtao de novo nuns segundos.",
 "Esta copia de NeverRed solo se puede abrir desde este equipo.": "Esta copia de NeverRed só se pode abrir desde este equipo."
 }

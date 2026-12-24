@@ -58,7 +58,9 @@ NEVERRED_REGISTER_PER_IP_DAY=5   # cuentas nuevas por IP y día (0 = sin tope)
 - `secret.key` cifra las claves de Alpha Vantage. Guárdala aparte de las
   copias de la BD (otro volumen montado en `/claves`) y haz copia de ella por
   separado. Si se pierde, cada usuario vuelve a escribir su clave; los libros
-  no se ven afectados.
+  no se ven afectados. Si está vacía, recortada o dañada, el servidor lo avisa al
+  arrancar y sigue funcionando sin las claves de Mercado: mira el registro
+  después de moverla o restaurarla.
 - La demo (`NEVERRED_DEMO`) y el registro (`NEVERRED_REGISTRATION`) siguen
   abiertos por defecto. La demo crea cuentas temporales de 4 horas, como mucho
   1000 a la vez.

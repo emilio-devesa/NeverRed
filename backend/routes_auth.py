@@ -17,9 +17,9 @@ import mail
 import ratelimit
 from auditlog import audit
 from auth import (
-    EMAIL_RE,
     PBKDF2_ITERATIONS,
     _DUMMY_HASH,
+    email_ok,
     hash_password,
     password_ok,
     public_user,
@@ -77,6 +77,41 @@ def request_account(email, lang):
         con.close()
 
 
+def request_reset(email):
+    """Prepara y manda el enlace para recuperar la contraseña. En otro hilo, como
+    el registro: lo que se tardaba en responder decía qué correos tienen cuenta
+    (S-66)."""
+    now = int(time.time())
+    token = secrets.token_urlsafe(32)
+    con = db()
+    try:
+        user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        if user is None:
+            return
+        if not user["email_verified"]:
+            # Aún no hay contraseña que cambiar: el enlace para elegirla (S-51).
+            return send_verification(con, user, now)
+        # Por encima del tope de la cuenta no se envía nada, y tampoco se dice:
+        # un 429 aquí diría que la cuenta existe.
+        if ratelimit.rate_limited(ratelimit.account_key("reset:" + email),
+                                  ratelimit.RESET_ACCOUNT_MAX):
+            return
+        con.execute("DELETE FROM password_resets WHERE user_id = ?", (user["id"],))
+        con.execute("INSERT INTO password_resets (token_hash, user_id, created_at, expires_at)"
+                    " VALUES (?,?,?,?)", (hashlib.sha256(token.encode()).hexdigest(),
+                                          user["id"], now, now + mail.RESET_TTL))
+        con.commit()
+    except Exception as e:  # nadie espera el resultado: que al menos conste
+        return print("[neverred] No se pudo preparar una recuperación: %s" % e)
+    finally:
+        con.close()
+    audit("reset_request", user["id"])
+    # El token va tras `#`: el navegador no lo manda al servidor ni al proxy, así
+    # que no queda en sus registros (S-26).
+    mail._deliver_reset_email(email, "%s/#reset=%s" % (mail.APP_URL, token),
+                              *mail.lang_args(_row_lang(user)))
+
+
 def send_verification(con, user, now):
     """Manda el enlace de confirmación, o el aviso de «ya tienes cuenta» si
     está confirmada. Como la recuperación, con tope por cuenta (S-38)."""
@@ -110,7 +145,7 @@ class AuthRoutes:
         if not body:
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
         email = str(body.get("email") or "").strip().lower()
-        if not EMAIL_RE.match(email) or is_demo_email(email):
+        if not email_ok(email) or is_demo_email(email):
             return self._send_json(400, {"error": "Correo electrónico no válido."})
         if config.VERIFY_EMAIL:
             return self._register_pending(email, _lang(body.get("lang")))
@@ -379,36 +414,11 @@ class AuthRoutes:
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         body = self._read_json() or {}
         email = str(body.get("email") or "").strip().lower()
-        # Respuesta idéntica exista o no el correo (no filtrar usuarios)
-        con = db()
-        user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-        if user is not None and not user["email_verified"]:
-            # Aún no hay contraseña que cambiar: el enlace para elegirla (S-51).
-            send_verification(con, user, int(time.time()))
-            con.close()
-            return self._send_json(200, {"ok": True})
-        # Por encima del tope de la cuenta no se envía nada, con la misma
-        # respuesta: un 429 aquí diría que la cuenta existe.
-        if user is not None and ratelimit.rate_limited(ratelimit.account_key("reset:" + email),
-                                             ratelimit.RESET_ACCOUNT_MAX):
-            user = None
-        if user is not None:
-            token = secrets.token_urlsafe(32)
-            th = hashlib.sha256(token.encode()).hexdigest()
-            now = int(time.time())
-            con.execute("DELETE FROM password_resets WHERE user_id = ?", (user["id"],))
-            con.execute(
-                "INSERT INTO password_resets (token_hash, user_id, created_at, expires_at)"
-                " VALUES (?,?,?,?)", (th, user["id"], now, now + mail.RESET_TTL))
-            con.commit()
-            # El token va tras `#`: el navegador no lo manda al servidor ni al
-            # proxy, así que no queda en sus registros (S-26). El correo sale
-            # en otro hilo: esperarlo delataría que la cuenta existe (S-32).
-            threading.Thread(target=mail._deliver_reset_email, daemon=True, args=(
-                email, "%s/#reset=%s" % (mail.APP_URL, token), *mail.lang_args(_row_lang(user)))).start()
-        con.close()
-        if user is not None:
-            audit("reset_request", user["id"])
+        # La misma respuesta, y en el mismo tiempo, exista o no el correo: lo demás
+        # va en otro hilo (S-32, S-66). Una demo no tiene contraseña ni buzón:
+        # cuenta como que no existe (S-62).
+        if not is_demo_email(email):
+            threading.Thread(target=request_reset, daemon=True, args=(email,)).start()
         self._send_json(200, {"ok": True})
 
     def _api_reset_confirm(self):
@@ -427,15 +437,23 @@ class AuthRoutes:
         row = con.execute(
             "SELECT * FROM password_resets WHERE token_hash = ? AND expires_at > ?",
             (th, int(time.time()))).fetchone()
+        con.close()
         if row is None:
-            con.close()
             return self._send_json(400, {"error": "Enlace inválido o caducado."})
-        con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
-                    (hash_password(new), row["user_id"]))
-        con.execute("DELETE FROM password_resets WHERE user_id = ?", (row["user_id"],))
-        con.execute("DELETE FROM sessions WHERE user_id = ?", (row["user_id"],))
+        password_hash = hash_password(new)  # lento: antes de reservar la escritura
+        con = db()
+        # Vale una vez: de dos peticiones a la vez, gana la primera (S-62). Quien
+        # abre el enlace tiene el buzón, así que el correo queda confirmado.
+        used = con.execute("DELETE FROM password_resets WHERE token_hash = ?", (th,)).rowcount
+        if used:
+            con.execute("UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?",
+                        (password_hash, row["user_id"]))
+            con.execute("DELETE FROM password_resets WHERE user_id = ?", (row["user_id"],))
+            con.execute("DELETE FROM sessions WHERE user_id = ?", (row["user_id"],))
         con.commit()
         con.close()
+        if not used:
+            return self._send_json(400, {"error": "Enlace inválido o caducado."})
         audit("reset_confirm", row["user_id"])
         self._send_json(200, {"ok": True})
 

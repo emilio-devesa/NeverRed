@@ -208,6 +208,10 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   rechazan con `403`. Los programas que no son un navegador no se ven afectados.
   La app de escritorio solo atiende a `127.0.0.1`, `localhost` y `::1`: así, una
   web que apunte su dominio a tu equipo recibe `421` en vez de tus datos.
+- **Correos**: una dirección y solo una. Se rechazan comas, comillas, paréntesis,
+  `<>` y espacios, que podían hacer que el correo de una cuenta le llegara a otra
+  persona. Las cuentas anteriores con una dirección así siguen entrando, pero no
+  se les envía correo.
 - **Conexiones**: 256 simultáneas como máximo, y 128 de un mismo cliente (una IP,
   o una red IPv6 /64); las siguientes reciben `503`.
   Las contraseñas se comprueban como mucho de una en una por núcleo (PBKDF2
@@ -239,7 +243,10 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   más) o, si no existe, el fichero `secret.key` (`0600`) junto a la BD, o donde
   diga `NEVERRED_SECRET_KEY_FILE`, que se crea la primera vez que hace falta. Quien tenga solo la BD o una copia de seguridad no puede
   leerla. Guarda `secret.key` aparte de las copias: si se pierde, cada usuario
-  tiene que volver a escribir su clave (el libro no se ve afectado). Si defines `NEVERRED_ALPHA_VANTAGE_KEY`, el
+  tiene que volver a escribir su clave (el libro no se ve afectado). Si la clave
+  del servidor está vacía, recortada o dañada, NeverRed avisa al arrancar y sigue
+  funcionando, pero no guarda ni usa claves de Mercado hasta que la restaures o
+  la borres. Si defines `NEVERRED_ALPHA_VANTAGE_KEY`, el
   servidor la usa como respaldo para los usuarios que no han guardado la suya:
   esa clave es compartida y la cuota diaria (25 peticiones/día) también, así
   que el contador que ve cada usuario incluye el consumo de los demás.

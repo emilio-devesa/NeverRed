@@ -297,6 +297,99 @@ class SecuestroTest(Base):
         self.assertEqual(self.confirm()[0], 200)
 
 
+class DireccionTest(Base):
+    """S-56: «x2<ana@t.local>» abría otra cuenta y su correo le llegaba a Ana."""
+
+    SEVERAL = ("x1,ana@t.local", "x2<ana@t.local>", '"x3"<ana@t.local>', "x4(ana@t.local",
+               "x5;ana@t.local", "<ana@t.local>", "ana@t..local", "ana@.t.local", "ana@t.local.",
+               "a:b@t.local", "a\\b@t.local", "a\x01b@t.local", "a" * 250 + "@t.local")
+    GOOD = ("ana+1@t.local", "o'brien@t.local", "a.b-c_d@sub.t.local", "ñandú@españa.es")
+
+    def test_solo_se_registra_una_direccion(self):
+        for verify in (True, False):
+            for i, email in enumerate(self.SEVERAL + self.GOOD):
+                ratelimit._rate.clear()
+                with mock.patch.object(config, "VERIFY_EMAIL", verify):
+                    st = self.register(email if email in self.SEVERAL
+                                       else "%d%d%s" % (verify, i, email))[0]
+                self.assertEqual(st == 400, email in self.SEVERAL, (email, st))
+        self.wait_mail(len(self.GOOD))
+        self.assertEqual(len(self.mails), len(self.GOOD))
+
+    def test_una_cuenta_antigua_entra_pero_no_recibe_correos(self):
+        email = "antigua<ana@t.local>"
+        con = self.db()
+        con.execute("INSERT INTO users (name, email, password_hash, created_at) VALUES ('Ana', ?, ?, ?)",
+                    (email, routes_auth.hash_password("secreta123"), int(time.time())))
+        con.commit()
+        con.close()
+        self.assertEqual(self.login(email)[0], 200)
+        with mock.patch.dict(os.environ, {"NEVERRED_SMTP_HOST": "smtp.ejemplo.invalid"}), \
+                mock.patch("smtplib.SMTP", side_effect=AssertionError("se intentó enviar")), \
+                self.assertRaises(ValueError):
+            mail._send(email, "Asunto", "Texto", "recuperación")
+
+
+class RecuperacionTest(Base):
+    """S-62: el enlace vale una vez, confirma el correo y no va a una demo."""
+
+    def reset_token(self, email):
+        self.assertEqual(self.call("POST", "/api/reset-request", {"email": email})[0], 200)
+        self.wait_mail()
+        kind, to, link = self.mails[-1][:3]
+        self.assertEqual((kind, to), ("reset", email))
+        return link.split("#reset=", 1)[1]
+
+    def test_dos_canjes_a_la_vez_dejan_uno(self):
+        with mock.patch.object(config, "VERIFY_EMAIL", False):
+            self.register("canje@t.local", "la-de-antes-1")
+        token, out, barrier = self.reset_token("canje@t.local"), {}, threading.Barrier(4)
+        hashing = threading.Barrier(4)
+        real = routes_auth.hash_password
+
+        def together(password):  # todos han visto ya que el enlace existe
+            hashing.wait(5)
+            return real(password)
+
+        def go(password):
+            barrier.wait()
+            out[password] = self.call("POST", "/api/reset-confirm",
+                                      {"token": token, "new": password})[0]
+        threads = [threading.Thread(target=go, args=("clave-numero-%d" % i,)) for i in range(4)]
+        with mock.patch.object(routes_auth, "hash_password", together):
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(sorted(out.values()), [200, 400, 400, 400])
+        for password, st in out.items():
+            self.assertEqual(self.login("canje@t.local", password)[0], 200 if st == 200 else 401)
+
+    def test_restablecer_confirma_el_correo(self):
+        """Un enlace enviado por la 2.15 a una cuenta que seguía sin confirmar."""
+        with mock.patch.object(config, "VERIFY_EMAIL", False):
+            self.register("sin-confirmar@t.local")
+        token = self.reset_token("sin-confirmar@t.local")
+        con = self.db()
+        con.execute("UPDATE users SET email_verified = 0 WHERE email = 'sin-confirmar@t.local'")
+        con.commit()
+        con.close()
+        self.assertEqual(self.call("POST", "/api/reset-confirm",
+                                   {"token": token, "new": "la-nueva-clave"})[0], 200)
+        self.assertEqual(self.login("sin-confirmar@t.local", "la-nueva-clave")[0], 200)
+
+    def test_una_demo_no_recibe_correos(self):
+        email = self.call("POST", "/api/demo")[2]["user"]["email"]
+        with mock.patch.object(routes_auth, "deliver", create=True), \
+                mock.patch.object(mail, "deliver", lambda send, *a: self.mails.append(a)):
+            self.assertEqual(self.call("POST", "/api/reset-request", {"email": email})[0], 200)
+        con = self.db()
+        left = con.execute("SELECT COUNT(*) FROM password_resets r JOIN users u ON u.id = r.user_id"
+                           " WHERE u.email = ?", (email,)).fetchone()[0]
+        con.close()
+        self.assertEqual((left, self.mails), (0, []))
+
+
 class RegistroUniformeTest(Base):
     def test_la_respuesta_no_espera_al_trabajo(self):
         """Buscar la cuenta, crearla y mandar el correo va en otro hilo: el

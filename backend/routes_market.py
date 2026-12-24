@@ -20,6 +20,7 @@ from market import (
     user_market_key,
 )
 from schema import db
+from secretbox import SecretKeyError
 
 
 class MarketRoutes:
@@ -44,7 +45,12 @@ class MarketRoutes:
         body = self._read_json()
         if not body:
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        if set_user_market_key(user["id"], body.get("key")) is None:
+        try:
+            saved = set_user_market_key(user["id"], body.get("key"))
+        except SecretKeyError:  # el motivo ya salió en el registro al arrancar
+            return self._send_json(500, {"error": "No se ha guardado: este servidor no puede "
+                                                  "cifrar tu clave (revisa su secret.key)."})
+        if saved is None:
             return self._send_json(400, {"error": "Clave no válida."})
         self._audit("market_key", user["id"])
         self._send_json(200, {"ok": True, "configured": True})

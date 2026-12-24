@@ -1052,6 +1052,7 @@
 "Antes de resolver un conflicto": "Перед разрешением конфликта",
 "La demo no puede enviar los datos a mano.": "В демо нельзя отправить данные вручную.",
 "Se acaban de enviar. Espera un minuto.": "Данные только что отправлены. Подождите минуту.",
+"No se ha guardado: este servidor no puede cifrar tu clave (revisa su secret.key).": "Не сохранено: сервер не может зашифровать ваш ключ (проверьте его secret.key).",
 "Demasiadas peticiones a la vez desde tu red. Inténtalo de nuevo en unos segundos.": "Слишком много одновременных запросов из вашей сети. Повторите через несколько секунд.",
 "Esta copia de NeverRed solo se puede abrir desde este equipo.": "Эту копию NeverRed можно открыть только на этом компьютере."
 }

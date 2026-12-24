@@ -309,10 +309,13 @@ def init_db():
     # Migración (2.14.0): las claves de Mercado se cifran con la clave del
     # servidor (S-47). Solo las que siguen en claro; es idempotente.
     rows = con.execute("SELECT user_id, api_key FROM market_keys WHERE api_key != ''").fetchall()
-    for row in rows:
-        if not secretbox.is_encrypted(row["api_key"]):
-            con.execute("UPDATE market_keys SET api_key = ? WHERE user_id = ?",
-                        (secretbox.encrypt(row["api_key"]), row["user_id"]))
+    try:
+        for row in rows:
+            if not secretbox.is_encrypted(row["api_key"]):
+                con.execute("UPDATE market_keys SET api_key = ? WHERE user_id = ?",
+                            (secretbox.encrypt(row["api_key"]), row["user_id"]))
+    except secretbox.SecretKeyError:
+        pass  # secretbox.check() ya ha avisado; se cifran en el primer arranque con clave
     con.commit()
     # Migración: el índice redundante idx_sessions_token (token_hash ya es
     # PRIMARY KEY de sessions) se quitó del esquema; se limpia de BDs anteriores.

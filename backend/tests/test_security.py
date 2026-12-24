@@ -340,6 +340,25 @@ class OrigenTest(Base):
 
 
 class CorreoTest(Base):
+    def test_el_tiempo_no_dice_quien_tiene_cuenta(self):
+        """S-66: con cuenta, se escribía en la base de datos antes de responder."""
+        self.register("rapida")
+        sent = threading.Event()
+        con = schema.db()
+        con.execute("BEGIN IMMEDIATE")  # otra escritura en curso: esperarla se nota
+        try:
+            with mock.patch.object(mail, "_send_reset_email", lambda to, link: sent.set()):
+                for email in ("rapida@t.local", "nadie@t.local"):
+                    started = time.monotonic()
+                    st, _, body = self.call("POST", "/api/reset-request", {"email": email})
+                    self.assertEqual((st, body), (200, {"ok": True}))
+                    self.assertLess(time.monotonic() - started, 1, email)
+                self.assertFalse(sent.is_set())
+                con.rollback()
+                self.assertTrue(sent.wait(5), "el enlace no llega")
+        finally:
+            con.close()
+
     def test_no_delata_si_la_cuenta_existe(self):
         """S-32: con un SMTP lento, la espera decía qué correos existen."""
         self.register("conocida")

@@ -393,7 +393,7 @@ class SecretboxTest(unittest.TestCase):
     def test_clave_de_entorno_corta(self):
         with mock.patch.dict(os.environ, {"NEVERRED_SECRET_KEY": "corta"}):
             secretbox.reset()
-            with self.assertRaises(SystemExit):
+            with self.assertRaises(secretbox.SecretKeyError):
                 secretbox.encrypt("x")
 
     def test_fichero_junto_a_la_bd(self):
@@ -409,16 +409,39 @@ class SecretboxTest(unittest.TestCase):
                 self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
                 secretbox.reset()  # otro arranque: lee el mismo fichero
                 self.assertEqual(secretbox.decrypt(token), "ABCDEFGH12345678")
-                with open(path, "w") as f:
-                    f.write("no es hexadecimal\n")
-                secretbox.reset()
-                with self.assertRaises(SystemExit):
-                    secretbox.encrypt("x")
+                # Dañado, vacío o recortado no sirve de clave (S-57), y no se pisa.
+                for bad in ("no es hexadecimal\n", "", " \n", "00" * 15):
+                    with open(path, "w") as f:
+                        f.write(bad)
+                    secretbox.reset()
+                    self.assertIsNone(secretbox.decrypt(token), bad)
+                    with self.assertRaises(secretbox.SecretKeyError, msg=bad):
+                        secretbox.encrypt("x")
+                    with open(path) as f:
+                        self.assertEqual(f.read(), bad)
         finally:
             for name in os.listdir(tmp):
                 os.remove(os.path.join(tmp, name))
             os.rmdir(tmp)
 
+    def test_aviso_al_arrancar(self):
+        """S-57: el servidor arranca igual, dice qué pasa y no crea la clave antes de tiempo."""
+        said = []
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(secretbox, "DB_PATH", os.path.join(tmp, "neverred.db")), \
+                mock.patch("builtins.print", lambda *a, **k: said.append(a[0])):
+            env = {k: v for k, v in os.environ.items() if k != "NEVERRED_SECRET_KEY"}
+            with mock.patch.dict(os.environ, env, clear=True):
+                secretbox.reset()
+                secretbox.check()
+                self.assertEqual((said, os.listdir(tmp)), ([], []))
+                open(os.path.join(tmp, "secret.key"), "w").close()
+                secretbox.check()
+            self.assertEqual(len(said), 1)
+            self.assertIn("la contabilidad no se ve afectada", said[0])
+            with mock.patch.dict(os.environ, {"NEVERRED_SECRET_KEY": "corta"}):
+                secretbox.check()
+            self.assertIn("NEVERRED_SECRET_KEY", said[1])
 
     def test_fichero_fuera_del_repositorio(self):
         tmp = tempfile.mkdtemp()
@@ -437,7 +460,7 @@ class SecretboxTest(unittest.TestCase):
                 # Carpeta inexistente: error claro, no una clave en otro sitio.
                 os.environ["NEVERRED_SECRET_KEY_FILE"] = os.path.join(tmp, "no-existe", "k")
                 secretbox.reset()
-                with self.assertRaises(SystemExit):
+                with self.assertRaises(secretbox.SecretKeyError):
                     secretbox.encrypt("x")
         finally:
             os.remove(os.path.join(tmp, "secret.key"))
@@ -464,6 +487,29 @@ class ClaveMercadoTest(Base):
         con.close()
         with mock.patch.dict(os.environ, {"NEVERRED_ALPHA_VANTAGE_KEY": ""}):
             self.assertEqual(market.user_market_key(uid), "")
+
+    def test_con_la_clave_del_servidor_danada(self):
+        """S-57: la petición se quedaba sin respuesta. El libro no la necesita."""
+        token = self.make_user("danada@t.local")
+        self.addCleanup(secretbox.reset)
+        with mock.patch.dict(os.environ, {"NEVERRED_SECRET_KEY": "corta"}):
+            secretbox.reset()
+            st, data = self.call("POST", "/api/market/key", {"key": "ABCDEFGH12345678"}, token=token)
+            self.assertEqual(st, 500)
+            self.assertIn("No se ha guardado", data["error"])
+            self.assertEqual(self.call("GET", "/api/data", token=token)[0], 200)
+            # Una clave en claro de la 2.13 se queda como está hasta que haya con qué cifrarla.
+            con = self.db()
+            uid = con.execute("SELECT id FROM users WHERE email = 'danada@t.local'").fetchone()[0]
+            con.execute("INSERT INTO market_keys (user_id, api_key) VALUES (?, 'ENCLARO12345678')", (uid,))
+            con.commit()
+            schema.init_db()
+            kept = "SELECT api_key FROM market_keys WHERE user_id = ?"
+            self.assertEqual(con.execute(kept, (uid,)).fetchone()[0], "ENCLARO12345678")
+        secretbox.reset()
+        schema.init_db()
+        self.assertTrue(con.execute(kept, (uid,)).fetchone()[0].startswith("v1:"))
+        con.close()
 
 
 class MigracionTest(unittest.TestCase):
