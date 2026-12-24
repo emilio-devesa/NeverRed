@@ -67,10 +67,10 @@ Session in an `HttpOnly` cookie; scripts can also use `Authorization: Bearer`. C
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/data` | The user's books, with decimal amounts and an `ETag`. If the stored data is damaged, `500` with `code: "data_unreadable"` |
-| PUT | `/api/data` | Saves `{accounts, entries, seq, currency, budgets, recurring}` in full or not at all (400 if anything is invalid). With `If-Match`, 409 if another device saved first. `413` with `code: "quota"` if it exceeds `NEVERRED_USER_MAX_BYTES` and makes the book grow |
+| PUT | `/api/data` | Saves `{accounts, entries, seq, currency, budgets, recurring}` in full or not at all (400 if anything is invalid). With `If-Match`, 409 if another device saved first or, since 2.16.1, deleted the data. `413` with `code: "quota"` if it exceeds `NEVERRED_USER_MAX_BYTES` and makes the book grow |
 | DELETE | `/api/data` | `{current}`: with your password, deletes your bookkeeping data and your history; a "Before deleting everything" version remains that you can restore (403 if the password is wrong) |
 | GET | `/api/data/snapshots` | Version history: date, reason and size |
-| POST | `/api/data/snapshots` | `{reason: "import"}` saves a copy before importing |
+| POST | `/api/data/snapshots` | `{reason: "import"}` saves a copy before importing; since 2.16.1, `{reason: "conflict"}`, before resolving a conflict |
 | POST | `/api/data/snapshots/<id>/restore` | Restores that version; requires `If-Match` and saves the current one first |
 | GET | `/api/data/snapshots/<id>/download` | Downloads that version as JSON |
 | GET | `/api/diagnose` | Diagnosis of your data, read-only |
@@ -95,7 +95,7 @@ Amounts are written with digits and a decimal point, with at most two decimals a
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/ping` | `{tab}` tab heartbeat for auto-shutdown (no auth) |
+| POST | `/api/ping` | `{tab}` tab heartbeat for auto-shutdown (no auth). Since 2.16.1, also `hidden` and `closing` (optional): `true` if the tab is hidden or closing |
 | GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` is `"low"` with less than 500 MB free; the public service then answers `503` with `ok: false` |
 | POST | `/api/telemetry` | Records feature usage (403 without consent; 400 with an event outside the catalog or reserved for the server, such as `modo_*`, `so_*`, `libro_*` or `cuenta_activa_dia`) |
 | GET | `/api/telemetry-consent` | State of the telemetry option |

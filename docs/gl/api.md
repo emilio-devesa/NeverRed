@@ -67,10 +67,10 @@ Sesión en cookie `HttpOnly`; para scripts tamén se acepta `Authorization: Bear
 | Método | Ruta | Descrición |
 |---|---|---|
 | GET | `/api/data` | A contabilidade do usuario, con importes decimais e `ETag`. Se os datos gardados están danados, `500` con `code: "data_unreadable"` |
-| PUT | `/api/data` | Garda `{accounts, entries, seq, currency, budgets, recurring}` enteiro ou nada (400 se algo non é válido). Con `If-Match`, 409 se outro dispositivo gardou antes. `413` con `code: "quota"` se supera `NEVERRED_USER_MAX_BYTES` e fai medrar o libro |
+| PUT | `/api/data` | Garda `{accounts, entries, seq, currency, budgets, recurring}` enteiro ou nada (400 se algo non é válido). Con `If-Match`, 409 se outro dispositivo gardou antes ou, desde a 2.16.1, se borrou os datos. `413` con `code: "quota"` se supera `NEVERRED_USER_MAX_BYTES` e fai medrar o libro |
 | DELETE | `/api/data` | `{current}`: co teu contrasinal, borra os teus datos contables e o teu historial; queda unha versión “Antes de borrar todo” que podes restaurar (403 se o contrasinal non é correcto) |
 | GET | `/api/data/snapshots` | Historial de versións: data, motivo e tamaño |
-| POST | `/api/data/snapshots` | `{reason: "import"}` garda unha copia antes de importar |
+| POST | `/api/data/snapshots` | `{reason: "import"}` garda unha copia antes de importar; desde a 2.16.1, `{reason: "conflict"}`, antes de resolver un conflito |
 | POST | `/api/data/snapshots/<id>/restore` | Restaura esa versión; esixe `If-Match` e garda antes a actual |
 | GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en JSON |
 | GET | `/api/diagnose` | Diagnóstico dos teus datos, só de lectura |
@@ -95,7 +95,7 @@ Os importes escríbense con díxitos e punto decimal, con como moito dous decima
 
 | Método | Ruta | Descrición |
 |---|---|---|
-| POST | `/api/ping` | `{tab}` latido de lapela para o autoapagado (sen autenticación) |
+| POST | `/api/ping` | `{tab}` latido de lapela para o autoapagado (sen autenticación). Desde a 2.16.1, tamén `hidden` e `closing` (opcionais): `true` se a lapela está oculta ou se está pechando |
 | GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` é `"low"` con menos de 500 MB libres; o servizo público responde entón `503` con `ok: false` |
 | POST | `/api/telemetry` | Rexistra o uso das funcións (403 sen consentimento; 400 cun evento fóra do catálogo ou reservado ao servidor, como `modo_*`, `so_*`, `libro_*` ou `cuenta_activa_dia`) |
 | GET | `/api/telemetry-consent` | Estado da opción de telemetría |

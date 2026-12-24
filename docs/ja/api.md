@@ -67,10 +67,10 @@ description: HTTP エンドポイント、セッションによる認証、マ�
 | メソッド | パス | 説明 |
 |---|---|---|
 | GET | `/api/data` | ユーザーの帳簿。金額は 10 進数で、`ETag` 付き。保存データが壊れている場合は `code: "data_unreadable"` 付きの `500` |
-| PUT | `/api/data` | `{accounts, entries, seq, currency, budgets, recurring}` をすべて保存するか、何も保存しないか（どこかが無効なら 400）。`If-Match` 付きで、別のデバイスが先に保存していれば 409。`NEVERRED_USER_MAX_BYTES` を超えて帳簿が大きくなる場合は `code: "quota"` 付きの `413` |
+| PUT | `/api/data` | `{accounts, entries, seq, currency, budgets, recurring}` をすべて保存するか、何も保存しないか（どこかが無効なら 400）。`If-Match` 付きで、別のデバイスが先に保存していれば 409（2.16.1 からはデータを削除していた場合も）。`NEVERRED_USER_MAX_BYTES` を超えて帳簿が大きくなる場合は `code: "quota"` 付きの `413` |
 | DELETE | `/api/data` | `{current}`：パスワードを使って帳簿データと履歴を削除。復元できる「すべて削除する前」のバージョンが 1 件残ります（パスワードが違えば 403） |
 | GET | `/api/data/snapshots` | バージョン履歴：日付、理由、サイズ |
-| POST | `/api/data/snapshots` | `{reason: "import"}` でインポート前にコピーを保存 |
+| POST | `/api/data/snapshots` | `{reason: "import"}` でインポート前にコピーを保存。2.16.1 からは `{reason: "conflict"}` で競合の解決前にも保存 |
 | POST | `/api/data/snapshots/<id>/restore` | そのバージョンを復元。`If-Match` が必要で、先に現在のものを保存します |
 | GET | `/api/data/snapshots/<id>/download` | そのバージョンを JSON でダウンロード |
 | GET | `/api/diagnose` | データの診断（読み取り専用） |
@@ -95,7 +95,7 @@ description: HTTP エンドポイント、セッションによる認証、マ�
 
 | メソッド | パス | 説明 |
 |---|---|---|
-| POST | `/api/ping` | `{tab}` 自動停止のためのタブの信号（認証不要） |
+| POST | `/api/ping` | `{tab}` 自動停止のためのタブの信号（認証不要）。2.16.1 からは `hidden` と `closing`（任意）も：タブが隠れているとき、または閉じられるときに `true` |
 | GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`。空きが 500 MB 未満だと `disk` は `"low"` になり、公開サービスでは `ok: false` 付きの `503` を返します |
 | POST | `/api/telemetry` | 機能の利用を記録（同意がなければ 403。カタログ外の、または `modo_*`、`so_*`、`libro_*`、`cuenta_activa_dia` のようなサーバー専用のイベントは 400） |
 | GET | `/api/telemetry-consent` | テレメトリー設定の状態 |

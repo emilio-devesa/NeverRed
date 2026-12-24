@@ -1,5 +1,5 @@
 {
- "badge": "v2.16.0 · pubblicata e firmata",
+ "badge": "v2.16.1 · pubblicata e firmata",
  "h1a": "Contabilità personale in partita doppia.",
  "h1b": "Mai in rosso.",
  "lead": "Ogni euro ha due facce: da dove viene e dove va. Se <strong>dare = avere</strong>, non andrai mai in rosso senza saperlo. Semplice per iniziare, rigorosa nel tempo.",
@@ -158,9 +158,9 @@
  "n_title": "Ultime versioni.",
  "n_lead": "Un rapido riepilogo di ciò che è cambiato. La cronologia completa è nel CHANGELOG.",
  "news": [
+  "Correzioni per desktop e sincronizzazione: NeverRed non si spegne più con la scheda nascosta. Se cancelli tutto su un altro dispositivo, chiede prima di ricaricare i dati. I passi iniziali scelgono i conti giusti in tutte e dieci le lingue. I tuoi dati non cambiano.",
   "Registrazione e server più sicuri: in un servizio pubblico prima confermi la tua email e poi scegli la password. Su Linux, l’aggiornamento controlla che il pacchetto sia la versione annunciata. I tuoi dati non cambiano.",
-  "Home riordinata: in alto le scorciatoie, sotto gli avvisi di backup e di budget, e le ultime scritture con dare e avere e un pulsante Modifica. I tuoi dati non cambiano.",
-  "Dieci lingue: l’app, i testi legali e le email in spagnolo, galiziano, inglese, portoghese, tedesco, francese, italiano, giapponese, cinese e russo. L’account ricorda la lingua; numeri e date la seguono. I tuoi dati non cambiano."
+  "Home riordinata: in alto le scorciatoie, sotto gli avvisi di backup e di budget, e le ultime scritture con dare e avere e un pulsante Modifica. I tuoi dati non cambiano."
  ],
  "see_release": "Vedi la release →",
  "all_title": "Tutte le novità",

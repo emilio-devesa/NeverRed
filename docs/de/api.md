@@ -67,10 +67,10 @@ Sitzung im `HttpOnly`-Cookie; für Skripte wird auch `Authorization: Bearer` akz
 | Methode | Pfad | Beschreibung |
 |---|---|---|
 | GET | `/api/data` | Buchhaltung des Nutzers, mit Dezimalbeträgen und `ETag`. Sind die gespeicherten Daten beschädigt, `500` mit `code: "data_unreadable"` |
-| PUT | `/api/data` | Speichert `{accounts, entries, seq, currency, budgets, recurring}` vollständig oder gar nicht (400, wenn etwas ungültig ist). Mit `If-Match` 409, wenn ein anderes Gerät vorher gespeichert hat. `413` mit `code: "quota"`, wenn es `NEVERRED_USER_MAX_BYTES` überschreitet und das Buch wachsen lässt |
+| PUT | `/api/data` | Speichert `{accounts, entries, seq, currency, budgets, recurring}` vollständig oder gar nicht (400, wenn etwas ungültig ist). Mit `If-Match` 409, wenn ein anderes Gerät vorher gespeichert oder (seit 2.16.1) die Daten gelöscht hat. `413` mit `code: "quota"`, wenn es `NEVERRED_USER_MAX_BYTES` überschreitet und das Buch wachsen lässt |
 | DELETE | `/api/data` | `{current}`: Mit deinem Passwort löscht es deine Buchhaltungsdaten und deinen Verlauf; es bleibt eine Version „Vor dem Löschen“, die du wiederherstellen kannst (403, wenn das Passwort falsch ist) |
 | GET | `/api/data/snapshots` | Versionsverlauf: Datum, Anlass und Größe |
-| POST | `/api/data/snapshots` | `{reason: "import"}` speichert vor dem Importieren eine Kopie |
+| POST | `/api/data/snapshots` | `{reason: "import"}` speichert vor dem Importieren eine Kopie; seit 2.16.1 `{reason: "conflict"}` vor dem Lösen eines Konflikts |
 | POST | `/api/data/snapshots/<id>/restore` | Stellt diese Version wieder her; verlangt `If-Match` und speichert vorher die aktuelle |
 | GET | `/api/data/snapshots/<id>/download` | Lädt diese Version als JSON herunter |
 | GET | `/api/diagnose` | Diagnose deiner Daten, nur lesend |
@@ -95,7 +95,7 @@ Beträge werden mit Ziffern und Dezimalpunkt geschrieben, mit höchstens zwei Na
 
 | Methode | Pfad | Beschreibung |
 |---|---|---|
-| POST | `/api/ping` | `{tab}` Lebenszeichen des Tabs für das automatische Beenden (ohne Auth) |
+| POST | `/api/ping` | `{tab}` Lebenszeichen des Tabs für das automatische Beenden (ohne Auth). Seit 2.16.1 auch `hidden` und `closing` (optional): `true`, wenn der Tab verborgen ist oder geschlossen wird |
 | GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` ist `"low"` bei weniger als 500 MB frei; im öffentlichen Dienst antwortet er dann mit `503` und `ok: false` |
 | POST | `/api/telemetry` | Erfasst die Nutzung der Funktionen (403 ohne Zustimmung; 400 bei einem Ereignis außerhalb des Katalogs oder einem dem Server vorbehaltenen wie `modo_*`, `so_*`, `libro_*` oder `cuenta_activa_dia`) |
 | GET | `/api/telemetry-consent` | Status der Telemetrie-Option |

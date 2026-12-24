@@ -32,7 +32,7 @@ description: Docker, VPS mit Python, Umgebungsvariablen und Sicherungen.
 
 ## Docker {#docker}
 
-Das Image baut und veröffentlicht der Release-Workflow zu jedem Tag (`ghcr.io/emilio-devesa/neverred:2.16.0`, außerdem `:2.16` und `:latest`). Du kannst auch die mitgelieferte `compose.yaml` nutzen: `docker compose up -d --build`. Die Datenbank bleibt im Volume erhalten.
+Das Image baut und veröffentlicht der Release-Workflow zu jedem Tag (`ghcr.io/emilio-devesa/neverred:2.16.1`, außerdem `:2.16` und `:latest`). Du kannst auch die mitgelieferte `compose.yaml` nutzen: `docker compose up -d --build`. Die Datenbank bleibt im Volume erhalten.
 
 Das Beispiel lauscht nur auf deinem Rechner. Für den Zugriff von einem anderen setze einen Proxy mit TLS davor: Öffne den Port nicht unverschlüsselt. Lass den Port auch hinter Caddy auf `127.0.0.1`: Im ganzen Netz veröffentlicht, wäre er unverschlüsselt und an Caddy (und `ufw`) vorbei erreichbar.
 
@@ -53,7 +53,7 @@ Liefere immer über **HTTPS** aus: hinter Caddy mit automatischem TLS (Beispiel 
 | `NEVERRED_METRICS` | — | `1` = Latenzmetriken pro Anfrage (JSON auf der Konsole); `NEVERRED_LOG_FILE` schreibt sie in eine Datei. Ohne Inhalte und ohne `/api/ping` |
 | `NEVERRED_ALPHA_VANTAGE_KEY` | — | Server-Schlüssel für Werkzeuge → Markt (jeder Nutzer kann auch seinen eigenen speichern) |
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = beendet den Server, wenn der letzte Tab geschlossen wird (Modus `.app` auf macOS) |
-| `NEVERRED_IDLE_TIMEOUT` | `20` | Sekunden ohne Lebenszeichen bis zum Beenden |
+| `NEVERRED_IDLE_TIMEOUT` | `20` | Sekunden zwischen dem Schließen des letzten Tabs und dem Beenden des Servers |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Schutz vor Brute Force, pro IP und pro Aktion (anmelden, registrieren, Passwort wiederherstellen …). Ein IPv6-Netz /64 zählt als ein Client |
 | `NEVERRED_BACKUP_DIR` | — | Ordner, in dem der Server täglich eine Kopie der Datenbank anlegt (behält 14). Am besten außerhalb des Volumes oder der Platte der Datenbank |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | E-Mails zur Wiederherstellung. Ohne SMTP wird kein Link gesendet |

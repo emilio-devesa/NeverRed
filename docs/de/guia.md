@@ -150,13 +150,13 @@ Die Taste mit deinem Namen oben rechts öffnet das Menü deines Kontos. Unter **
 
 ## Synchronisierung zwischen Geräten {#sincronizacion-entre-dispositivos}
 
-Die Synchronisierungsanzeige in der Kopfzeile zeigt den Status: ✓ synchronisiert, ● wird hochgeladen, ⚠ prüfen. Bearbeitest du an zwei Stellen gleichzeitig, warnt dich die App, und du wählst: diese Daten neu laden oder deine behalten.
+Die Synchronisierungsanzeige in der Kopfzeile zeigt den Status: ✓ synchronisiert, ● wird hochgeladen, ⚠ prüfen. Bearbeitest du an zwei Stellen gleichzeitig, warnt dich die App, und du wählst: diese Daten neu laden oder deine behalten. Wenn du deine behältst, kommt vorher in den [Verlauf](#historial), was auf dem Server war. Und wenn auf einem anderen Gerät alles gelöscht wurde, fragt dich die App, bevor sie deine Kopie wieder hochlädt.
 
 Antwortet der Server beim Anmelden nicht (oder bricht die Verbindung ab), siehst du eine Hinweisleiste mit zwei Tasten: **Neu laden** und **Offline arbeiten**. Deine Daten werden nie von selbst überschrieben: Ohne deine Wahl wartet die App und versucht es erneut. Meldest du dich mit nicht synchronisierten Änderungen ab, warnt sie dich vorher.
 
 ## Verlauf und Sicherungen {#historial}
 
-Die Gruppe **Daten** im Menü deines Kontos enthält Exportieren, Importieren und **Verlauf**, der die auf dem Server gespeicherten Versionen zeigt: höchstens eine automatische pro Stunde, eine beim Importieren und eine vor dem Wiederherstellen. Du kannst sie herunterladen oder wiederherstellen. Die letzten 20 werden aufbewahrt (5 MB pro Nutzer). **Alles löschen** fragt nach deinem Passwort und löscht sie alle bis auf eine Kopie dessen, was du löschst, falls du es dir anders überlegst. Trotzdem ersetzen sie keine Sicherung: Exportiere dein JSON ab und zu.
+Die Gruppe **Daten** im Menü deines Kontos enthält Exportieren, Importieren und **Verlauf**, der die auf dem Server gespeicherten Versionen zeigt: höchstens eine automatische pro Stunde, eine beim Importieren, eine, wenn du in einem Konflikt deine Daten behältst, und eine vor dem Wiederherstellen. Du kannst sie herunterladen oder wiederherstellen. Die letzten 20 werden aufbewahrt (5 MB pro Nutzer). **Alles löschen** fragt nach deinem Passwort und löscht sie alle bis auf eine Kopie dessen, was du löschst, falls du es dir anders überlegst. Trotzdem ersetzen sie keine Sicherung: Exportiere dein JSON ab und zu.
 
 Werden deine gespeicherten Daten beschädigt, erklärt die App das und bietet an, die letzte gültige Version wiederherzustellen. Importierst du eine ungültige Datei, ändern sich deine Daten nicht.
 

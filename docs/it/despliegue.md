@@ -32,7 +32,7 @@ description: Docker, VPS con Python, variabili d’ambiente e backup.
 
 ## Docker {#docker}
 
-L’immagine la costruisce e la pubblica il workflow di Release a ogni tag (`ghcr.io/emilio-devesa/neverred:2.16.0`, anche come `:2.16` e `:latest`). Puoi anche usare il `compose.yaml` incluso: `docker compose up -d --build`. Il database resta nel volume.
+L’immagine la costruisce e la pubblica il workflow di Release a ogni tag (`ghcr.io/emilio-devesa/neverred:2.16.1`, anche come `:2.16` e `:latest`). Puoi anche usare il `compose.yaml` incluso: `docker compose up -d --build`. Il database resta nel volume.
 
 L’esempio ascolta solo sul tuo computer. Per accedere da un altro, metti davanti un proxy con TLS: non esporre la porta in chiaro. Lascia la porta su `127.0.0.1` anche dietro Caddy: pubblicata su tutta la rete, si potrebbe entrare senza cifratura e senza passare da lui (né da `ufw`).
 
@@ -53,7 +53,7 @@ Servi sempre in **HTTPS**: dietro Caddy con TLS automatico (esempio in `Caddyfil
 | `NEVERRED_METRICS` | — | `1` = metriche di latenza per richiesta (JSON in console); `NEVERRED_LOG_FILE` le scrive in un file. Senza corpi e senza `/api/ping` |
 | `NEVERRED_ALPHA_VANTAGE_KEY` | — | Chiave del server per Strumenti → Mercato (ogni utente può anche salvare la propria) |
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = ferma il server quando si chiude l’ultima scheda (modalità `.app` di macOS) |
-| `NEVERRED_IDLE_TIMEOUT` | `20` | Secondi senza segnali prima di fermarsi |
+| `NEVERRED_IDLE_TIMEOUT` | `20` | Secondi tra la chiusura dell’ultima scheda e l’arresto del server |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Protezione dalla forza bruta, per IP e per azione (accedere, registrarsi, recuperare la password…). Una rete IPv6 /64 conta come un solo client |
 | `NEVERRED_BACKUP_DIR` | — | Cartella in cui il server fa una copia giornaliera del database (ne tiene 14). Meglio fuori dal volume o dal disco del database |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Email di recupero. Senza SMTP non si invia alcun link |

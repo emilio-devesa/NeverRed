@@ -149,13 +149,13 @@ Il pulsante con il tuo nome, in alto a destra, apre il menu del tuo account. In 
 
 ## Sincronizzazione tra dispositivi {#sincronizacion-entre-dispositivos}
 
-L’indicatore di sincronizzazione, nell’intestazione, mostra lo stato: ✓ sincronizzato, ● caricamento in corso, ⚠ da controllare. Se modifichi in due posti contemporaneamente, l’app ti avvisa e scegli tu: ricaricare quei dati o mantenere i tuoi.
+L’indicatore di sincronizzazione, nell’intestazione, mostra lo stato: ✓ sincronizzato, ● caricamento in corso, ⚠ da controllare. Se modifichi in due posti contemporaneamente, l’app ti avvisa e scegli tu: ricaricare quei dati o mantenere i tuoi. Se mantieni i tuoi, ciò che c’era sul server passa prima nella [cronologia](#historial). E se da un altro dispositivo è stato cancellato tutto, l’app te lo chiede prima di ricaricare la tua copia sul server.
 
 Se il server non risponde all’accesso (o cade la connessione), vedrai una barra di avviso con due pulsanti: **Ricarica** e **Lavora offline**. I tuoi dati non vengono mai sovrascritti da soli: senza la tua scelta l’app aspetta e riprova. Se esci con modifiche non sincronizzate, ti avvisa prima.
 
 ## Cronologia e backup {#historial}
 
-Il gruppo **Dati** del menu del tuo account riunisce Esporta, Importa e **Cronologia**, che mostra le versioni salvate sul server: al massimo una automatica all’ora, un’altra all’importazione e un’altra prima di ripristinare. Puoi scaricarle o ripristinarle. Si conservano le ultime 20 (5 MB per utente). **Cancella tutto** chiede la password e le elimina tutte tranne una copia di ciò che cancelli, nel caso cambiassi idea. Comunque non sostituiscono un backup: esporta il tuo JSON ogni tanto.
+Il gruppo **Dati** del menu del tuo account riunisce Esporta, Importa e **Cronologia**, che mostra le versioni salvate sul server: al massimo una automatica all’ora, un’altra all’importazione, un’altra quando mantieni i tuoi in un conflitto e un’altra prima di ripristinare. Puoi scaricarle o ripristinarle. Si conservano le ultime 20 (5 MB per utente). **Cancella tutto** chiede la password e le elimina tutte tranne una copia di ciò che cancelli, nel caso cambiassi idea. Comunque non sostituiscono un backup: esporta il tuo JSON ogni tanto.
 
 Se i tuoi dati salvati si danneggiano, l’app lo spiega e ti propone di ripristinare l’ultima versione valida. Se importi un file non valido, i tuoi dati non cambiano.
 

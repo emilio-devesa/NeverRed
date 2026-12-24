@@ -32,7 +32,7 @@ description: Docker, VPS con Python, variables de contorno e copias de seguridad
 
 ## Docker {#docker}
 
-A imaxe constrúea e publícaa o workflow de Release en cada tag (`ghcr.io/emilio-devesa/neverred:2.16.0`, tamén como `:2.16` e `:latest`). Tamén podes usar o `compose.yaml` incluído: `docker compose up -d --build`. A base de datos persiste no volume.
+A imaxe constrúea e publícaa o workflow de Release en cada tag (`ghcr.io/emilio-devesa/neverred:2.16.1`, tamén como `:2.16` e `:latest`). Tamén podes usar o `compose.yaml` incluído: `docker compose up -d --build`. A base de datos persiste no volume.
 
 O exemplo só escoita no teu equipo. Para acceder desde outro, pon diante un proxy con TLS: non expoñas o porto en claro. Deixa o porto en `127.0.0.1` tamén detrás de Caddy: publicado en toda a rede poderíase entrar sen cifrar e sen pasar por el (nin por `ufw`).
 
@@ -53,7 +53,7 @@ Serve sempre por **HTTPS**: detrás de Caddy con TLS automático (exemplo en `Ca
 | `NEVERRED_METRICS` | — | `1` = métricas de latencia por petición (JSON na consola); `NEVERRED_LOG_FILE` escríbeas nun ficheiro. Sen corpos e sen `/api/ping` |
 | `NEVERRED_ALPHA_VANTAGE_KEY` | — | Clave do servidor para Ferramentas → Mercado (cada usuario tamén pode gardar a súa) |
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = detén o servidor ao pechar a última lapela (modo `.app` de macOS) |
-| `NEVERRED_IDLE_TIMEOUT` | `20` | Segundos sen latidos antes de deterse |
+| `NEVERRED_IDLE_TIMEOUT` | `20` | Segundos entre pecharse a última lapela e deterse o servidor |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Protección contra forza bruta, por IP e por acción (entrar, rexistrarse, recuperar o contrasinal…). Unha rede IPv6 /64 conta como un só cliente |
 | `NEVERRED_BACKUP_DIR` | — | Cartafol onde o servidor fai unha copia diaria da BD (garda 14). Mellor fóra do volume ou do disco da BD |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Correos de recuperación. Sen SMTP non se envía ningunha ligazón |

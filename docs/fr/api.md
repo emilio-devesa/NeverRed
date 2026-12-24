@@ -67,10 +67,10 @@ Session dans un cookie `HttpOnly` ; pour les scripts, `Authorization: Bearer` e
 | Méthode | Route | Description |
 |---|---|---|
 | GET | `/api/data` | La comptabilité de l’utilisateur, avec montants décimaux et `ETag`. Si les données enregistrées sont endommagées, `500` avec `code: "data_unreadable"` |
-| PUT | `/api/data` | Enregistre `{accounts, entries, seq, currency, budgets, recurring}` en entier ou rien (400 si quelque chose n’est pas valide). Avec `If-Match`, 409 si un autre appareil a enregistré avant. `413` avec `code: "quota"` s’il dépasse `NEVERRED_USER_MAX_BYTES` et fait grossir le livre |
+| PUT | `/api/data` | Enregistre `{accounts, entries, seq, currency, budgets, recurring}` en entier ou rien (400 si quelque chose n’est pas valide). Avec `If-Match`, 409 si un autre appareil a enregistré avant ou, depuis la 2.16.1, effacé les données. `413` avec `code: "quota"` s’il dépasse `NEVERRED_USER_MAX_BYTES` et fait grossir le livre |
 | DELETE | `/api/data` | `{current}` : avec ton mot de passe, efface tes données comptables et ton historique ; il reste une version « Avant de tout effacer » que tu peux restaurer (403 si le mot de passe est faux) |
 | GET | `/api/data/snapshots` | Historique des versions : date, motif et taille |
-| POST | `/api/data/snapshots` | `{reason: "import"}` enregistre une copie avant d’importer |
+| POST | `/api/data/snapshots` | `{reason: "import"}` enregistre une copie avant d’importer ; depuis la 2.16.1, `{reason: "conflict"}`, avant de résoudre un conflit |
 | POST | `/api/data/snapshots/<id>/restore` | Restaure cette version ; exige `If-Match` et enregistre d’abord l’actuelle |
 | GET | `/api/data/snapshots/<id>/download` | Télécharge cette version en JSON |
 | GET | `/api/diagnose` | Diagnostic de tes données, en lecture seule |
@@ -95,7 +95,7 @@ Les montants s’écrivent en chiffres avec un point décimal, avec au plus deux
 
 | Méthode | Route | Description |
 |---|---|---|
-| POST | `/api/ping` | `{tab}` signal d’onglet pour l’arrêt automatique (sans authentification) |
+| POST | `/api/ping` | `{tab}` signal d’onglet pour l’arrêt automatique (sans authentification). Depuis la 2.16.1, aussi `hidden` et `closing` (facultatifs) : `true` si l’onglet est masqué ou en cours de fermeture |
 | GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` vaut `"low"` avec moins de 500 Mo libres ; le service public répond alors `503` avec `ok: false` |
 | POST | `/api/telemetry` | Enregistre l’usage des fonctions (403 sans consentement ; 400 avec un événement hors catalogue ou réservé au serveur, comme `modo_*`, `so_*`, `libro_*` ou `cuenta_activa_dia`) |
 | GET | `/api/telemetry-consent` | État de l’option de télémétrie |

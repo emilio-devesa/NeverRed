@@ -149,13 +149,13 @@ Le bouton à ton nom, en haut à droite, ouvre le menu de ton compte. Dans **Com
 
 ## Synchronisation entre appareils {#sincronizacion-entre-dispositivos}
 
-La pastille de synchronisation, dans l’en-tête, indique l’état : ✓ synchronisé, ● envoi en cours, ⚠ à vérifier. Si tu modifies à deux endroits en même temps, l’app t’avertit et tu choisis : recharger ces données ou garder les tiennes.
+La pastille de synchronisation, dans l’en-tête, indique l’état : ✓ synchronisé, ● envoi en cours, ⚠ à vérifier. Si tu modifies à deux endroits en même temps, l’app t’avertit et tu choisis : recharger ces données ou garder les tiennes. Si tu gardes les tiennes, ce qui se trouvait sur le serveur passe d’abord dans l’[historique](#historial). Et si tout a été effacé depuis un autre appareil, l’app te demande avant de renvoyer ta copie.
 
 Si le serveur ne répond pas à la connexion (ou si la connexion tombe), tu verras une barre d’avertissement avec deux boutons : **Recharger** et **Travailler hors ligne**. Tes données ne sont jamais écrasées toutes seules : sans ton choix, l’app attend et réessaie. Si tu te déconnectes avec des changements non synchronisés, elle te prévient avant.
 
 ## Historique et sauvegardes {#historial}
 
-Le groupe **Données** du menu de ton compte réunit Exporter, Importer et **Historique**, qui montre les versions enregistrées sur le serveur : au plus une automatique par heure, une autre à l’import et une autre avant de restaurer. Tu peux les télécharger ou les restaurer. Les 20 dernières sont conservées (5 Mo par utilisateur). **Tout effacer** demande ton mot de passe et les supprime toutes sauf une copie de ce que tu effaces, au cas où tu changerais d’avis. Elles ne remplacent pas pour autant une sauvegarde : exporte ton JSON de temps en temps.
+Le groupe **Données** du menu de ton compte réunit Exporter, Importer et **Historique**, qui montre les versions enregistrées sur le serveur : au plus une automatique par heure, une autre à l’import, une autre quand tu gardes les tiennes dans un conflit et une autre avant de restaurer. Tu peux les télécharger ou les restaurer. Les 20 dernières sont conservées (5 Mo par utilisateur). **Tout effacer** demande ton mot de passe et les supprime toutes sauf une copie de ce que tu effaces, au cas où tu changerais d’avis. Elles ne remplacent pas pour autant une sauvegarde : exporte ton JSON de temps en temps.
 
 Si tes données enregistrées sont endommagées, l’app l’explique et te propose de restaurer la dernière version valide. Si tu importes un fichier non valide, tes données ne changent pas.
 

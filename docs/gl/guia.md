@@ -149,13 +149,13 @@ O botón co teu nome, arriba á dereita, abre o menú da túa conta. En **Conta*
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 
-O indicador de sincronización, na cabeceira, amosa o estado: ✓ sincronizado, ● subindo, ⚠ revisar. Se editas en dous sitios á vez, a app avísate e escolles: recargar eses datos ou manter os teus.
+O indicador de sincronización, na cabeceira, amosa o estado: ✓ sincronizado, ● subindo, ⚠ revisar. Se editas en dous sitios á vez, a app avísate e escolles: recargar eses datos ou manter os teus. Se mantés os teus, o que había no servidor pasa antes ao [historial](#historial). E se desde outro dispositivo se borrou todo, a app pregúntache antes de volver subir a túa copia.
 
 Se o servidor non responde ao entrar (ou cae a conexión), verás unha barra de aviso con dous botóns: **Recargar** e **Traballar sen conexión**. Os teus datos nunca se substitúen sós: sen a túa elección, a app agarda e volve intentalo. Se saes con cambios sen sincronizar, avísate antes.
 
 ## Historial e copias {#historial}
 
-O grupo **Datos** do menú da túa conta reúne Exportar, Importar e **Historial**, que amosa as versións gardadas no servidor: como moito unha automática por hora, outra ao importar e outra antes de restaurar. Podes descargalas ou restauralas. Gárdanse as últimas 20 (5 MB por usuario). **Borrar todo** pide o teu contrasinal e elimínaas todas agás unha copia do que borras, por se cambias de idea. Aínda así non substitúen unha copia de seguridade: exporta o teu JSON de cando en vez.
+O grupo **Datos** do menú da túa conta reúne Exportar, Importar e **Historial**, que amosa as versións gardadas no servidor: como moito unha automática por hora, outra ao importar, outra ao manter os teus nun conflito e outra antes de restaurar. Podes descargalas ou restauralas. Gárdanse as últimas 20 (5 MB por usuario). **Borrar todo** pide o teu contrasinal e elimínaas todas agás unha copia do que borras, por se cambias de idea. Aínda así non substitúen unha copia de seguridade: exporta o teu JSON de cando en vez.
 
 Se os teus datos gardados se danan, a app explícao e ofrece restaurar a última versión válida. Se importas un ficheiro non válido, os teus datos non cambian.
 

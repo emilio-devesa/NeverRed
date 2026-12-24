@@ -32,7 +32,7 @@ description: Docker, VPS com Python, variáveis de ambiente e cópias de seguran
 
 ## Docker {#docker}
 
-A imagem é construída e publicada pelo workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.16.0`, também como `:2.16` e `:latest`). Também podes usar o `compose.yaml` incluído: `docker compose up -d --build`. A base de dados persiste no volume.
+A imagem é construída e publicada pelo workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.16.1`, também como `:2.16` e `:latest`). Também podes usar o `compose.yaml` incluído: `docker compose up -d --build`. A base de dados persiste no volume.
 
 O exemplo só escuta no teu computador. Para lhe aceder a partir de outro, põe à frente um proxy com TLS: não exponhas a porta em texto simples. Deixa a porta em `127.0.0.1` também atrás do Caddy: publicada em toda a rede, seria possível entrar sem cifra e sem passar por ele (nem pelo `ufw`).
 
@@ -53,7 +53,7 @@ Serve sempre por **HTTPS**: atrás do Caddy com TLS automático (exemplo em `Cad
 | `NEVERRED_METRICS` | — | `1` = métricas de latência por pedido (JSON na consola); `NEVERRED_LOG_FILE` escreve-as num ficheiro. Sem corpos e sem `/api/ping` |
 | `NEVERRED_ALPHA_VANTAGE_KEY` | — | Chave do servidor para Ferramentas → Mercado (cada utilizador também pode guardar a sua) |
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = para o servidor ao fechar o último separador (modo `.app` de macOS) |
-| `NEVERRED_IDLE_TIMEOUT` | `20` | Segundos sem sinais antes de parar |
+| `NEVERRED_IDLE_TIMEOUT` | `20` | Segundos entre fechar o último separador e parar o servidor |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Proteção contra força bruta, por IP e por ação (entrar, registar-se, recuperar a palavra-passe…). Uma rede IPv6 /64 conta como um só cliente |
 | `NEVERRED_BACKUP_DIR` | — | Pasta onde o servidor faz uma cópia diária da base de dados (guarda 14). De preferência fora do volume ou do disco da base de dados |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Emails de recuperação. Sem SMTP não se envia nenhuma ligação |

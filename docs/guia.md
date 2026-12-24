@@ -147,13 +147,13 @@ El botón con tu nombre, arriba a la derecha, abre el menú de tu cuenta. En **C
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 
-La píldora de sincronización, en la cabecera, indica el estado: ✓ sincronizado, ● subiendo, ⚠ revisa. Si editas en dos sitios a la vez, la app te avisa y eliges: recargar esos datos o mantener los tuyos.
+La píldora de sincronización, en la cabecera, indica el estado: ✓ sincronizado, ● subiendo, ⚠ revisa. Si editas en dos sitios a la vez, la app te avisa y eliges: recargar esos datos o mantener los tuyos. Si mantienes los tuyos, lo que había en el servidor pasa antes al [historial](#historial). Y si desde otro dispositivo se ha borrado todo, la app te pregunta antes de volver a subir tu copia.
 
 Si al entrar el servidor no responde (o se cae la conexión), verás una barra de aviso con dos botones: **Recargar del servidor** y **Trabajar sin conexión**. En ningún caso tus datos se machacan solos: sin tu selección, la app espera y reintenta. Si cierras sesión con cambios sin sincronizar, te avisa antes.
 
 ## Historial y copias {#historial}
 
-El grupo **Datos** del menú de tu cuenta reúne Exportar, Importar e **Historial**, que muestra las versiones guardadas en el servidor: una automática por hora como máximo, otra al importar y otra antes de restaurar. Puedes descargarlas o restaurarlas. Se conservan las 20 últimas (5 MB por usuario). **Borrar todo** pide tu contraseña y las elimina todas salvo una copia de lo que borras, por si te arrepientes. Aun así no sustituyen a una copia: exporta tu JSON de vez en cuando.
+El grupo **Datos** del menú de tu cuenta reúne Exportar, Importar e **Historial**, que muestra las versiones guardadas en el servidor: una automática por hora como máximo, otra al importar, otra al mantener los tuyos en un conflicto y otra antes de restaurar. Puedes descargarlas o restaurarlas. Se conservan las 20 últimas (5 MB por usuario). **Borrar todo** pide tu contraseña y las elimina todas salvo una copia de lo que borras, por si te arrepientes. Aun así no sustituyen a una copia: exporta tu JSON de vez en cuando.
 
 Si tus datos guardados se dañan, la app lo explica y te ofrece restaurar la última versión válida. Si importas un archivo que no es válido, tus datos no cambian.
 

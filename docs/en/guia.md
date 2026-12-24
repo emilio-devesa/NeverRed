@@ -150,13 +150,13 @@ The button with your name, at the top right, opens your account menu. Under **Ac
 
 ## Sync across devices {#sincronizacion-entre-dispositivos}
 
-The sync pill in the header shows the status: ✓ synced, ● uploading, ⚠ check. If you edit in two places at once, the app warns you and you choose: reload that data or keep yours.
+The sync pill in the header shows the status: ✓ synced, ● uploading, ⚠ check. If you edit in two places at once, the app warns you and you choose: reload that data or keep yours. If you keep yours, what was on the server goes to the [history](#historial) first. And if everything was deleted from another device, the app asks you before uploading your copy again.
 
 If the server does not respond when you sign in (or the connection drops), you will see a warning bar with two buttons: **Reload** and **Work offline**. Your data is never overwritten on its own: without your choice, the app waits and retries. If you sign out with unsynced changes, it warns you first.
 
 ## History and backups {#historial}
 
-The **Data** group in your account menu holds Export, Import and **History**, which shows the versions saved on the server: at most one automatic version per hour, another when importing and another before restoring. You can download or restore them. The last 20 are kept (5 MB per user). **Delete everything** asks for your password and deletes them all except a copy of what you delete, in case you change your mind. Even so, they do not replace a backup: export your JSON every now and then.
+The **Data** group in your account menu holds Export, Import and **History**, which shows the versions saved on the server: at most one automatic version per hour, another when importing, another when you keep yours in a conflict and another before restoring. You can download or restore them. The last 20 are kept (5 MB per user). **Delete everything** asks for your password and deletes them all except a copy of what you delete, in case you change your mind. Even so, they do not replace a backup: export your JSON every now and then.
 
 If your saved data gets damaged, the app explains it and offers to restore the last valid version. If you import a file that is not valid, your data does not change.
 

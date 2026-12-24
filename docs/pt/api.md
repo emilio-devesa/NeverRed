@@ -67,10 +67,10 @@ Sessão em cookie `HttpOnly`; para scripts também se aceita `Authorization: Bea
 | Método | Caminho | Descrição |
 |---|---|---|
 | GET | `/api/data` | A contabilidade do utilizador, com montantes decimais e `ETag`. Se os dados guardados estiverem danificados, `500` com `code: "data_unreadable"` |
-| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` inteiro ou nada (400 se algo for inválido). Com `If-Match`, 409 se outro dispositivo guardou antes. `413` com `code: "quota"` se ultrapassar `NEVERRED_USER_MAX_BYTES` e fizer crescer o livro |
+| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` inteiro ou nada (400 se algo for inválido). Com `If-Match`, 409 se outro dispositivo guardou antes ou, desde a 2.16.1, se apagou os dados. `413` com `code: "quota"` se ultrapassar `NEVERRED_USER_MAX_BYTES` e fizer crescer o livro |
 | DELETE | `/api/data` | `{current}`: com a tua palavra-passe, apaga os teus dados contabilísticos e o teu histórico; fica uma versão “Antes de apagar tudo” que podes restaurar (403 se a palavra-passe estiver errada) |
 | GET | `/api/data/snapshots` | Histórico de versões: data, motivo e tamanho |
-| POST | `/api/data/snapshots` | `{reason: "import"}` guarda uma cópia antes de importar |
+| POST | `/api/data/snapshots` | `{reason: "import"}` guarda uma cópia antes de importar; desde a 2.16.1, `{reason: "conflict"}`, antes de resolver um conflito |
 | POST | `/api/data/snapshots/<id>/restore` | Restaura essa versão; exige `If-Match` e guarda antes a atual |
 | GET | `/api/data/snapshots/<id>/download` | Descarrega essa versão em JSON |
 | GET | `/api/diagnose` | Diagnóstico dos teus dados, só de leitura |
@@ -95,7 +95,7 @@ Os montantes escrevem-se com algarismos e ponto decimal, com no máximo duas cas
 
 | Método | Caminho | Descrição |
 |---|---|---|
-| POST | `/api/ping` | `{tab}` sinal do separador para o encerramento automático (sem autenticação) |
+| POST | `/api/ping` | `{tab}` sinal do separador para o encerramento automático (sem autenticação). Desde a 2.16.1, também `hidden` e `closing` (opcionais): `true` se o separador estiver oculto ou a fechar |
 | GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` é `"low"` com menos de 500 MB livres; o serviço público responde então `503` com `ok: false` |
 | POST | `/api/telemetry` | Regista o uso das funções (403 sem consentimento; 400 com um evento fora do catálogo ou reservado ao servidor, como `modo_*`, `so_*`, `libro_*` ou `cuenta_activa_dia`) |
 | GET | `/api/telemetry-consent` | Estado da opção de telemetria |

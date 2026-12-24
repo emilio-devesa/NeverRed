@@ -30,7 +30,7 @@ description: Docker, VPS con Python, variables de entorno y copias de seguridad.
 
 ## Docker {#docker}
 
-La imagen la construye y publica el workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.16.0`, con también `:2.16` y `:latest`). También puedes usar el `compose.yaml` incluido: `docker compose up -d --build`. La base de datos persiste en el volumen.
+La imagen la construye y publica el workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.16.1`, con también `:2.16` y `:latest`). También puedes usar el `compose.yaml` incluido: `docker compose up -d --build`. La base de datos persiste en el volumen.
 
 El ejemplo solo escucha en tu equipo. Para acceder desde otro, pon delante un proxy con TLS: no expongas el puerto en claro. Deja el puerto en `127.0.0.1` también detrás de Caddy: publicado en toda la red se podría entrar sin cifrar y sin pasar por él (ni por `ufw`).
 
@@ -51,7 +51,7 @@ Sirve siempre por **HTTPS**: tras Caddy con TLS automático (ejemplo en `Caddyfi
 | `NEVERRED_METRICS` | — | `1` = métricas de latencia por petición (JSON por consola); `NEVERRED_LOG_FILE` las escribe a fichero. Sin cuerpos y sin `/api/ping` |
 | `NEVERRED_ALPHA_VANTAGE_KEY` | — | Clave del servidor para Herramientas → Mercado (cada usuario también puede guardar la suya) |
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = apaga el servidor al cerrar la última pestaña (modo `.app` macOS) |
-| `NEVERRED_IDLE_TIMEOUT` | `20` | Segundos sin latidos antes de apagar |
+| `NEVERRED_IDLE_TIMEOUT` | `20` | Segundos entre cerrarse la última pestaña y apagarse el servidor |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Anti fuerza bruta, por IP y por acción (entrar, registrarse, recuperar la contraseña…). Una red IPv6 /64 cuenta como un cliente |
 | `NEVERRED_BACKUP_DIR` | — | Carpeta donde el servidor hace una copia de la BD al día (conserva 14). Mejor fuera del volumen o el disco de la BD |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Correos de recuperación. Sin SMTP no se envía ningún enlace |

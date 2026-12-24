@@ -149,13 +149,13 @@ O botão com o teu nome, em cima à direita, abre o menu da tua conta. Em **Cont
 
 ## Sincronização entre dispositivos {#sincronizacion-entre-dispositivos}
 
-O indicador de sincronização, no cabeçalho, mostra o estado: ✓ sincronizado, ● a enviar, ⚠ rever. Se editares em dois sítios ao mesmo tempo, a app avisa-te e escolhes: recarregar esses dados ou manter os teus.
+O indicador de sincronização, no cabeçalho, mostra o estado: ✓ sincronizado, ● a enviar, ⚠ rever. Se editares em dois sítios ao mesmo tempo, a app avisa-te e escolhes: recarregar esses dados ou manter os teus. Se mantiveres os teus, o que estava no servidor passa primeiro para o [histórico](#historial). E se tudo foi apagado noutro dispositivo, a app pergunta-te antes de voltar a enviar a tua cópia.
 
 Se o servidor não responder ao entrar (ou a ligação cair), verás uma barra de aviso com dois botões: **Recarregar** e **Trabalhar sem ligação**. Os teus dados nunca são substituídos sozinhos: sem a tua escolha, a app espera e volta a tentar. Se saíres com alterações por sincronizar, avisa-te antes.
 
 ## Histórico e cópias {#historial}
 
-O grupo **Dados** do menu da tua conta reúne Exportar, Importar e **Histórico**, que mostra as versões guardadas no servidor: no máximo uma automática por hora, outra ao importar e outra antes de restaurar. Podes descarregá-las ou restaurá-las. Guardam-se as últimas 20 (5 MB por utilizador). **Apagar tudo** pede a tua palavra-passe e elimina-as todas menos uma cópia do que apagas, caso mudes de ideias. Mesmo assim não substituem uma cópia de segurança: exporta o teu JSON de vez em quando.
+O grupo **Dados** do menu da tua conta reúne Exportar, Importar e **Histórico**, que mostra as versões guardadas no servidor: no máximo uma automática por hora, outra ao importar, outra ao manter os teus num conflito e outra antes de restaurar. Podes descarregá-las ou restaurá-las. Guardam-se as últimas 20 (5 MB por utilizador). **Apagar tudo** pede a tua palavra-passe e elimina-as todas menos uma cópia do que apagas, caso mudes de ideias. Mesmo assim não substituem uma cópia de segurança: exporta o teu JSON de vez em quando.
 
 Se os teus dados guardados se danificarem, a app explica-o e propõe restaurar a última versão válida. Se importares um ficheiro inválido, os teus dados não mudam.
 

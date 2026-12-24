@@ -65,10 +65,10 @@ Sesión en cookie `HttpOnly`; para scripts también se acepta `Authorization: Be
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/api/data` | Contabilidad del usuario, con importes en decimal y `ETag`. Si lo guardado está dañado, `500` con `code: "data_unreadable"` |
-| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` completo o nada (400 si algo no es válido). Con `If-Match`, 409 si otro dispositivo guardó antes. `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` y hace crecer el libro |
+| PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` completo o nada (400 si algo no es válido). Con `If-Match`, 409 si otro dispositivo guardó antes o, desde la 2.16.1, si borró los datos. `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` y hace crecer el libro |
 | DELETE | `/api/data` | `{current}`: con tu contraseña, borra tus datos contables y tu historial; queda una versión «Antes de borrar todo» que puedes restaurar (403 si la contraseña no es correcta) |
 | GET | `/api/data/snapshots` | Historial de versiones: fecha, motivo y tamaño |
-| POST | `/api/data/snapshots` | `{reason: "import"}` guarda una copia antes de importar |
+| POST | `/api/data/snapshots` | `{reason: "import"}` guarda una copia antes de importar; desde la 2.16.1, `{reason: "conflict"}`, antes de resolver un conflicto |
 | POST | `/api/data/snapshots/<id>/restore` | Restaura esa versión; exige `If-Match` y guarda antes la actual |
 | GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en JSON |
 | GET | `/api/diagnose` | Diagnóstico de tus datos, solo lectura |
@@ -93,7 +93,7 @@ Los importes se escriben con cifras y punto decimal, con dos decimales como máx
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/api/ping` | `{tab}` latido de pestaña para el autoapagado (sin auth) |
+| POST | `/api/ping` | `{tab}` latido de pestaña para el autoapagado (sin auth). Desde la 2.16.1, también `hidden` y `closing` (opcionales): `true` si la pestaña está oculta o se está cerrando |
 | GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` es `"low"` con menos de 500 MB libres; en el servicio público responde entonces `503` con `ok: false` |
 | POST | `/api/telemetry` | Registra el uso de funciones (403 sin consentimiento; 400 con un evento fuera del catálogo o reservado al servidor, como `modo_*`, `so_*`, `libro_*` o `cuenta_activa_dia`) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |

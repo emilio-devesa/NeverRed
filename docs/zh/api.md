@@ -67,10 +67,10 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/data` | 用户的账目，金额为十进制，带 `ETag`。如果保存的数据已损坏，返回带 `code: "data_unreadable"` 的 `500` |
-| PUT | `/api/data` | 完整保存 `{accounts, entries, seq, currency, budgets, recurring}`，否则什么也不保存（有任何无效内容则 400）。带 `If-Match` 时，如果另一台设备先保存了，返回 409。如果超过 `NEVERRED_USER_MAX_BYTES` 并使账簿变大，返回带 `code: "quota"` 的 `413` |
+| PUT | `/api/data` | 完整保存 `{accounts, entries, seq, currency, budgets, recurring}`，否则什么也不保存（有任何无效内容则 400）。带 `If-Match` 时，如果另一台设备先保存了，或（从 2.16.1 起）删除了数据，返回 409。如果超过 `NEVERRED_USER_MAX_BYTES` 并使账簿变大，返回带 `code: "quota"` 的 `413` |
 | DELETE | `/api/data` | `{current}`：凭你的密码删除你的账目数据和历史；会保留一个可以恢复的“全部删除之前”版本（密码错误则 403） |
 | GET | `/api/data/snapshots` | 版本历史：日期、原因和大小 |
-| POST | `/api/data/snapshots` | `{reason: "import"}` 在导入前保存一份副本 |
+| POST | `/api/data/snapshots` | `{reason: "import"}` 在导入前保存一份副本；从 2.16.1 起，`{reason: "conflict"}` 在解决冲突前保存 |
 | POST | `/api/data/snapshots/<id>/restore` | 恢复该版本；需要 `If-Match`，并先保存当前版本 |
 | GET | `/api/data/snapshots/<id>/download` | 以 JSON 下载该版本 |
 | GET | `/api/diagnose` | 诊断你的数据，只读 |
@@ -95,7 +95,7 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/ping` | `{tab}` 用于自动关闭的标签页心跳（无需认证） |
+| POST | `/api/ping` | `{tab}` 用于自动关闭的标签页心跳（无需认证）。从 2.16.1 起还有 `hidden` 和 `closing`（可选）：标签页被隐藏或正在关闭时为 `true` |
 | GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`。剩余空间少于 500 MB 时 `disk` 为 `"low"`；此时公共服务返回带 `ok: false` 的 `503` |
 | POST | `/api/telemetry` | 记录功能使用情况（未同意时 403；目录外的事件或保留给服务器的事件，如 `modo_*`、`so_*`、`libro_*` 或 `cuenta_activa_dia`，返回 400） |
 | GET | `/api/telemetry-consent` | 遥测选项的状态 |

@@ -53,7 +53,7 @@ Senza dipendenze di terze parti: stdlib di Python nel backend e JS vanilla nel f
   - `server.py` — server HTTP (Handler, tabella delle rotte, sessioni) e avvio
   - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — rotte di account, dati, mercato e telemetria
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — limiti dei tentativi, registro di audit ed email dell’account nella lingua di ogni utente
-  - `config.py` — percorsi, cartelle e la **versione unica** (ora `2.16.0`)
+  - `config.py` — percorsi, cartelle e la **versione unica** (ora `2.16.1`)
   - `schema.py` — connessione SQLite (WAL, FK), schema e migrazioni
   - `auth.py` — password (PBKDF2) e utenti
   - `validation.py` — convalida e riparazione dei dati contabili (stesse regole del frontend)
