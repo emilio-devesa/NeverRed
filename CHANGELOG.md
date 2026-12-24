@@ -1,5 +1,72 @@
 # NeverRed — Historial de cambios
 
+## v2.17.0 — Más rápida, más resistente y más discreta en equipos compartidos
+No cambia la contabilidad, el formato de los datos ni la base de datos. **Si
+entras por HTTPS, tendrás que iniciar sesión otra vez al actualizar**; en la app
+de escritorio, no.
+
+- **Equipos compartidos:** sin «Recuérdame», el navegador ya no guarda tu nombre,
+  tu correo ni una copia de tu libro: solo los cambios que aún no han llegado al
+  servidor, hasta que se suben. Con «Recuérdame», la copia se borra si la sesión
+  caduca. Antes quedaban a la vista de quien usara el equipo después.
+- **Conflictos entre dispositivos:** el aviso dice cuántos asientos hay solo en
+  cada copia y cuántos son distintos, y la que descartes queda en el historial,
+  también si es la de este navegador.
+- **Asientos y cuentas que ya no existen:** si se borran desde otro dispositivo
+  mientras editas un asiento, «Guardar» no hacía nada o cambiaba la cuenta por
+  otra. Ahora lo explica y no pierdes lo escrito.
+- **Conexiones lentas:** la aplicación pide todos sus archivos a la vez y, si la
+  red tarda más de 3 segundos, se abre con la versión guardada y se actualiza
+  después. Con 200 ms por petición, la primera visita pasa de 2,1 a 0,7 segundos.
+- **Libros grandes:** con 20 000 asientos, «Informes» se dibuja en 16 ms (antes,
+  139) y el libro ocupa al descargarse 0,28 MB (antes, 4). En los gráficos de
+  evolución basta con acercarse a una línea para leer su saldo.
+- **Descargas largas:** un libro grande no se podía descargar con mala conexión,
+  porque los 15 segundos de espera eran para la respuesta entera. Ahora solo se
+  corta si deja de avanzar.
+- **Asistente de bienvenida:** un importe negativo se guardaba como cero y uno con
+  más de dos decimales se redondeaba, sin avisar. Ahora se rechaza y se explica.
+- **Importar:** un archivo de más de 50 MB se rechaza sin leerlo, porque podía
+  bloquear la página. Una descripción larga cortada por la mitad de un emoji ya no
+  impide guardar el libro.
+- **Idiomas:** se traducen los textos que seguían en español en las plantillas
+  mensuales, «Mercado», la telemetría, los avisos al importar, el historial y las
+  etiquetas para lectores de pantalla de las líneas de un asiento.
+- **Historial de versiones:** el tope de todo el servidor pasa de 64 MB a 1 GB y se
+  cambia con `NEVERRED_SNAPSHOT_TOTAL_MB`. Se comprueba cada hora y no en cada
+  guardado, y nunca se quita la última versión de nadie.
+- **Copias automáticas del servidor:** cada copia se comprueba antes de darla por
+  buena, para que una base de datos dañada no sustituya a las copias sanas.
+  `/api/health` dice cómo fue la última.
+- **Servidor más difícil de bloquear:** las peticiones a cuentagotas se cortan y
+  un mismo cliente ocupa como mucho 128 de las 256 conexiones. La telemetría tiene
+  topes por cuenta y por IP, y la demo no puede forzar envíos.
+- **Correo:** se rechazan las direcciones con comas, comillas, paréntesis o `<>`,
+  que podían hacer que el mensaje le llegara a otra persona. Un enlace de
+  recuperación vale una sola vez aunque se use dos veces a la vez, confirma el
+  correo de la cuenta y no se manda a las demos. Lo que tarda en responder el
+  servidor ya no revela si un correo tiene cuenta.
+- **App de escritorio:** solo atiende a `127.0.0.1`, `localhost` y `::1`. Una web
+  que apuntara su dominio a tu equipo podía hablar con ella.
+- **Clave del servidor** (`secret.key`): aunque estuviera vacía o recortada, se
+  usaba, y las claves de Mercado quedaban sin protección real. Ahora se avisa al
+  arrancar y no se guardan hasta arreglarla; lo demás sigue funcionando.
+- **Actualización en Windows:** la descarga tiene límites de tiempo y de tamaño.
+- **Telemetría:** corregir un asiento ya no cuenta como crear otro. El reenvío
+  interno (`/api/telemetry-ingest` y `/api/telemetry-enroll`, con
+  `NEVERRED_SINK_LOCAL`) desaparece: desde la 2.11.0 lo hace un programa aparte.
+- **API:**
+  - `GET /api/data` responde `{data, etag}`, comprimido si se acepta, y `304` con
+    `If-None-Match`. Usa el `etag` del cuerpo: un proxy que comprime cambia el de
+    la cabecera, y el guardado siguiente salía como conflicto.
+  - `POST /api/data/snapshots` admite `data`, para guardar en el historial una
+    copia que no está en el servidor.
+  - `user` lleva `remember`, `POST /api/ping` responde `quit_when_idle` y
+    `/api/health` añade `backup` si hay copias automáticas.
+  - Respuestas nuevas: `421` en el escritorio con otro `Host`, y `429` en la
+    telemetría. Una cuenta con un identificador que no es texto da `400`, no `500`.
+  - Con HTTPS la cookie se llama `__Host-nr_session`.
+
 ## v2.16.1 — Autoapagado, conflictos y teclado
 No cambia la contabilidad, el formato de los datos, la base de datos ni la
 telemetría.

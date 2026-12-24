@@ -2,7 +2,7 @@
  * HTML/JS/CSS/JSON en red-primero para recibir actualizaciones; el resto, caché-primero. */
 // Lleva el identificador de la carcasa (SHELL en backend/config.py): si no cambiaran
 // a la vez, quien tiene mala conexión se quedaría con la versión guardada (D-117).
-const CACHE = 'neverred-2026-12-24.3';
+const CACHE = 'neverred-2026-12-24.4';
 // Cabe la carcasa (51 archivos con las tablas de idioma) y algo más.
 const MAX_ENTRIES = 64;
 const ASSETS = [
