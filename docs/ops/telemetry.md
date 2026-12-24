@@ -57,7 +57,7 @@ del mismo evento se pisarían. Ningún campo nuevo en el sobre firmado.
 | Grupo | Eventos | Quién lo pone |
 |---|---|---|
 | Fiabilidad | `guardado_error_red`, `guardado_error_servidor`, `guardado_rechazado`, `datos_ilegibles`, `import_rechazado`, `csv_rechazado` | navegador (solo la clase, nunca el mensaje) |
-| Demo | `demo_asiento_creado` (además de `asiento_creado`, que no cambia) | navegador |
+| Demo | `demo_asiento_creado` (además de `asiento_creado`, que desde la 2.17.0 ya no cuenta editar un asiento) | navegador |
 | Hitos | `hito_bienvenida_completada`, `hito_primera_cuenta`, `hito_primer_asiento`, `hito_primera_copia` | navegador; el servidor guarda solo el primero de cada cuenta (`telemetry_milestones`), nunca de la demo |
 | Funciones | `simulador_prestamo`, `simulador_rendimiento`, `mercado_consultado`, `informe_exportado_csv`, `filtro_usado` (una vez por sesión), `cuenta_archivada`, `recurrente_configurado` | navegador |
 | Rendimiento | `carga_rapida/media/lenta` (< 1 s, 1-3 s, > 3 s), `guardado_rapido/medio/lento` (< 0,5 s, 0,5-2 s, > 2 s) | navegador |
@@ -120,8 +120,7 @@ El país no es un evento ni viaja en el lote firmado:
   guarda en ninguna tabla, y desde la 2.15.0 el relay tampoco la escribe en
   su log. Los logs de versiones anteriores sí la tienen.
 - Un servidor o un Docker envían desde la IP del servidor: cuentan el país del
-  servidor, no el de quien lo usa. El relay de la app (`server.py`) no pone
-  país. La copia de seguridad del monitor no incluye `sink_countries`: tras
+  servidor, no el de quien lo usa. La copia de seguridad del monitor no incluye `sink_countries`: tras
   restaurarla, cada instalación recupera su país con su siguiente envío.
 
 Por ser una categoría de datos nueva, `CONSENT_NOTICE` pasa a 3. Un monitor
@@ -545,13 +544,14 @@ python3 "$HOME/Library/Application Support/NeverRed-monitor/monitor_update.py" -
 ## Relay
 
 Las betas sin acceso directo al monitor pueden enviar a
-`POST /api/telemetry-ingest` o `/api/telemetry-enroll`. Hay dos relays:
-el de la app (`server.py`, vivo mientras la app corre) y el permanente
-(`telemetry_relay.py`, el funnel). Ambos:
+`POST /api/telemetry-ingest` o `/api/telemetry-enroll` del relay
+(`telemetry_relay.py`, el funnel). Desde la 2.17.0 es el único: la app ya no
+lleva uno dentro. El relay:
 
 - valida tamaño y JSON,
 - aplica rate-limit,
-- reenvía al sink local fijo (`NEVERRED_SINK_LOCAL`, por defecto
+- atiende una sola petición por conexión,
+- reenvía al monitor local, siempre el mismo (`--sink`, por defecto
   `http://127.0.0.1:8140`),
 - conserva la autenticación para que el monitor la valide.
 

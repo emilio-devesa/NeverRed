@@ -118,6 +118,31 @@ class MonitorTest(unittest.TestCase):
                 st, _, _ = self.call("POST", "/api/telemetry-ingest", bad, port=self.sink_port)
                 self.assertEqual(st, 400)
 
+    def test_una_respuesta_por_conexion(self):
+        """S-68: el cuerpo de un GET, que nadie lee, pasaba por otra petición."""
+        srv = relay.RelayServer(("127.0.0.1", 0), relay.RelayHandler, "http://127.0.0.1:1")
+        port = serve(srv)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        body = b"GET /otra HTTP/1.1\r\nHost: x\r\n\r\n"
+        for path in (b"/health", b"/nada"):
+            with self.subTest(path=path):
+                s = socket.create_connection(("127.0.0.1", port), timeout=5)
+                self.addCleanup(s.close)
+                s.sendall(b"GET %s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n%s"
+                          % (path, len(body), body))
+                got = b""
+                try:
+                    while True:
+                        chunk = s.recv(4096)
+                        if not chunk:
+                            break
+                        got += chunk
+                except ConnectionResetError:
+                    pass  # cerrar con datos sin leer
+                self.assertEqual(got.count(b"HTTP/1.1 "), 1, got)
+                self.assertIn(b"Connection: close", got)
+
     def test_conexion_a_medias_se_corta(self):
         srv = relay.RelayServer(("127.0.0.1", 0), relay.RelayHandler, "http://127.0.0.1:1")
         port = serve(srv)

@@ -7,10 +7,9 @@ la Authorization para que el monitor valide bearer o firma Ed25519.
 Nada más se expone: el dashboard y `/api/sink-identity` (aprobar/vetar)
 quedan en el monitor, que solo escucha en loopback.
 
-Se usa cuando el funnel público de Tailscale sirve telemetría sin tener
-la app de NeverRed abierta (el relay de `server.py` vive dentro de la
-app). Mismo contrato de entrada que el relay de la app: cuerpo ≤ 1 MB
-JSON válido, rate-limit por IP (falla cerrado) y respuesta passthrough.
+Es el único relay desde la 2.17.0, que quitó el de la app (S-54). Contrato de
+entrada: cuerpo ≤ 1 MB, JSON válido, rate-limit por IP (falla cerrado),
+respuesta passthrough y una petición por conexión.
 
 Uso:
     python3 backend/telemetry_relay.py --host 127.0.0.1 --port 8082
@@ -218,10 +217,11 @@ class RelayHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         for k, v in headers:
             self.send_header(k, v)
-        if code >= 400:
-            # Puede quedar cuerpo sin leer: en keep-alive pasaría por otra petición.
-            self.close_connection = True
-            self.send_header("Connection", "close")
+        # Una petición por conexión: lo que quede sin leer, como el cuerpo de un
+        # GET, pasaría por otra petición (S-68). Cada app manda un lote de vez en
+        # cuando, así que no se pierde nada por no reutilizarla.
+        self.close_connection = True
+        self.send_header("Connection", "close")
         self._cors()
         self.end_headers()
         self.wfile.write(resp)
