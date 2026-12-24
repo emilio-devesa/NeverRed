@@ -145,14 +145,14 @@ details.small > summary { padding: 3px 0; cursor: pointer; }
 .spacer { flex: 1; }
 
 /* ---------------- Inicio ---------------- */
-.hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-bottom: 16px; }
-.hero > div:first-child { padding-top: 6px; }
-/* Avisos (copia de seguridad y presupuestos) apilados a la derecha del saludo.
-   Sin ninguno visible, el saludo y los accesos ocupan todo el ancho. */
-.hero-side { display: flex; flex-direction: column; gap: 16px; align-self: start; min-width: 0; }
-.hero-side > .card { margin-bottom: 0; }
-.hero:not(:has(> .hero-side > .card:not([hidden]))) { grid-template-columns: 1fr; }
-.hero:not(:has(> .hero-side > .card:not([hidden]))) > .hero-side { display: none; }
+.hero { padding-top: 6px; margin-bottom: 16px; }
+/* Avisos (copia de seguridad y presupuestos) bajo los accesos rápidos. Cada
+   uno ocupa una columna de al menos 320 px, nunca todo el ancho en
+   escritorio; en el móvil se apilan. Sin ninguno visible, la fila no ocupa
+   sitio. */
+.home-alerts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; align-items: start; margin-bottom: 16px; }
+.home-alerts > .card { margin-bottom: 0; }
+.home-alerts:not(:has(> .card:not([hidden]))) { display: none; }
 .formula { background: var(--panel2); border: 1px dashed var(--line); padding: 10px; border-radius: 10px; font-family: ui-monospace, monospace; }
 .quick-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
@@ -161,25 +161,19 @@ details.small > summary { padding: 3px 0; cursor: pointer; }
 .kpi .hint { color: var(--muted); font-size: 12px; }
 .kpi .delta { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .kpi .delta:empty { display: none; }
-/* A1: los indicadores, bajo el saludo y en 2×2 cuando hay avisos al lado. */
-.hero-main { min-width: 0; }
-.hero-main .kpis { margin: 16px 0 0; }
-.hero-main .kpi { margin-bottom: 0; }
-.hero:has(> .hero-side > .card:not([hidden])) .kpis { grid-template-columns: repeat(2, 1fr); }
+/* A1: los indicadores, bajo los avisos. */
+.kpis .kpi { margin-bottom: 0; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .card-head h3 { margin-bottom: 0; }
-/* A2: últimos asientos, una fila cada uno. */
+/* A2: últimos asientos con su debe y su haber, como en el diario, y un
+   botón «Editar» siempre a la vista. */
 .recent-list { display: flex; flex-direction: column; margin-top: 8px; }
-.recent-row {
-  display: grid; grid-template-columns: 6.5em 1fr auto; gap: 12px; align-items: baseline;
-  width: 100%; padding: 9px 6px; background: transparent; color: var(--text); text-align: left;
-  border: 0; border-bottom: 1px solid var(--line); border-radius: 0; cursor: pointer; font: inherit; font-size: 14px;
-}
-.recent-row:last-child { border-bottom: 0; }
-.recent-row:hover { background: var(--panel2); }
-.recent-row time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.recent-row .recent-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.recent-row .amount { font-weight: 700; font-variant-numeric: tabular-nums; }
+.recent-entry { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.recent-entry:first-child { padding-top: 0; }
+.recent-entry:last-child { border-bottom: 0; padding-bottom: 0; }
+.recent-entry .entry-head strong { font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+.recent-entry .entry-head .btn { flex: none; }
+.recent-entry .entry-lines col.amt { width: 7.5em; }
 /* B1 y B7: barras horizontales con el nombre y el importe en texto. */
 .hbars { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .hbar-row { display: grid; grid-template-columns: minmax(7em, 32%) 1fr auto; gap: 10px; align-items: center; font-size: 13px; }
@@ -481,7 +475,7 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
 
 /* ---------------- Anchos ---------------- */
 @media (max-width: 860px) {
-  .hero, .grid-2 { grid-template-columns: 1fr; }
+  .grid-2 { grid-template-columns: 1fr; }
   .kpis { grid-template-columns: repeat(2, 1fr); }
   .mayor-head { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: 1fr; }
@@ -496,8 +490,12 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
 }
 @media (max-width: 560px) {
   .kpi strong { font-size: 19px; }
-  .recent-row { grid-template-columns: 1fr auto; gap: 2px 10px; }
-  .recent-row time { grid-column: 1 / -1; }
+  /* Asiento reciente: fecha y «Editar» arriba; descripción e importe debajo. */
+  .recent-entry .entry-head { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; }
+  .recent-entry .entry-head time { grid-area: 1 / 1; }
+  .recent-entry .entry-head .btn { grid-area: 1 / 2; justify-self: end; }
+  .recent-entry .entry-head strong { grid-area: 2 / 1; }
+  .recent-entry .entry-head .amount { grid-area: 2 / 2; margin-left: 0; }
   .hbar-row { grid-template-columns: 1fr auto; gap: 2px 10px; }
   .hbar-track { grid-column: 1 / -1; grid-row: 2; }
 }
@@ -528,7 +526,7 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
 /* Por debajo de 360 px, en 2×2 cada indicador partía su variación en tres
    líneas: uno debajo de otro se leen mejor y ocupan menos alto. */
 @media (max-width: 359px) {
-  .kpis, .hero:has(> .hero-side > .card:not([hidden])) .kpis { grid-template-columns: 1fr; }
+  .kpis { grid-template-columns: 1fr; }
 }
 /* Móvil: en el asiento, la cuenta ocupa su propia fila; si no, el selector
    quedaba en dos cifras y no se sabía qué cuenta era (U-27). Cabecera, líneas

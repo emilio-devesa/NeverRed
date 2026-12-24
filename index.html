@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NeverRed — Contabilidad personal por partida doble</title>
   <meta name="description" content="NeverRed: empieza y mantén tu contabilidad personal con el sistema de doble partida. Sin números rojos." />
-  <link rel="stylesheet" href="styles.css?v=2026-12-23.3" />
+  <link rel="stylesheet" href="styles.css?v=2026-12-24.1" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#0e1116" />
@@ -149,34 +149,35 @@
     <!-- INICIO / DASHBOARD -->
     <section id="view-inicio" class="view active" role="tabpanel" aria-labelledby="tab-inicio">
       <div class="hero">
-        <div class="hero-main">
-          <h2>Hola, <span id="userName">contable</span></h2>
-          <div class="quick-actions">
-            <button class="btn primary" id="btnNewEntry">+ Nuevo asiento</button>
-            <button class="btn" id="btnQuickIncome">Cobrar sueldo</button>
-            <button class="btn" id="btnQuickExpense">Pagar gasto</button>
-            <button class="btn" id="btnQuickTransfer">Transferencia</button>
-          </div>
-          <!-- Cada cifra con su cambio frente al cierre del mes anterior. -->
-          <div class="kpis">
-            <div class="card kpi"><span class="label">Patrimonio neto</span><strong id="kpiNet">—</strong><span class="hint">Activo − Pasivo</span><span class="delta" id="kpiNetDelta"></span></div>
-            <div class="card kpi"><span class="label">Total activo</span><strong id="kpiAssets">—</strong><span class="hint">Lo que tienes</span><span class="delta" id="kpiAssetsDelta"></span></div>
-            <div class="card kpi"><span class="label">Total pasivo</span><strong id="kpiLiab">—</strong><span class="hint">Lo que debes</span><span class="delta" id="kpiLiabDelta"></span></div>
-            <div class="card kpi"><span class="label">Resultado (mes)</span><strong id="kpiResult">—</strong><span class="hint">Ingresos − gastos</span><span class="delta" id="kpiResultDelta"></span></div>
-          </div>
+        <h2>Hola, <span id="userName">contable</span></h2>
+        <div class="quick-actions">
+          <button class="btn primary" id="btnNewEntry">+ Nuevo asiento</button>
+          <button class="btn" id="btnQuickIncome">Cobrar sueldo</button>
+          <button class="btn" id="btnQuickExpense">Pagar gasto</button>
+          <button class="btn" id="btnQuickTransfer">Transferencia</button>
         </div>
-        <!-- Avisos a la derecha del saludo: la copia, encima de los presupuestos. -->
-        <div class="hero-side">
-          <div class="card" id="backupCard" hidden>
-            <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7"/></svg> Copia de seguridad</h3>
-            <p class="muted small" id="backupText"></p>
-            <button class="btn primary small" id="btnBackupNow" type="button">Exportar ahora</button>
-          </div>
-          <div class="card" id="budgetAlertsCard" hidden>
-            <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"/></svg> Presupuestos al límite</h3>
-            <div id="budgetAlerts"></div>
-          </div>
+      </div>
+
+      <!-- Avisos bajo los accesos: copia y presupuestos, cada uno en su
+           columna; sin ninguno visible, la fila desaparece. -->
+      <div class="home-alerts">
+        <div class="card" id="backupCard" hidden>
+          <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7"/></svg> Copia de seguridad</h3>
+          <p class="muted small" id="backupText"></p>
+          <button class="btn primary small" id="btnBackupNow" type="button">Exportar ahora</button>
         </div>
+        <div class="card" id="budgetAlertsCard" hidden>
+          <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"/></svg> Presupuestos al límite</h3>
+          <div id="budgetAlerts"></div>
+        </div>
+      </div>
+
+      <!-- Cada cifra con su cambio frente al cierre del mes anterior. -->
+      <div class="kpis">
+        <div class="card kpi"><span class="label">Patrimonio neto</span><strong id="kpiNet">—</strong><span class="hint">Activo − Pasivo</span><span class="delta" id="kpiNetDelta"></span></div>
+        <div class="card kpi"><span class="label">Total activo</span><strong id="kpiAssets">—</strong><span class="hint">Lo que tienes</span><span class="delta" id="kpiAssetsDelta"></span></div>
+        <div class="card kpi"><span class="label">Total pasivo</span><strong id="kpiLiab">—</strong><span class="hint">Lo que debes</span><span class="delta" id="kpiLiabDelta"></span></div>
+        <div class="card kpi"><span class="label">Resultado (mes)</span><strong id="kpiResult">—</strong><span class="hint">Ingresos − gastos</span><span class="delta" id="kpiResultDelta"></span></div>
       </div>
 
       <div class="grid-2 top">
@@ -192,21 +193,23 @@
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-head"><h3>Últimos asientos</h3><button class="btn ghost small" id="btnRecentDiario" type="button">Ver el diario</button></div>
-        <div id="recentList" class="recent-list"></div>
-      </div>
+      <div class="grid-2 top">
+        <div class="card">
+          <div class="card-head"><h3>Últimos asientos</h3><button class="btn ghost small" id="btnRecentDiario" type="button">Ver el diario</button></div>
+          <div id="recentList" class="recent-list"></div>
+        </div>
 
-      <div class="card explainer">
-        <h3>Ecuación fundamental y doble partida</h3>
-        <p class="formula">Activo = Pasivo + Patrimonio + (Ingresos − Gastos)</p>
-        <p id="equationStatus" class="muted">—</p>
-        <p class="muted">¿Cómo funciona la doble partida? (30 segundos)</p>
-        <ol>
-          <li><strong>Cada hecho económico se registra dos veces:</strong> un <em>debe</em> y un <em>haber</em> por el mismo importe.</li>
-          <li><strong>Ejemplo:</strong> cobras 1.500 € de sueldo → <code>Debe: Banco 1.500</code> / <code>Haber: Sueldos 1.500</code>.</li>
-          <li><strong>Regla de oro:</strong> si en algún asiento Debe ≠ Haber, NeverRed no te deja guardarlo. Así es imposible descuadrar.</li>
-        </ol>
+        <div class="card explainer">
+          <h3>Ecuación fundamental y doble partida</h3>
+          <p class="formula">Activo = Pasivo + Patrimonio + (Ingresos − Gastos)</p>
+          <p id="equationStatus" class="muted">—</p>
+          <p class="muted">¿Cómo funciona la doble partida? (30 segundos)</p>
+          <ol>
+            <li><strong>Cada hecho económico se registra dos veces:</strong> un <em>debe</em> y un <em>haber</em> por el mismo importe.</li>
+            <li><strong>Ejemplo:</strong> cobras 1.500 € de sueldo → <code>Debe: Banco 1.500</code> / <code>Haber: Sueldos 1.500</code>.</li>
+            <li><strong>Regla de oro:</strong> si en algún asiento Debe ≠ Haber, NeverRed no te deja guardarlo. Así es imposible descuadrar.</li>
+          </ol>
+        </div>
       </div>
     </section>
 

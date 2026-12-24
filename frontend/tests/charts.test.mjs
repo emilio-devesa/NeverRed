@@ -139,19 +139,29 @@ test('A7: el ancho lógico de un gráfico es el de su hueco, con mínimo y máxi
   assert.equal(chartWidth(null, 600), 600);
 });
 
-test('Inicio: indicadores bajo el saludo con su cambio mensual, gasto por categoría y asientos en filas', () => {
+test('Inicio: saludo y accesos, avisos debajo, indicadores con su cambio mensual y asientos con debe y haber', () => {
   const view = HTML.slice(HTML.indexOf('<section id="view-inicio"'), HTML.indexOf('<!-- CONTABILIDAD'));
-  const main = view.slice(view.indexOf('<div class="hero-main">'), view.indexOf('<div class="hero-side">'));
+  const hero = view.slice(view.indexOf('<div class="hero">'), view.indexOf('<div class="home-alerts">'));
+  assert.match(hero, /<h2>Hola, <span id="userName">/);
+  for (const id of ['btnNewEntry', 'btnQuickIncome', 'btnQuickExpense', 'btnQuickTransfer']) assert.match(hero, new RegExp(`id="${id}"`), id);
+  // Orden: saludo, avisos (copia y presupuestos), indicadores.
+  const order = ['<div class="hero">', '<div class="home-alerts">', 'id="backupCard"', 'id="budgetAlertsCard"', '<div class="kpis">'].map(x => view.indexOf(x));
+  assert.ok(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), String(order));
   for (const id of ['kpiNet', 'kpiAssets', 'kpiLiab', 'kpiResult']) {
-    assert.match(main, new RegExp(`id="${id}"[^]*?id="${id}Delta"`), id);
+    assert.match(view, new RegExp(`id="${id}"[^]*?id="${id}Delta"`), id);
   }
   assert.equal(HTML.split('class="kpis"').length, 2);
-  assert.match(CSS, /\.hero:has\(> \.hero-side > \.card:not\(\[hidden\]\)\) \.kpis \{ grid-template-columns: repeat\(2, 1fr\); \}/);
+  // Los avisos no ocupan todo el ancho: columnas de al menos 320 px.
+  assert.match(CSS, /\.home-alerts \{ display: grid; grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 320px\), 1fr\)\);/);
+  assert.match(CSS, /\.home-alerts:not\(:has\(> \.card:not\(\[hidden\]\)\)\) \{ display: none; \}/);
   assert.match(view, /id="spendBox"/);
   assert.match(view, /id="savingsRate"/);
-  assert.match(view, /<div id="recentList" class="recent-list"><\/div>/);
+  // Últimos asientos a media anchura, junto a la ecuación.
+  assert.match(view, /<div class="grid-2 top">\s*<div class="card">\s*<div class="card-head"><h3>Últimos asientos<\/h3>[^]*?<div id="recentList" class="recent-list"><\/div>\s*<\/div>\s*<div class="card explainer">/);
   const dash = read('js/views/dashboard.mjs');
-  assert.match(dash, /class="recent-row" type="button" data-edit=/);
+  assert.match(dash, /<button class="btn ghost small" type="button" data-edit="\$\{ctx\.esc\(e\.id\)\}" aria-label=/);
+  assert.match(dash, /<table class="entry-lines"/);
+  assert.match(dash, /t\('Debe'\)[^]*t\('Haber'\)/);
   // Las flechas van con palabras: el color no dice si el cambio es bueno.
   assert.match(dash, /`<span aria-hidden="true">\$\{arrow\}<\/span> \$\{ctx\.esc\(text\)\}`/);
   assert.match(dash, /`\$\{ctx\.fmt\(d\)\} \$\{words\[0\]\}`/);
