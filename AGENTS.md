@@ -111,7 +111,7 @@ The following files and data must be treated as sensitive or local-only:
 - Real user data in any other form: exported `neverred-*.json` files and the whole application data directory of both versions.
 - `backend/backups/`.
 - `market.key`, `backend/market.key`, `backend/install.id`.
-- `secret.key`, `backend/secret.key` (server key that encrypts secrets in the database, since 2.14.0; since 2.20.0 also the keys of the two-step verification, so losing it leaves only the recovery codes). On the maintainer's computer it lives outside the repository, in `~/Documents/Claves/NeverRed/secret.key`: run local development servers with `NEVERRED_SECRET_KEY_FILE=~/Documents/Claves/NeverRed/secret.key` so it is never created inside the working copy. Never read, print, copy or move it. Tests use a fixed `NEVERRED_SECRET_KEY` or temporary directories instead.
+- `secret.key`, `backend/secret.key` (server key that encrypts secrets in the database, since 2.14.0; since 2.20.0 also the keys of the two-step verification, so losing it leaves only the recovery codes). It is created next to the database the first time it is needed. On the maintainer's computer, run local development servers with `NEVERRED_SECRET_KEY_FILE=~/Documents/Claves/NeverRed/secret.key` so it is created there, outside the repository, and never inside the working copy; until then that file does not exist. Never read, print, copy or move it. Tests use a fixed `NEVERRED_SECRET_KEY` or temporary directories instead.
 - `packaging/release-key` (private signing key).
 - `telemetry.conf`, `telemetry-key*`.
 - `REPORT.MD`, `REPORT.DOCX`, `TELEMETRY-OPS.MD`, `RELEASE-OPS.MD`.
