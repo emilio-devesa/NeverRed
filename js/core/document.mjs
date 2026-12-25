@@ -1,7 +1,7 @@
 /* NeverRed — documento contable que viaja al servidor: forma, validación,
  * reparación y huella. Módulo puro (sin DOM ni red) para probarlo en Node.
  *
- * `validateDocument()` replica `validate_data()` (backend/auth.py): el
+ * `validateDocument()` replica `validate_data()` (backend/validation.py): el
  * servidor acepta o rechaza el documento completo, así que un solo elemento
  * inválido bloquea todos los guardados. Aquí se nombra cuál es. Si cambias
  * una regla en un lado, cámbiala en el otro: `document.test.mjs` las compara. */
@@ -138,7 +138,7 @@ const noFinalBreak = v => (typeof v === 'string' && v.endsWith('\n') ? v.slice(0
 
 /**
  * Repara lo que aceptaban versiones anteriores y el servidor ya rechaza (D-29,
- * D-63), con las mismas reglas que `repair_data()` (backend/auth.py). Modifica
+ * D-63), con las mismas reglas que `repair_data()` (backend/validation.py). Modifica
  * y devuelve el documento; en `notes` deja un texto por cada cambio que el
  * usuario debe conocer. Nunca toca importes ni cuentas.
  */

@@ -6,14 +6,25 @@
 
 ## 1. Preparación
 
-- Servidor local en modo público con datos de prueba. Sin SMTP real, con
-  `NEVERRED_DEBUG=1` el enlace de verificación sale en el registro del
-  servidor (solo en desarrollo):
+- Servidor local en modo público con datos de prueba. Ese modo no arranca sin
+  SMTP ni dirección pública, así que se le da un SMTP que no existe: ningún
+  correo sale del equipo.
 
   ```sh
-  NEVERRED_DB=<carpeta temporal>/neverred.db NEVERRED_VERIFY_EMAIL=1 NEVERRED_DEBUG=1 \
-  NEVERRED_SECRET_KEY_FILE=<carpeta temporal>/secret.key \
+  D=$(mktemp -d)
+  NEVERRED_DB=$D/neverred.db NEVERRED_SECRET_KEY_FILE=$D/secret.key \
+  NEVERRED_VERIFY_EMAIL=1 NEVERRED_APP_URL=http://127.0.0.1:8000 \
+  NEVERRED_SMTP_HOST=127.0.0.1 NEVERRED_SMTP_PORT=1 \
   python3 backend/server.py
+  ```
+
+- El enlace para confirmar una cuenta no llega a ningún sitio (`NEVERRED_DEBUG=1`
+  solo lo enseña sin SMTP configurado). Tras pedir el registro, se pone uno
+  conocido en esa BD de prueba, y se abre `http://127.0.0.1:8000/#verify=prueba`:
+
+  ```sh
+  sqlite3 "$D/neverred.db" "UPDATE email_verifications SET token_hash =
+    '655e786674d9d3e77bc05ed1de37b4b6bc89f788829f9f3c679e7687b410c89b'"
   ```
 
 - Para un móvil real hace falta HTTPS (sin él no hay instalación ni service

@@ -1,9 +1,16 @@
 # Parte de la publicación de un tag v* (release.yml): construye el AppImage x86_64 de Linux y lo
 # adjunta a la Release. Sin dependencias extra en el resultado.
+# También se puede lanzar a mano para repetir solo este paquete.
 name: Linux AppImage
 
 on:
   workflow_call:   # lo llama release.yml cuando pasan las pruebas
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de la Release (p. ej. v2.19.0)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -13,15 +20,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # En un tag, github.ref_name ya es el tag; a mano, se indica cuál.
+          ref: ${{ github.event.inputs.tag || github.ref_name }}
           fetch-depth: 0
       - run: sudo apt-get update && sudo apt-get install -y librsvg2-bin
-      - run: ./packaging/linux/build.sh "${GITHUB_REF_NAME#v}"
+      - run: ./packaging/linux/build.sh "${NR_TAG#v}"
         env:
+          NR_TAG: ${{ github.event.inputs.tag || github.ref_name }}
           NEVERRED_BUILD_SINK: ${{ secrets.NEVERRED_BUILD_SINK }}
       - name: Adjuntar a la Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: gh release upload "$TAG" dist/*.AppImage --clobber

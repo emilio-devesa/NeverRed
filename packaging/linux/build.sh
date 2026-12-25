@@ -52,20 +52,31 @@ cp icon.svg "$DIR/neverred.svg"
 echo "$VERSION" > "$DIR/VERSION"
 chmod +x "$DIR/AppRun" "$DIR/check-update.sh"
 
-TOOL="${APPIMAGETOOL:-./appimagetool}"
-# Versión fija + hash: la URL `continuous` era mutable y no se verificaba nada.
+# Versión fija + hash: las URL `continuous` cambian sin avisar. El runtime es lo
+# primero que se ejecuta al abrir el AppImage; si no se le da, appimagetool se
+# baja el de `continuous` sin comprobarlo (D-122). Dependabot no avisa de estos
+# dos: se miran a mano antes de publicar (docs/ops/releases.md).
 APPIMAGETOOL_VERSION="${APPIMAGETOOL_VERSION:-1.9.1}"
 APPIMAGETOOL_SHA256="${APPIMAGETOOL_SHA256:-ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0}"
-if [ ! -x "$TOOL" ]; then
-  echo "Descargando appimagetool $APPIMAGETOOL_VERSION…"
-  trap 'rm -f ./appimagetool.tmp' EXIT INT TERM
-  curl -fsSL -o ./appimagetool.tmp \
+APPIMAGE_RUNTIME_VERSION="${APPIMAGE_RUNTIME_VERSION:-20251108}"
+APPIMAGE_RUNTIME_SHA256="${APPIMAGE_RUNTIME_SHA256:-2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d}"
+fijado() { # $1=fichero, $2=sha256, $3=url: lo baja si no está o es otro
+  if echo "$2  $1" | sha256sum -c - >/dev/null 2>&1; then return 0; fi
+  echo "Descargando $3"
+  curl -fsSL -o "$1.tmp" "$3"
+  echo "$2  $1.tmp" | sha256sum -c -
+  chmod +x "$1.tmp"
+  mv "$1.tmp" "$1"
+}
+trap 'rm -f ./appimagetool.tmp ./appimage-runtime.tmp' EXIT INT TERM
+TOOL="${APPIMAGETOOL:-}"
+if [ -z "$TOOL" ]; then
+  TOOL=./appimagetool
+  fijado "$TOOL" "$APPIMAGETOOL_SHA256" \
     "https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_VERSION}/appimagetool-x86_64.AppImage"
-  echo "${APPIMAGETOOL_SHA256}  ./appimagetool.tmp" | sha256sum -c -
-  mv ./appimagetool.tmp ./appimagetool
-  chmod +x ./appimagetool
-  trap - EXIT INT TERM
 fi
+fijado ./appimage-runtime "$APPIMAGE_RUNTIME_SHA256" \
+  "https://github.com/AppImage/type2-runtime/releases/download/${APPIMAGE_RUNTIME_VERSION}/runtime-x86_64"
 mkdir -p "$ROOT/dist"
-ARCH=x86_64 "$TOOL" "$DIR" "$ROOT/dist/NeverRed-$VERSION-x86_64.AppImage"
+ARCH=x86_64 "$TOOL" --runtime-file ./appimage-runtime "$DIR" "$ROOT/dist/NeverRed-$VERSION-x86_64.AppImage"
 echo "OK: dist/NeverRed-$VERSION-x86_64.AppImage"

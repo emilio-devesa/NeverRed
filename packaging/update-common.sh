@@ -70,7 +70,8 @@ server_wait() {
     URL="http://127.0.0.1:$_port"
     if [ -n "$_port" ] && curl -sf --max-time 2 "$URL/api/health" 2>/dev/null \
         | grep -q '"build"'; then return 0; fi
-    server_alive "$DATA/server.pid" || return 1
+    # Basta con que exista: recién lanzado, ps aún no dice que es server.py (D-139).
+    kill -0 "$(cat "$DATA/server.pid" 2>/dev/null)" 2>/dev/null || return 1
     sleep 0.5; _i=$((_i + 1))
   done
   return 1

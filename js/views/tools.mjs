@@ -205,7 +205,7 @@ export function createToolsView(ctx) {
     renewTimer = setTimeout(async () => {
       renewTimer = null;
       const { symbol, force } = renewQueue.shift();
-      if (marketTickers.some(t => t.symbol === symbol)) await loadTickerChart(symbol, force);
+      if (marketTickers.some(x => x.symbol === symbol)) await loadTickerChart(symbol, force);
       scheduleRenewal(GAP_SECONDS);
     }, seconds * 1000 + GAP_MARGIN_MS);
   }
@@ -246,7 +246,7 @@ export function createToolsView(ctx) {
       if (h.notice) marketNotes[symbol] = serverText(h, 'notice'); else delete marketNotes[symbol];
       if (h.retry_after) queueRenewal(symbol, !!force, h.retry_after);
       // Cabecera y gráfico salen siempre de la misma respuesta.
-      const i = marketTickers.findIndex(t => t.symbol === symbol);
+      const i = marketTickers.findIndex(x => x.symbol === symbol);
       if (i >= 0) marketTickers[i] = { ...marketTickers[i], last: h.last, change_pct: h.change_pct, trend: h.trend, min: h.min, max: h.max, points: h.points, cached_at: h.cached_at, stale: h.stale };
       renderMarket();
     } catch (e) {
@@ -266,7 +266,7 @@ export function createToolsView(ctx) {
     // y persiste en el servidor sin gastar cuota.
     const err = document.getElementById('marketError');
     const mine = marketSession;
-    const before = marketTickers.map(t => t.symbol);
+    const before = marketTickers.map(x => x.symbol);
     const sortBy = list => marketTickers.sort((a, b) => list.indexOf(a.symbol) - list.indexOf(b.symbol));
     setFieldError(err, '');
     sortBy(order);
@@ -557,7 +557,7 @@ export function createToolsView(ctx) {
         inp.value = '';
         marketLoaded = true;
         const h = data.history;
-        if (!marketTickers.some(t => t.symbol === h.symbol)) {
+        if (!marketTickers.some(x => x.symbol === h.symbol)) {
           marketTickers.push({ symbol: h.symbol, added_at: Date.now() / 1000, last: h.last, change_pct: h.change_pct, trend: h.trend, min: h.min, max: h.max, points: h.points, cached_at: h.cached_at, stale: h.stale });
         }
         updateQuota();
@@ -568,10 +568,10 @@ export function createToolsView(ctx) {
       const mv = ev.target.dataset.move;
       if (mv) {
         const sym = ev.target.dataset.sym;
-        const i = marketTickers.findIndex(t => t.symbol === sym);
+        const i = marketTickers.findIndex(x => x.symbol === sym);
         const j = mv === 'up' ? i - 1 : i + 1;
         if (i < 0 || j < 0 || j >= marketTickers.length) return;
-        const order = marketTickers.map(t => t.symbol);
+        const order = marketTickers.map(x => x.symbol);
         [order[i], order[j]] = [order[j], order[i]];
         applyMarketOrder(order);
         return;
@@ -587,7 +587,7 @@ export function createToolsView(ctx) {
           if (!e.session) setFieldError(err, t('No se ha quitado {symbol}.', { symbol: del }) + ' ' + why(e));
           return;
         }
-        marketTickers = marketTickers.filter(t => t.symbol !== del);
+        marketTickers = marketTickers.filter(x => x.symbol !== del);
         delete marketDrawn[del];
         delete marketSeries[del];
         delete marketNotes[del];
@@ -625,7 +625,7 @@ export function createToolsView(ctx) {
       if (!dragSymbol) return;
       ev.preventDefault();
       const card = ev.target.closest ? ev.target.closest('[data-ticker]') : null;
-      const order = marketTickers.map(t => t.symbol).filter(s => s !== dragSymbol);
+      const order = marketTickers.map(x => x.symbol).filter(s => s !== dragSymbol);
       if (card && card.dataset.ticker !== dragSymbol) {
         const r = card.getBoundingClientRect();
         const at = order.indexOf(card.dataset.ticker) + (ev.clientY < r.top + r.height / 2 ? 0 : 1);

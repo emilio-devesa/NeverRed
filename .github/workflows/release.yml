@@ -1,6 +1,6 @@
 # Al publicar un tag v* (p. ej. v1.0.0). Orden, para que no se publique nada de
 # un código que no pasa las pruebas (W-12):
-#   1. las pruebas del CI;
+#   1. las pruebas del CI (las de macOS, en packaging-macos.yml, antes del .dmg);
 #   2. la Release en borrador, con las notas del CHANGELOG;
 #   3. los paquetes (macOS, Linux, Windows) y la imagen Docker.
 # El borrador no lo ven los usuarios ni los actualizadores. Se publica a mano
@@ -26,7 +26,7 @@ jobs:
     permissions:
       contents: write   # crear la Release
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # GHCR exige el nombre en minúsculas (el repo es NeverRed)
       - name: Nombre de imagen en minúsculas
@@ -110,7 +110,7 @@ jobs:
       contents: read
       packages: write   # subir la imagen a GHCR
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # GHCR exige el nombre en minúsculas (el repo es NeverRed)
       - name: Nombre de imagen en minúsculas
@@ -120,15 +120,24 @@ jobs:
       # Docker Hub que trae el runner, que el registro puede rechazar (401).
       - run: docker logout
 
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      # La imagen sale para dos arquitecturas (D-118). Aquí la de ARM se construye
+      # emulada, y solo se ejecuta el paso que crea el usuario; arranca y se prueba
+      # en una máquina ARM en ci.yml.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm64
+          cache-image: false
 
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta
         with:
           images: ${{ env.IMAGE }}
@@ -137,9 +146,10 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest
 
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

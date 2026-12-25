@@ -356,14 +356,16 @@ class ServerCase(unittest.TestCase):
             status, seconds = self._put_text(tok, amount)
             self.assertEqual(status, 400, amount[:20])
             self.assertLess(seconds, 2, amount[:20])
-        # Sin sesión tampoco: el límite está en la lectura del JSON.
-        con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        # Sin sesión tampoco: el límite está en la lectura del JSON, y un cuerpo que
+        # no puede ser de un formulario se rechaza sin esperar a que llegue (S-69).
         started = time.time()
-        con.request("POST", "/api/login", '{"email": %s}' % ("9" * 2000000),
-                    {"Content-Type": "application/json"})
-        self.assertEqual(con.getresponse().status, 400)
+        for size, body in ((60000, '{"email": %s}' % ("9" * 59989)), (2000000, "")):
+            con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+            con.request("POST", "/api/login", body, {"Content-Type": "application/json",
+                                                     "Content-Length": str(size)})
+            self.assertEqual(con.getresponse().status, 400, size)
+            con.close()
         self.assertLess(time.time() - started, 2)
-        con.close()
 
     def test_datos_guardados_fuera_de_limites_no_se_pierden(self):
         """D-62: lo que la 2.9.1 aceptó se sigue leyendo o se explica."""

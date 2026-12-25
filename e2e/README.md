@@ -1,10 +1,10 @@
 # Arnés e2e de desarrollo (`AD-21`)
 
-Recorrido de extremo a extremo para proteger el frontal antes de modularizar
-`app.js` (fases 2, 4 y 6 del ciclo 2.9.0). **No forma parte de la aplicación**:
-no se sirve desde el servidor, no entra en la imagen Docker ni en los
-empaquetados, no lo usa el service worker y no se ejecuta en CI ni en la
-suite por defecto.
+Recorrido de extremo a extremo por la app, con su servidor de verdad y un navegador
+Chromium. **No forma parte de la aplicación**: no se sirve desde el servidor, no entra
+en la imagen Docker ni en los empaquetados y no lo usa el service worker. El CI lo
+ejecuta con cada cambio (trabajo `e2e` de `.github/workflows/ci.yml`); la suite de
+`node --test` no lo incluye, porque necesita un navegador.
 
 ## Qué comprueba
 
@@ -12,8 +12,9 @@ Con una base de datos temporal y un servidor real:
 
 1. El acceso bloquea el fondo (`inert`) y el foco entra en el diálogo.
 2. Registro por la interfaz (formulario real, sin atajos de API).
-3. Las seis vistas (`inicio`, `diario`, `mayor`, `cuentas`, `informes`,
-   `herramientas`) se activan al pulsar su pestaña.
+3. Las siete vistas (`inicio`, `diario`, `mayor`, `cuentas`, `informes`,
+   `presupuestos`, `herramientas`) se activan al pulsar su pestaña; cuatro de ellas,
+   dentro de Contabilidad.
 4. Los modales de cuenta, sesiones, telemetría, contraseña, CSV y asiento
    abren, enfocan su primer campo, se cierran y el foco vuelve al disparador
    cuando corresponde (incluido `Escape`).
@@ -42,7 +43,15 @@ Con una base de datos temporal y un servidor real:
 15. Bienvenida (`U-08`): tras saltarla no reaparece, aunque no haya asientos.
 16. Registro del servicio público (`S-51`), con su propio servidor: el primer
     paso solo pide el correo; el enlace pide el nombre, la contraseña y las
-    condiciones, y sin aceptarlas no se crea la cuenta.
+    condiciones, y sin aceptarlas no se crea la cuenta. Cambiar de idioma a medias no
+    pierde el enlace.
+17. Accesibilidad y móvil: ningún control sin nombre (`U-13`), Escape y subpestañas
+    con el teclado (`U-12`, `U-14`), el foco no se pierde al borrar o reordenar, y
+    ninguna vista se sale de la pantalla en un móvil (`U-11`).
+18. Sin servidor (`U-39`, `D-131`, `D-132`): la app se abre con la copia de este
+    navegador y al volver sube lo hecho, dos cuentas en el mismo navegador no se
+    mezclan y salir sin conexión cierra también la sesión del servidor.
+19. Service worker: la carcasa queda en la caché y ninguna respuesta de la API.
 
 ## Requisitos
 
@@ -69,8 +78,8 @@ solo en ese proceso, con una BD desechable. Nunca toca la base de datos real.
 
 - No sustituye la validación manual con VoiceOver/NVDA, Safari, WebView ni la
   app empaquetada.
-- No cubre la PWA/offline, la actualización firmada ni los instaladores.
-- No se ejecuta en CI: requiere un navegador y no debe alargar la matriz.
+- No cubre la PWA instalada, la actualización firmada ni los instaladores (estos
+  dos, `packaging/e2e_update.py`, solo en el CI).
 - Si el navegador o Node no están disponibles, el recorrido manual por vista y
   modal sigue siendo obligatorio antes de tocar `app.js`.
 

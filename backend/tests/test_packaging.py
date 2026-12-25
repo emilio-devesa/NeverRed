@@ -10,6 +10,7 @@ La prueba copia exactamente los módulos declarados por cada script a un
 directorio temporal e importa `server`, de modo que cualquier import nuevo
 que se olvide en una lista hace fallar el test.
 """
+import hashlib
 import http.server
 import json
 import os
@@ -83,6 +84,16 @@ class PackagingModulesTest(unittest.TestCase):
                              r'(?m)^cp -R packaging/i18n "\$(APP/Contents/MacOS|DIR)/i18n"$', name)
 
 
+    def test_variables_pegadas_a_un_caracter_no_ascii(self):
+        """El sh de macOS mete en el nombre el primer byte de lo que sigue: con
+        «$VERSION…» el guion se para, porque esa variable no existe."""
+        scripts = [p for p in (ROOT / "packaging").rglob("*") if p.suffix == ".sh" or p.name == "AppRun"]
+        self.assertGreater(len(scripts), 5)
+        for path in scripts:
+            self.assertEqual(re.findall(r"\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7f].*",
+                                        path.read_text(encoding="utf-8")), [], path.name)
+
+
 class BuildSinkTest(unittest.TestCase):
     """S-21: compilar sin variables no lleva destino; la versión oficial, sí."""
 
@@ -106,11 +117,125 @@ class BuildSinkTest(unittest.TestCase):
                     env=env, text=True, capture_output=True, check=True).stdout
                 self.assertEqual(out, value or "", name)
 
+    def test_windows_conserva_las_tildes_al_ponerlo(self):
+        """D-138: si no se le dice, Windows PowerShell no lee en UTF-8 y convierte cada
+        tilde en dos caracteres. El paquete de verdad lo mira e2e_update.py."""
+        read = re.findall(r"= Get-Content \$p .*", PS1.read_text(encoding="utf-8"))
+        self.assertEqual(len(read), 1)
+        self.assertIn("-Encoding UTF8", read[0])
+
     def test_los_workflows_pasan_el_destino(self):
         for name in ("linux", "macos", "windows"):
             text = (ROOT / ".github" / "workflows" / ("packaging-%s.yml" % name)
                     ).read_text(encoding="utf-8")
             self.assertIn("NEVERRED_BUILD_SINK: ${{ secrets.NEVERRED_BUILD_SINK }}", text)
+
+
+class MacSelftestTest(unittest.TestCase):
+    """D-121: packaging/macos/selftest.sh avisa cuando algo falla. Con `osascript`
+    e `iconutil` simulados: el diálogo de verdad solo se abre en el CI."""
+
+    def _run(self, dialog="later", alpha="0 1", icns=0):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, body in (("osascript", """case "$*" in
+  *update-dialog.js*) echo "%s" ;; *icon.js*) mkdir "$5" 2>/dev/null; : ;; *) echo "%s" ;;
+esac""" % (dialog, alpha)), ("iconutil", "exit %d" % icns)):
+                path = os.path.join(tmp, name)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("#!/bin/sh\n%s\n" % body)
+                os.chmod(path, 0o755)
+            return subprocess.run(
+                ["sh", str(ROOT / "packaging" / "macos" / "selftest.sh")], text=True,
+                env=dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"]),
+                capture_output=True)
+
+    def test_falla_si_algo_no_va(self):
+        self.assertEqual(self._run().returncode, 0)
+        for case in ({"dialog": ""}, {"dialog": "install"}, {"alpha": "1 1"}, {"alpha": ""}, {"icns": 1}):
+            with self.subTest(**case):
+                self.assertNotEqual(self._run(**case).returncode, 0)
+
+
+class AppImageBuildTest(unittest.TestCase):
+    """D-122: appimagetool iba fijado por hash, pero él bajaba el runtime (lo
+    primero que se ejecuta al abrir el AppImage) de una dirección que cambia.
+
+    El build.sh real sobre una copia del código, con `curl` simulado: ni red ni
+    herramientas de verdad.
+    """
+
+    TOOL = '#!/bin/sh\necho "$@" > "$PWD/ordenes"\nfor f in "$@"; do :; done\necho imagen > "$f"\n'
+    RUNTIME = "runtime de prueba\n"
+
+    def setUp(self):
+        if not shutil.which("sha256sum"):
+            self.skipTest("sin sha256sum")
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.src = self.tmp / "codigo"
+        skip = shutil.ignore_patterns(".git", "dist", "tests", "backups", "__pycache__", "*.db*",
+                                      "*.key", "appimagetool*", "appimage-runtime*")
+        self.src.mkdir()
+        for name in ("backend", "packaging", "js", "lib", "assets"):
+            shutil.copytree(ROOT / name, self.src / name, ignore=skip)
+        for path in ROOT.iterdir():
+            if path.suffix in (".html", ".css", ".js", ".svg", ".webmanifest"):
+                shutil.copy(path, self.src)
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        (self.tmp / "tool").write_text(self.TOOL, encoding="utf-8")
+        (self.tmp / "runtime").write_text(self.RUNTIME, encoding="utf-8")
+        curl = self.bin / "curl"
+        curl.write_text("""#!/bin/sh
+while [ $# -gt 0 ]; do
+  case "$1" in -o) out="$2"; shift ;; http*) url="$1" ;; esac
+  shift
+done
+echo "$url" >> '%(t)s/descargas'
+case "$url" in */appimagetool-*) cp '%(t)s/tool' "$out" ;; *) cp '%(t)s/runtime' "$out" ;; esac
+""" % {"t": self.tmp}, encoding="utf-8")
+        curl.chmod(0o755)
+
+    def _build(self):
+        sums = {name: hashlib.sha256(text.encode("utf-8")).hexdigest()
+                for name, text in (("TOOL", self.TOOL), ("RUNTIME", self.RUNTIME))}
+        env = dict(os.environ, PATH="%s%s%s" % (self.bin, os.pathsep, os.environ["PATH"]),
+                   APPIMAGETOOL_SHA256=sums["TOOL"], APPIMAGE_RUNTIME_SHA256=sums["RUNTIME"])
+        env.pop("APPIMAGETOOL", None)
+        return subprocess.run(["sh", "packaging/linux/build.sh", "9.9.9"], cwd=str(self.src),
+                              env=env, text=True, capture_output=True)
+
+    def _downloads(self):
+        path = self.tmp / "descargas"
+        return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+    def test_lleva_el_runtime_fijado(self):
+        out = self._build()
+        self.assertEqual(out.returncode, 0, out.stderr)
+        order = (self.src / "ordenes").read_text(encoding="utf-8").split()
+        self.assertEqual(order[0], "--runtime-file")
+        self.assertEqual((self.src / order[1]).read_text(encoding="utf-8"), self.RUNTIME)
+        self.assertTrue((self.src / "dist" / "NeverRed-9.9.9-x86_64.AppImage").is_file())
+        self.assertEqual(len(self._downloads()), 2)
+        for url in self._downloads():
+            self.assertNotIn("continuous", url)
+        # Lo ya bajado se vuelve a usar, pero solo si es lo que tiene que ser.
+        self.assertEqual(self._build().returncode, 0)
+        self.assertEqual(len(self._downloads()), 2)
+        (self.src / order[1]).write_text("otra versión", encoding="utf-8")
+        self.assertEqual(self._build().returncode, 0)
+        self.assertEqual(len(self._downloads()), 3)
+
+    def test_si_no_es_el_esperado_no_se_construye(self):
+        for name in ("tool", "runtime"):
+            with self.subTest(name):
+                self.setUp()
+                (self.tmp / name).write_text("manipulado\n", encoding="utf-8")
+                self.assertNotEqual(self._build().returncode, 0)
+                self.assertEqual(list((self.src / "dist").glob("*.AppImage")), [])
+                left = [p.name for p in self.src.iterdir() if p.name.startswith("appimage")]
+                self.assertNotIn("appimage-runtime" if name == "runtime" else "appimagetool", left)
+                self.assertFalse([n for n in left if n.endswith(".tmp")], left)
 
 
 class LinuxUpdateTest(unittest.TestCase):
@@ -351,6 +476,20 @@ esac""")
             self.assertIn("Versión «v»", f.read())
         with open(os.path.join(self.data, "update.log"), encoding="utf-8") as f:
             self.assertIn("omitida por el usuario: v2.10.2", f.read())
+
+    def test_macos_el_diario_no_confunde_omitida_con_instalada(self):
+        """D-124: las dos dejan la misma marca, y el registro decía siempre «ya
+        instalada»."""
+        with open(os.path.join(self.data, "skipped_version"), "w", encoding="utf-8") as f:
+            f.write("v2.10.2\n")
+        for local, wanted in (("2.10.1", "omitida v2.10.2 (local=2.10.1)"),
+                              ("2.10.2", "ya instalada v2.10.2")):
+            with self.subTest(local):
+                self._script("defaults", "echo " + local)
+                shutil.rmtree(os.path.join(self.app, "i18n"), ignore_errors=True)
+                self.assertEqual(self._run("macos", "-macOS.dmg"), (0, []))
+                with open(os.path.join(self.data, "update.log"), encoding="utf-8") as f:
+                    self.assertIn(wanted, f.read().splitlines()[-1])
 
     def test_macos_respaldo_con_tildes(self):
         # Si el nativo falla, el diálogo simple recibe las notas como
@@ -642,6 +781,26 @@ class LauncherPortTest(unittest.TestCase):
                         os.kill(pid, 0)
                         time.sleep(0.05)
 
+    def test_espera_a_un_servidor_que_tarda_en_arrancar(self):
+        """D-139: recién lanzado, el proceso aún no es Python. Se le daba por muerto y la
+        app se cerraba culpando al puerto. Aquí tarda porque nadie lee su registro."""
+        for name in ("macos", "linux"):
+            with self.subTest(name):
+                cmd, env, data = self._install(name)
+                log = os.path.join(data, "server.log")
+                os.mkfifo(log)
+                proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                try:
+                    with self.assertRaises(subprocess.TimeoutExpired, msg=self._notes()):
+                        proc.wait(1.5)
+                    with open(log):
+                        self.assertEqual(len(self._opened(1)), 1, self._notes())
+                        proc.send_signal(signal.SIGTERM)
+                        proc.wait(20)
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+
     def test_linea_vacia_quita_el_destino(self):
         """S-37: vaciar la línea de telemetry.conf volvía al destino del build."""
         port = self._serve(b"<h1>Otro programa</h1>")
@@ -655,10 +814,15 @@ class LauncherPortTest(unittest.TestCase):
                     self.assertIn("destino=[%s]" % sink, notes)
 
     def test_sin_python_se_explica(self):
-        self._script("python3", "exit 1")  # el de Apple sin herramientas
-        code, notes = self._launch("macos", 1)
-        self.assertEqual(code, 1)
-        self.assertIn("Python 3", notes)
+        """Falta, es el de Apple sin herramientas o viene sin sqlite3 o ssl: en Linux,
+        eso último se presentaba como un puerto ocupado (D-124)."""
+        self._script("python3", "exit 1")
+        for name, text in (("macos", "NeverRed necesita Python 3"), ("linux", "Falta python3")):
+            with self.subTest(name):
+                code, notes = self._launch(name, 1)
+                self.assertEqual(code, 1)
+                self.assertIn(text, notes)
+                self.assertNotIn("no ha podido arrancar", notes)
 
 
 if __name__ == "__main__":

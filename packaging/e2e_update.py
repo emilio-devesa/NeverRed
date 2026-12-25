@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORK = Path(tempfile.mkdtemp(prefix="nr-e2e-"))
 WIN = os.name == "nt"
 OLD, NEW, NEXT = "9.0.0", "9.0.1", "9.0.2"
+SINK = "https://receptor.invalid"  # no existe, y sin permiso no se envía nada
 PUBKEY = "AAAAC3NzaC1lZDI1NTE5AAAAIBXSqPW7x7HSHNj8akFRTv2dX7dUq1ZGnxwO5x3yRkCM"
 LOGIN = {"email": "prueba@neverred.test", "password": "Prueba-2026-e2e"}
 LEDGER = {
@@ -248,6 +249,16 @@ def rezip(source, dest, version):
             b.writestr(item, body)
 
 
+def check_launcher(package, source):
+    """Al poner el destino, el lanzador no pierde las tildes (D-138)."""
+    want = source.read_text(encoding="utf-8").replace("__NEVERRED_BUILD_SINK__", SINK)
+    want = want.replace("__NEVERRED_BUILD_TOKEN__", "").rstrip()
+    with zipfile.ZipFile(str(package)) as z:
+        found = [z.read(n).decode("utf-8-sig").replace("\r\n", "\n").rstrip()
+                 for n in z.namelist() if n.replace("\\", "/").split("/")[-1] == "launcher.py"]
+    check(found == [want, want], "el lanzador empaquetado es el del código")
+
+
 def windows(release, src, key, wrong_key):
     dist = src / "dist/windows"
     keep = WORK / "paquetes"
@@ -256,9 +267,11 @@ def windows(release, src, key, wrong_key):
         say("Construir %s" % version)
         set_version(src, version)
         run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-             src / "packaging/windows/build.ps1", "-Version", version])
+             src / "packaging/windows/build.ps1", "-Version", version, "-SinkUrl", SINK])
         for f in list(dist.glob("*.zip")) + list(dist.glob("*.exe")):
             shutil.copy2(str(f), str(keep))
+        check_launcher(keep / ("NeverRed-windows-%s-portable.zip" % version),
+                       src / "packaging/windows/launcher.py")
     for suffix in ("", "-portable"):
         rezip(keep / ("NeverRed-windows-%s%s.zip" % (NEW, suffix)),
               keep / ("NeverRed-windows-%s%s.zip" % (NEXT, suffix)), NEXT)

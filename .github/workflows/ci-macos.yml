@@ -1,0 +1,22 @@
+# Lo que solo se puede probar en un Mac. Va aparte de ci.yml porque a menudo no
+# hay runner de macOS libre y, dentro, dejaba sin publicar también Linux, Windows
+# y Docker (D-121). Al publicar lo repite packaging-macos.yml antes del .dmg.
+name: CI macOS
+
+on:
+  push:
+    branches: [main, beta, 'v*-development']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Diálogo de actualización e icono
+        run: sh packaging/macos/selftest.sh

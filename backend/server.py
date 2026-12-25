@@ -686,7 +686,10 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         return raw
 
     def _read_json(self, exact=False):
-        if self._length > 10_000_000:
+        # `exact` es para el libro, el único cuerpo grande, y esas rutas ya han
+        # comprobado la sesión. Los demás son formularios y los manda cualquiera:
+        # leer 9 MB de JSON ocupa 130 de memoria (S-69).
+        if self._length > (10_000_000 if exact else 65_536):
             return None
         raw = self._read_body()
         if not raw:

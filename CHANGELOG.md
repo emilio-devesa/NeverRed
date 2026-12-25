@@ -1,5 +1,45 @@
 # NeverRed — Historial de cambios
 
+## v2.19.0 — Docker en ARM y dependencias al día
+No cambia la contabilidad, el formato de los datos, la base de datos ni la
+telemetría. Casi todo está en cómo se construye y se publica NeverRed.
+
+- **Docker en ARM:** la imagen publicada vale también para `arm64`: una Raspberry Pi o
+  un servidor ARM, con un sistema de 64 bits. Lleva Python 3.12.16, con sus últimas
+  correcciones de seguridad.
+- **Contenedor sin permisos de más:** con `compose.yaml`, el servidor solo puede
+  escribir en `/data` y en `/tmp`, no tiene ningún privilegio del sistema y ocupa como
+  mucho 512 MB de memoria. **Si guardas las copias o la clave en otra carpeta**
+  (`NEVERRED_BACKUP_DIR`, `NEVERRED_SECRET_KEY_FILE`), esa carpeta tiene que ser un
+  volumen. Si lo usa mucha gente, sube `mem_limit`.
+- **Memoria del servidor:** cualquiera, sin haber entrado, podía enviar hasta 10 MB por
+  petición, y ocho a la vez ocupaban 1 GB. Ahora esas peticiones llegan como mucho a
+  64 KB; para guardar tu libro, el límite sigue en 10 MB.
+- **Arranque en macOS y Linux:** desde la 2.18.0, si el servidor tardaba un instante en
+  arrancar, la aplicación podía decir que no había podido abrirse y cerrarse.
+- **Linux:** si a Python le faltan `sqlite3` o `ssl`, que algunas distribuciones
+  empaquetan aparte, la aplicación dice qué instalar. Antes culpaba al puerto.
+- **Windows:** los paquetes estropeaban las tildes del propio lanzador. Desde la 2.18.0
+  solo se notaba en un comentario de `telemetry.conf` y en una línea de `update.log`.
+- **Actualización en macOS:** `update.log` llamaba «ya instalada» a una versión que se
+  había omitido.
+- **Cadena de suministro:** PyInstaller y todo lo que instala, el runtime del AppImage y
+  el emulador que construye la imagen ARM van fijados por hash, como ya lo iban las
+  acciones y la imagen base. Dependabot propone una vez al mes las versiones nuevas; nada
+  se fusiona solo.
+- **CI y publicación:**
+  - Las pruebas de macOS van en su propio flujo. Si GitHub no tiene un Mac libre, ya no
+    se queda sin publicar también lo demás.
+  - La autoprueba de Windows se ejecuta en un Windows de verdad con cada cambio, no solo
+    al publicar: la 2.18.0 se paró ahí por tres pruebas que solo pasaban en español.
+  - Cada paquete se puede volver a construir a mano, también los de Windows y Linux.
+  - Se prueba con Python 3.15 y Node 24, y `compose.yaml` se arranca de verdad en las
+    dos arquitecturas.
+- **Documentación:** las guías de operación, la del recorrido en navegador y
+  `AGENTS.md` describen lo que hay ahora; el arranque de pruebas de
+  `docs/ops/navegadores.md` no funcionaba. `docs/ops/produccion.md` añade la memoria que
+  hace falta y cómo montar las copias y la clave.
+
 ## v2.18.0 — Sin conexión, en tu moneda y en tu idioma
 No cambia la contabilidad, el formato de los datos ni la telemetría. La base de
 datos añade una columna: el navegador y el sistema de cada sesión.

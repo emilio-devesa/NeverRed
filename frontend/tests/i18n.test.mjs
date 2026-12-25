@@ -116,6 +116,31 @@ describe('tablas de idioma', () => {
 });
 
 describe('t() y tn()', () => {
+  it('ningún módulo tapa la función con una variable (D-124)', () => {
+    // Con otra `t` a mano, el t('…') que se añada ahí llamaría a un número.
+    const shadow = n => new RegExp([
+      String.raw`\b(?:const|let|var|function)\s+${n}\b`, // const t = …
+      String.raw`(?<![\w.$])${n}\s*=>`, // t => …
+      String.raw`\((?:[^()]*,\s*)?${n}(?:\s*[,=][^()]*)?\)\s*(?:=>|\{)`, // (a, t) => … y f(a, t) {
+      String.raw`\b(?:const|let|var)\s*[[{](?:[^\]}=]*[\s,:])?${n}\s*[,\]}]`, // const [a, t] = …
+    ].join('|'));
+    for (const line of ['const t = 1;', 'x.map(t => t.id)', 'f: (a, t) => 1', 'async g(t) {', 'const [k, t] = p;']) {
+      assert.match(line, shadow('t'));
+    }
+    const hits = [];
+    let modules = 0;
+    for (const file of sourceFiles()) {
+      const code = read(file);
+      const names = code.match(/^import \{([^}]*)\} from '[^']*\/i18n\.mjs';/m);
+      if (!names) continue;
+      modules++;
+      for (const n of names[1].split(',').map(s => s.trim()).filter(s => ['t', 'tn', 'N_'].includes(s))) {
+        code.split('\n').forEach((line, i) => { if (shadow(n).test(line)) hits.push(`${file}:${i + 1}: ${line.trim()}`); });
+      }
+    }
+    assert.ok(modules > 15);
+    assert.deepEqual(hits, []);
+  });
   afterEach(() => useTable('es', null));
 
   it('en español devuelve el texto con sus marcadores sustituidos', () => {

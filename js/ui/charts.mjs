@@ -63,11 +63,11 @@ export function waterfallHTML(steps, { esc, fmt }) {
 /** Lunes de la semana de una fecha 'YYYY-MM-DD' (UTC, sin zona horaria). */
 function mondayOf(iso) {
   const [y, m, d] = iso.split('-').map(Number);
-  const t = Date.UTC(y, m - 1, d);
-  const wd = (new Date(t).getUTCDay() + 6) % 7; // 0 = lunes
-  return t - wd * 86400000;
+  const day = Date.UTC(y, m - 1, d);
+  const wd = (new Date(day).getUTCDay() + 6) % 7; // 0 = lunes
+  return day - wd * 86400000;
 }
-const isoOf = t => new Date(t).toISOString().slice(0, 10);
+const isoOf = time => new Date(time).toISOString().slice(0, 10);
 
 /** Niveles del calendario: 0 sin gasto; 1-4 por cuartiles de los días con
  *  gasto, para que un alquiler no deje todo lo demás en el primer tono. */

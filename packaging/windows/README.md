@@ -18,6 +18,7 @@ packaging/windows/
 ├─ NeverRed.bat        arranque del portable (doble clic)
 ├─ NeverRed-stop.bat   detiene el servidor del portable por PID
 ├─ build.ps1           construye los .exe (PyInstaller), los ZIP y el instalador
+├─ requirements.txt    PyInstaller y lo que instala, con versión y hash
 ├─ installer.iss       instalador (Inno Setup 6)
 ├─ make_icon.py        regenera assets/icon.ico a partir de icon.svg (en un Mac)
 ├─ cacert.pem          certificados raíz (curl.se) para un Windows que no los tenga
@@ -75,15 +76,16 @@ packaging/i18n/        textos de las ventanas, un fichero por idioma (los tres s
 
 ```powershell
 winget install --id JRSoftware.InnoSetup -e --source winget
-python -m pip install pyinstaller
+python -m pip install --require-hashes --only-binary :all: `
+  -r packaging\windows\requirements.txt
 powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 `
   [-Version X.Y.Z] [-SkipExe]
 ```
 
 - Deja en `dist\windows\` los dos ZIP y, si encuentra Inno Setup 6, el instalador. Con
   `-SkipExe`, solo el portable.
-- Las versiones exactas de PyInstaller y de Inno Setup que usan las releases están en
-  `.github/workflows/packaging-windows.yml`.
+- La versión de PyInstaller de las releases es la de `requirements.txt`; la de Inno
+  Setup está en `.github/workflows/packaging-windows.yml`.
 - Icono: `assets/icon.ico` es el mismo dibujo que el de macOS y va en el repositorio.
   Si cambia `icon.svg`, se regenera en un Mac con
   `python3 packaging/windows/make_icon.py`.
@@ -122,8 +124,8 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 `
   y para el portable: instala, guarda un asiento, actualiza y comprueba que sigue ahí;
   rechaza una firma ajena; vuelve a la versión anterior si la carpeta está en uso, y
   avisa si el puerto pedido está ocupado. También abre la ventana de actualización y
-  desinstala conservando los datos. **No la ejecutes en tu equipo**: instala y
-  desinstala NeverRed.
+  desinstala conservando los datos, y mira que el lanzador empaquetado sea el del
+  código. **No la ejecutes en tu equipo**: instala y desinstala NeverRed.
 
 Variables para probar:
 

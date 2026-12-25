@@ -49,7 +49,8 @@ try {
     Copy-Item (Join-Path $PSScriptRoot "update_run.py") $Stage
     if ($SinkUrl -or $SinkToken) {
         $p = Join-Path $Stage "launcher.py"
-        $c = Get-Content $p -Raw
+        # Sin decirle que es UTF-8, Windows PowerShell estropea las tildes (D-138).
+        $c = Get-Content $p -Raw -Encoding UTF8
         $c = $c.Replace("__NEVERRED_BUILD_SINK__", $SinkUrl)
         $c = $c.Replace("__NEVERRED_BUILD_TOKEN__", $SinkToken)
         Set-Content -Path $p -Value $c -Encoding UTF8
@@ -96,8 +97,7 @@ try {
     if (-not $SkipExe) {
         & python -m pip show pyinstaller *> $null
         if ($LASTEXITCODE -ne 0) {
-            Write-Warning "PyInstaller no está instalado: pip install pyinstaller"
-            throw "pip install pyinstaller"
+            throw "PyInstaller no está instalado: python -m pip install --require-hashes --only-binary :all: -r packaging\windows\requirements.txt"
         }
         $iconFlag = @()
         if (Test-Path (Join-Path $Root "assets\icon.ico")) { $iconFlag = @("--icon", (Join-Path $Root "assets\icon.ico")) }

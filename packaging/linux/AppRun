@@ -48,7 +48,9 @@ if server_alive "$PIDF" && server_wait; then
 fi
 rm -f "$PIDF" "$DATA/server.port"  # de un arranque anterior que ya terminó
 
-if command -v python3 >/dev/null 2>&1; then PY=python3; else avisa "$(msg python_linux)"; exit 1; fi
+# No basta con que esté: algunas distribuciones separan estos dos módulos.
+PY=python3
+if ! "$PY" -c 'import sqlite3, ssl' >/dev/null 2>&1; then avisa "$(msg python_linux)"; exit 1; fi
 export NEVERRED_DB="$DATA/neverred.db" NEVERRED_DESKTOP_DIR="$DATA" HOST=127.0.0.1
 # Telemetría: destino por defecto inyectado al construir el paquete. En el
 # primer arranque se escribe telemetry.conf junto a los datos (ver Launcher.sh).
