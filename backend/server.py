@@ -24,6 +24,7 @@ import shutil
 import socket
 import sqlite3  # re-export histórico para tests
 import ssl
+import sys
 import threading
 import time
 import traceback
@@ -213,6 +214,10 @@ def idle_sweep(server):
 BACKUP_DIR = os.environ.get("NEVERRED_BACKUP_DIR", "").strip()
 SESSION_COOKIE = "nr_session"
 COOKIE_SECURE = False  # se activa al servir por TLS (ver main)
+
+
+def _no_updates():
+    return os.path.join(config.DESKTOP_DIR, "no_updates")
 
 
 # ---------------- Servidor HTTP ----------------
@@ -777,6 +782,27 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         # Sin autoapagado nadie lee los latidos: la página deja de enviarlos (D-112).
         self._send_json(200, {"ok": True, "quit_when_idle": QUIT_WHEN_IDLE})
 
+    def _api_updates(self):
+        """¿Busca la app de escritorio una versión nueva al abrirse? (U-50). Se guarda
+        en un fichero de su carpeta porque lo lee el lanzador, antes de que haya
+        servidor. Vale para toda la instalación, no para una cuenta."""
+        user = self._auth_user()
+        if user is None:
+            return self._send_json(401, {"error": "Sesión no válida."})
+        if not config.DESKTOP_DIR:
+            return self._send_json(404, {"error": "Ruta no encontrada."})
+        body = self._read_json()
+        if not isinstance(body, dict) or not isinstance(body.get("enabled"), bool):
+            return self._send_json(400, {"error": "Cuerpo JSON inválido."})
+        try:
+            if not body["enabled"]:
+                open(_no_updates(), "w").close()
+            elif os.path.exists(_no_updates()):
+                os.remove(_no_updates())
+        except OSError:
+            return self._send_json(500, {"error": "No se ha podido guardar el ajuste."})
+        self._send_json(200, {"ok": True, "updates": body["enabled"]})
+
 
     # -- enrutado --
     # Tabla de rutas de la API: método y ruta exacta -> manejador. Los
@@ -815,6 +841,7 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         ("PUT", "/api/me"): "_api_rename",
         ("PUT", "/api/market/order"): "_api_market_order",
         ("PUT", "/api/telemetry-consent"): "_api_telemetry_consent_put",
+        ("PUT", "/api/updates"): "_api_updates",
         ("DELETE", "/api/account"): "_api_delete_account",
         ("DELETE", "/api/data"): "_api_delete_data",
         ("DELETE", "/api/market/key"): "_api_market_key_del",
@@ -862,6 +889,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
                 "registration": config.REGISTRATION_ENABLED,
                 "verify_email": config.VERIFY_EMAIL,
                 "terms": config.TERMS_VERSION if config.TERMS_REQUIRED else 0}
+        if config.DESKTOP_DIR and os.environ.get("NEVERRED_NO_UPDATE") != "1":
+            body["updates"] = not os.path.exists(_no_updates())
         if BACKUP_DIR:
             # Para que lo vea el monitor (D-101). No es motivo para un 503: sin la
             # copia de hoy, el servicio sigue funcionando.
@@ -930,6 +959,9 @@ class Server(ThreadingHTTPServer):
     # connects que no cabían en la cola morían con «Connection refused»
     # sin razón visible y sin registro en el servidor.
     request_queue_size = 128
+    # En Windows, esta opción de la stdlib deja escuchar en un puerto que ya usa
+    # otro programa, y las conexiones van a cualquiera de los dos (U-47).
+    allow_reuse_address = os.name == "posix"
     # Tope de hilos: muy por encima de un uso normal (un navegador abre unas
     # seis conexiones), evita que una inundación agote la memoria (S-34).
     MAX_CONNECTIONS = 256
@@ -1019,12 +1051,31 @@ def tls_files():
     return cert, key
 
 
+def listen(host, port):
+    """Servidor en el puerto pedido o, si no se pide ninguno, en el 8000. En la app de
+    escritorio, si lo tiene otro programa, en el siguiente libre (U-47)."""
+    ports = [8000 if port is None else port]
+    if port is None and config.DESKTOP_DIR:
+        ports = range(8000, 8010)
+    for p in ports:
+        try:
+            return Server((host, p), Handler)
+        except OSError as e:
+            error = e
+    raise error
+
+
 def main():
     import argparse
     parser = argparse.ArgumentParser(description="Servidor de NeverRed (API + SQLite).")
-    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
+    env_port = os.environ.get("PORT")
+    parser.add_argument("--port", type=int, default=int(env_port) if env_port else None)
     parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
     args = parser.parse_args()
+    # En la app de escritorio la salida va a server.log. Línea a línea: si no, los avisos
+    # y el enlace que enseña NEVERRED_DEBUG (U-38) se perdían en memoria al cerrarla.
+    if sys.stdout is not None:
+        sys.stdout.reconfigure(line_buffering=True)
     # Los datos contables son sensibles: todo lo que cree este proceso
     # (BD, -wal, logs) nace solo-legible por el dueño.
     os.umask(0o077)
@@ -1054,10 +1105,16 @@ def main():
             os.chmod(os.environ["NEVERRED_LOG_FILE"], 0o600)
     except OSError:
         pass
-    srv = Server((args.host, args.port), Handler)
+    srv = listen(args.host, args.port)
     srv.tls = tls
     scheme = "https" if tls else "http"
-    print("NeverRed en {}://{}:{}  (BD: {})".format(scheme, args.host, args.port, DB_PATH))
+    port = srv.server_port
+    print("NeverRed en {}://{}:{}  (BD: {})".format(scheme, args.host, port, DB_PATH))
+    if not os.environ.get("NEVERRED_APP_URL"):
+        mail.APP_URL = "%s://127.0.0.1:%d" % (scheme, port)
+    if config.DESKTOP_DIR:
+        with open(os.path.join(config.DESKTOP_DIR, "server.port"), "w") as f:
+            f.write(str(port))
     if QUIT_WHEN_IDLE:
         threading.Thread(target=idle_sweep, args=(srv,), daemon=True).start()
         print("[neverred] Autoapagado activo: sin pestañas durante %ds." % IDLE_TIMEOUT)

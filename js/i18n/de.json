@@ -1005,5 +1005,12 @@
 "actualizado: {date}": "aktualisiert: {date}",
 "No se ha podido cargar Mercado.": "Der Markt konnte nicht geladen werden.",
 "No se ha quitado {symbol}.": "{symbol} wurde nicht entfernt.",
-"Sin conexión con el servidor. Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py": "Keine Verbindung zum Server. Wenn du die Desktop-App nutzt, öffne NeverRed erneut; wenn du ihn von Hand startest: python3 backend/server.py"
+"Sin conexión con el servidor. Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py": "Keine Verbindung zum Server. Wenn du die Desktop-App nutzt, öffne NeverRed erneut; wenn du ihn von Hand startest: python3 backend/server.py",
+"Actualizaciones": "Updates",
+"Buscar actualizaciones al abrir": "Beim Öffnen nach Updates suchen",
+"NeverRed dejará de preguntar a GitHub, cada vez que lo abras, si hay una versión nueva. No te avisará de las correcciones de seguridad: tendrás que mirar tú en github.com/emilio-devesa/NeverRed/releases.": "NeverRed fragt GitHub dann nicht mehr bei jedem Öffnen nach einer neuen Version. Auf Sicherheitskorrekturen weist es dich nicht mehr hin: Du musst selbst auf github.com/emilio-devesa/NeverRed/releases nachsehen.",
+"No buscar": "Nicht suchen",
+"No buscar actualizaciones": "Nicht nach Updates suchen",
+"No se ha podido guardar el ajuste.": "Die Einstellung konnte nicht gespeichert werden.",
+"Al abrirse, la app de escritorio pregunta a GitHub (Estados Unidos) si hay una versión nueva. GitHub recibe tu dirección IP, como cualquier web que visitas, y ningún dato tuyo. Se puede apagar con «Buscar actualizaciones al abrir», en el menú de tu cuenta.": "Beim Öffnen fragt die Desktop-App bei GitHub (Vereinigte Staaten) nach einer neuen Version. GitHub erhält deine IP-Adresse, wie jede Website, die du besuchst, aber keine deiner Daten. Abschalten kannst du das mit „Beim Öffnen nach Updates suchen“ im Menü deines Kontos."
 }

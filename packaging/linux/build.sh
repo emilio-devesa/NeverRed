@@ -31,6 +31,7 @@ cp backend/server.py backend/auth.py backend/config.py backend/market.py \
   backend/routes_auth.py backend/ratelimit.py backend/auditlog.py backend/mail.py backend/mail_i18n.py backend/accounts.py backend/secretbox.py "$DIR/app/backend/"
 cp packaging/linux/AppRun packaging/linux/check-update.sh "$DIR/"
 cp packaging/update-common.sh "$DIR/"
+cp -R packaging/i18n "$DIR/i18n"
 # Destino de telemetría del build (vacío = local pura; ver build.sh de macOS).
 _telemetry_sub() {
   _esc() { printf '%s' "$1" | sed 's/[&\\|]/\\&/g'; }

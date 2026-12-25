@@ -83,7 +83,30 @@ export function createSettings(ctx) {
       if (await rename(name.trim())) await ctx.showAlert(t('Nombre cambiado.'), t('Nombre'));
     });
 
+    document.getElementById('updatesToggle').addEventListener('change', saveUpdates);
+
     ctx.dialogs.registerModal(sessionsModal, passwordModal);
+  }
+
+  /** ¿Pregunta la app de escritorio a GitHub si hay una versión nueva al abrirse? (U-50). */
+  async function saveUpdates(ev) {
+    const box = ev.target;
+    const enabled = box.checked;
+    if (!enabled && !await ctx.showConfirm(t('NeverRed dejará de preguntar a GitHub, cada vez que lo abras, si hay una versión nueva. No te avisará de las correcciones de seguridad: tendrás que mirar tú en github.com/emilio-devesa/NeverRed/releases.'),
+      { title: t('No buscar actualizaciones'), ok: t('No buscar') })) {
+      box.checked = true;
+      return;
+    }
+    try {
+      const res = await fetch(ctx.api('/api/updates'), {
+        method: 'PUT', headers: ctx.authHeaders(), body: JSON.stringify({ enabled }),
+      });
+      if (res.status === 401) { ctx.endSession(true); return; }
+      if (!res.ok) throw new Error();
+    } catch {
+      box.checked = !enabled;
+      await ctx.showAlert(t('No se ha podido guardar el ajuste.'), t('Actualizaciones'));
+    }
   }
 
   /** Guarda el nombre en la cuenta (N-9). true si el servidor lo confirma. */

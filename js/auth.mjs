@@ -661,6 +661,9 @@ export function createAuth(ctx) {
       demoAllowed = h.demo !== false;
       document.getElementById('tabRegister').hidden = h.registration === false;
       emailFirst = !!h.verify_email;
+      // Solo lo dice la app de escritorio: en un servidor no hay nada que buscar (U-50).
+      document.getElementById('updatesOption').hidden = typeof h.updates !== 'boolean';
+      document.getElementById('updatesToggle').checked = h.updates !== false;
       // Servicio público: enlaces a los textos legales y aceptación al registrarse.
       termsVersion = Number.isInteger(h.terms) ? h.terms : 0;
       document.getElementById('regTerms').required = !!termsVersion;

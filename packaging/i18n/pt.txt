@@ -1,0 +1,17 @@
+python_title=O NeverRed precisa do Python 3
+python_macos=Instala-o a partir de python.org ou escreve no Terminal: xcode-select --install. Depois volta a abrir o NeverRed.
+python_linux=Falta o python3 no sistema: instala-o com o gestor de pacotes da tua distribuição e volta a abrir o NeverRed.
+start_title=Não foi possível iniciar o NeverRed
+start_text=Outro programa pode estar a usar a porta {port}: fecha-o e volta a abrir o NeverRed.\n\nDetalhes: {log}
+stopped=NeverRed parado.
+not_running=Não estava a funcionar.
+update_title=Atualização do NeverRed
+update_head=NeverRed {remote} disponível (tens a {local})
+update_notes=Novidades desta versão (em espanhol):
+update_safe=Os teus dados e definições são mantidos. A assinatura da transferência é verificada antes de instalar.
+update_fallback=Melhorias internas e correções de erros.
+update_ask=Instalar agora? «Não» deixa para mais tarde.
+update_failed=Não foi possível instalar a versão {remote}. Continuas com a {local} e os teus dados não mudaram.\n\nPodes instalá-la manualmente a partir de\n{url}
+install=Instalar
+later=Mais tarde
+skip=Ignorar versão

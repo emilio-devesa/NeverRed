@@ -1005,5 +1005,12 @@
 "actualizado: {date}": "actualisé : {date}",
 "No se ha podido cargar Mercado.": "Impossible de charger Marché.",
 "No se ha quitado {symbol}.": "{symbol} n’a pas été retiré.",
-"Sin conexión con el servidor. Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py": "Pas de connexion au serveur. Si tu utilises l’app de bureau, rouvre NeverRed ; si tu la démarres à la main : python3 backend/server.py"
+"Sin conexión con el servidor. Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py": "Pas de connexion au serveur. Si tu utilises l’app de bureau, rouvre NeverRed ; si tu la démarres à la main : python3 backend/server.py",
+"Actualizaciones": "Mises à jour",
+"Buscar actualizaciones al abrir": "Chercher les mises à jour à l’ouverture",
+"NeverRed dejará de preguntar a GitHub, cada vez que lo abras, si hay una versión nueva. No te avisará de las correcciones de seguridad: tendrás que mirar tú en github.com/emilio-devesa/NeverRed/releases.": "NeverRed ne demandera plus à GitHub, à chaque ouverture, s’il existe une nouvelle version. Il ne te préviendra pas des corrections de sécurité : tu devras regarder toi-même sur github.com/emilio-devesa/NeverRed/releases.",
+"No buscar": "Ne pas chercher",
+"No buscar actualizaciones": "Ne pas chercher les mises à jour",
+"No se ha podido guardar el ajuste.": "Impossible d’enregistrer le réglage.",
+"Al abrirse, la app de escritorio pregunta a GitHub (Estados Unidos) si hay una versión nueva. GitHub recibe tu dirección IP, como cualquier web que visitas, y ningún dato tuyo. Se puede apagar con «Buscar actualizaciones al abrir», en el menú de tu cuenta.": "À l’ouverture, l’application de bureau demande à GitHub (États-Unis) s’il existe une nouvelle version. GitHub reçoit ton adresse IP, comme tout site que tu visites, et aucune de tes données. Tu peux le désactiver avec « Chercher les mises à jour à l’ouverture », dans le menu de ton compte."
 }

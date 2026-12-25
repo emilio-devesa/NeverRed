@@ -406,3 +406,12 @@ test('S-67: ninguna contraseÃ±a se queda escrita al entrar ni al cerrar la sesiÃ
   }
   await settle();
 });
+
+test('U-50: solo la app de escritorio ofrece buscar actualizaciones', async () => {
+  for (const [health, shown, on] of [[{}, false, true], [{ updates: true }, true, true], [{ updates: false }, true, false]]) {
+    const { $, auth } = setup();
+    server(health);
+    await auth.boot();
+    assert.deepEqual([!$('updatesOption').hidden, $('updatesToggle').checked], [shown, on], JSON.stringify(health));
+  }
+});

@@ -15,13 +15,17 @@ import json
 import os
 import re
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
+import urllib.request
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
@@ -71,6 +75,13 @@ class PackagingModulesTest(unittest.TestCase):
         with self.subTest(paquete="windows"):
             self._assert_imports("windows", _ps1_modules(PS1))
 
+    def test_llevan_los_textos_de_las_ventanas(self):
+        """U-51: sin i18n/ junto a los lanzadores, los avisos salen vacíos. El de
+        Windows lo mira packaging/windows/selftest.py."""
+        for name, path in SH_SCRIPTS.items():
+            self.assertRegex(path.read_text(encoding="utf-8"),
+                             r'(?m)^cp -R packaging/i18n "\$(APP/Contents/MacOS|DIR)/i18n"$', name)
+
 
 class BuildSinkTest(unittest.TestCase):
     """S-21: compilar sin variables no lleva destino; la versión oficial, sí."""
@@ -118,6 +129,7 @@ class LinuxUpdateTest(unittest.TestCase):
             os.mkdir(d)
         for src in ("linux/check-update.sh", "update-common.sh"):
             shutil.copy(ROOT / "packaging" / src, self.app)
+        shutil.copytree(ROOT / "packaging" / "i18n", os.path.join(self.app, "i18n"))
         self._write(os.path.join(self.app, "VERSION"), "2.9.2\n")
         self._write(os.path.join(self.app, "update-dialog.py"), 'print("install")\n')
         self.image = os.path.join(self.home, "NeverRed.AppImage")
@@ -219,6 +231,18 @@ esac
         self._write(os.path.join(self.tmp, "sin-red"), "")
         self.assertEqual(self._open(), 42)
         self.assertEqual(self._launched(2), ["2.10.0", "2.10.0"])
+        # Tampoco vuelve si la persona pide que no se busquen más (U-50).
+        self._write(os.path.join(self.data, "no_updates"), "")
+        self.assertEqual(self._open(), 42)
+        self.assertEqual(self._launched(3), ["2.10.0"] * 3)
+
+    def test_el_ajuste_apaga_la_busqueda(self):
+        """U-50: con el ajuste de la app, al abrirla no se pregunta a GitHub."""
+        self._write(os.path.join(self.data, "no_updates"), "")
+        self.assertEqual(self._open(), 0)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "abiertas")))
+        os.remove(os.path.join(self.data, "no_updates"))
+        self.assertEqual(self._open(), 42)
 
     def test_si_la_nueva_no_arranca_se_repone_la_anterior(self):
         self._release("2.10.0", arranca=False)
@@ -273,7 +297,7 @@ class UpdateDialogTest(unittest.TestCase):
         self._script("osascript", record + """
 case "$1" in
   -l) printf '%s' "${JXA_ANSWER:-}" ;;
-  *) echo "button returned:Más tarde, gave up:false" ;;
+  *) echo "button returned:${BUTTON:-Más tarde}, gave up:false" ;;
 esac""")
         self._script("zenity", record + "\nexit ${ZENITY_RC:-1}")
         self._script("defaults", "echo 2.10.1")
@@ -288,6 +312,7 @@ esac""")
     def _run(self, system, suffix, **env):
         for src in ("%s/check-update.sh" % system, "update-common.sh"):
             shutil.copy(ROOT / "packaging" / src, self.app)
+        shutil.copytree(ROOT / "packaging" / "i18n", os.path.join(self.app, "i18n"))
         if system == "linux":
             with open(os.path.join(self.app, "VERSION"), "w", encoding="utf-8") as f:
                 f.write("2.10.1\n")
@@ -299,7 +324,9 @@ esac""")
             json.dump({"tag_name": "v2.10.2", "body": self.NOTES,
                        "assets": [{"browser_download_url": url},
                                   {"browser_download_url": url + ".sig"}]}, f)
-        full = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"], **env)
+        full = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"],
+                    LANGUAGE="", LC_ALL="", LANG="es_ES.UTF-8")
+        full.update(env)
         full.pop("NEVERRED_NO_UPDATE", None)
         code = subprocess.run(
             ["sh", os.path.join(self.app, "check-update.sh"), self.app, self.data],
@@ -319,6 +346,7 @@ esac""")
         self.assertEqual(args[:3], ["-l", "JavaScript", os.path.join(self.app, "update-dialog.js")])
         self.assertEqual(args[3], "v2.10.2")  # el diálogo quita la «v» al mostrarla
         self.assertEqual(args[5], "2.10.1")
+        self.assertEqual(args[7], os.path.join(self.app, "i18n", "es.txt"))
         with open(args[4], encoding="utf-8") as f:
             self.assertIn("Versión «v»", f.read())
         with open(os.path.join(self.data, "update.log"), encoding="utf-8") as f:
@@ -334,8 +362,40 @@ esac""")
         args = calls[1]
         self.assertEqual(args[0], "-e")
         self.assertNotIn("system attribute", args[1])
-        self.assertEqual(args[2:4], ["2.10.2", "2.10.1"])
-        self.assertIn("Versión «v» & <b>", args[4])
+        self.assertEqual(args[2], "NeverRed 2.10.2 disponible (tienes la 2.10.1)")
+        self.assertIn("Versión «v» & <b>", args[3])
+
+    def test_macos_respaldo_en_el_idioma_del_sistema(self):
+        """U-51: el botón pulsado llega con su texto, que cambia con el idioma."""
+        code, calls = self._run("macos", "-macOS.dmg", LANG="ja_JP.UTF-8",
+                                BUTTON="このバージョンをスキップ")
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[1][2], "NeverRed 2.10.2 を利用できます（現在 2.10.1）")
+        self.assertEqual(calls[1][4:7], ["このバージョンをスキップ", "後で", "インストール"])
+        with open(os.path.join(self.data, "skipped_version"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "v2.10.2\n")
+
+    def test_macos_respaldo_instala(self):
+        code, calls = self._run("macos", "-macOS.dmg", BUTTON="Instalar")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 3, "los dos diálogos y el aviso de que ha fallado")
+        self.assertIn("display alert", " ".join(calls[2]))
+
+    def test_idioma_del_sistema(self):
+        """En macOS no hay LANG al abrir con doble clic: sale de sus preferencias, y
+        vale la primera que tengamos."""
+        self._script("defaults", """printf '(\n    "ca-ES",\n    "zh-Hans-CN",\n    "es-ES"\n)\n'""")
+        cmd = '. "$1"; echo "$MSGS"'
+        for lang, language, expected in (("", "", "zh"), ("C.UTF-8", "", "zh"),
+                                         ("fr_CA.UTF-8", "", "fr"), ("es_ES.UTF-8", "eu:gl:es", "gl")):
+            with self.subTest(lang=lang, language=language):
+                out = subprocess.run(
+                    ["sh", "-c", cmd, str(ROOT / "packaging" / "x"),
+                     str(ROOT / "packaging" / "update-common.sh")],
+                    env=dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"],
+                             LANGUAGE=language, LC_ALL="", LANG=lang),
+                    stdout=subprocess.PIPE, check=True).stdout.decode("utf-8")
+                self.assertEqual(os.path.basename(out.strip()), expected + ".txt")
 
     def test_macos_avisa_si_falla_la_instalacion(self):
         """U-19: tras pulsar «Instalar», un fallo solo quedaba en update.log."""
@@ -360,7 +420,7 @@ esac""")
         self.assertEqual(code, 0)
         self.assertEqual(len(calls), 1)
         text = [a for a in calls[0] if a.startswith("--text=")][0]
-        self.assertIn("NeverRed 2.10.2 disponible (tienes 2.10.1).", text)
+        self.assertIn("NeverRed 2.10.2 disponible (tienes la 2.10.1).", text)
         self.assertIn("Versión «v» &amp; &lt;b&gt;", text)
         self.assertNotIn("Descargar", text)
 
@@ -405,13 +465,19 @@ class PlainNotesTest(unittest.TestCase):
 
     def test_aviso_de_fallo_igual_en_todas_las_plataformas(self):
         """U-19: macOS y Linux avisan con el mismo texto que Windows."""
-        out = subprocess.run(
-            ["sh", "-c", '. "$1" && failure_text v9.9.9 9.9.8', "sh",
-             str(ROOT / "packaging" / "update-common.sh")],
-            stdout=subprocess.PIPE, check=True).stdout.decode("utf-8")
         self._windows()
         import update_run
-        self.assertEqual(out, update_run.failure_text("9.9.9", "9.9.8"))
+        for lang, start in (("es", "No se ha podido instalar la versión 9.9.9. Sigues con la 9.9.8"),
+                            ("ru", "Не удалось установить версию 9.9.9.")):
+            env = {"LANGUAGE": "", "LC_ALL": "", "LANG": lang + ".UTF-8"}
+            with mock.patch.dict(os.environ, env):
+                out = subprocess.run(
+                    ["sh", "-c", '. "$1" && failure_text v9.9.9 9.9.8',
+                     str(ROOT / "packaging" / "x"), str(ROOT / "packaging" / "update-common.sh")],
+                    stdout=subprocess.PIPE, check=True).stdout.decode("utf-8")
+                self.assertEqual(out, update_run.failure_text("9.9.9", "9.9.8"))
+            self.assertTrue(out.startswith(start), out)
+            self.assertTrue(out.endswith("\nhttps://github.com/emilio-devesa/NeverRed/releases/latest"))
 
     def test_recorta_en_una_palabra(self):
         largo = "palabra " * 400
@@ -458,31 +524,46 @@ class LauncherPortTest(unittest.TestCase):
         self.addCleanup(srv.shutdown)
         return srv.server_address[1]
 
-    def _launch(self, name, port, conf=None):
+    def _install(self, name, server=None):
+        """Lanzador real con ese server.py, o con la app entera. (órdenes, entorno, datos)"""
         if os.path.exists(self.notes):
             os.remove(self.notes)
         here = os.path.join(self.tmp, name, "Contents", "MacOS")
         app = os.path.join(self.tmp, name, "Contents", "Resources", "app") \
             if name == "macos" else os.path.join(here, "app")
-        os.makedirs(here, exist_ok=True)
-        os.makedirs(os.path.join(app, "backend"), exist_ok=True)
-        with open(os.path.join(app, "backend", "server.py"), "w") as f:
-            # Anota el destino de telemetría que recibe y sale.
-            f.write("import os\nopen(%r, 'a').write('destino=[%%s]\\n' %% "
-                    "os.environ.get('NEVERRED_TELEMETRY_SINK', ''))\n"
-                    "raise SystemExit('puerto ocupado')" % self.notes)
+        shutil.rmtree(os.path.join(self.tmp, name), ignore_errors=True)
+        os.makedirs(here)
+        if server is None:
+            os.makedirs(os.path.dirname(app), exist_ok=True)
+            os.symlink(ROOT, app)
+        else:
+            os.makedirs(os.path.join(app, "backend"))
+            with open(os.path.join(app, "backend", "server.py"), "w") as f:
+                f.write(server)
+        shutil.copy(ROOT / "packaging" / "update-common.sh", here)
+        shutil.copytree(ROOT / "packaging" / "i18n", os.path.join(here, "i18n"))
         source = "macos/Launcher.sh" if name == "macos" else "linux/AppRun"
         text = (ROOT / "packaging" / source).read_text(encoding="utf-8")
         script = os.path.join(here, "lanzador")
         with open(script, "w", encoding="utf-8") as f:
             f.write(text.replace("/usr/bin/open", "abre")
                     .replace("__NEVERRED_BUILD_SINK__", "https://build.example/t"))
-        env = {"PATH": self.bin + os.pathsep + os.environ["PATH"],
-               "HOME": os.path.join(self.tmp, "casa"), "PORT": str(port)}
+        env = {"PATH": self.bin + os.pathsep + os.environ["PATH"], "LANG": "es_ES.UTF-8",
+               "HOME": os.path.join(self.tmp, "casa"), "PYTHONDONTWRITEBYTECODE": "1",
+               "NEVERRED_SECRET_KEY": "clave-de-prueba-de-los-lanzadores"}
         os.makedirs(env["HOME"], exist_ok=True)
         data = os.path.join(env["HOME"], "Library", "Application Support", "NeverRed") \
             if name == "macos" else os.path.join(env["HOME"], ".local", "share", "NeverRed")
         os.makedirs(data, exist_ok=True)
+        return ["sh", script], env, data
+
+    def _launch(self, name, port, conf=None):
+        # El servidor anota el destino de telemetría que recibe y sale.
+        cmd, env, data = self._install(name, (
+            "import os\nopen(%r, 'a').write('destino=[%%s]\\n' %% "
+            "os.environ.get('NEVERRED_TELEMETRY_SINK', ''))\n"
+            "raise SystemExit('puerto ocupado')" % self.notes))
+        env["PORT"] = str(port)
         conf_path = os.path.join(data, "telemetry.conf")
         if conf is None:
             if os.path.exists(conf_path):
@@ -490,23 +571,76 @@ class LauncherPortTest(unittest.TestCase):
         else:
             with open(conf_path, "w", encoding="utf-8") as f:
                 f.write(conf)
-        code = subprocess.run(["sh", script], env=env, timeout=40,
+        code = subprocess.run(cmd, env=env, timeout=40,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+        return code, self._notes()
+
+    def _notes(self):
         try:
             with open(self.notes, encoding="utf-8") as f:
-                return code, f.read()
+                return f.read()
         except OSError:
-            return code, ""
+            return ""
 
-    def test_puerto_ocupado_por_otro_programa(self):
-        port = self._serve(b"<h1>Otro programa</h1>")
-        for name, notice in (("macos", "osascript"), ("linux", "zenity")):
+    def test_puerto_pedido_ocupado(self):
+        """Con PORT se usa ese o ninguno. Quien contesta en él no es el servidor de
+        estos datos, tampoco si es el NeverRed de otra persona del equipo (D-133)."""
+        for body in (b"<h1>Otro programa</h1>", b'{"ok": true, "version": "x", "build": "y"}'):
+            port = self._serve(body)
+            for name, notice in (("macos", "osascript"), ("linux", "zenity")):
+                with self.subTest(name, body=body):
+                    code, notes = self._launch(name, port)
+                    self.assertEqual(code, 1)
+                    self.assertIn(notice, notes)
+                    self.assertIn("NeverRed no ha podido arrancar", notes)
+                    self.assertIn(str(port), notes)
+                    self.assertNotRegex(notes, "(?m)^(abre|xdg-open) ", "se abre otro programa")
+
+    def _opened(self, n):
+        """Direcciones abiertas en el navegador, cuando ya hay `n` (o a los 20 s)."""
+        for _ in range(400):
+            urls = re.findall(r"(?m)^(?:abre|xdg-open) (http\S+)$", self._notes())
+            if len(urls) >= n:
+                break
+            time.sleep(0.05)
+        return urls
+
+    def test_puerto_ocupado_usa_otro(self):
+        """U-47: la app no se abría si otro programa tenía el puerto 8000. Lanzador y
+        servidor de verdad; en el 8000, el NeverRed de otra persona (D-133)."""
+        busy = socket.socket()
+        busy.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.addCleanup(busy.close)
+        try:
+            busy.bind(("127.0.0.1", 8000))
+            busy.listen(5)
+        except OSError:
+            pass  # ya lo tiene otro programa de este equipo
+        for name in ("macos", "linux"):
             with self.subTest(name):
-                code, notes = self._launch(name, port)
-                self.assertEqual(code, 1)
-                self.assertIn(notice, notes)
-                self.assertIn(str(port), notes)
-                self.assertNotRegex(notes, "(?m)^(abre|xdg-open) ", "se abre otro programa")
+                cmd, env, data = self._install(name)
+                quiet = {"env": env, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+                first = subprocess.Popen(cmd, **quiet)
+                try:
+                    urls = self._opened(1)
+                    self.assertEqual(len(urls), 1, self._notes())
+                    port = int(urls[0].rsplit(":", 1)[1])
+                    self.assertIn(port, range(8001, 8010))
+                    with urllib.request.urlopen(urls[0] + "/api/health", timeout=5) as r:
+                        self.assertTrue(json.loads(r.read().decode("utf-8"))["updates"])
+                    # La segunda vez abre el mismo: ni otro servidor ni otro puerto.
+                    self.assertEqual(subprocess.run(cmd, timeout=40, **quiet).returncode, 0)
+                    self.assertEqual(self._opened(2), urls * 2)
+                    with open(os.path.join(data, "server.pid")) as f:
+                        pid = int(f.read())
+                finally:
+                    first.send_signal(signal.SIGTERM)
+                    first.wait(20)
+                self.assertFalse(os.path.exists(os.path.join(data, "server.pid")))
+                with self.assertRaises(OSError):  # el servidor también se ha cerrado
+                    for _ in range(100):
+                        os.kill(pid, 0)
+                        time.sleep(0.05)
 
     def test_linea_vacia_quita_el_destino(self):
         """S-37: vaciar la línea de telemetry.conf volvía al destino del build."""
@@ -519,13 +653,6 @@ class LauncherPortTest(unittest.TestCase):
                 with self.subTest(name, conf=conf):
                     _, notes = self._launch(name, port, conf)
                     self.assertIn("destino=[%s]" % sink, notes)
-
-    def test_si_ya_es_neverred_se_abre(self):
-        port = self._serve(b'{"ok": true, "version": "x", "build": "y"}')
-        for name, opener in (("macos", "abre"), ("linux", "xdg-open")):
-            with self.subTest(name):
-                _, notes = self._launch(name, port)
-                self.assertIn("%s http://127.0.0.1:%d" % (opener, port), notes)
 
     def test_sin_python_se_explica(self):
         self._script("python3", "exit 1")  # el de Apple sin herramientas

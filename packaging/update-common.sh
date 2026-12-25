@@ -1,6 +1,6 @@
 #!/bin/sh
-# NeverRed — utilidades comunes de los actualizadores macOS/Linux.
-# Se copia junto a check-update.sh dentro del paquete. No se ejecuta suelto.
+# NeverRed — utilidades comunes de los lanzadores y actualizadores de macOS y Linux.
+# Se copia junto a ellos dentro del paquete, con i18n/. No se ejecuta suelto.
 # Requiere que DATA esté definido antes de cargarlo.
 
 REPO="emilio-devesa/NeverRed"
@@ -9,6 +9,31 @@ REPO="emilio-devesa/NeverRed"
 RELEASE_PUBKEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBXSqPW7x7HSHNj8akFRTv2dX7dUq1ZGnxwO5x3yRkCM"
 SIGN_ID="neverred-release"
 SIGN_NS="neverred-update"
+
+# Idioma de las ventanas (U-51): el del sistema, si está en i18n/, o español, como la
+# app. En macOS no hay LANG cuando se abre con doble clic.
+I18N="$(dirname "$0")/i18n"
+system_lang() {
+  for _l in $({ echo "${LANGUAGE:-} ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}"
+                defaults read -g AppleLanguages 2>/dev/null; } | tr ':"(),' ' '); do
+    _l="${_l%%[-_.@]*}"  # sin la región: «pt_BR.UTF-8», «zh-Hans-CN»
+    if [ -f "$I18N/$_l.txt" ]; then echo "$_l"; return; fi
+  done
+  echo es
+}
+MSGS="$I18N/$(system_lang).txt"
+
+# Texto de una clave, con sus huecos {…} rellenos: msg clave [hueco valor]…
+msg() {
+  _t="$(printf '%b' "$(sed -n "s/^$1=//p" "$MSGS")")"
+  shift
+  while [ $# -ge 2 ]; do
+    _k="{$1}"
+    case "$_t" in *"$_k"*) _t="${_t%%$_k*}$2${_t#*$_k}" ;; esac
+    shift 2
+  done
+  printf '%s' "$_t"
+}
 
 # Diario de a bordo: cada arranque del actualizador deja rastro (la 2.3.3
 # enseñó que un actualizador silencioso es imposible de diagnosticar).
@@ -20,16 +45,35 @@ ulog() {
     && mv "$DATA/update.log.tmp" "$DATA/update.log" 2>/dev/null
 }
 
-# Solo señaliza el PID si de verdad es nuestro server.py (un pidfile rancio
-# podría apuntar a otro proceso por reutilización de PIDs).
+# ¿Sigue en marcha el servidor de ese pidfile? Uno rancio podría apuntar a otro
+# programa, porque los números de proceso se reutilizan.
+server_alive() { # $1=pidfile
+  PID="$(cat "$1" 2>/dev/null)"
+  case "$PID" in ''|*[!0-9]*) return 1 ;; esac
+  ps -p "$PID" -o command= 2>/dev/null | grep -q 'server\.py'
+}
+
 stop_server() { # $1=pidfile
   [ -f "$1" ] || return 1
-  PID="$(cat "$1" 2>/dev/null)"
-  case "$PID" in ''|*[!0-9]*) rm -f "$1"; return 1 ;; esac
-  if ps -p "$PID" -o command= 2>/dev/null | grep -q 'server\.py'; then
-    kill "$PID" 2>/dev/null
-  fi
+  if server_alive "$1"; then kill "$PID" 2>/dev/null; fi
   rm -f "$1"
+}
+
+# Espera a que responda el servidor de estos datos y deja su dirección en URL. El
+# puerto lo elige él, porque el 8000 puede estar ocupado, y lo escribe en server.port
+# (U-47). Preguntar solo al 8000 abría el NeverRed de otra persona del mismo equipo
+# (D-133), o cualquier otro programa (D-77).
+server_wait() {
+  _i=0
+  while [ $_i -lt 20 ]; do
+    _port="$(cat "$DATA/server.port" 2>/dev/null)"
+    URL="http://127.0.0.1:$_port"
+    if [ -n "$_port" ] && curl -sf --max-time 2 "$URL/api/health" 2>/dev/null \
+        | grep -q '"build"'; then return 0; fi
+    server_alive "$DATA/server.pid" || return 1
+    sleep 0.5; _i=$((_i + 1))
+  done
+  return 1
 }
 
 verify_sig() { # $1=fichero $2=url-de-su-.sig — 0=válido, 1=rechazado
@@ -127,8 +171,7 @@ except Exception:
 # Texto del aviso cuando falla una instalación aceptada: el mismo que en
 # Windows (update_run.py, failure_text). Antes solo quedaba en update.log (U-19).
 failure_text() { # $1=versión remota $2=local
-  printf 'No se ha podido instalar la versión %s. Sigues con la %s y tus datos no han cambiado.\n\nPuedes instalarla a mano desde\nhttps://github.com/%s/releases/latest' \
-    "${1#v}" "$2" "$REPO"
+  msg update_failed remote "${1#v}" local "$2" url "https://github.com/$REPO/releases/latest"
 }
 
 is_skipped() { # $1=versión remota
@@ -155,7 +198,7 @@ download_signed() { # $1=url $2=destino $3=url-firma $4=timeout
 ask_tk() { # $1=update-dialog.py $2=remota $3=notas $4=local
   for p in /usr/bin/python3 python3; do
     if $p -c 'import tkinter' 2>/dev/null; then
-      "$p" "$1" "$2" "$3" "$4" 2>/dev/null
+      "$p" "$1" "$2" "$3" "$4" "$MSGS" 2>/dev/null
       return 0
     fi
   done
@@ -167,10 +210,10 @@ ask_tk() { # $1=update-dialog.py $2=remota $3=notas $4=local
 ask_notice() { # $1=texto
   GUI="${DISPLAY:-}${WAYLAND_DISPLAY:-}"
   if [ -n "$GUI" ] && command -v zenity >/dev/null 2>&1; then
-    zenity --warning --title="Actualización de NeverRed" --width=460 --timeout=120 \
+    zenity --warning --title="$(msg update_title)" --width=460 --timeout=120 \
       --text="$(printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')" >/dev/null 2>&1
   elif [ -n "$GUI" ] && command -v kdialog >/dev/null 2>&1; then
-    kdialog --title "Actualización de NeverRed" --sorry "$1" >/dev/null 2>&1
+    kdialog --title "$(msg update_title)" --sorry "$1" >/dev/null 2>&1
   fi
   return 0
 }

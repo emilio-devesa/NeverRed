@@ -11,6 +11,7 @@ Uso: python3 packaging/windows/selftest.py    (unittest, sin dependencias)
 """
 import http.server
 import os
+import re
 import shutil
 import ssl
 import struct
@@ -298,17 +299,73 @@ class Arranque(unittest.TestCase):
                     mock.patch.object(launcher.subprocess, "Popen", lambda *a, **k: _Muerto()), \
                     mock.patch.object(launcher, "open_browser", lambda *a: vistos.append("navegador")), \
                     mock.patch.object(launcher, "warn", vistos.append):
-                self.assertEqual(launcher.run_server_child(d, d, 8000, False), 1)
+                self.assertEqual(launcher.run_server_child(d, d, False), 1)
             self.assertEqual(len(vistos), 1, vistos)
             self.assertIn("8000", vistos[0])
             self.assertFalse(os.path.exists(os.path.join(d, "server.pid")))
+
+    def _abierto(self, d, pid=None, port="8003"):
+        """Carpeta de datos con un servidor ya arrancado: el propio proceso de la prueba."""
+        for name, value in (("server.pid", pid or os.getpid()), ("server.port", port)):
+            with open(os.path.join(d, name), "w") as f:
+                f.write(str(value))
+
+    def test_abre_el_servidor_de_estos_datos(self):
+        """U-47 y D-133: vale el puerto que ha escrito él, no quien conteste en el 8000."""
+        with tempfile.TemporaryDirectory() as d:
+            vistos = []
+            with mock.patch.object(launcher, "health_ok", lambda url: True), \
+                    mock.patch.object(launcher.subprocess, "Popen", lambda *a, **k: _Muerto()), \
+                    mock.patch.object(launcher, "open_browser", lambda url, *a: vistos.append(url)), \
+                    mock.patch.object(launcher, "warn", lambda t: vistos.append("aviso")):
+                self._abierto(d)
+                self.assertEqual(launcher.run_server_child(d, d, False), 0)
+                # Sin servidor propio, el NeverRed de otra persona del equipo no se abre.
+                launcher.forget_server(d)
+                self.assertEqual(launcher.run_server_child(d, d, False), 1)
+            self.assertEqual(vistos, ["http://127.0.0.1:8003", "aviso"])
+
+    def test_espera_al_que_acaba_de_arrancar(self):
+        """Un doble clic de más no abre un segundo servidor con los mismos datos."""
+        with tempfile.TemporaryDirectory() as d:
+            self._abierto(d, port="")
+            intentos = []
+
+            def responde(url):
+                intentos.append(url)
+                return len(intentos) > 1
+            with mock.patch.object(launcher, "health_ok", responde), \
+                    mock.patch.object(launcher.time, "sleep", lambda s: self._abierto(d)):
+                self.assertEqual(launcher.running_url(d), "http://127.0.0.1:8003")
+            # Un número de proceso de otro día puede ser ya de otro programa: no se espera.
+            os.utime(os.path.join(d, "server.pid"), (1, 1))
+            with mock.patch.object(launcher, "health_ok", lambda url: False), \
+                    mock.patch.object(launcher.time, "sleep", self.fail):
+                self.assertIsNone(launcher.running_url(d))
+
+    def test_el_ajuste_apaga_la_busqueda_de_actualizaciones(self):
+        """U-50: lo escribe la app en su carpeta (PUT /api/updates)."""
+        for apagada in (True, False):
+            with tempfile.TemporaryDirectory() as d:
+                if apagada:
+                    open(os.path.join(d, "no_updates"), "w").close()
+                buscan = []
+                with mock.patch.object(launcher, "data_dir", lambda: d), \
+                        mock.patch.object(launcher, "updater_command", lambda root: ["u"]), \
+                        mock.patch.object(launcher.subprocess, "run",
+                                          lambda *a, **k: buscan.append(1) or mock.Mock(returncode=0)), \
+                        mock.patch.object(launcher, "run_server_child", lambda *a: 0), \
+                        mock.patch.dict(os.environ, {"NEVERRED_NO_UPDATE": ""}), \
+                        mock.patch.object(sys, "argv", ["launcher"]):
+                    self.assertEqual(launcher.main(), 0)
+                self.assertEqual(buscan, [] if apagada else [1])
 
     def test_el_actualizador_no_recibe_un_pid_caducado(self):
         for vivo in (True, False):  # D-82
             with tempfile.TemporaryDirectory() as d:
                 pid = os.path.join(d, "server.pid")
-                with open(pid, "w") as f:
-                    f.write("4321")
+                self._abierto(d)
+                os.utime(pid, (1, 1))
                 vistos = []
 
                 def actualizador(*a, **k):
@@ -355,6 +412,50 @@ class _Muerto:
 
     def poll(self):
         return 1
+
+
+class Textos(unittest.TestCase):
+    """U-51: las ventanas de los lanzadores, en el idioma del sistema."""
+
+    def _textos(self, lang):
+        with open(os.path.join(REPO, "packaging", "i18n", lang + ".txt"), encoding="utf-8") as f:
+            return dict(line.rstrip("\n").split("=", 1) for line in f)
+
+    def test_los_diez_idiomas_dicen_lo_mismo(self):
+        sys.path.insert(0, os.path.join(REPO, "backend"))
+        import config
+        self.assertEqual(sorted(launcher.LANG_IDS.values()), sorted(config.LANGS))
+        self.assertEqual(sorted(os.listdir(os.path.join(REPO, "packaging", "i18n"))),
+                         sorted(lang + ".txt" for lang in config.LANGS))
+        es = self._textos("es")
+        for lang in config.LANGS:
+            with self.subTest(lang):
+                textos = self._textos(lang)
+                self.assertEqual(list(textos), list(es))
+                for key, value in textos.items():
+                    self.assertEqual(sorted(re.findall(r"{\w+}", value)),
+                                     sorted(re.findall(r"{\w+}", es[key])), key)
+                    self.assertEqual(value.count("\\n"), es[key].count("\\n"), key)
+
+    def test_idioma_del_sistema(self):
+        for lang, titulo in (("de_DE.UTF-8", "NeverRed-Update"), ("ja_JP.UTF-8", "NeverRed のアップデート"),
+                             ("nl_NL.UTF-8", "Actualización de NeverRed"), ("", "Actualización de NeverRed")):
+            with mock.patch.dict(os.environ, {"LC_ALL": "", "LANG": lang}):
+                self.assertEqual(launcher.text("update_title"), titulo)
+        import ctypes  # antes de fingir Windows: al importarlo mira el sistema
+        windll = mock.Mock()
+        for langid, lang in ((0x0C0A, "es"), (0x0416, "pt"), (0x0804, "zh"), (0x0456, "gl"), (0x0413, "es")):
+            windll.kernel32.GetUserDefaultUILanguage = lambda v=langid: v
+            with mock.patch.object(ctypes, "windll", windll, create=True), \
+                    mock.patch.object(launcher.os, "name", "nt"):
+                self.assertEqual(launcher.system_lang(), lang)
+
+    def test_el_instalador_habla_los_mismos(self):
+        with open(os.path.join(HERE, "installer.iss"), encoding="utf-8") as f:
+            iss = f.read()
+        langs = re.findall(r'(?m)^Name: "(\w\w)"; MessagesFile', iss)
+        self.assertEqual(sorted(langs), sorted(launcher.LANG_IDS.values()))
+        self.assertEqual(sorted(re.findall(r"(?m)^(\w\w)\.StartMenuIcon=", iss)), sorted(langs))
 
 
 class Descargas(unittest.TestCase):
@@ -636,7 +737,7 @@ class DialogoDeRespaldo(unittest.TestCase):
                     return r
                 self.assertEqual(update_run.ask_box("2.10.2", "2.10.1", notas, caja), esperada)
             texto, titulo, tipo = vistos[0]
-            self.assertIn("NeverRed 2.10.2 disponible (tienes 2.10.1)", texto)
+            self.assertIn("NeverRed 2.10.2 disponible (tienes la 2.10.1)", texto)
             self.assertIn("Versión «v» & <b>", texto)
             self.assertNotIn("Descargar", texto)
             self.assertEqual(titulo, "Actualización de NeverRed")
@@ -834,9 +935,12 @@ class Instalador(unittest.TestCase):
     def test_build_ps1_compila_el_instalador(self):
         with open(os.path.join(HERE, "build.ps1"), encoding="utf-8") as f:
             b = f.read()
+        self.assertIn('"packaging\\i18n"', b)  # los textos de launcher.text
         self.assertIn("installer.iss", b)
         self.assertIn("ISCC", b)
 
 
 if __name__ == "__main__":
+    # Los textos salen en el idioma del sistema: las pruebas los miran en español.
+    os.environ.update(LC_ALL="", LANG="es_ES.UTF-8")
     unittest.main(verbosity=2)

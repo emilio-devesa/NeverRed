@@ -36,13 +36,44 @@ UninstallDisplayIcon={app}\NeverRed.exe
 SetupIconFile={#Payload}\assets\icon.ico
 #endif
 OutputBaseFilename=NeverRed-setup-{#AppVersion}
+; Usa el idioma de Windows sin preguntar; solo pregunta si no es ninguno de estos.
+ShowLanguageDialog=auto
 
+; Los de la app con traducción oficial de Inno Setup (U-51). No la hay en gallego ni
+; en chino: el instalador sale en español y en inglés, y la app, en su idioma.
 [Languages]
-Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "gl"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "zh"; MessagesFile: "compiler:Default.isl"
+Name: "pt"; MessagesFile: "compiler:Languages\Portuguese.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
+
+[LangOptions]
+gl.LanguageID=$0456
+gl.LanguageName=Galego
+zh.LanguageID=$0804
+zh.LanguageName=中文
+
+[CustomMessages]
+es.StartMenuIcon=Crear acceso directo en el menú de inicio
+gl.StartMenuIcon=Crear acceso directo en el menú de inicio
+en.StartMenuIcon=Create a Start menu shortcut
+zh.StartMenuIcon=Create a Start menu shortcut
+pt.StartMenuIcon=Criar um atalho no menu Iniciar
+de.StartMenuIcon=Verknüpfung im Startmenü erstellen
+fr.StartMenuIcon=Créer un raccourci dans le menu Démarrer
+it.StartMenuIcon=Crea un collegamento nel menu Start
+ja.StartMenuIcon=スタート メニューにショートカットを作成する
+ru.StartMenuIcon=Создать ярлык в меню «Пуск»
 
 [Tasks]
-Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"
-Name: "startmenu"; Description: "Crear acceso directo en el menú de inicio"; Flags: checkedonce
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
+Name: "startmenu"; Description: "{cm:StartMenuIcon}"; Flags: checkedonce
 
 [Files]
 ; recursesubdirs: assets/ y backend/ van dentro de {app} exactamente como en
@@ -54,7 +85,7 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\NeverRed.exe"; WorkingDir: "
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\NeverRed.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\NeverRed.exe"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent; Description: "Ejecutar {#AppName}"
+Filename: "{app}\NeverRed.exe"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent; Description: "{cm:LaunchProgram,{#AppName}}"
 
 [UninstallRun]
 ; El desinstalador de Inno NO aplica CloseApplications/AppMutex (solo el

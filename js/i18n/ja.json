@@ -1005,5 +1005,12 @@
 "actualizado: {date}": "更新：{date}",
 "No se ha podido cargar Mercado.": "マーケットを読み込めませんでした。",
 "No se ha quitado {symbol}.": "{symbol} は削除されていません。",
-"Sin conexión con el servidor. Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py": "サーバーに接続できません。デスクトップアプリをお使いの場合は NeverRed を開き直してください。手動で起動する場合：python3 backend/server.py"
+"Sin conexión con el servidor. Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py": "サーバーに接続できません。デスクトップアプリをお使いの場合は NeverRed を開き直してください。手動で起動する場合：python3 backend/server.py",
+"Actualizaciones": "アップデート",
+"Buscar actualizaciones al abrir": "起動時にアップデートを確認",
+"NeverRed dejará de preguntar a GitHub, cada vez que lo abras, si hay una versión nueva. No te avisará de las correcciones de seguridad: tendrás que mirar tú en github.com/emilio-devesa/NeverRed/releases.": "NeverRed は、開くたびに新しいバージョンの有無を GitHub に問い合わせなくなります。セキュリティ修正のお知らせも表示されないため、github.com/emilio-devesa/NeverRed/releases をご自身で確認してください。",
+"No buscar": "確認しない",
+"No buscar actualizaciones": "アップデートを確認しない",
+"No se ha podido guardar el ajuste.": "設定を保存できませんでした。",
+"Al abrirse, la app de escritorio pregunta a GitHub (Estados Unidos) si hay una versión nueva. GitHub recibe tu dirección IP, como cualquier web que visitas, y ningún dato tuyo. Se puede apagar con «Buscar actualizaciones al abrir», en el menú de tu cuenta.": "デスクトップアプリは、開くときに新しいバージョンの有無を GitHub（米国）に問い合わせます。GitHub には、ほかのウェブサイトと同じように IP アドレスが伝わりますが、あなたのデータは送られません。アカウントメニューの「起動時にアップデートを確認」でオフにできます。"
 }

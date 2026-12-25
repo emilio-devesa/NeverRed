@@ -1,6 +1,15 @@
 [Desktop Entry]
 Name=NeverRed
 Comment=Contabilidad personal por partida doble
+Comment[gl]=Contabilidade persoal por partida dobre
+Comment[en]=Personal double-entry bookkeeping
+Comment[pt]=Contabilidade pessoal por partidas dobradas
+Comment[de]=Private Buchhaltung mit doppelter Buchführung
+Comment[fr]=Comptabilité personnelle en partie double
+Comment[it]=Contabilità personale in partita doppia
+Comment[ja]=複式簿記による個人の家計簿
+Comment[zh]=复式记账的个人账簿
+Comment[ru]=Личная бухгалтерия с двойной записью
 Exec=AppRun
 Icon=neverred
 Type=Application

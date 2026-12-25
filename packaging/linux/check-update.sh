@@ -30,7 +30,9 @@ if [ -f "$CURRENT" ]; then
   fi
 fi
 
-JSON="$(curl -fsSL -m 15 "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null)" || exit 0
+[ -f "$DATA/no_updates" ] && exit 0  # ajuste de la app: no buscar al abrir (U-50)
+# Plazo corto: la app no se abre hasta que esto termina.
+JSON="$(curl -fsSL --connect-timeout 3 -m 6 "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null)" || exit 0
 
 EVAL="$(printf '%s' "$JSON" | release_eval .AppImage)" || exit 0
 REMOTE="$(printf '%s' "$EVAL" | sed -n 1p)"
@@ -76,30 +78,31 @@ if [ -z "$CHOICE" ]; then
 import sys
 t = sys.stdin.buffer.read().decode("utf-8", "replace")
 sys.stdout.write(t.split("## Descargar")[0].strip()[:600])')"
-  HEAD="NeverRed ${REMOTE#v} disponible (tienes $LOCAL)."
+  HEAD="$(msg update_head remote "${REMOTE#v}" local "$LOCAL")."
+  SKIP="$(msg skip)"
   GUI="${DISPLAY:-}${WAYLAND_DISPLAY:-}"
   if [ -n "$GUI" ] && command -v zenity >/dev/null 2>&1; then
     # zenity lee el texto como marcado de Pango: un & o un < en las notas
     # lo estropeaban. Se escapan, igual que las barras.
     MARKUP="$(printf '%s\n\n%s' "$HEAD" "$SHORT" | sed 's/\\/\\\\/g; s/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')"
-    CHOICE="$(zenity --question --title="Actualización de NeverRed" --width=520 \
+    CHOICE="$(zenity --question --title="$(msg update_title)" --width=520 \
       --text="$MARKUP" \
-      --ok-label="Instalar" --cancel-label="Más tarde" \
-      --extra-button="Omitir versión" 2>/dev/null; echo "rc=$?")"
+      --ok-label="$(msg install)" --cancel-label="$(msg later)" \
+      --extra-button="$SKIP" 2>/dev/null; echo "rc=$?")"
     case "$CHOICE" in
-      *Omitir*) mark_skipped "$REMOTE"; exit 0 ;;
+      *"$SKIP"*) mark_skipped "$REMOTE"; exit 0 ;;
       *"rc=0"*) ;; # Instalar
       *) exit 0 ;; # Más tarde o cerrado
     esac
   elif [ -n "$GUI" ] && command -v kdialog >/dev/null 2>&1; then
-    if kdialog --title "Actualización de NeverRed" --yes-label "Instalar" --no-label "Más tarde" \
+    if kdialog --title "$(msg update_title)" --yes-label "$(msg install)" --no-label "$(msg later)" \
       --yesno "$(printf '%s\n\n%s' "$HEAD" "$SHORT")" 2>/dev/null; then
       CHOICE='Instalar'
     else
       exit 0 # Más tarde o cerrado
     fi
   else
-    echo "[neverred] Hay actualización ($REMOTE). Descárgala de https://github.com/$REPO/releases"
+    echo "[neverred] $HEAD https://github.com/$REPO/releases"
     exit 0
   fi
 fi

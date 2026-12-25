@@ -74,6 +74,11 @@ def app_root():
     return os.path.dirname(os.path.abspath(__file__))
 
 
+def text(key, **values):
+    """Igual que launcher.text."""
+    return _launcher.text(key, **values) if _launcher is not None else key
+
+
 def parse_args(argv):
     root, data, args = None, None, []
     it = iter(argv)
@@ -190,7 +195,8 @@ def fetch_latest_release():
         "https://api.github.com/repos/%s/releases/latest" % REPO,
         headers={"Accept": "application/vnd.github+json",
                  "User-Agent": "NeverRed-Windows-Update"})
-    return json.loads(b"".join(read_chunks(req, MAX_SMALL, 30, 15)).decode("utf-8"))
+    # Plazo corto: la app no se abre hasta que esto termina (U-50).
+    return json.loads(b"".join(read_chunks(req, MAX_SMALL, 6, 3)).decode("utf-8"))
 
 
 def plain_notes(md, limit=1500):
@@ -637,9 +643,8 @@ def notify_failure(remote, local):
 
 
 def failure_text(remote, local):
-    return ("No se ha podido instalar la versión %s. Sigues con la %s y tus datos "
-            "no han cambiado.\n\nPuedes instalarla a mano desde\n"
-            "https://github.com/%s/releases/latest" % (remote, local, REPO))
+    return text("update_failed", remote=remote, local=local,
+                url="https://github.com/%s/releases/latest" % REPO)
 
 
 def run_notice_inline(remote, local):
@@ -649,7 +654,7 @@ def run_notice_inline(remote, local):
     root.withdraw()
     root.attributes("-topmost", True)
     root.after(120000, root.destroy)
-    messagebox.showwarning("Actualización de NeverRed", failure_text(remote, local),
+    messagebox.showwarning(text("update_title"), failure_text(remote, local),
                            parent=root)
 
 
@@ -694,8 +699,7 @@ def read_notes(notes_path):
             raw = f.read()
     except (OSError, TypeError):
         raw = ""
-    return raw.split("## Descargar")[0].strip()[:2000] or \
-        "Mejoras internas y correcciones de errores.\n\nTus datos y ajustes se conservan tal cual."
+    return raw.split("## Descargar")[0].strip()[:2000] or text("update_fallback")
 
 
 def ask_box(remote, local, notes_path, box=None):
@@ -706,13 +710,12 @@ def ask_box(remote, local, notes_path, box=None):
             return "later"
         import ctypes
         box = ctypes.windll.user32.MessageBoxW
-    text = ("NeverRed %s disponible (tienes %s).\n\n%s\n\n"
-            "Tus datos se conservan. La descarga va firmada.\n\n"
-            "¿Instalar ahora? «No» lo deja para más tarde."
-            % (remote, local, read_notes(notes_path)[:600]))
+    body = "\n\n".join((
+        text("update_head", remote=remote, local=local) + ".",
+        read_notes(notes_path)[:600], text("update_safe"), text("update_ask")))
     # MB_YESNO | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST
     try:
-        answer = box(None, text, "Actualización de NeverRed", 0x4 | 0x40 | 0x10000 | 0x40000)
+        answer = box(None, body, text("update_title"), 0x4 | 0x40 | 0x10000 | 0x40000)
     except Exception:
         return "later"
     return "install" if answer == 6 else "later"  # IDYES
@@ -725,13 +728,13 @@ def run_dialog_inline(remote, notes_path, local):
     notas = read_notes(notes_path)
     choice = {"v": "later"}
     root = tk.Tk()
-    root.title("Actualización de NeverRed")
+    root.title(text("update_title"))
     root.geometry("+250+250")
     root.attributes("-topmost", True)
-    tk.Label(root, text="NeverRed %s disponible (tienes %s)." % (remote, local),
+    tk.Label(root, text=text("update_head", remote=remote, local=local),
              font=("TkDefaultFont", 11, "bold")).grid(
         row=0, column=0, sticky="w", padx=12, pady=(12, 4))
-    tk.Label(root, text="Tus datos se conservan. La descarga va firmada.").grid(
+    tk.Label(root, text=text("update_safe")).grid(
         row=1, column=0, sticky="w", padx=12)
     box = scrolledtext.ScrolledText(root, width=64, height=12)
     box.insert("1.0", notas)
@@ -743,11 +746,11 @@ def run_dialog_inline(remote, notes_path, local):
     def ci(v):
         choice["v"] = v
         root.destroy()
-    tk.Button(row3, text="Omitir versión", command=lambda: ci("skip")).grid(
+    tk.Button(row3, text=text("skip"), command=lambda: ci("skip")).grid(
         row=0, column=0, padx=6)
-    tk.Button(row3, text="Más tarde", command=lambda: ci("later")).grid(
+    tk.Button(row3, text=text("later"), command=lambda: ci("later")).grid(
         row=0, column=1, padx=6)
-    tk.Button(row3, text="Instalar", command=lambda: ci("install")).grid(
+    tk.Button(row3, text=text("install"), command=lambda: ci("install")).grid(
         row=0, column=2, padx=6)
     root.protocol("WM_DELETE_WINDOW", lambda: ci("later"))
     root.grab_set()
@@ -789,7 +792,7 @@ def main():
                 # MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST
                 ctypes.windll.user32.MessageBoxW(
                     None, failure_text(rest[i + 1], rest[i + 2]),
-                    "Actualización de NeverRed", 0x30 | 0x10000 | 0x40000)
+                    text("update_title"), 0x30 | 0x10000 | 0x40000)
             return 1
         return 0
     if "--check" in rest:

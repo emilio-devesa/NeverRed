@@ -136,7 +136,7 @@ jobs:
         run: |
           printf '## Novedades\nVersión «v» & <b>\n' > notas.txt
           test "$(NEVERRED_DIALOG_TIMEOUT_MS=3000 osascript -l JavaScript \
-            packaging/macos/update-dialog.js v2.10.2 notas.txt 2.10.1)" = later
+            packaging/macos/update-dialog.js v2.10.2 notas.txt 2.10.1 "" packaging/i18n/ja.txt)" = later
       - name: El icono tiene fondo transparente
         run: |
           osascript -l JavaScript packaging/macos/icon.js "$PWD/icon.svg" "$PWD/AppIcon.iconset"
@@ -156,7 +156,7 @@ jobs:
         run: |
           printf '## Novedades\nVersión «v» & <b>\n' > notas.txt
           test "$(NEVERRED_DIALOG_TIMEOUT_MS=3000 timeout 60 xvfb-run -a /usr/bin/python3 \
-            packaging/update-dialog.py v2.10.2 notas.txt 2.10.1)" = later
+            packaging/update-dialog.py v2.10.2 notas.txt 2.10.1 packaging/i18n/ja.txt)" = later
       - name: Actualización completa del AppImage
         run: xvfb-run -a python3 packaging/e2e_update.py linux
       - name: Sin python3, la app lo explica
@@ -164,8 +164,10 @@ jobs:
           docker logout
           docker run --rm -v "$PWD/packaging:/p:ro" ubuntu:24.04 sh -c '
             ! command -v python3 || exit 9
-            mkdir /a && cp /p/linux/AppRun /a/ && sh /a/AppRun' 2>&1 | tee salida.txt || true
+            mkdir /a && cp -r /p/linux/AppRun /p/update-common.sh /p/i18n /a/
+            sh /a/AppRun; LANG=de_DE.UTF-8 sh /a/AppRun' 2>&1 | tee salida.txt || true
           grep -q "Falta python3" salida.txt
+          grep -q "python3 fehlt" salida.txt
 
   update-windows:
     runs-on: windows-latest

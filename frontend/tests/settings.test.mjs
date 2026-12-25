@@ -89,3 +89,31 @@ test('U-27: Escape en la bienvenida equivale a «Empezar vacío»', async () => 
   assert.equal(closed, 1);
   assert.equal(ctx.state.user.name, 'contable');
 });
+
+test('U-50: apagar la búsqueda de actualizaciones se explica; si no se guarda, la casilla no miente', async () => {
+  let reply = () => answer(200, {});
+  const { $, ctx, sent, settings } = open(() => reply());
+  settings.bind();
+  const box = $('updatesToggle');
+  const change = checked => { box.checked = checked; return box.handlers.change({ target: box }); };
+  ctx.answers.confirm = false;
+  await change(false);
+  assert.deepEqual([box.checked, sent.length], [true, 0]);
+  assert.match(ctx.confirms[0].message, /correcciones de seguridad/);
+  ctx.answers.confirm = true;
+  await change(false);
+  assert.deepEqual([box.checked, sent[0].url, sent[0].method, sent[0].body], [false, '/api/updates', 'PUT', '{"enabled":false}']);
+  await change(true); // volver a encenderla no necesita explicación
+  assert.deepEqual([box.checked, sent[1].body, ctx.confirms.length], [true, '{"enabled":true}', 2]);
+  for (const failure of [() => answer(500, {}), () => { throw new TypeError('red'); }]) {
+    reply = failure;
+    await change(false);
+    assert.equal(box.checked, true);
+    assert.match(ctx.alerts.pop().message, /No se ha podido guardar el ajuste/);
+  }
+  let ended = 0;
+  ctx.endSession = () => { ended++; };
+  reply = () => answer(401, {});
+  await change(false);
+  assert.deepEqual([ended, ctx.alerts.length], [1, 0]);
+});

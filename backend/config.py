@@ -49,6 +49,13 @@ TERMS_VERSION = 1
 # Idiomas de la interfaz (2.15.0): los de js/i18n/i18n.mjs y backend/mail_i18n.py.
 # Se guarda el de cada cuenta para los demás dispositivos y para los correos.
 LANGS = ("es", "gl", "en", "pt", "de", "fr", "it", "ja", "zh", "ru")
+
+# Carpeta de datos de la app de escritorio. Solo la ponen sus lanzadores, que leen de
+# ahí en qué puerto escucha el servidor (server.port, U-47) y si la persona no quiere
+# que busquen actualizaciones al abrir (no_updates, U-50).
+DESKTOP_DIR = os.environ.get("NEVERRED_DESKTOP_DIR", "")
+
+
 TERMS_REQUIRED = VERIFY_EMAIL
 # Cuentas inactivas (D-94): tras estos días sin entrar se avisa por correo y,
 # si siguen sin entrar INACTIVE_GRACE días más, se borran. 0 = nunca (por

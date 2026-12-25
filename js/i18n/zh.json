@@ -1005,5 +1005,12 @@
 "actualizado: {date}": "更新于：{date}",
 "No se ha podido cargar Mercado.": "无法加载行情。",
 "No se ha quitado {symbol}.": "未移除 {symbol}。",
-"Sin conexión con el servidor. Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py": "无法连接服务器。如果你使用桌面应用，请重新打开 NeverRed；如果手动启动：python3 backend/server.py"
+"Sin conexión con el servidor. Si usas la app de escritorio, vuelve a abrir NeverRed; si la arrancas a mano: python3 backend/server.py": "无法连接服务器。如果你使用桌面应用，请重新打开 NeverRed；如果手动启动：python3 backend/server.py",
+"Actualizaciones": "更新",
+"Buscar actualizaciones al abrir": "打开时检查更新",
+"NeverRed dejará de preguntar a GitHub, cada vez que lo abras, si hay una versión nueva. No te avisará de las correcciones de seguridad: tendrás que mirar tú en github.com/emilio-devesa/NeverRed/releases.": "NeverRed 将不再在每次打开时向 GitHub 查询是否有新版本，也不会提醒你安全修复：你需要自己查看 github.com/emilio-devesa/NeverRed/releases。",
+"No buscar": "不检查",
+"No buscar actualizaciones": "不检查更新",
+"No se ha podido guardar el ajuste.": "无法保存设置。",
+"Al abrirse, la app de escritorio pregunta a GitHub (Estados Unidos) si hay una versión nueva. GitHub recibe tu dirección IP, como cualquier web que visitas, y ningún dato tuyo. Se puede apagar con «Buscar actualizaciones al abrir», en el menú de tu cuenta.": "桌面应用在打开时会向 GitHub（美国）查询是否有新版本。GitHub 会收到你的 IP 地址，就像你访问的任何网站一样，但不会收到你的任何数据。你可以在你的账户菜单中通过“打开时检查更新”关闭此功能。"
 }
