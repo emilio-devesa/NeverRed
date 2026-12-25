@@ -45,23 +45,30 @@ Both versions can be installed on the same Mac and share the GitHub repository.
 - The updaters of this version read `releases/latest`. It must always be a release of this version, never a native one. Verify it after publishing anything in the repository.
 - The `v*` tags belong to this version and run its workflows. The native app uses `native-vX.Y.Z`.
 - The macOS app uses the bundle identifier `com.neverred.app` and stores its data in `~/Library/Application Support/NeverRed`. Do not change either of them, and never read, write or delete the data directory of the native app. Data moves only through export and import.
-- The native app sends telemetry to the same monitor, with the platforms `iOS` and `macOS`. The deployed monitor has recognized `iOS` since 2026-12-16, and so does this code since 2.9.2 (`D-65`); 2.9.1 does not. The deployed monitor and relay run the modules of `telemetry-monitor` with the 2.13.0 contract: they protect approved keys (`S-29`), validate the input (`S-30`) and accept well-formed events they do not know, discarding them when storing, instead of rejecting the whole batch. Deploy them only from `telemetry-monitor`; deploying them from an older tree would undo it.
+- The native app sends telemetry to the same monitor, with the platforms `iOS` and `macOS`. The deployed monitor has recognized `iOS` since 2026-12-16, and so does this code since 2.9.2 (`D-65`); 2.9.1 does not. The deployed monitor (`monitor-v1.3.1` since 2026-12-25; it updates itself from the signed `monitor-v*` tags) and relay run the modules of `telemetry-monitor`: they protect approved keys (`S-29`), validate the input (`S-30`) and accept well-formed events they do not know, discarding them when storing, instead of rejecting the whole batch. Deploy them only from `telemetry-monitor`; deploying them from an older tree would undo it.
 
 ### Main components
 
 - `index.html`: application structure, views, dialogs and frontend entry point.
 - `styles.css`: visual design, themes and responsive layout.
-- `app.js`: frontend state, rendering, interactions and synchronization.
-- `lib/contabilidad.js`: pure accounting logic shared by the frontend and Node.js tests.
+- `privacidad.html`, `condiciones.html`: legal texts. The Spanish one is the valid one; its translations are in the same tables as the interface.
+- `js/main.mjs`, `app.js`: entry point and frontend composition (shared context, wiring and startup).
+- `js/core/`: state, API, synchronization, telemetry, formats and the validation of the document (`document.mjs`).
+- `js/views/`, `js/data/`, `js/ui/`, `js/auth.mjs`: views; CSV, history, backups and welcome; dialogs, navigation, charts and settings; sign-in and session.
+- `js/i18n/`: translation functions and one table per language.
+- `lib/contabilidad.js`: pure accounting logic shared by the frontend and Node.js tests. `lib/theme.js` and `lib/served.js` are the small scripts that run before the rest.
 - `backend/server.py`: HTTP server, sessions, route table and application startup.
 - `backend/routes_auth.py`, `backend/routes_data.py`, `backend/routes_market.py`, `backend/routes_telemetry.py`: the account, data, market and telemetry routes, mixed into the `Handler` of `server.py`.
-- `backend/ratelimit.py`, `backend/auditlog.py`, `backend/mail.py`: rate limits, audit log and password-recovery email.
+- `backend/ratelimit.py`, `backend/auditlog.py`, `backend/mail.py`, `backend/mail_i18n.py`: rate limits, audit log, account emails and their texts in every language.
+- `backend/accounts.py`, `backend/demo.py`: periodic clean-up of temporary and inactive accounts, and the demo account.
+- `backend/secretbox.py`: encryption of the secrets stored in the database (`secret.key`).
 - `backend/schema.py`: SQLite schema, connections and migrations.
 - `backend/auth.py`: password and token hashing, password rules and public user data.
 - `backend/validation.py`: validation and repair of the accounting data, with the same rules as `js/core/document.mjs`.
+- `backend/money.py`, `backend/integrity.py`: exact amounts and stored format, and the integrity checks shared by the tools `backend/diagnose_data.py` (read-only) and `backend/migrate_data.py`.
 - `backend/config.py`: shared backend configuration and application version.
 - `backend/market.py`: market data integration and caching.
-- `backend/static.py`: static file serving, compression and caching headers.
+- `backend/static.py`: static file serving, compression and caching headers. `backend/healthcheck.py`: health check of the container.
 - `backend/backup.py`: database backups and retention.
 - `backend/telemetry*.py`, `backend/routes_telemetry.py`: telemetry common contract, storage and forwarding (Ed25519 pairing). The monitor (`telemetry_sink.py`) and the standalone relay (`telemetry_relay.py`) live in the `telemetry-monitor` branch.
 - `backend/seed_demo.py`: demo data seeder (development only).
@@ -69,9 +76,11 @@ Both versions can be installed on the same Mac and share the GitHub repository.
 - `frontend/tests/`: Node.js tests (ESM, `.mjs`) for frontend logic, shell, market, simulators and service worker behavior.
 - `sw.js`: PWA service worker and application cache.
 - `manifest.webmanifest`, `icon.svg`, `assets/`: PWA metadata and static assets.
+- `e2e/`: end-to-end run in a real Chromium browser (`e2e.mjs`) and load measurement (`carga.py`). Not part of the application.
 - `Dockerfile`, `compose.yaml`, `Caddyfile`, `.dockerignore`: container and TLS-proxy deployment.
 - `packaging/`: platform-specific launchers, installers, update mechanisms, signing public key and build scripts (`linux/`, `macos/`, `windows/`, `update-common.sh`, `update-dialog.py`, `release-key.pub`). The macOS update dialog is native (`macos/update-dialog.js`). The app icons come from `icon.svg`: `macos/icon.js` draws the macOS one at build time, `windows/make_icon.py` regenerates the committed `assets/icon.ico` and `make_pwa_icons.py` the committed PWA icons (`assets/icon-*.png`, `assets/apple-touch-icon.png`), both on a Mac; do not edit them by hand.
-- `.github/workflows/`: CI, packaging (Linux, macOS, Windows) and release automation.
+- `packaging/i18n/`: texts of the launchers and update windows, one file per language. `packaging/windows/requirements.txt`: PyInstaller and its dependencies, with version and hash.
+- `.github/workflows/`: CI (`ci.yml`, and `ci-macos.yml` for the macOS checks, which wait for a runner without blocking the rest), packaging (Linux, macOS, Windows) and release automation. `.github/dependabot.yml`: monthly update proposals for the pinned actions, base image and PyInstaller.
 - `docs/ops/`: redacted operational documentation (releases and telemetry procedures). The complete private versions are intentionally not in the repository.
 - `docs/` images: used by the README. The documentation website is in another branch (see "Repository branches"); inspect it before editing.
 
@@ -125,7 +134,7 @@ Rules:
 ### Language conventions
 
 - The README, `CHANGELOG.md`, `docs/ops/`, code comments and user-facing text are written in Spanish. Follow the existing language of each artifact; do not translate existing documentation or comments, and keep identifiers consistent with the surrounding code.
-- Since 2.15.0 Spanish is the source language of the interface: the key of every translation is the Spanish text, the tables are `js/i18n/<lang>.json` (and `backend/mail_i18n.py` for the emails). When you add or change a user-facing text, update every table; `frontend/tests/i18n.test.mjs` fails if a key is missing.
+- Since 2.15.0 Spanish is the source language of the interface: the key of every translation is the Spanish text, the tables are `js/i18n/<lang>.json` (and `backend/mail_i18n.py` for the emails). The launchers and update windows use `packaging/i18n/<lang>.txt`, with a key per text. When you add or change a user-facing text, update every table; `frontend/tests/i18n.test.mjs` fails if a key is missing.
 - Commit messages and pull request text are written in English (see sections 7 and 15).
 
 ## 3. Session start checklist
@@ -344,7 +353,7 @@ python3 packaging/windows/selftest.py   # Windows package logic, runs on any OS
 sh -n packaging/macos/Launcher.sh       # syntax check of shell launchers/scripts
 ```
 
-CI currently uses Python 3.9 and 3.12, and Node.js 20 (22 for `e2e/e2e.mjs`). Check the actual workflow configuration before relying on these versions. The Windows installer, PyInstaller output, the real update swap and the AppImage require their target platform; do not claim to have validated them elsewhere. `packaging/e2e_update.py` covers them in the `update-windows` and `update-linux` jobs of the CI. It installs and uninstalls NeverRed, so never run it on a computer in use.
+CI currently uses Python 3.9, 3.12 and 3.15, and Node.js 24. Check the actual workflow configuration before relying on these versions. The Windows installer, PyInstaller output, the real update swap and the AppImage require their target platform; do not claim to have validated them elsewhere. `packaging/e2e_update.py` covers them in the `update-windows` and `update-linux` jobs of the CI. It installs and uninstalls NeverRed, so never run it on a computer in use.
 
 ### Testing approach
 
@@ -531,8 +540,8 @@ Never assume that changing one version string is sufficient.
 
 Inspect all current version references and update the appropriate locations consistently. The current repository documents at least these version-related locations:
 
-- `backend/config.py`: `VERSION`.
-- `app.js`: `NEVERRED_BUILD`.
+- `backend/config.py`: `VERSION`, and `SHELL` (the shell identifier) when the application shell changes.
+- `app.js`: `NEVERRED_BUILD`, equal to `SHELL`.
 - `index.html`: CSS cache-busting version in the `styles.css?v=` reference.
 - `sw.js`: `CACHE`, when application shell assets or service worker behavior change.
 - `CHANGELOG.md`: a new entry in the existing format (`## vX.Y.Z — summary`); the release workflow uses it for the release notes.

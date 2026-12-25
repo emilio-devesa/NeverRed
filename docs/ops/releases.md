@@ -33,8 +33,8 @@
 
    El CI ejecuta además `packaging/e2e_update.py`, que instala y actualiza
    paquetes reales en Windows y Linux con una clave temporal. No se puede lanzar
-   en un equipo de uso: instala y desinstala NeverRed. El recuento de cada
-   versión se anota en `CHANGELOG.md`.
+   en un equipo de uso: instala y desinstala NeverRed. El recuento de pruebas se
+   pone al día en la página «Desarrollo» de la web, en los diez idiomas.
 
 4. **Migración de datos (solo si cambia el formato):** con el servidor
    detenido, revisar y migrar los importes al formato en céntimos (2.9.0):
@@ -51,13 +51,20 @@
    usuario se deja intacto y hay que revisarlo a mano. Restaurar la copia es
    el rollback (un blob v2 no lo lee una versión anterior del servidor).
 
-5. **Commit y tag:**
+5. **Rama, PR y tag:** a `main` no se sube nada directamente.
 
    ```bash
-   git add -A
-   git commit -m "vX.Y.Z: resumen"
-   git push origin main
-   git tag -a vX.Y.Z -m "NeverRed vX.Y.Z: resumen"
+   git push -u origin vX.Y.Z-development   # pasa «CI» y «CI macOS»
+   gh pr create --base main                # título y texto en inglés
+   ```
+
+   Con los dos flujos en verde y el PR revisado, se fusiona con un commit de
+   fusión y se etiqueta ese commit. Una etiqueta subida no se mueve:
+
+   ```bash
+   gh pr merge --merge
+   git fetch origin main
+   git tag -a vX.Y.Z -m "NeverRed vX.Y.Z: resumen" origin/main
    git push origin vX.Y.Z
    ```
 
@@ -75,18 +82,28 @@
 
    - La imagen Docker sí queda publicada, con `latest`, al terminar el workflow.
      Sus etiquetas no llevan la «v»: `neverred:X.Y.Z`. Las notas enlazan al
-     `CHANGELOG.md` de la propia etiqueta, no al de `main`.
+     `CHANGELOG.md` de la propia etiqueta, no al de `main`. Sale para
+     `linux/amd64` y `linux/arm64`: `docker buildx imagetools inspect
+     <imagen>:X.Y.Z` tiene que listar las dos.
    - Si un paquete o una prueba falla por un problema del equipo de GitHub, se
-     repite solo ese trabajo desde GitHub («Re-run failed jobs»). El DMG también se puede lanzar a mano indicando el tag; no
-     hay que moverlo.
-   - Las versiones de PyInstaller y de Inno Setup están fijadas en
-     `packaging-windows.yml`. Se suben a propósito, probando el instalador.
+     repite solo ese trabajo («Re-run failed jobs»). Sin runner de macOS libre
+     solo falta el `.dmg`: su autoprueba (`packaging/macos/selftest.sh`) corre en
+     ese mismo trabajo, antes de construirlo.
+   - Cada paquete se puede lanzar también a mano, sin mover el tag. Sustituye al
+     que hubiera en la Release: si ya estaba firmado, hay que firmarlo otra vez.
+
+     ```bash
+     gh workflow run packaging-macos.yml -f tag=vX.Y.Z
+     gh workflow run packaging-linux.yml -f tag=vX.Y.Z
+     gh workflow run packaging-windows.yml -f tag=vX.Y.Z   # desde la 2.19.0
+     ```
+
    - Tras publicar, comprobar que `releases/latest` es la nueva versión.
 
-7. **Landing de la web (rama `docs`):** la portada no se genera desde el
-   tag. Actualizar a mano en `docs/index.md` el badge de versión y la
-   tarjeta de novedades de la nueva release, y comprobar que el enlace
-   apunta a `releases/tag/vX.Y.Z`. Si solo cambia la web, no hace falta
+7. **Web (rama `docs`):** la portada no se genera desde el tag. Actualizar a mano
+   la tarjeta de la versión y su enlace a `releases/tag/vX.Y.Z` en
+   `docs/_includes/home.html`, sus textos en los diez `docs/_data/home/<idioma>.json`
+   y las páginas que citen la versión. Si solo cambia la web, no hace falta
    publicar una release nueva: basta con el commit en `docs`. El código del
    sitio vive en la rama `docs`; `main` solo conserva `docs/` (capturas) y
    `docs/ops/`. No fusionar ambas ramas sin una decisión explícita.
@@ -123,6 +140,39 @@ certificado Authenticode, configurarlo en `installer.iss` con `SignTool`
 y **`SignedUninstaller=yes`** (los desinstaladores/temporales sin firmar
 pueden ser bloqueados por el Attack Surface Reduction de Defender). La
 confianza la sigue dando la `.sig` Ed25519, no el certificado.
+
+## Dependencias fijadas
+
+Lo que se descarga para construir un paquete va fijado por commit, digest o hash, e
+Inno Setup por su versión exacta. No cambia solo, así que hay que enterarse de las
+versiones nuevas. Lo que ya trae el equipo de GitHub no se fija: el Python 3.12 del
+instalador de Windows es el último parche que haya ese día.
+
+| Qué | Dónde | Quién avisa |
+|---|---|---|
+| Acciones de GitHub | `.github/workflows/*.yml` | Dependabot |
+| Imagen base de Docker | `Dockerfile` | Dependabot, solo parches de Python 3.12 |
+| PyInstaller y lo que instala | `packaging/windows/requirements.txt` | Dependabot |
+| appimagetool y el runtime de AppImage | `packaging/linux/build.sh` | Nadie |
+| Inno Setup | `packaging-windows.yml` y `ci.yml`, la misma | Nadie |
+| Emulador de ARM (`tonistiigi/binfmt`) | `release.yml` | Nadie |
+| Python y Node de las pruebas | `ci.yml` | Nadie |
+
+- Dependabot (`.github/dependabot.yml`) abre como mucho un PR al mes por cada grupo,
+  contra `main`. El CI lo prueba, también con paquetes reales de Windows y Linux, y
+  se fusiona a mano. Mejor al empezar una versión que el día de publicarla: un
+  PyInstaller nuevo pide además probar el instalador en un Windows de verdad.
+- El comentario de cada acción tiene que acabar en su versión (`# v7.0.1`): con otra
+  cosa detrás, Dependabot cambia el commit y deja la versión antigua.
+- Lo que no avisa nadie se mira al empezar cada versión. Del runtime de AppImage
+  vale la última etiqueta con fecha, nunca `continuous`, que cambia sin avisar:
+
+  ```bash
+  gh api repos/AppImage/appimagetool/releases --jq '.[].tag_name'
+  gh api repos/AppImage/type2-runtime/releases --jq '.[].tag_name'
+  gh api repos/AppImage/type2-runtime/releases/tags/<etiqueta> \
+    --jq '.assets[] | "\(.name) \(.digest)"'
+  ```
 
 ## Destino de telemetría del build
 
@@ -177,6 +227,8 @@ ejecutar la prueba sobre la base de datos de uso real.
 
 - Docker no está instalado: la imagen y `.dockerignore` no se construyen aquí.
 - El AppImage y los paquetes de Windows no se prueban aquí, sino en el CI
-  (trabajos `update-linux` y `update-windows`).
+  (trabajos `update-linux` y `update-windows`). La autoprueba de Windows pasa en
+  cualquier sistema, pero solo allí el idioma y las rutas son los de verdad: por
+  eso el CI la repite en Windows (`D-137`).
 - La instalación real de una actualización macOS requiere una Release firmada
   y la clave privada; la prueba positiva usa una clave temporal.

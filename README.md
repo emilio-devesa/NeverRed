@@ -462,7 +462,7 @@ styles.css                — tema oscuro/claro, responsive
 js/main.mjs               — punto de entrada ESM (carga app.js)
 app.js                    — composición: contexto compartido, cableado y arranque
 js/core/                  — estado, API, sincronización, telemetría y formatos
-js/views/                 — inicio, diario, mayor, cuentas, informes y herramientas
+js/views/                 — inicio, diario, mayor, cuentas y presupuestos, informes y herramientas
 js/data/                  — CSV, historial, copias de seguridad y bienvenida
 js/ui/                    — modales y foco, navegación, gráficos, sesiones y contraseña
 js/auth.mjs               — acceso, usuarios conocidos y ciclo de sesión
@@ -476,6 +476,8 @@ backend/server.py         — arranque, conexiones, sesión y tabla de rutas (so
 backend/routes_*.py       — rutas de cuenta, datos e historial, mercado y telemetría
 backend/ratelimit.py      — límites de intentos por IP, por cuenta y del latido
 backend/auditlog.py       — registro de auditoría
+backend/accounts.py       — limpieza de cuentas temporales e inactivas y del historial
+backend/secretbox.py      — cifrado de las claves de Alpha Vantage guardadas en la BD
 backend/mail.py           — correos de la cuenta (recuperación, confirmación, inactividad)
 backend/mail_i18n.py      — textos de esos correos en cada idioma
 backend/demo.py           — usuario y datos de la demo de la pantalla de acceso
@@ -486,7 +488,7 @@ backend/auth.py           — contraseñas y usuarios públicos
 backend/validation.py     — validación y reparación de los datos contables
 backend/market.py         — proxy Alpha Vantage y caché por símbolo
 backend/static.py         — lista blanca, ETag/gzip y estáticos
-backend/telemetry.py      — store y forward de telemetría
+backend/telemetry*.py     — telemetría: guardado local, envío firmado y catálogo de eventos
 backend/backup.py         — copias de la BD con retención
 backend/money.py          — importes exactos (céntimos) y formato de datos
 backend/integrity.py      — diagnóstico compartido (duplicados, descuadres…)
@@ -500,8 +502,10 @@ packaging/macos/          — Launcher.sh + build.sh (.app + .dmg sin dependenci
 packaging/windows/        — launcher.py + update_run.py + build.ps1 + installer.iss (Inno Setup)
 packaging/update-common.sh — firma, descarga y versiones comunes a macOS/Linux
 packaging/i18n/           — textos de los lanzadores y del actualizador, uno por idioma
+packaging/e2e_update.py   — instalar y actualizar de verdad (solo en el CI)
 Dockerfile, compose.yaml, Caddyfile — despliegue
-.github/workflows/       — CI (pruebas, e2e y Docker) y release, que llama a packaging-macos/-linux/-windows (tags v*)
+.github/workflows/        — CI (pruebas, e2e, Docker y paquetes) y release, que llama a packaging-macos/-linux/-windows (tags v*)
+.github/dependabot.yml    — avisos mensuales de versiones nuevas de lo que va fijado
 docs/                     — capturas y notas de operación redactadas (la web se mantiene en la rama `docs`)
 ```
 
@@ -591,7 +595,14 @@ docker compose up -d --build
   `NEVERRED_TRUST_PROXY`.
 - Variables: `HOST` (por defecto `0.0.0.0` en Docker), `PORT`, `NEVERRED_DB`.
 - La imagen usa `python:3.12-slim`, usuario no-root y un healthcheck contra
-  `/api/health` que respeta el `PORT` y el TLS configurados.
+  `/api/health` que respeta el `PORT` y el TLS configurados. Desde la 2.19.0, la
+  publicada vale para `amd64` y `arm64` (Raspberry Pi y servidores ARM, con un
+  sistema de 64 bits).
+- Compose arranca el contenedor sin permisos de más: solo puede escribir en `/data`
+  y `/tmp`, no tiene ningún privilegio del sistema y ocupa como mucho 512 MB de
+  memoria (`mem_limit`: súbelo si lo usa mucha gente). Con `docker run`, lo mismo se
+  consigue con `--read-only --tmpfs /tmp --cap-drop ALL --security-opt
+  no-new-privileges --memory 512m --pids-limit 512`.
 - Copia de seguridad desde el host (cron): `backup.py` la crea dentro del
   volumen, junto a la BD, así que hay que sacarla de ahí para que sobreviva a
   la pérdida del volumen. Con `docker run`:
@@ -662,14 +673,13 @@ python3 packaging/windows/selftest.py                              # paquete de 
 node e2e/e2e.mjs                                                   # recorrido en Chrome (ver e2e/README.md)
 ```
 
-Todas usan bases de datos temporales y servidores locales. El número de pruebas de
-cada versión está en `CHANGELOG.md`.
+Todas usan bases de datos temporales y servidores locales.
 
 ## Releases (automáticas con GitHub Actions)
 
 Publicar un tag `v*` ejecuta todas las pruebas y, solo si pasan, crea una Release
 **en borrador** con las notas, le adjunta el `.dmg` (Intel y ARM), el `.AppImage`,
-el instalador y los zips de Windows, y sube la imagen Docker (→
+el instalador y los zips de Windows, y sube la imagen Docker para `amd64` y `arm64` (→
 `ghcr.io/emilio-devesa/neverred`, con `X.Y.Z`, `X.Y` y `latest`, sin la «v»). El borrador se
 publica a mano después de firmar los paquetes
 ([`docs/ops/releases.md`](docs/ops/releases.md)):

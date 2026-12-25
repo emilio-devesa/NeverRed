@@ -11,8 +11,9 @@
       registro de IP del proxy, plazo de las copias) y hacer que los revise un
       profesional. Si cambia algo esencial más adelante, subir `TERMS_VERSION`
       en `backend/config.py`.
-- [ ] Disco del servidor **cifrado** (lo promete `privacidad.html`): la
-      contabilidad se guarda sin cifrado de extremo a extremo hasta la 3.0.0.
+- [ ] Disco del servidor **cifrado**: la contabilidad se guarda sin cifrado de
+      extremo a extremo hasta la 3.0.0, como avisa `privacidad.html`, y quien se
+      llevara el disco podría leerla.
 - [ ] Dominio con TLS en Caddy (`Caddyfile`) y NeverRed escuchando solo en
       `127.0.0.1`.
 - [ ] Correo con SPF, DKIM y DMARC (sección 3).
@@ -44,8 +45,22 @@ NEVERRED_REGISTER_PER_IP_DAY=5   # cuentas nuevas por IP y día (0 = sin tope)
 NEVERRED_SNAPSHOT_TOTAL_MB=1024  # historial de versiones de todo el servidor
 ```
 
-`/claves` y `/copias` son volúmenes aparte de `/data`, que hay que añadir al
-`compose.yaml` del servidor.
+`/claves` y `/copias` son carpetas aparte de `/data`. El contenedor solo puede
+escribir en `/data`, en `/tmp` y en los volúmenes que se le añadan, así que van en
+un `compose.override.yaml` junto al `compose.yaml`; Compose lo lee solo:
+
+```yaml
+services:
+  neverred:
+    env_file: <ruta del .env>
+    volumes:
+      - <carpeta de claves>:/claves
+      - <carpeta de copias>:/copias
+    mem_limit: 1g   # ver «Capacidad»
+```
+
+Las dos carpetas tienen que ser del usuario 1000, el del contenedor:
+`sudo install -d -o 1000 -g 1000 -m 700 <carpeta>`.
 
 - Publica el contenedor solo en `127.0.0.1:8000`, como hace `compose.yaml`. Con
   `NEVERRED_TRUST_PROXY=1`, quien llegue al puerto sin pasar por Caddy puede
@@ -161,6 +176,13 @@ núcleos con Python 3.9:
   peticiones recibían `500 database is locked`. Desde 2.14.0 es de 30 s
   (`DB_BUSY_SECONDS` en `backend/schema.py`): ningún error, y la petición más
   lenta tarda unos 11 s. El frontal espera hasta 60 s cada guardado.
+- **Memoria:** con esa carga, 127 MB de pico (24 en reposo). Cada libro que se
+  guarda ocupa mientras tanto unas 20 veces su tamaño: con libros de 4,4 MB, 126 MB
+  uno solo y 480 seis a la vez. `compose.yaml` pone un máximo de 512 MB, de sobra
+  para uso propio; en el servicio público, donde un libro puede llegar a 5 MB, pon
+  1 GB o más (`mem_limit`). Al superarlo, Docker reinicia el contenedor: no se pierde
+  nada guardado, pero se corta lo que estuviera a medias. Sin sesión, ninguna
+  petición pasa de 64 KB (`S-69`).
 - Además, como mucho 256 conexiones a la vez, y 128 peticiones a la vez de una
   misma IP; las siguientes reciben `503`. Las cabeceras de una petición tienen
   20 s para llegar y el cuerpo, 1 KB/s como mínimo. El `Caddyfile` del
@@ -193,7 +215,10 @@ núcleos con Python 3.9:
 
 1. Leer el `CHANGELOG.md` de la versión.
 2. Hacer una copia y verificarla (sección 4).
-3. `docker compose pull` o reconstruir la imagen, y `docker compose up -d`.
+3. Con el `compose.yaml` del repositorio, que construye la imagen: `git fetch
+   --tags`, `git checkout vX.Y.Z` y `docker compose up -d --build`. Si en el
+   servidor usas la imagen publicada (`image:` con su versión en vez de `build: .`),
+   cambia la versión, `docker compose pull` y `docker compose up -d`.
 4. Comprobar `/api/health` (la `version` nueva) y entrar con la cuenta de
    prueba. Los navegadores con la app abierta ven «Hay una versión nueva» y
    recargan cuando no hay nada a medias.

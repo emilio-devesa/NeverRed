@@ -3,7 +3,12 @@
 Evita que una variable nueva quede sin documentar (W-06). Las internas o de
 operación (receptor de telemetría, tuning, arranque) se listan explícitamente.
 """
+import hashlib
+import os
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -71,6 +76,25 @@ class ReadmeVariablesTest(unittest.TestCase):
         self.assertIn("http://127.0.0.1:8000", README)
         self.assertNotIn("solo funciona si el servidor sigue arrancado", README)
         self.assertNotIn("no puede guardar en la base de datos", README)
+
+
+class ArranqueDePruebasTest(unittest.TestCase):
+    """W-20: el arranque de docs/ops/navegadores.md salía con un error."""
+
+    def test_el_servidor_publico_arranca_con_esas_variables(self):
+        text = (ROOT / "docs" / "ops" / "navegadores.md").read_text(encoding="utf-8")
+        command = text.split("```sh\n", 1)[1].split("```", 1)[0]
+        self.assertIn("backend/server.py", command)
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {k: v for k, v in os.environ.items() if not k.startswith("NEVERRED_")}
+            env.update((k, v.replace("$D", tmp)) for k, v in re.findall(r"(NEVERRED_[A-Z_]+)=(\S+)", command))
+            self.assertEqual(env.get("NEVERRED_VERIFY_EMAIL"), "1")
+            run = subprocess.run([sys.executable, "-c", "import config; config.check_public_setup()"],
+                                 cwd=str(ROOT / "backend"), env=env, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        # El enlace conocido que propone: el hash de su token.
+        self.assertIn("#verify=prueba", text)
+        self.assertIn(hashlib.sha256(b"prueba").hexdigest(), text)
 
 
 if __name__ == "__main__":

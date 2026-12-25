@@ -3,8 +3,8 @@
 //
 // Arranca el servidor real con una base de datos temporal y un navegador
 // headless por CDP, recorre el acceso, las vistas y los modales, y comprueba
-// foco y sincronización. Sin dependencias npm y fuera de CI, Docker,
-// empaquetados, service worker y suite por defecto.
+// foco y sincronización. Sin dependencias npm. Lo ejecuta el CI; queda fuera de
+// Docker, de los empaquetados, del service worker y de la suite por defecto.
 //
 // Uso: node e2e/e2e.mjs
 // Requiere: Python 3, Node >= 22 (WebSocket global) y Chrome/Chromium o la
