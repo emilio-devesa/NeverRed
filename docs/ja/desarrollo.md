@@ -37,8 +37,8 @@ description: NeverRed のコード構成、テスト、リリースの手順。
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>868 件のテスト</h3>
-    <p>バックエンド 421 件、フロントエンド 394 件、Windows のセルフテスト 53 件。<code>main</code> と開発ブランチへの push、およびプルリクエストで CI を実行します。</p>
+    <h3>869 件のテスト</h3>
+    <p>バックエンド 422 件、フロントエンド 394 件、Windows のセルフテスト 53 件。<code>main</code> と開発ブランチへの push、およびプルリクエストで CI を実行します。</p>
   </article>
 </div>
 

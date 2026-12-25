@@ -37,8 +37,8 @@ description: NeverRed's code structure, tests and release process.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>868 tests</h3>
-    <p>421 backend tests, 394 frontend tests and 53 in the Windows selftest. CI on pushes to <code>main</code> and the development branches, and on pull requests.</p>
+    <h3>869 tests</h3>
+    <p>422 backend tests, 394 frontend tests and 53 in the Windows selftest. CI on pushes to <code>main</code> and the development branches, and on pull requests.</p>
   </article>
 </div>
 

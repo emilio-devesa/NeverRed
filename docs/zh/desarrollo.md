@@ -37,8 +37,8 @@ description: NeverRed 的代码结构、测试和发布流程。
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>868 项测试</h3>
-    <p>421 项后端测试、394 项前端测试和 53 项 Windows 自检。每次推送到 <code>main</code> 和开发分支以及拉取请求时运行 CI。</p>
+    <h3>869 项测试</h3>
+    <p>422 项后端测试、394 项前端测试和 53 项 Windows 自检。每次推送到 <code>main</code> 和开发分支以及拉取请求时运行 CI。</p>
   </article>
 </div>
 
