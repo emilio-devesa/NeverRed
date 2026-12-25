@@ -37,8 +37,8 @@ description: NeverRed のコード構成、テスト、リリースの手順。
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>775 件のテスト</h3>
-    <p>バックエンド 382 件、フロントエンド 346 件、Windows のセルフテスト 47 件。<code>main</code> と開発ブランチへの push、およびプルリクエストで CI を実行します。</p>
+    <h3>849 件のテスト</h3>
+    <p>バックエンド 403 件、フロントエンド 393 件、Windows のセルフテスト 53 件。<code>main</code> と開発ブランチへの push、およびプルリクエストで CI を実行します。</p>
   </article>
 </div>
 
@@ -53,7 +53,7 @@ description: NeverRed のコード構成、テスト、リリースの手順。
   - `server.py` — HTTP サーバー（Handler、ルート表、セッション）と起動
   - `routes_auth.py`、`routes_data.py`、`routes_market.py`、`routes_telemetry.py` — アカウント、データ、マーケット、テレメトリーのルート
   - `ratelimit.py`、`auditlog.py`、`mail.py`、`mail_i18n.py` — 試行回数の制限、監査ログ、各ユーザーの言語でのアカウントメール
-  - `config.py` — パス、ディレクトリ、そして **唯一のバージョン**（現在 `2.17.0`）
+  - `config.py` — パス、ディレクトリ、そして **唯一のバージョン**（現在 `2.18.0`）
   - `schema.py` — SQLite 接続（WAL、外部キー）、スキーマ、マイグレーション
   - `auth.py` — パスワード（PBKDF2）とユーザー
   - `validation.py` — 帳簿データの検証と修復（フロントエンドと同じ規則）
@@ -66,6 +66,7 @@ description: NeverRed のコード構成、テスト、リリースの手順。
 - `frontend/tests/` — ロジック、同期、テレメトリー、Service Worker、アクセシビリティの Node テスト
 - `e2e/` — 実際の Chromium ブラウザでの通し確認（アプリには含まれません。CI が実行します）
 - `packaging/macos/`（`.app` + ユニバーサル `.dmg`）、`packaging/linux/`（AppImage）、`packaging/windows/`（インストーラーと ZIP）、`packaging/update-common.sh`（共通の Ed25519 署名、検証、アップデート）
+- `packaging/i18n/` — ランチャーとアップデート画面の 10 言語のテキスト（2.18.0 から）
 - `Dockerfile`、`compose.yaml`、`Caddyfile`。CI とリリースのワークフローは `.github/workflows/`
 - `docs/ops/` — テレメトリーとリリースの運用手順（秘密情報を除いた版）
 

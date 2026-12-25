@@ -32,7 +32,7 @@ description: Docker, a VPS with Python, environment variables and backups.
 
 ## Docker {#docker}
 
-The image is built and published by the Release workflow for every tag (`ghcr.io/emilio-devesa/neverred:2.17.0`, also as `:2.17` and `:latest`). You can also use the bundled `compose.yaml`: `docker compose up -d --build`. The database persists in the volume.
+The image is built and published by the Release workflow for every tag (`ghcr.io/emilio-devesa/neverred:2.18.0`, also as `:2.18` and `:latest`). You can also use the bundled `compose.yaml`: `docker compose up -d --build`. The database persists in the volume.
 
 The example only listens on your computer. To reach it from another one, put a proxy with TLS in front: do not expose the port in plain text. Keep the port on `127.0.0.1` behind Caddy too: published to the whole network, it could be reached unencrypted and without going through Caddy (or `ufw`).
 
@@ -54,6 +54,7 @@ Always serve it over **HTTPS**: behind Caddy with automatic TLS (example in `Cad
 | `NEVERRED_ALPHA_VANTAGE_KEY` | — | Server key for Tools → Market (each user can also save their own) |
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = stop the server when the last tab closes (macOS `.app` mode) |
 | `NEVERRED_IDLE_TIMEOUT` | `20` | Seconds between closing the last tab and stopping the server |
+| `NEVERRED_NO_UPDATE` | — | `1` = the desktop app does not check for updates and hides that setting |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Brute-force protection, per IP and per action (signing in, signing up, recovering the password…). An IPv6 /64 network counts as one client |
 | `NEVERRED_BACKUP_DIR` | — | Folder where the server makes a daily copy of the database (keeps 14). Best outside the database's volume or disk. Since 2.17.0 it checks each copy before accepting it |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Recovery emails. Without SMTP no link is sent |

@@ -37,8 +37,8 @@ description: NeverRed 的代码结构、测试和发布流程。
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>775 项测试</h3>
-    <p>382 项后端测试、346 项前端测试和 47 项 Windows 自检。每次推送到 <code>main</code> 和开发分支以及拉取请求时运行 CI。</p>
+    <h3>849 项测试</h3>
+    <p>403 项后端测试、393 项前端测试和 53 项 Windows 自检。每次推送到 <code>main</code> 和开发分支以及拉取请求时运行 CI。</p>
   </article>
 </div>
 
@@ -53,7 +53,7 @@ description: NeverRed 的代码结构、测试和发布流程。
   - `server.py` — HTTP 服务器（Handler、路由表、会话）和启动
   - `routes_auth.py`、`routes_data.py`、`routes_market.py`、`routes_telemetry.py` — 账户、数据、行情和遥测的路由
   - `ratelimit.py`、`auditlog.py`、`mail.py`、`mail_i18n.py` — 尝试次数限制、审计日志，以及以每位用户的语言发送的账户邮件
-  - `config.py` — 路径、目录和 **唯一的版本号**（目前为 `2.17.0`）
+  - `config.py` — 路径、目录和 **唯一的版本号**（目前为 `2.18.0`）
   - `schema.py` — SQLite 连接（WAL、外键）、模式和迁移
   - `auth.py` — 密码（PBKDF2）和用户
   - `validation.py` — 账目数据的验证和修复（与前端规则相同）
@@ -66,6 +66,7 @@ description: NeverRed 的代码结构、测试和发布流程。
 - `frontend/tests/` — 针对逻辑、同步、遥测、Service Worker 和无障碍的 Node 测试
 - `e2e/` — 在真实 Chromium 浏览器中的完整流程（不属于应用；由 CI 运行）
 - `packaging/macos/`（`.app` + 通用 `.dmg`）、`packaging/linux/`（AppImage）、`packaging/windows/`（安装程序和 ZIP）以及 `packaging/update-common.sh`（共用的 Ed25519 签名、验证和更新）
+- `packaging/i18n/` — 启动器和更新窗口的十种语言文本（从 2.18.0 起）
 - `Dockerfile`、`compose.yaml`、`Caddyfile`；CI 和发布工作流位于 `.github/workflows/`
 - `docs/ops/` — 已删去敏感信息的遥测和发布运维文档（不含机密）
 

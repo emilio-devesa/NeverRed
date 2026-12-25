@@ -1,5 +1,5 @@
 {
- "badge": "v2.17.0 · publicada y firmada",
+ "badge": "v2.18.0 · publicada y firmada",
  "h1a": "Contabilidad personal por partida doble.",
  "h1b": "Nunca en rojo.",
  "lead": "Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.",
@@ -97,7 +97,7 @@
  "win": "Descarga el instalador <code>NeverRed-setup-*.exe</code> y ejecútalo sin permisos de administrador. Si SmartScreen avisa, pulsa <strong>Más información → Ejecutar de todas formas</strong>. El ZIP portable requiere Python 3.12 y se arranca así:",
  "linux": "Descarga el <code>.AppImage</code>, dale permiso de ejecución y haz doble clic. Necesita <code>python3</code>, que casi todas las distribuciones ya traen. Para detenerlo del todo, usa <code>--stop</code>.",
  "source_title": "Desde el código",
- "source": "Clona el repositorio y arranca el servidor. Abre <a href=\"http://127.0.0.1:8000\">127.0.0.1:8000</a> y crea tu cuenta. Para probar con datos: <code>python3 backend/seed_demo.py</code> (<code>demo@neverred.local</code> / <code>DemoNeverRed2026</code>).",
+ "source": "Clona el repositorio y arranca el servidor. Abre <a href=\"http://127.0.0.1:8000\">127.0.0.1:8000</a> y crea tu cuenta. Para probar con datos: <code>python3 backend/seed_demo.py</code> (<code>prueba@neverred.local</code> / <code>DemoNeverRed2026</code>).",
  "req_title": "Antes de empezar",
  "req": [
   "macOS (Intel o Apple Silicon) o Linux (AppImage), con Python 3 instalado.",
@@ -158,9 +158,9 @@
  "n_title": "Últimas versiones.",
  "n_lead": "Un repaso rápido a lo que ha cambiado. El historial completo está en el CHANGELOG.",
  "news": [
+  "Si el servidor no responde, sigues con la copia de tu navegador sin escribir la contraseña, si entraste con «Recuérdame». Hay 147 monedas y el CSV del banco se reconoce en los diez idiomas. En el escritorio, los avisos salen en tu idioma y puedes elegir si busca actualizaciones. Tus datos no cambian.",
   "Más rápida con mala conexión y con libros grandes. Sin «Recuérdame», el navegador ya no guarda tu nombre ni tu libro. Si dos dispositivos cambian el libro, el aviso dice en qué se diferencian y la copia que descartas queda en el historial. Tus datos no cambian.",
-  "Correcciones de escritorio y sincronización: NeverRed ya no se apaga con la pestaña oculta. Si borras todo en otro dispositivo, pregunta antes de volver a subirlo. La bienvenida acierta con las cuentas en los diez idiomas. Tus datos no cambian.",
-  "Registro y servidor más seguros: en un servicio público, primero confirmas tu correo y después eliges la contraseña. En Linux, la actualización comprueba que el paquete es la versión anunciada. Tus datos no cambian."
+  "Correcciones de escritorio y sincronización: NeverRed ya no se apaga con la pestaña oculta. Si borras todo en otro dispositivo, pregunta antes de volver a subirlo. La bienvenida acierta con las cuentas en los diez idiomas. Tus datos no cambian."
  ],
  "see_release": "Ver la release →",
  "all_title": "Todas las novedades",

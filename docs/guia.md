@@ -65,7 +65,7 @@ A partir de ahí la app abre con normalidad. Las siguientes actualizaciones lleg
 
 ## Instalar en Windows (primera vez) {#instalar-en-windows-primera-vez}
 
-1. Descarga `NeverRed-setup-*.exe` de [Releases](https://github.com/emilio-devesa/NeverRed/releases) y haz doble clic. El asistente está en español e **instala sin permisos de administrador** (se instala para tu usuario), con accesos directos en el menú inicio y —si los marcas— en el escritorio.
+1. Descarga `NeverRed-setup-*.exe` de [Releases](https://github.com/emilio-devesa/NeverRed/releases) y haz doble clic. El asistente sale en el idioma de Windows (o te lo pregunta, si no lo tiene) e **instala sin permisos de administrador** (se instala para tu usuario), con accesos directos en el menú inicio y —si los marcas— en el escritorio.
 2. Abre NeverRed desde el menú inicio: arranca su servidor y se abre en tu navegador. No hace falta instalar Python ni nada más.
 3. La primera ejecución puede mostrar el aviso de SmartScreen (**"Windows protegió tu PC"**). No es un virus: pulsa **Más información → Ejecutar de todas formas**. Solo pasa la primera vez — el programa va sin certificado Authenticode a propósito, igual que no firmamos con certificado Apple; la integridad la garantiza la firma Ed25519 que acompaña a cada release.
 
@@ -85,6 +85,11 @@ contraseña. Cada visitante tiene su propia demo, que se borra en unas horas.
 En un equipo compartido, desmarca **Recuérdame**. Desde la 2.17.0, así el
 navegador no guarda tu nombre, tu correo ni una copia de tu libro (solo los
 cambios que aún no se han subido), y la sesión termina al cerrarlo.
+
+Si el servidor no responde, **Trabajar sin conexión** abre la copia de tu libro
+sin pedir la contraseña. Desde la 2.18.0 funciona si entraste con **Recuérdame**
+en ese navegador, no has cerrado la sesión y la has usado con conexión en los
+últimos 30 días. Lo que cambies se sube al volver la conexión.
 
 El botón del sol o la luna, en el acceso y en la cabecera, cambia entre el
 tema claro y el oscuro. Por defecto se usa el del sistema; si eliges el otro,
@@ -111,7 +116,7 @@ Vista general: accesos rápidos (nuevo asiento, sueldo, gasto, transferencia) y,
 
 ## Diario {#diario}
 
-El libro de todos tus asientos: crear (con N líneas), editar, **duplicar**, marcar como **↻ mensual**, borrar y buscar. Se ven mes a mes con **‹ Mes anterior / Mes siguiente ›** encima de la lista (50 por tanda, con botón **Mostrar más** si hay más). Si eliges un rango de **fechas Desde/Hasta** (aunque cruce meses), la navegación por mes se oculta y el título muestra el rango; **Volver al mes en curso** desactiva el filtro. Botón **Importar CSV** para traer movimientos del banco (`fecha;descripción;importe`).
+El libro de todos tus asientos: crear (con N líneas), editar, **duplicar**, marcar como **↻ mensual**, borrar y buscar. Se ven mes a mes con **‹ Mes anterior / Mes siguiente ›** encima de la lista (50 por tanda, con botón **Mostrar más** si hay más). Si eliges un rango de **fechas Desde/Hasta** (aunque cruce meses), la navegación por mes se oculta y el título muestra el rango; **Volver al mes en curso** desactiva el filtro. Botón **Importar CSV** para traer movimientos del banco (`fecha;descripción;importe`): reconoce el separador, la codificación, las fechas y las columnas, y antes de guardar enseña los totales, las filas que no entiende y los posibles duplicados.
 
 Debajo vive **Asientos recurrentes**: plantillas mensuales (nómina, alquiler) y el botón **Generar pendientes del mes**, que crea lo que falte sin duplicar.
 
@@ -137,9 +142,9 @@ Tres utilidades que no tocan tu contabilidad.
 
 **Mercado**: añade tickers de valores cotizados (AAPL, GOOG, AIR.MC…) y ve su gráfica de los últimos meses en verde (al alza), rojo (a la baja) o blanco (plana), con máximos, mínimos y variación del periodo; el nombre de cada ticker enlaza a su ficha de Yahoo Finanzas. Necesita tu **clave gratuita de Alpha Vantage** (25 consultas/día): la pides en un minuto en [alphavantage.co/support](https://www.alphavantage.co/support/) y la pegas al final de la pestaña. Cada usuario guarda la suya propia; la app te muestra cuánta cuota diaria te queda y guarda cada serie en caché 24 h para no gastarla. Los tickers se reordenan arrastrándolos (o con ↑/↓) y el orden se conserva. Si algo falla, el mensaje te dice si es la conexión, el ritmo de peticiones o la cuota diaria.
 
-**Simulador de préstamos**: importe, TIN anual y años → cuota francesa, total, intereses y TAE, con gráfica anual apilada (capital/intereses) y tabla año por año. En **Más opciones**: capitalización (diaria, mensual, trimestral, semestral o anual), periodicidad de la cuota, meses de carencia, comisiones de apertura y de amortización anticipada, amortizaciones parciales (reduciendo la cuota o el plazo) y cancelación total en un mes dado.
+**Simulador de préstamos**: importe, TIN anual, años, capitalización (diaria, mensual, trimestral, semestral o anual) y periodicidad de la cuota → cuota francesa, total, intereses y TAE, con gráfica anual apilada (capital/intereses) y tabla año por año. En **Carencia, comisiones y amortizaciones anticipadas**: meses de carencia, comisiones de apertura y de amortización anticipada, amortizaciones parciales (reduciendo la cuota o el plazo) y cancelación total en un mes dado.
 
-**Simulador de rendimientos**: capital inicial, aportación, rentabilidad anual y años → aportado, valor final y ganancia con interés compuesto, con gráfica anual apilada y tabla año por año. En **Más opciones**: capitalización, frecuencia y momento de las aportaciones, subida anual, retiradas, comisión de gestión, impuesto sobre la ganancia e inflación.
+**Simulador de rendimientos**: capital inicial, aportación (con su frecuencia y su momento), rentabilidad anual, capitalización y años → aportado, valor final y ganancia con interés compuesto, con gráfica anual apilada y tabla año por año. En **Subida de aportaciones, retiradas, comisiones, impuestos e inflación**: subida anual, retiradas, comisión de gestión, impuesto sobre la ganancia e inflación.
 
 Los dos se recalculan solos al cambiar cualquier dato (también con Intro o el botón **Calcular**). Son estimaciones.
 
@@ -147,13 +152,25 @@ Todo se calcula en tu navegador: nada se guarda ni se envía.
 
 ## Tu cuenta {#tu-cuenta}
 
-El botón con tu nombre, arriba a la derecha, abre el menú de tu cuenta. En **Cuenta**: cambiar tu nombre o tu contraseña, el idioma, ver sesiones activas (y cerrar las demás) y la telemetría. En **Datos**: exportar, importar e historial. Aparte y en rojo, **Acciones que borran datos**: borrar todo o eliminar tu cuenta con todos sus datos. **Salir** cierra la sesión. El menú se cierra con Escape o tocando fuera. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no lo trae configurado: guarda bien tu contraseña y exporta copias.
+El botón con tu nombre, arriba a la derecha, abre el menú de tu cuenta. En **Cuenta**: cambiar tu nombre o tu contraseña, el idioma, ver las sesiones activas, con el navegador y el sistema de cada una (y cerrar las demás), la telemetría y, en la app de escritorio, **Buscar actualizaciones al abrir**. En **Datos**: exportar, importar, el historial y la moneda. Aparte y en rojo, **Acciones que borran datos**: borrar todo o eliminar tu cuenta con todos sus datos. **Salir** cierra la sesión. El menú se cierra con Escape o tocando fuera. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no puede enviarlo: sigue los pasos del [apartado siguiente](#recuperar-sin-correo).
+
+## Recuperar la contraseña sin correo {#recuperar-sin-correo}
+
+La app de escritorio no puede enviar correos, pero desde la 2.18.0 puede escribir el enlace en un fichero de tu equipo:
+
+1. Cierra NeverRed y ábrela con `NEVERRED_DEBUG=1`:
+   - macOS, en el Terminal: `NEVERRED_DEBUG=1 /Applications/NeverRed.app/Contents/MacOS/NeverRed`
+   - Linux: `NEVERRED_DEBUG=1 ./NeverRed-X.Y.Z.AppImage`
+   - Windows, en el **Símbolo del sistema**: primero `set NEVERRED_DEBUG=1` y después `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
+2. En la pantalla de acceso, pulsa **¿Olvidaste tu contraseña?**, escribe el correo de tu cuenta y pulsa **Enviar enlace**.
+3. Abre `server.log` y copia en el navegador el enlace que contiene `#reset=`. Vale una hora y una sola vez. Está en `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) o `%APPDATA%\NeverRed` (Windows).
+4. Escribe la contraseña nueva, cierra NeverRed y ábrela como siempre.
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 
 La píldora de sincronización, en la cabecera, indica el estado: ✓ sincronizado, ● subiendo, ⚠ revisa. Si editas en dos sitios a la vez, la app te avisa y eliges: recargar esos datos o mantener los tuyos. El aviso dice cuántos asientos cambian en cada copia, y la que descartes pasa antes al [historial](#historial). Y si desde otro dispositivo se ha borrado todo, la app te pregunta antes de volver a subir tu copia.
 
-Si al entrar el servidor no responde (o se cae la conexión), verás una barra de aviso con dos botones: **Recargar del servidor** y **Trabajar sin conexión**. En ningún caso tus datos se machacan solos: sin tu selección, la app espera y reintenta. Si cierras sesión con cambios sin sincronizar, te avisa antes.
+Si el servidor no responde al entrar, la pantalla de acceso ofrece **Reintentar conexión** y **Trabajar sin conexión** ([cuándo se puede](#entrar)). Si la conexión se cae mientras trabajas, un aviso lo dice, los cambios quedan en ese navegador y la app los sube cuando vuelve. Si el libro también ha cambiado en otro sitio, te pregunta antes: tus datos nunca se sustituyen solos. Si cierras sesión con cambios sin sincronizar, te avisa.
 
 ## Historial y copias {#historial}
 
@@ -173,6 +190,12 @@ Puedes cambiarlo en el menú de tu cuenta → **Telemetría**. Al desactivarla s
 
 En macOS NeverRed vive en el Dock mientras está abierta. Al salir de ella (cmd+Q o clic derecho → Salir) se detiene el servidor sin dejar actividad en segundo plano. En Windows, cierra la ventana del navegador: no queda otra cosa corriendo en tu cuenta de usuario. En ambos sistemas, si cierras la **última pestaña** de NeverRed en el navegador, todo se apaga solo en unos 20 segundos. Tus otras pestañas no se ven afectadas.
 
+## Si el puerto 8000 está ocupado {#puerto}
+
+Desde la 2.18.0, si otro programa usa el puerto 8000, la app de escritorio abre en el primero libre hasta el 8009. El navegador guarda por separado lo de cada puerto (el tema elegido y la copia para trabajar sin conexión); tus datos son siempre los mismos.
+
 ## Actualizaciones (todas las plataformas) {#actualizaciones}
 
 Al abrir la app se comprueba si hay versión nueva: verás el diálogo del sistema con los cambios y tres opciones — **Instalar** (descarga, sustituye y reabre sola), **Omitir versión** o **Más tarde**.
+
+Para saberlo, la app pregunta a GitHub, que ve tu dirección IP pero ningún dato tuyo; con mala conexión espera 6 segundos como mucho. Desde la 2.18.0 puedes apagarlo en el menú de tu cuenta → **Buscar actualizaciones al abrir**: vale para todos los que usan esa instalación.

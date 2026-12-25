@@ -37,8 +37,8 @@ description: Структура кода, тесты и процесс выпу�
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>775 тестов</h3>
-    <p>382 теста бэкенда, 346 фронтенда и 47 в самопроверке Windows. CI при каждом push в <code>main</code> и ветки разработки, а также в pull request.</p>
+    <h3>849 тестов</h3>
+    <p>403 теста бэкенда, 393 фронтенда и 53 в самопроверке Windows. CI при каждом push в <code>main</code> и ветки разработки, а также в pull request.</p>
   </article>
 </div>
 
@@ -53,7 +53,7 @@ description: Структура кода, тесты и процесс выпу�
   - `server.py` — HTTP-сервер (Handler, таблица маршрутов, сеансы) и запуск
   - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — маршруты учётной записи, данных, рынка и телеметрии
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — ограничение попыток, журнал аудита и письма учётной записи на языке каждого пользователя
-  - `config.py` — пути, каталоги и **единая версия** (сейчас `2.17.0`)
+  - `config.py` — пути, каталоги и **единая версия** (сейчас `2.18.0`)
   - `schema.py` — подключение к SQLite (WAL, FK), схема и миграции
   - `auth.py` — пароли (PBKDF2) и пользователи
   - `validation.py` — проверка и исправление бухгалтерских данных (те же правила, что во фронтенде)
@@ -66,6 +66,7 @@ description: Структура кода, тесты и процесс выпу�
 - `frontend/tests/` — тесты Node для логики, синхронизации, телеметрии, service worker и доступности
 - `e2e/` — проход в настоящем браузере Chromium (не входит в приложение; его запускает CI)
 - `packaging/macos/` (`.app` + универсальный `.dmg`), `packaging/linux/` (AppImage), `packaging/windows/` (установщик и ZIP) и `packaging/update-common.sh` (общие подпись Ed25519, проверка и обновление)
+- `packaging/i18n/` — тексты программ запуска и окон обновления на десяти языках (с версии 2.18.0)
 - `Dockerfile`, `compose.yaml`, `Caddyfile`; CI и workflow релизов в `.github/workflows/`
 - `docs/ops/` — отредактированные процедуры эксплуатации телеметрии и релизов (без секретов)
 

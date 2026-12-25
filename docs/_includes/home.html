@@ -4,6 +4,7 @@ idioma están en _data/home/<código>.yml. {%- endcomment -%}
 {%- assign t = site.data.i18n[lang] -%}
 {%- assign h = site.data.home[lang] -%}
 {%- if lang == "es" -%}{%- assign base = "" -%}{%- else -%}{%- assign base = "/" | append: lang -%}{%- endif -%}
+{%- assign shots = "/assets/screenshots/" | append: lang | append: "/" -%}
 {%- capture guia -%}{{ base | append: '/guia/' | relative_url }}{%- endcapture -%}
 {%- capture despliegue -%}{{ base | append: '/despliegue/' | relative_url }}{%- endcapture -%}
 <section class="hero">
@@ -27,8 +28,8 @@ idioma están en _data/home/<código>.yml. {%- endcomment -%}
     </div>
     <figure class="hero-shot">
       <picture>
-        <source srcset="{{ '/assets/screenshots/NeverRed-Inicio-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
-        <img src="{{ '/assets/screenshots/NeverRed-Inicio.jpeg' | relative_url }}" width="1066" height="1200" alt="{{ h.hero_alt }}" loading="eager">
+        <source srcset="{{ shots | append: 'NeverRed-Inicio-claro.webp' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+        <img src="{{ shots | append: 'NeverRed-Inicio.webp' | relative_url }}" width="1066" height="1200" alt="{{ h.hero_alt }}" loading="eager">
       </picture>
       <figcaption>{{ h.hero_caption }}</figcaption>
     </figure>
@@ -154,29 +155,29 @@ idioma están en _data/home/<código>.yml. {%- endcomment -%}
     <div class="shot-grid">
       <figure class="shot">
         <picture>
-          <source srcset="{{ '/assets/screenshots/NeverRed-Login-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
-          <img src="{{ '/assets/screenshots/NeverRed-Login.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="{{ h.shots[0][0] }}">
+          <source srcset="{{ shots | append: 'NeverRed-Login-claro.webp' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+          <img src="{{ shots | append: 'NeverRed-Login.webp' | relative_url }}" width="1066" height="1200" loading="lazy" alt="{{ h.shots[0][0] }}">
         </picture>
         <figcaption><strong>{{ h.shots[0][1] }}</strong> — {{ h.shots[0][2] }}</figcaption>
       </figure>
       <figure class="shot">
         <picture>
-          <source srcset="{{ '/assets/screenshots/NeverRed-Diario-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
-          <img src="{{ '/assets/screenshots/NeverRed-Diario.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="{{ h.shots[1][0] }}">
+          <source srcset="{{ shots | append: 'NeverRed-Diario-claro.webp' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+          <img src="{{ shots | append: 'NeverRed-Diario.webp' | relative_url }}" width="1066" height="1200" loading="lazy" alt="{{ h.shots[1][0] }}">
         </picture>
         <figcaption><strong>{{ h.shots[1][1] }}</strong> — {{ h.shots[1][2] }}</figcaption>
       </figure>
       <figure class="shot">
         <picture>
-          <source srcset="{{ '/assets/screenshots/NeverRed-Informes-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
-          <img src="{{ '/assets/screenshots/NeverRed-Informes.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="{{ h.shots[2][0] }}">
+          <source srcset="{{ shots | append: 'NeverRed-Informes-claro.webp' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+          <img src="{{ shots | append: 'NeverRed-Informes.webp' | relative_url }}" width="1066" height="1200" loading="lazy" alt="{{ h.shots[2][0] }}">
         </picture>
         <figcaption><strong>{{ h.shots[2][1] }}</strong> — {{ h.shots[2][2] }}</figcaption>
       </figure>
       <figure class="shot">
         <picture>
-          <source srcset="{{ '/assets/screenshots/NeverRed-Herramientas-claro.jpeg' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
-          <img src="{{ '/assets/screenshots/NeverRed-Herramientas.jpeg' | relative_url }}" width="1066" height="1200" loading="lazy" alt="{{ h.shots[3][0] }}">
+          <source srcset="{{ shots | append: 'NeverRed-Herramientas-claro.webp' | relative_url }}" media="(prefers-color-scheme: light)" data-theme-source="light">
+          <img src="{{ shots | append: 'NeverRed-Herramientas.webp' | relative_url }}" width="1066" height="1200" loading="lazy" alt="{{ h.shots[3][0] }}">
         </picture>
         <figcaption><strong>{{ h.shots[3][1] }}</strong> — {{ h.shots[3][2] }}</figcaption>
       </figure>
@@ -337,18 +338,18 @@ python3 backend/server.py</code></pre>
     </header>
 
     <div class="doc-grid">
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.18.0">
+        <h3>v2.18.0</h3>
+        <p>{{ h.news[0] }}</p>
+        <span aria-hidden="true">{{ h.see_release }}</span>
+      </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.17.0">
         <h3>v2.17.0</h3>
-        <p>{{ h.news[0] }}</p>
+        <p>{{ h.news[1] }}</p>
         <span aria-hidden="true">{{ h.see_release }}</span>
       </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.16.1">
         <h3>v2.16.1</h3>
-        <p>{{ h.news[1] }}</p>
-        <span aria-hidden="true">{{ h.see_release }}</span>
-      </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.16.0">
-        <h3>v2.16.0</h3>
         <p>{{ h.news[2] }}</p>
         <span aria-hidden="true">{{ h.see_release }}</span>
       </a>

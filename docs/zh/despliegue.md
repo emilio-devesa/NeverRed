@@ -32,7 +32,7 @@ description: Docker、使用 Python 的 VPS、环境变量和备份。
 
 ## Docker {#docker}
 
-镜像由 Release 工作流在每个标签上构建并发布（`ghcr.io/emilio-devesa/neverred:2.17.0`，也有 `:2.17` 和 `:latest`）。也可以使用附带的 `compose.yaml`：`docker compose up -d --build`。数据库保存在卷中。
+镜像由 Release 工作流在每个标签上构建并发布（`ghcr.io/emilio-devesa/neverred:2.18.0`，也有 `:2.18` 和 `:latest`）。也可以使用附带的 `compose.yaml`：`docker compose up -d --build`。数据库保存在卷中。
 
 示例只在你的电脑上监听。要从另一台电脑访问，请在前面放一个带 TLS 的代理：不要以明文开放端口。即使在 Caddy 后面，也请让端口保持在 `127.0.0.1`：如果向整个网络开放，就可以不加密、绕过 Caddy（以及 `ufw`）直接访问。
 
@@ -54,6 +54,7 @@ description: Docker、使用 Python 的 VPS、环境变量和备份。
 | `NEVERRED_ALPHA_VANTAGE_KEY` | — | 工具 → 行情所用的服务器密钥（每位用户也可以保存自己的） |
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = 关闭最后一个标签页时停止服务器（macOS 的 `.app` 模式） |
 | `NEVERRED_IDLE_TIMEOUT` | `20` | 从关闭最后一个标签页到服务器停止之间的秒数 |
+| `NEVERRED_NO_UPDATE` | — | `1` = 桌面应用不检查更新，并隐藏该设置 |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | 防暴力破解，按 IP 和操作（登录、注册、找回密码等）分别计数。一个 IPv6 /64 网络算作一个客户端 |
 | `NEVERRED_BACKUP_DIR` | — | 服务器每天复制一份数据库的文件夹（保留 14 份）。最好放在数据库所在卷或磁盘之外。从 2.17.0 起，每份副本都会先经过检查才算有效 |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | 找回密码的邮件。没有 SMTP 就不会发送任何链接 |

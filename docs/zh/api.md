@@ -8,7 +8,7 @@ eyebrow: 文档
 description: HTTP 端点、基于会话的认证、行情、遥测和响应码。
 ---
 
-会话保存在 `HttpOnly` cookie 中；脚本也可以使用 `Authorization: Bearer`。CORS 仅限同源。从 2.17.0 起，使用 HTTPS 时 cookie 名为 `__Host-nr_session`；桌面版在 `Host` 不是 `127.0.0.1`、`localhost` 或 `::1` 时返回 `421`。
+会话保存在 `HttpOnly` cookie 中；脚本也可以使用 `Authorization: Bearer`。CORS 仅限同源。从 2.17.0 起，使用 HTTPS 时 cookie 名为 `__Host-nr_session`；桌面版在 `Host` 不是 `127.0.0.1`、`localhost` 或 `::1` 时返回 `421`。从 2.18.0 起，应用会通过 `X-NeverRed-User` 发送其所持数据所属账户的 `id`：如果会话属于另一个账户，则返回 `401`。此请求头可选。
 
 <div class="doc-grid">
   <a class="doc-card" href="#autenticacion">
@@ -50,7 +50,7 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 | POST | `/api/password` | `{current, new}` 修改密码并结束其他会话 |
 | POST | `/api/reset-request` | `{email}` 发送找回链接（1 小时）；对尚未确认的账户，发送用于创建账户的链接 |
 | POST | `/api/reset-confirm` | `{token, new}` 完成找回 |
-| POST | `/api/demo` | 无需注册，创建一个属于自己的临时演示（`user.demo: true`）并建立会话；4 小时后删除。同时存在过多时返回 `503` |
+| POST | `/api/demo` | 无需注册，创建一个属于自己的临时演示（`user.demo: true`）并建立会话；4 小时后删除。同时存在过多时返回 `503`。`{lang}`（可选，2.18.0）为其数据的语言 |
 | DELETE | `/api/account` | 删除用户及其所有数据（内部事件日志中也不留痕迹） |
 | GET | `/api/me` | 当前用户 + `last_export`（最近一次手动备份）。`user.remember`（2.17.0）：登录时未勾选“下次记住我”则为 `false` |
 | PUT | `/api/me` | `{name}` 修改账户名称（1 到 40 个字符）；`{lang}`（2.15.0）修改界面和邮件的语言：`es`、`gl`、`en`、`pt`、`de`、`fr`、`it`、`ja`、`zh` 或 `ru`（其他值返回 400） |
@@ -59,7 +59,7 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/sessions` | 自己的会话 |
+| GET | `/api/sessions` | 自己的会话。`device`（2.18.0）为其浏览器和系统，例如 `Firefox · Windows`；未知时为 `""` |
 | POST | `/api/sessions/rotate` | 结束其他会话 |
 
 ## 记账 {#contabilidad}
@@ -87,7 +87,7 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 | DELETE | `/api/market/key` | 删除你的 Alpha Vantage 密钥 |
 | GET | `/api/market/tickers` | 你的代码及最新收盘价和趋势（来自缓存，不消耗配额） |
 | POST | `/api/market/tickers` | `{symbol}` 添加一个代码（验证并下载其序列；如果 Alpha Vantage 没有响应，返回 429“无响应”，不消耗配额） |
-| POST | `/api/market/order` | `{order}` 保存你自定义的代码顺序（你的代码列表） |
+| PUT | `/api/market/order` | `{order}` 保存你自定义的代码顺序（你的代码列表） |
 | DELETE | `/api/market/tickers?symbol=X` | 移除一个代码 |
 | GET | `/api/market/history?symbol=X` | 每日收盘序列（约 100 个交易日；未复权，复权数据为付费功能）+ 最低/最高/涨跌 + 股息/拆股（`&refresh=1` 强制下载） |
 
@@ -96,7 +96,11 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/api/ping` | `{tab}` 用于自动关闭的标签页心跳（无需认证）。从 2.16.1 起还有 `hidden` 和 `closing`（可选）：标签页被隐藏或正在关闭时为 `true`。响应中的 `quit_when_idle`（2.17.0）为 `false` 时无需再发送心跳 |
-| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`。剩余空间少于 500 MB 时 `disk` 为 `"low"`；此时公共服务返回带 `ok: false` 的 `503`。设置了 `NEVERRED_BACKUP_DIR` 时，`backup`（2.17.0）表示最近一次备份的结果：`ok`、`failed` 或 `pending` |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, mail, terms}`。剩余空间少于 500 MB 时 `disk` 为 `"low"`；此时公共服务返回带 `ok: false` 的 `503`。设置了 `NEVERRED_BACKUP_DIR` 时，`backup`（2.17.0）表示最近一次备份的结果：`ok`、`failed` 或 `pending`。从 2.18.0 起，`mail` 表示能否发送邮件；在桌面应用中，`updates` 表示打开时是否检查更新 |
 | POST | `/api/telemetry` | 记录功能使用情况（未同意时 403；目录外的事件或保留给服务器的事件，如 `modo_*`、`so_*`、`libro_*` 或 `cuenta_activa_dia`，返回 400；从 2.17.0 起，每个账户每天超过 2000 个事件返回 429） |
 | GET | `/api/telemetry-consent` | 遥测选项的状态 |
 | PUT | `/api/telemetry-consent` | `{enabled}` 开启或关闭。关闭会删除保存在你服务器上的内容，但不会删除已发送的内容 |
+| GET | `/api/telemetry-summary` | 你最近 30 天保存在此服务器上的事件 → `200 {summary: [{event, count}]}` |
+| GET | `/api/telemetry-forward-status` | 向接收端发送的状态：是否有目标、最近一次成功、失败次数和下次尝试 |
+| POST | `/api/telemetry-forward` | 立即发送待发内容 → `200 {configured, pending, sent}`（演示中返回 403；距上次发送不足一分钟时返回 429） |
+| PUT | `/api/updates` | `{enabled}`（2.18.0）：桌面应用打开时是否检查更新。对整个安装生效。桌面应用之外返回 `404` |

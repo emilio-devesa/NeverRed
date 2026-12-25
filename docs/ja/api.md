@@ -8,7 +8,7 @@ eyebrow: ドキュメント
 description: HTTP エンドポイント、セッションによる認証、マーケット、テレメトリー、レスポンスコード。
 ---
 
-セッションは `HttpOnly` の cookie に保持されます。スクリプト用に `Authorization: Bearer` も受け付けます。CORS は同一オリジンに限定されます。2.17.0 からは、HTTPS での cookie の名前は `__Host-nr_session` です。デスクトップ版は、`Host` が `127.0.0.1`、`localhost`、`::1` のいずれでもない場合に `421` を返します。
+セッションは `HttpOnly` の cookie に保持されます。スクリプト用に `Authorization: Bearer` も受け付けます。CORS は同一オリジンに限定されます。2.17.0 からは、HTTPS での cookie の名前は `__Host-nr_session` です。デスクトップ版は、`Host` が `127.0.0.1`、`localhost`、`::1` のいずれでもない場合に `421` を返します。2.18.0 からは、アプリが `X-NeverRed-User` で、手元にあるデータのアカウントの `id` を送ります。セッションが別のアカウントのものなら `401` を返します。このヘッダーは任意です。
 
 <div class="doc-grid">
   <a class="doc-card" href="#autenticacion">
@@ -50,7 +50,7 @@ description: HTTP エンドポイント、セッションによる認証、マ�
 | POST | `/api/password` | `{current, new}` でパスワードを変更し、ほかのセッションを終了 |
 | POST | `/api/reset-request` | `{email}` に再設定リンク（1 時間）を送信。未確認のアカウントには作成用のリンクを送信 |
 | POST | `/api/reset-confirm` | `{token, new}` で再設定を完了 |
-| POST | `/api/demo` | 登録なしで自分専用の一時的なデモ（`user.demo: true`）を作成し、セッションを開始。4 時間後に削除されます。同時に多すぎる場合は `503` |
+| POST | `/api/demo` | 登録なしで自分専用の一時的なデモ（`user.demo: true`）を作成し、セッションを開始。4 時間後に削除されます。同時に多すぎる場合は `503`。`{lang}`（任意、2.18.0）はデータの言語です |
 | DELETE | `/api/account` | ユーザーとそのすべてのデータを削除（内部のイベントログにも痕跡を残しません） |
 | GET | `/api/me` | 現在のユーザー + `last_export`（最後の手動バックアップ）。`user.remember`（2.17.0）は「次回もログイン状態を保持」なしでログインした場合に `false` |
 | PUT | `/api/me` | `{name}` でアカウント名を変更（1〜40 文字）。`{lang}`（2.15.0）でインターフェースとメールの言語：`es`、`gl`、`en`、`pt`、`de`、`fr`、`it`、`ja`、`zh`、`ru`（それ以外は 400） |
@@ -59,7 +59,7 @@ description: HTTP エンドポイント、セッションによる認証、マ�
 
 | メソッド | パス | 説明 |
 |---|---|---|
-| GET | `/api/sessions` | 自分のセッション |
+| GET | `/api/sessions` | 自分のセッション。`device`（2.18.0）はブラウザとシステム（例：`Firefox · Windows`）。不明なら `""` |
 | POST | `/api/sessions/rotate` | ほかのセッションを終了 |
 
 ## 帳簿 {#contabilidad}
@@ -87,7 +87,7 @@ description: HTTP エンドポイント、セッションによる認証、マ�
 | DELETE | `/api/market/key` | Alpha Vantage キーを削除 |
 | GET | `/api/market/tickers` | あなたのティッカーと最新の終値・トレンド（キャッシュから。クォータを消費しません） |
 | POST | `/api/market/tickers` | `{symbol}` でティッカーを追加（検証して系列をダウンロード。Alpha Vantage が応答しなければ 429「応答なし」で、クォータは消費しません） |
-| POST | `/api/market/order` | `{order}` でティッカーの独自の並び順を保存（あなたのシンボルのリスト） |
+| PUT | `/api/market/order` | `{order}` でティッカーの独自の並び順を保存（あなたのシンボルのリスト） |
 | DELETE | `/api/market/tickers?symbol=X` | ティッカーを削除 |
 | GET | `/api/market/history?symbol=X` | 日次の終値系列（約 100 営業日。未調整で、調整済みはプレミアム）+ 最小/最大/変化 + 配当/分割（`&refresh=1` でダウンロードを強制） |
 
@@ -96,7 +96,11 @@ description: HTTP エンドポイント、セッションによる認証、マ�
 | メソッド | パス | 説明 |
 |---|---|---|
 | POST | `/api/ping` | `{tab}` 自動停止のためのタブの信号（認証不要）。2.16.1 からは `hidden` と `closing`（任意）も：タブが隠れているとき、または閉じられるときに `true`。応答の `quit_when_idle`（2.17.0）が `false` なら、以後の信号は不要 |
-| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`。空きが 500 MB 未満だと `disk` は `"low"` になり、公開サービスでは `ok: false` 付きの `503` を返します。`NEVERRED_BACKUP_DIR` があるとき、`backup`（2.17.0）は最後のコピーの結果を示します：`ok`、`failed`、`pending` |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, mail, terms}`。空きが 500 MB 未満だと `disk` は `"low"` になり、公開サービスでは `ok: false` 付きの `503` を返します。`NEVERRED_BACKUP_DIR` があるとき、`backup`（2.17.0）は最後のコピーの結果を示します：`ok`、`failed`、`pending`。2.18.0 からは、`mail` がメールを送信できるかどうか、デスクトップアプリでは `updates` が起動時にアップデートを確認するかどうかを示します |
 | POST | `/api/telemetry` | 機能の利用を記録（同意がなければ 403。カタログ外の、または `modo_*`、`so_*`、`libro_*`、`cuenta_activa_dia` のようなサーバー専用のイベントは 400。2.17.0 からは、1 アカウントにつき 1 日 2000 件を超えると 429） |
 | GET | `/api/telemetry-consent` | テレメトリー設定の状態 |
 | PUT | `/api/telemetry-consent` | `{enabled}` でオン/オフ。オフにするとサーバーに保存されたものは削除されますが、すでに送ったものは削除されません |
+| GET | `/api/telemetry-summary` | このサーバーに保存された過去 30 日間の自分のイベント → `200 {summary: [{event, count}]}` |
+| GET | `/api/telemetry-forward-status` | 受信側への送信の状態：送信先の有無、最後に成功した送信、失敗、次の試行 |
+| POST | `/api/telemetry-forward` | 保留中のものを今すぐ送信 → `200 {configured, pending, sent}`（デモでは 403。1 分以内に送信済みなら 429） |
+| PUT | `/api/updates` | `{enabled}`（2.18.0）：デスクトップアプリが起動時にアップデートを確認するかどうか。インストール全体に適用されます。デスクトップアプリ以外では `404` |

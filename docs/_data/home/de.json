@@ -1,5 +1,5 @@
 {
- "badge": "v2.17.0 · veröffentlicht und signiert",
+ "badge": "v2.18.0 · veröffentlicht und signiert",
  "h1a": "Private Buchhaltung mit doppelter Buchführung.",
  "h1b": "Nie im Minus.",
  "lead": "Jeder Euro hat zwei Seiten: woher er kommt und wohin er geht. Wenn <strong>Soll = Haben</strong>, rutschst du nie ins Minus, ohne es zu merken. Einfach für den Anfang, gründlich auf Dauer.",
@@ -97,7 +97,7 @@
  "win": "Lade den Installer <code>NeverRed-setup-*.exe</code> herunter und führe ihn ohne Administratorrechte aus. Warnt SmartScreen, klicke auf <strong>Weitere Informationen → Trotzdem ausführen</strong>. Das portable ZIP braucht Python 3.12 und startet so:",
  "linux": "Lade das <code>.AppImage</code> herunter, mach es ausführbar und doppelklicke darauf. Es braucht <code>python3</code>, das fast jede Distribution schon mitbringt. Um es ganz zu beenden, nimm <code>--stop</code>.",
  "source_title": "Aus dem Quellcode",
- "source": "Klone das Repository und starte den Server. Öffne <a href=\"http://127.0.0.1:8000\">127.0.0.1:8000</a> und lege dein Konto an. Zum Ausprobieren mit Daten: <code>python3 backend/seed_demo.py</code> (<code>demo@neverred.local</code> / <code>DemoNeverRed2026</code>).",
+ "source": "Klone das Repository und starte den Server. Öffne <a href=\"http://127.0.0.1:8000\">127.0.0.1:8000</a> und lege dein Konto an. Zum Ausprobieren mit Daten: <code>python3 backend/seed_demo.py</code> (<code>prueba@neverred.local</code> / <code>DemoNeverRed2026</code>).",
  "req_title": "Bevor du anfängst",
  "req": [
   "macOS (Intel oder Apple Silicon) oder Linux (AppImage), mit installiertem Python 3.",
@@ -158,9 +158,9 @@
  "n_title": "Neueste Versionen.",
  "n_lead": "Ein kurzer Überblick über die Änderungen. Der vollständige Verlauf steht im CHANGELOG.",
  "news": [
+  "Antwortet der Server nicht, arbeitest du mit der Kopie in deinem Browser weiter, ohne das Passwort einzugeben, wenn du dich mit „Beim nächsten Mal an mich erinnern“ angemeldet hast. Es gibt 147 Währungen, und die CSV deiner Bank wird in allen zehn Sprachen erkannt. Auf dem Desktop erscheinen die Hinweise in deiner Sprache, und du wählst, ob nach Updates gesucht wird. Deine Daten ändern sich nicht.",
   "Schneller bei langsamer Verbindung und bei großen Büchern. Ohne „Beim nächsten Mal an mich erinnern“ behält der Browser weder deinen Namen noch dein Buch. Ändern zwei Geräte das Buch, sagt der Hinweis, worin sie sich unterscheiden, und die verworfene Kopie bleibt im Verlauf. Deine Daten ändern sich nicht.",
-  "Korrekturen für Desktop und Synchronisierung: NeverRed beendet sich nicht mehr, wenn der Tab im Hintergrund ist. Löschst du auf einem anderen Gerät alles, fragt es nach, bevor es die Daten wieder hochlädt. Die ersten Schritte wählen in allen zehn Sprachen die richtigen Konten. Deine Daten ändern sich nicht.",
-  "Mehr Sicherheit bei Registrierung und Server: In einem öffentlichen Dienst bestätigst du zuerst deine E-Mail-Adresse und wählst danach das Passwort. Unter Linux prüft das Update, ob das Paket die angekündigte Version ist. Deine Daten ändern sich nicht."
+  "Korrekturen für Desktop und Synchronisierung: NeverRed beendet sich nicht mehr, wenn der Tab im Hintergrund ist. Löschst du auf einem anderen Gerät alles, fragt es nach, bevor es die Daten wieder hochlädt. Die ersten Schritte wählen in allen zehn Sprachen die richtigen Konten. Deine Daten ändern sich nicht."
  ],
  "see_release": "Release ansehen →",
  "all_title": "Alle Neuigkeiten",

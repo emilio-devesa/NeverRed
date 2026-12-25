@@ -67,7 +67,7 @@ From then on the app opens normally. Later updates arrive from the app itself an
 
 ## Installing on Windows (first time) {#instalar-en-windows-primera-vez}
 
-1. Download `NeverRed-setup-*.exe` from [Releases](https://github.com/emilio-devesa/NeverRed/releases) and double-click it. The wizard is in Spanish and **installs without administrator rights** (it installs for your user), with shortcuts in the Start menu and, if you tick them, on the desktop.
+1. Download `NeverRed-setup-*.exe` from [Releases](https://github.com/emilio-devesa/NeverRed/releases) and double-click it. The wizard uses your Windows language (or asks you, if it does not have it) and **installs without administrator rights** (it installs for your user), with shortcuts in the Start menu and, if you tick them, on the desktop.
 2. Open NeverRed from the Start menu: it starts its server and opens in your browser. You do not need to install Python or anything else.
 3. The first run may show the SmartScreen warning (**"Windows protected your PC"**). It is not a virus: click **More info → Run anyway**. This only happens the first time. The program ships without an Authenticode certificate on purpose, just as we do not sign with an Apple certificate; integrity is guaranteed by the Ed25519 signature that comes with every release.
 
@@ -87,6 +87,12 @@ password. Each visitor gets their own demo, which is deleted within a few hours.
 On a shared computer, untick **Remember me next time**. Since 2.17.0, the
 browser then keeps neither your name, your email nor a copy of your book (only
 changes not uploaded yet), and the session ends when you close it.
+
+If the server does not respond, **Work offline** opens the copy of your book
+without asking for the password. Since 2.18.0 it works if you signed in with
+**Remember me next time** in that browser, have not signed out and have used it
+online in the last 30 days. Your changes are uploaded when the connection
+returns.
 
 The sun or moon button, on the sign-in screen and in the header, switches
 between the light and dark themes. By default it uses your system's; if you
@@ -114,7 +120,7 @@ An overview: shortcuts (new entry, salary, expense, transfer) and, below them, t
 
 ## Journal {#diario}
 
-The book of all your entries: create (with any number of lines), edit, **duplicate**, mark as **↻ monthly**, delete and search. They are shown month by month with **‹ Previous month / Next month ›** above the list (50 at a time, with a **Show more** button if there are more). If you choose a **From/To** date range (even across months), the month navigation is hidden and the title shows the range; **Back to the current month** turns the filter off. The **Import CSV** button brings in movements from your bank (`date;description;amount`).
+The book of all your entries: create (with any number of lines), edit, **duplicate**, mark as **↻ monthly**, delete and search. They are shown month by month with **‹ Previous month / Next month ›** above the list (50 at a time, with a **Show more** button if there are more). If you choose a **From/To** date range (even across months), the month navigation is hidden and the title shows the range; **Back to the current month** turns the filter off. The **Import CSV** button brings in movements from your bank (`date;description;amount`): it recognises the separator, the encoding, the dates and the columns, and before saving it shows the totals, the rows it does not understand and possible duplicates.
 
 Below lives **Recurring entries**: monthly templates (salary, rent) and the **Generate pending** button, which creates whatever is missing without duplicating anything.
 
@@ -140,9 +146,9 @@ Three utilities that do not touch your books.
 
 **Market**: add tickers of listed securities (AAPL, GOOG, AIR.MC…) and see their chart for the last few months in green (up), red (down) or white (flat), with highs, lows and the change over the period; each ticker's name links to its Yahoo Finance page. It needs your **free Alpha Vantage key** (25 requests/day): you can get one in a minute at [alphavantage.co/support](https://www.alphavantage.co/support/) and paste it at the bottom of the tab. Each user keeps their own; the app shows how much of the daily quota you have left and caches each series for 24 h so as not to spend it. Tickers can be reordered by dragging them (or with ↑/↓) and the order is kept. If something fails, the message tells you whether it is the connection, the request rate or the daily quota.
 
-**Loan simulator**: amount, annual nominal rate and years → French-method instalment, total, interest and APR, with a stacked yearly chart (principal/interest) and a year-by-year table. Under **More options**: compounding (daily, monthly, quarterly, half-yearly or yearly), instalment frequency, grace months, arrangement and early-repayment fees, partial prepayments (reducing the instalment or the term) and full repayment in a given month.
+**Loan simulator**: amount, annual nominal rate, years, compounding (daily, monthly, quarterly, half-yearly or yearly) and instalment frequency → French-method instalment, total, interest and APR, with a stacked yearly chart (principal/interest) and a year-by-year table. Under **Grace period, fees and early repayments**: grace months, arrangement and early-repayment fees, partial prepayments (reducing the instalment or the term) and full repayment in a given month.
 
-**Investment simulator**: starting capital, contribution, annual return and years → contributed, final value and gain with compound interest, with a stacked yearly chart and a year-by-year table. Under **More options**: compounding, frequency and timing of contributions, yearly increase, withdrawals, management fee, tax on gains and inflation.
+**Investment simulator**: starting capital, contribution (with its frequency and timing), annual return, compounding and years → contributed, final value and gain with compound interest, with a stacked yearly chart and a year-by-year table. Under **Contribution increase, withdrawals, fees, taxes and inflation**: yearly increase, withdrawals, management fee, tax on gains and inflation.
 
 Both recalculate as soon as you change any value (also with Enter or the **Calculate** button). They are estimates.
 
@@ -150,13 +156,25 @@ Everything is calculated in your browser: nothing is saved or sent.
 
 ## Your account {#tu-cuenta}
 
-The button with your name, at the top right, opens your account menu. Under **Account**: change your name or password, the language, see active sessions (and sign out the others) and telemetry. Under **Data**: export, import and history. Separately and in red, **Actions that delete data**: delete everything or delete your account with all its data. **Sign out** ends the session. The menu closes with Escape or by tapping outside it. Forgot your password? The recovery link from the sign-in screen arrives by email, and only if the server has SMTP configured (`NEVERRED_SMTP_*`, see [Deployment]({{ '/en/despliegue/' | relative_url }}#variables)). The desktop app does not come with it configured: keep your password safe and export backups.
+The button with your name, at the top right, opens your account menu. Under **Account**: change your name or password, the language, see active sessions, with the browser and system of each one (and sign out the others), telemetry and, in the desktop app, **Check for updates when opening**. Under **Data**: export, import, history and the currency. Separately and in red, **Actions that delete data**: delete everything or delete your account with all its data. **Sign out** ends the session. The menu closes with Escape or by tapping outside it. Forgot your password? The recovery link from the sign-in screen arrives by email, and only if the server has SMTP configured (`NEVERRED_SMTP_*`, see [Deployment]({{ '/en/despliegue/' | relative_url }}#variables)). The desktop app cannot send it: follow the steps in the [next section](#recuperar-sin-correo).
+
+## Recover your password without email {#recuperar-sin-correo}
+
+The desktop app cannot send emails, but since 2.18.0 it can write the link to a file on your computer:
+
+1. Quit NeverRed and open it with `NEVERRED_DEBUG=1`:
+   - macOS, in Terminal: `NEVERRED_DEBUG=1 /Applications/NeverRed.app/Contents/MacOS/NeverRed`
+   - Linux: `NEVERRED_DEBUG=1 ./NeverRed-X.Y.Z.AppImage`
+   - Windows, in the **Command Prompt**: first `set NEVERRED_DEBUG=1`, then `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
+2. On the sign-in screen, choose **Forgot your password?**, type your account’s email and press **Send link**.
+3. Open `server.log` and copy the link that contains `#reset=` into your browser. It works for one hour and only once. The file is in `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) or `%APPDATA%\NeverRed` (Windows).
+4. Type the new password, quit NeverRed and open it as usual.
 
 ## Sync across devices {#sincronizacion-entre-dispositivos}
 
 The sync pill in the header shows the status: ✓ synced, ● uploading, ⚠ check. If you edit in two places at once, the app warns you and you choose: reload that data or keep yours. The notice tells you how many entries differ in each copy, and the one you discard goes to the [history](#historial) first. And if everything was deleted from another device, the app asks you before uploading your copy again.
 
-If the server does not respond when you sign in (or the connection drops), you will see a warning bar with two buttons: **Reload** and **Work offline**. Your data is never overwritten on its own: without your choice, the app waits and retries. If you sign out with unsynced changes, it warns you first.
+If the server does not respond when you sign in, the sign-in screen offers **Retry connection** and **Work offline** ([when you can use it](#entrar)). If the connection drops while you work, a notice says so, your changes stay in that browser and the app uploads them when it returns. If the book has also changed somewhere else, it asks you first: your data is never replaced on its own. If you sign out with unsynced changes, it warns you.
 
 ## History and backups {#historial}
 
@@ -176,6 +194,12 @@ You can change it in your account menu → **Telemetry**. Turning it off deletes
 
 On macOS NeverRed lives in the Dock while it is open. When you quit it (cmd+Q or right-click → Quit) the server stops without leaving anything running in the background. On Windows, close the browser window: nothing else keeps running in your user account. On both systems, if you close the **last tab** of NeverRed in the browser, everything shuts down on its own in about 20 seconds. Your other tabs are not affected.
 
+## If port 8000 is in use {#puerto}
+
+Since 2.18.0, if another program uses port 8000, the desktop app opens on the first free one up to 8009. The browser keeps what belongs to each port separately (the theme you chose and the copy for working offline); your data is always the same.
+
 ## Updates (all platforms) {#actualizaciones}
 
 When the app opens it checks for a new version: you will see the system dialog with the changes and three options: **Install** (downloads, replaces and reopens on its own), **Skip version** or **Later**.
+
+To find out, the app asks GitHub, which sees your IP address but none of your data; on a slow connection it waits 6 seconds at most. Since 2.18.0 you can turn this off in your account menu → **Check for updates when opening**: it applies to everyone who uses that installation.

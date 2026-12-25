@@ -37,8 +37,8 @@ description: Structure du code, tests et processus de release de NeverRed.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>775 tests</h3>
-    <p>382 tests backend, 346 frontend et 47 dans le selftest Windows. CI à chaque push sur <code>main</code> et sur les branches de développement, et sur les pull requests.</p>
+    <h3>849 tests</h3>
+    <p>403 tests backend, 393 frontend et 53 dans le selftest Windows. CI à chaque push sur <code>main</code> et sur les branches de développement, et sur les pull requests.</p>
   </article>
 </div>
 
@@ -53,7 +53,7 @@ Sans dépendances tierces : stdlib Python côté backend et JS vanilla côté f
   - `server.py` — serveur HTTP (Handler, table des routes, sessions) et démarrage
   - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — routes du compte, des données, du marché et de la télémétrie
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — limites de tentatives, journal d’audit et e-mails du compte dans la langue de chaque utilisateur
-  - `config.py` — chemins, dossiers et la **version unique** (actuellement `2.17.0`)
+  - `config.py` — chemins, dossiers et la **version unique** (actuellement `2.18.0`)
   - `schema.py` — connexion SQLite (WAL, FK), schéma et migrations
   - `auth.py` — mots de passe (PBKDF2) et utilisateurs
   - `validation.py` — validation et réparation des données comptables (mêmes règles que le frontend)
@@ -66,6 +66,7 @@ Sans dépendances tierces : stdlib Python côté backend et JS vanilla côté f
 - `frontend/tests/` — tests Node de la logique, de la synchronisation, de la télémétrie, du service worker et de l’accessibilité
 - `e2e/` — parcours dans un vrai navigateur Chromium (ne fait pas partie de l’app ; la CI l’exécute)
 - `packaging/macos/` (`.app` + `.dmg` universel), `packaging/linux/` (AppImage), `packaging/windows/` (installeur et ZIP) et `packaging/update-common.sh` (signature Ed25519, vérification et mise à jour communes)
+- `packaging/i18n/` — textes des lanceurs et des fenêtres de mise à jour dans les dix langues (depuis la 2.18.0)
 - `Dockerfile`, `compose.yaml`, `Caddyfile` ; CI et workflows de release dans `.github/workflows/`
 - `docs/ops/` — exploitation expurgée de la télémétrie et des releases (sans secrets)
 

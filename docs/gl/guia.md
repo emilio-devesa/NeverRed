@@ -88,6 +88,11 @@ Nun equipo compartido, desmarca **Lémbrame a próxima vez**. Desde a 2.17.0, as
 o navegador non garda o teu nome, o teu correo nin unha copia do teu libro (só
 os cambios que aínda non se subiron), e a sesión remata ao pechalo.
 
+Se o servidor non responde, **Traballar sen conexión** abre a copia do teu libro
+sen pedir o contrasinal. Desde a 2.18.0 funciona se entraches con **Lémbrame a
+próxima vez** neste navegador, non pechaches a sesión e a usaches con conexión
+nos últimos 30 días. O que cambies súbese ao volver a conexión.
+
 O botón do sol ou da lúa, na pantalla de entrada e na cabeceira, cambia entre o
 tema claro e o escuro. De inicio usa o do sistema; se escolles o outro, este
 navegador lémbrao.
@@ -113,7 +118,7 @@ Vista xeral: atallos (novo asento, soldo, gasto, transferencia) e, debaixo, os a
 
 ## Diario {#diario}
 
-O libro de todos os teus asentos: créaos (con N liñas), edítaos, **duplícaos**, márcaos como **↻ Mensual**, bórraos e búscaos. Amósanse mes a mes con **‹ Mes anterior / Mes seguinte ›** enriba da lista (50 de cada vez, co botón **Amosar máis** se hai máis). Se escolles un rango de **datas Desde/Ata** (mesmo abranguendo varios meses), a navegación por mes ocúltase e o título amosa o rango; **Volver ao mes en curso** quita o filtro. O botón **Importar CSV** serve para traer movementos do banco (`data;descrición;importe`).
+O libro de todos os teus asentos: créaos (con N liñas), edítaos, **duplícaos**, márcaos como **↻ Mensual**, bórraos e búscaos. Amósanse mes a mes con **‹ Mes anterior / Mes seguinte ›** enriba da lista (50 de cada vez, co botón **Amosar máis** se hai máis). Se escolles un rango de **datas Desde/Ata** (mesmo abranguendo varios meses), a navegación por mes ocúltase e o título amosa o rango; **Volver ao mes en curso** quita o filtro. O botón **Importar CSV** serve para traer movementos do banco (`data;descrición;importe`): recoñece o separador, a codificación, as datas e as columnas, e antes de gardar amosa os totais, as filas que non entende e os posibles duplicados.
 
 Debaixo están os **Asentos recorrentes**: modelos mensuais (soldo, aluguer) e o botón **Xerar pendentes**, que crea o que falte sen duplicados.
 
@@ -139,9 +144,9 @@ Tres utilidades que non tocan a túa contabilidade.
 
 **Mercado**: engade tickers de valores cotizados (AAPL, GOOG, AIR.MC…) e ve a súa gráfica dos últimos meses en verde (á alza), vermello (á baixa) ou branco (lateral), con máximos, mínimos e variación do período; o nome de cada ticker liga coa súa ficha en Yahoo Finance. Necesitas a túa **clave gratuíta de Alpha Vantage** (25 consultas/día): pídela nun minuto en [alphavantage.co/support](https://www.alphavantage.co/support/) e pégala ao pé da lapela. Cada usuario garda a súa; a app ensínache canta cota diaria che queda e garda cada serie en caché 24 h para non gastala. Os tickers reordénanse arrastrándoos (ou con ↑/↓) e a orde consérvase. Se algo falla, a mensaxe dite se é a conexión, o ritmo de consultas ou a cota diaria.
 
-**Simulador de préstamos**: importe, TIN anual e anos → cota francesa, total, xuros e TAE, con gráfica anual apilada (capital/xuros) e táboa ano por ano. En **Máis opcións**: capitalización (diaria, mensual, trimestral, semestral ou anual), periodicidade da cota, meses de carencia, comisións de apertura e de amortización anticipada, amortizacións parciais (reducindo a cota ou o prazo) e cancelación total nun mes dado.
+**Simulador de préstamos**: importe, TIN anual, anos, capitalización (diaria, mensual, trimestral, semestral ou anual) e periodicidade da cota → cota francesa, total, xuros e TAE, con gráfica anual apilada (capital/xuros) e táboa ano por ano. En **Carencia, comisións e amortizacións anticipadas**: meses de carencia, comisións de apertura e de amortización anticipada, amortizacións parciais (reducindo a cota ou o prazo) e cancelación total nun mes dado.
 
-**Simulador de rendementos**: capital inicial, achega, rendibilidade anual e anos → achegado, valor final e ganancia con xuro composto, con gráfica anual apilada e táboa ano por ano. En **Máis opcións**: capitalización, frecuencia e momento das achegas, suba anual, retiradas, comisión de xestión, imposto sobre a ganancia e inflación.
+**Simulador de rendementos**: capital inicial, achega (coa súa frecuencia e o seu momento), rendibilidade anual, capitalización e anos → achegado, valor final e ganancia con xuro composto, con gráfica anual apilada e táboa ano por ano. En **Suba de achegas, retiradas, comisións, impostos e inflación**: suba anual, retiradas, comisión de xestión, imposto sobre a ganancia e inflación.
 
 Os dous recalculan sós ao cambiar calquera dato (tamén con Intro ou co botón **Calcular**). Son estimacións.
 
@@ -149,13 +154,25 @@ Todo se calcula no teu navegador: non se garda nin se envía nada.
 
 ## A túa conta {#tu-cuenta}
 
-O botón co teu nome, arriba á dereita, abre o menú da túa conta. En **Conta**: cambiar o nome ou o contrasinal, o idioma, ver as sesións activas (e pechar as outras) e a telemetría. En **Datos**: exportar, importar e historial. Á parte e en vermello, as **Accións que borran datos**: borrar todo ou eliminar a túa conta con todos os seus datos. **Saír** pecha a sesión. O menú péchase con Escape ou tocando fóra. Esqueciches o contrasinal? A ligazón de recuperación da pantalla de entrada chega por correo, e só se o servidor ten SMTP configurado (`NEVERRED_SMTP_*`, ver [Despregamento]({{ '/gl/despliegue/' | relative_url }}#variables)). A app de escritorio non o trae configurado: garda ben o teu contrasinal e exporta copias.
+O botón co teu nome, arriba á dereita, abre o menú da túa conta. En **Conta**: cambiar o nome ou o contrasinal, o idioma, ver as sesións activas, co navegador e o sistema de cada unha (e pechar as outras), a telemetría e, na app de escritorio, **Buscar actualizacións ao abrir**. En **Datos**: exportar, importar, o historial e a moeda. Á parte e en vermello, as **Accións que borran datos**: borrar todo ou eliminar a túa conta con todos os seus datos. **Saír** pecha a sesión. O menú péchase con Escape ou tocando fóra. Esqueciches o contrasinal? A ligazón de recuperación da pantalla de entrada chega por correo, e só se o servidor ten SMTP configurado (`NEVERRED_SMTP_*`, ver [Despregamento]({{ '/gl/despliegue/' | relative_url }}#variables)). A app de escritorio non pode enviala: sigue os pasos do [apartado seguinte](#recuperar-sin-correo).
+
+## Recuperar o contrasinal sen correo {#recuperar-sin-correo}
+
+A app de escritorio non pode enviar correos, pero desde a 2.18.0 pode escribir a ligazón nun ficheiro do teu equipo:
+
+1. Pecha NeverRed e ábrea con `NEVERRED_DEBUG=1`:
+   - macOS, no Terminal: `NEVERRED_DEBUG=1 /Applications/NeverRed.app/Contents/MacOS/NeverRed`
+   - Linux: `NEVERRED_DEBUG=1 ./NeverRed-X.Y.Z.AppImage`
+   - Windows, no **Símbolo do sistema**: primeiro `set NEVERRED_DEBUG=1` e despois `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
+2. Na pantalla de entrada, preme **Esqueciches o contrasinal?**, escribe o correo da túa conta e preme **Enviar ligazón**.
+3. Abre `server.log` e copia no navegador a ligazón que contén `#reset=`. Vale unha hora e unha soa vez. O ficheiro está en `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) ou `%APPDATA%\NeverRed` (Windows).
+4. Escribe o contrasinal novo, pecha NeverRed e ábrea como sempre.
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 
 O indicador de sincronización, na cabeceira, amosa o estado: ✓ sincronizado, ● subindo, ⚠ revisar. Se editas en dous sitios á vez, a app avísate e escolles: recargar eses datos ou manter os teus. O aviso di cantos asentos cambian en cada copia, e a que descartes pasa antes ao [historial](#historial). E se desde outro dispositivo se borrou todo, a app pregúntache antes de volver subir a túa copia.
 
-Se o servidor non responde ao entrar (ou cae a conexión), verás unha barra de aviso con dous botóns: **Recargar** e **Traballar sen conexión**. Os teus datos nunca se substitúen sós: sen a túa elección, a app agarda e volve intentalo. Se saes con cambios sen sincronizar, avísate antes.
+Se o servidor non responde ao entrar, a pantalla de entrada ofrece **Reintentar conexión** e **Traballar sen conexión** ([cando se pode](#entrar)). Se a conexión cae mentres traballas, un aviso dío, os cambios quedan nese navegador e a app súbeos cando volve. Se o libro tamén cambiou noutro sitio, pregúntache antes: os teus datos nunca se substitúen sós. Se saes con cambios sen sincronizar, avísate.
 
 ## Historial e copias {#historial}
 
@@ -175,6 +192,12 @@ Podes cambiala no menú da túa conta → **Telemetría**. Ao desactivala bórra
 
 En macOS NeverRed vive no Dock mentres está aberta. Ao saír (cmd+Q ou clic dereito → Saír) o servidor detense sen deixar actividade en segundo plano. En Windows pecha a xanela do navegador: non queda nada executándose no teu usuario. Nos dous sistemas, se pechas a **última lapela** de NeverRed no navegador, todo se apaga só nuns 20 segundos. As túas outras lapelas non se ven afectadas.
 
+## Se o porto 8000 está ocupado {#puerto}
+
+Desde a 2.18.0, se outro programa usa o porto 8000, a app de escritorio abre no primeiro libre ata o 8009. O navegador garda por separado o de cada porto (o tema escollido e a copia para traballar sen conexión); os teus datos son sempre os mesmos.
+
 ## Actualizacións (todas as plataformas) {#actualizaciones}
 
 Ao abrir a app compróbase se hai versión nova: verás o diálogo do sistema cos cambios e tres opcións: **Instalar** (descarga, substitúe e reabre soa), **Omitir esta versión** ou **Máis tarde**.
+
+Para sabelo, a app pregunta a GitHub, que ve o teu enderezo IP pero ningún dato teu; con mala conexión agarda 6 segundos como moito. Desde a 2.18.0 podes apagalo no menú da túa conta → **Buscar actualizacións ao abrir**: vale para todos os que usan esa instalación.

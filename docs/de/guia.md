@@ -67,7 +67,7 @@ Danach öffnet sich die App ganz normal. Spätere Updates kommen direkt über di
 
 ## Installation auf Windows (erstes Mal) {#instalar-en-windows-primera-vez}
 
-1. Lade `NeverRed-setup-*.exe` von den [Releases](https://github.com/emilio-devesa/NeverRed/releases) herunter und doppelklicke darauf. Der Assistent ist auf Spanisch und **installiert ohne Administratorrechte** (für deinen Benutzer), mit Verknüpfungen im Startmenü und, wenn du sie ankreuzt, auf dem Desktop.
+1. Lade `NeverRed-setup-*.exe` von den [Releases](https://github.com/emilio-devesa/NeverRed/releases) herunter und doppelklicke darauf. Der Assistent erscheint in der Sprache deines Windows (oder fragt dich, wenn er sie nicht hat) und **installiert ohne Administratorrechte** (für deinen Benutzer), mit Verknüpfungen im Startmenü und, wenn du sie ankreuzt, auf dem Desktop.
 2. Öffne NeverRed über das Startmenü: Es startet seinen Server und öffnet sich in deinem Browser. Du musst weder Python noch sonst etwas installieren.
 3. Beim ersten Start kann die SmartScreen-Warnung erscheinen (**„Der Computer wurde durch Windows geschützt“**). Das ist kein Virus: Klicke auf **Weitere Informationen → Trotzdem ausführen**. Das passiert nur beim ersten Mal. Das Programm hat absichtlich kein Authenticode-Zertifikat, so wie wir auch nicht mit einem Apple-Zertifikat signieren; die Integrität garantiert die Ed25519-Signatur, die jedes Release begleitet.
 
@@ -88,6 +88,12 @@ Nimm auf einem gemeinsam genutzten Computer das Häkchen bei **Beim nächsten Ma
 an mich erinnern** weg. Seit 2.17.0 speichert der Browser dann weder deinen
 Namen noch deine E-Mail-Adresse noch eine Kopie deines Buchs (nur Änderungen,
 die noch nicht hochgeladen sind), und die Sitzung endet, wenn du ihn schließt.
+
+Antwortet der Server nicht, öffnet **Offline arbeiten** die Kopie deines Buchs,
+ohne nach dem Passwort zu fragen. Seit 2.18.0 geht das, wenn du dich in diesem
+Browser mit **Beim nächsten Mal an mich erinnern** angemeldet, dich nicht
+abgemeldet und die App in den letzten 30 Tagen mit Verbindung benutzt hast.
+Deine Änderungen werden hochgeladen, sobald die Verbindung wieder da ist.
 
 Die Taste mit Sonne oder Mond, auf der Anmeldeseite und in der Kopfzeile,
 wechselt zwischen hellem und dunklem Design. Standardmäßig gilt das des
@@ -115,7 +121,7 @@ Oben gibt es vier Tabs: **Start**, **Buchhaltung**, **Budgets** und **Werkzeuge*
 
 ## Journal {#diario}
 
-Das Buch aller deiner Buchungen: anlegen (mit beliebig vielen Zeilen), bearbeiten, **duplizieren**, als **↻ Monatlich** markieren, löschen und suchen. Sie werden Monat für Monat angezeigt, mit **‹ Vorheriger Monat / Nächster Monat ›** über der Liste (50 auf einmal, mit der Taste **Mehr anzeigen**, wenn es mehr gibt). Wählst du einen Zeitraum **Von/Bis** (auch über Monate hinweg), wird die Monatsnavigation ausgeblendet und der Titel zeigt den Zeitraum; **Zurück zum laufenden Monat** hebt den Filter auf. Mit der Taste **CSV importieren** holst du Bewegungen von der Bank (`datum;beschreibung;betrag`).
+Das Buch aller deiner Buchungen: anlegen (mit beliebig vielen Zeilen), bearbeiten, **duplizieren**, als **↻ Monatlich** markieren, löschen und suchen. Sie werden Monat für Monat angezeigt, mit **‹ Vorheriger Monat / Nächster Monat ›** über der Liste (50 auf einmal, mit der Taste **Mehr anzeigen**, wenn es mehr gibt). Wählst du einen Zeitraum **Von/Bis** (auch über Monate hinweg), wird die Monatsnavigation ausgeblendet und der Titel zeigt den Zeitraum; **Zurück zum laufenden Monat** hebt den Filter auf. Mit der Taste **CSV importieren** holst du Bewegungen von der Bank (`datum;beschreibung;betrag`): Die App erkennt Trennzeichen, Zeichenkodierung, Datumsangaben und Spalten und zeigt vor dem Speichern die Summen, die Zeilen, die sie nicht versteht, und mögliche Duplikate.
 
 Darunter liegen die **Wiederkehrenden Buchungen**: monatliche Vorlagen (Gehalt, Miete) und die Taste **Ausstehende erzeugen**, die anlegt, was fehlt, ohne etwas doppelt zu erzeugen.
 
@@ -141,9 +147,9 @@ Drei Hilfsmittel, die deine Buchhaltung nicht anrühren.
 
 **Markt**: Füge Ticker börsennotierter Werte hinzu (AAPL, GOOG, AIR.MC…) und sieh ihr Diagramm der letzten Monate in Grün (steigend), Rot (fallend) oder Weiß (seitwärts), mit Hoch, Tief und Veränderung im Zeitraum; der Name jedes Tickers verlinkt auf seine Seite bei Yahoo Finance. Dafür brauchst du deinen **kostenlosen Alpha-Vantage-Schlüssel** (25 Abfragen/Tag): Du bekommst ihn in einer Minute unter [alphavantage.co/support](https://www.alphavantage.co/support/) und fügst ihn unten im Tab ein. Jeder Nutzer speichert seinen eigenen; die App zeigt dir, wie viel Tageskontingent noch übrig ist, und speichert jede Reihe 24 h im Cache, um es zu schonen. Die Ticker lassen sich per Ziehen (oder mit ↑/↓) umsortieren, und die Reihenfolge bleibt erhalten. Wenn etwas schiefgeht, sagt dir die Meldung, ob es an der Verbindung, an der Abfragerate oder am Tageskontingent liegt.
 
-**Kreditrechner**: Betrag, Sollzins pro Jahr und Jahre → Annuitätenrate, Gesamtbetrag, Zinsen und Effektivzins, mit gestapeltem Jahresdiagramm (Tilgung/Zinsen) und Tabelle Jahr für Jahr. Unter **Weitere Optionen**: Verzinsung (täglich, monatlich, vierteljährlich, halbjährlich oder jährlich), Ratenrhythmus, tilgungsfreie Monate, Bearbeitungs- und Vorfälligkeitsgebühren, Sondertilgungen (mit niedrigerer Rate oder kürzerer Laufzeit) und vollständige Ablösung in einem bestimmten Monat.
+**Kreditrechner**: Betrag, Sollzins pro Jahr, Jahre, Verzinsung (täglich, monatlich, vierteljährlich, halbjährlich oder jährlich) und Ratenrhythmus → Annuitätenrate, Gesamtbetrag, Zinsen und Effektivzins, mit gestapeltem Jahresdiagramm (Tilgung/Zinsen) und Tabelle Jahr für Jahr. Unter **Tilgungsfreie Zeit, Gebühren und Sondertilgungen**: tilgungsfreie Monate, Bearbeitungs- und Vorfälligkeitsgebühren, Sondertilgungen (mit niedrigerer Rate oder kürzerer Laufzeit) und vollständige Ablösung in einem bestimmten Monat.
 
-**Anlagerechner**: Startkapital, Sparbeitrag, jährliche Rendite und Jahre → eingezahlt, Endwert und Gewinn mit Zinseszins, mit gestapeltem Jahresdiagramm und Tabelle Jahr für Jahr. Unter **Weitere Optionen**: Verzinsung, Rhythmus und Zeitpunkt der Einzahlungen, jährliche Erhöhung, Entnahmen, Verwaltungsgebühr, Steuer auf den Gewinn und Inflation.
+**Anlagerechner**: Startkapital, Sparbeitrag (mit Rhythmus und Zeitpunkt), jährliche Rendite, Verzinsung und Jahre → eingezahlt, Endwert und Gewinn mit Zinseszins, mit gestapeltem Jahresdiagramm und Tabelle Jahr für Jahr. Unter **Erhöhung der Einzahlungen, Entnahmen, Gebühren, Steuern und Inflation**: jährliche Erhöhung, Entnahmen, Verwaltungsgebühr, Steuer auf den Gewinn und Inflation.
 
 Beide rechnen bei jeder Änderung von selbst neu (auch mit der Eingabetaste oder der Taste **Berechnen**). Es sind Schätzungen.
 
@@ -151,13 +157,25 @@ Alles wird in deinem Browser berechnet: Nichts wird gespeichert oder gesendet.
 
 ## Dein Konto {#tu-cuenta}
 
-Die Taste mit deinem Namen oben rechts öffnet das Menü deines Kontos. Unter **Konto**: Namen oder Passwort ändern, die Sprache, aktive Sitzungen ansehen (und die anderen beenden) und die Telemetrie. Unter **Daten**: Exportieren, Importieren und Verlauf. Abgesetzt und in Rot die **Aktionen, die Daten löschen**: alles löschen oder dein Konto mit allen Daten entfernen. **Abmelden** beendet die Sitzung. Das Menü schließt sich mit Escape oder einem Tipp daneben. Passwort vergessen? Der Wiederherstellungslink von der Anmeldeseite kommt per E-Mail, und nur, wenn der Server SMTP eingerichtet hat (`NEVERRED_SMTP_*`, siehe [Betrieb]({{ '/de/despliegue/' | relative_url }}#variables)). Die Desktop-App bringt es nicht eingerichtet mit: Bewahre dein Passwort gut auf und exportiere Sicherungen.
+Die Taste mit deinem Namen oben rechts öffnet das Menü deines Kontos. Unter **Konto**: Namen oder Passwort ändern, die Sprache, aktive Sitzungen mit Browser und System ansehen (und die anderen beenden), die Telemetrie und in der Desktop-App **Beim Öffnen nach Updates suchen**. Unter **Daten**: Exportieren, Importieren, Verlauf und Währung. Abgesetzt und in Rot die **Aktionen, die Daten löschen**: alles löschen oder dein Konto mit allen Daten entfernen. **Abmelden** beendet die Sitzung. Das Menü schließt sich mit Escape oder einem Tipp daneben. Passwort vergessen? Der Wiederherstellungslink von der Anmeldeseite kommt per E-Mail, und nur, wenn der Server SMTP eingerichtet hat (`NEVERRED_SMTP_*`, siehe [Betrieb]({{ '/de/despliegue/' | relative_url }}#variables)). Die Desktop-App kann ihn nicht senden: Folge den Schritten im [nächsten Abschnitt](#recuperar-sin-correo).
+
+## Passwort ohne E-Mail zurücksetzen {#recuperar-sin-correo}
+
+Die Desktop-App kann keine E-Mails senden, aber seit 2.18.0 kann sie den Link in eine Datei auf deinem Computer schreiben:
+
+1. Beende NeverRed und öffne es mit `NEVERRED_DEBUG=1`:
+   - macOS, im Terminal: `NEVERRED_DEBUG=1 /Applications/NeverRed.app/Contents/MacOS/NeverRed`
+   - Linux: `NEVERRED_DEBUG=1 ./NeverRed-X.Y.Z.AppImage`
+   - Windows, in der **Eingabeaufforderung**: zuerst `set NEVERRED_DEBUG=1`, dann `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
+2. Wähle auf der Anmeldeseite **Passwort vergessen?**, gib die E-Mail-Adresse deines Kontos ein und drücke **Link senden**.
+3. Öffne `server.log` und kopiere den Link mit `#reset=` in den Browser. Er gilt eine Stunde und nur einmal. Die Datei liegt in `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) oder `%APPDATA%\NeverRed` (Windows).
+4. Gib das neue Passwort ein, beende NeverRed und öffne es wie gewohnt.
 
 ## Synchronisierung zwischen Geräten {#sincronizacion-entre-dispositivos}
 
 Die Synchronisierungsanzeige in der Kopfzeile zeigt den Status: ✓ synchronisiert, ● wird hochgeladen, ⚠ prüfen. Bearbeitest du an zwei Stellen gleichzeitig, warnt dich die App, und du wählst: diese Daten neu laden oder deine behalten. Der Hinweis sagt, wie viele Buchungen sich in jeder Kopie unterscheiden, und die verworfene kommt vorher in den [Verlauf](#historial). Und wenn auf einem anderen Gerät alles gelöscht wurde, fragt dich die App, bevor sie deine Kopie wieder hochlädt.
 
-Antwortet der Server beim Anmelden nicht (oder bricht die Verbindung ab), siehst du eine Hinweisleiste mit zwei Tasten: **Neu laden** und **Offline arbeiten**. Deine Daten werden nie von selbst überschrieben: Ohne deine Wahl wartet die App und versucht es erneut. Meldest du dich mit nicht synchronisierten Änderungen ab, warnt sie dich vorher.
+Antwortet der Server beim Anmelden nicht, bietet die Anmeldeseite **Verbindung erneut versuchen** und **Offline arbeiten** an ([wann das geht](#entrar)). Bricht die Verbindung während der Arbeit ab, sagt es ein Hinweis, deine Änderungen bleiben in diesem Browser, und die App lädt sie hoch, sobald die Verbindung wieder da ist. Hat sich das Buch auch anderswo geändert, fragt sie dich vorher: Deine Daten werden nie von selbst ersetzt. Meldest du dich mit nicht synchronisierten Änderungen ab, warnt sie dich.
 
 ## Verlauf und Sicherungen {#historial}
 
@@ -177,6 +195,12 @@ Du kannst es im Menü deines Kontos → **Telemetrie** ändern. Beim Abschalten 
 
 Auf macOS lebt NeverRed im Dock, solange es geöffnet ist. Beendest du es (cmd+Q oder Rechtsklick → Beenden), stoppt der Server, ohne im Hintergrund etwas laufen zu lassen. Unter Windows schließt du das Browserfenster: In deinem Benutzerkonto läuft dann nichts weiter. Auf beiden Systemen fährt alles in etwa 20 Sekunden von selbst herunter, wenn du den **letzten Tab** von NeverRed im Browser schließt. Deine anderen Tabs sind nicht betroffen.
 
+## Wenn Port 8000 belegt ist {#puerto}
+
+Seit 2.18.0 öffnet sich die Desktop-App auf dem ersten freien Port bis 8009, wenn ein anderes Programm Port 8000 benutzt. Der Browser speichert für jeden Port getrennt (das gewählte Design und die Kopie zum Offline-Arbeiten); deine Daten sind immer dieselben.
+
 ## Updates (alle Plattformen) {#actualizaciones}
 
 Beim Öffnen prüft die App, ob es eine neue Version gibt: Du siehst den Systemdialog mit den Änderungen und drei Optionen: **Installieren** (lädt herunter, ersetzt und öffnet sich neu), **Version überspringen** oder **Später**.
+
+Dafür fragt die App bei GitHub nach, das deine IP-Adresse sieht, aber keine deiner Daten; bei schlechter Verbindung wartet sie höchstens 6 Sekunden. Seit 2.18.0 kannst du das im Menü deines Kontos → **Beim Öffnen nach Updates suchen** ausschalten: Es gilt für alle, die diese Installation benutzen.

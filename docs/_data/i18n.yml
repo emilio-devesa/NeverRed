@@ -43,7 +43,7 @@ gl:
   deploy: Despregamento
   api: API
   dev: Desenvolvemento
-  note: Tradución do orixinal en español; se hai diferenzas, vale o español. As capturas mostran a app en español.
+  note: Tradución do orixinal en español; se hai diferenzas, vale o español. Os diálogos de macOS aparecen en español.
 
 en:
   name: English
@@ -64,7 +64,7 @@ en:
   deploy: Deployment
   api: API
   dev: Development
-  note: Translated from the Spanish original; if they differ, the Spanish text prevails. Screenshots show the app in Spanish.
+  note: Translated from the Spanish original; if they differ, the Spanish text prevails. The macOS dialogs are shown in Spanish.
 
 pt:
   name: Português
@@ -85,7 +85,7 @@ pt:
   deploy: Implementação
   api: API
   dev: Desenvolvimento
-  note: Tradução do original em espanhol; em caso de diferença, prevalece o espanhol. As capturas mostram a app em espanhol.
+  note: Tradução do original em espanhol; em caso de diferença, prevalece o espanhol. Os diálogos do macOS aparecem em espanhol.
 
 de:
   name: Deutsch
@@ -106,7 +106,7 @@ de:
   deploy: Betrieb
   api: API
   dev: Entwicklung
-  note: Übersetzung des spanischen Originals; bei Abweichungen gilt der spanische Text. Die Screenshots zeigen die App auf Spanisch.
+  note: Übersetzung des spanischen Originals; bei Abweichungen gilt der spanische Text. Die macOS-Dialoge sind auf Spanisch abgebildet.
 
 fr:
   name: Français
@@ -127,7 +127,7 @@ fr:
   deploy: Déploiement
   api: API
   dev: Développement
-  note: Traduction de l’original espagnol ; en cas de différence, le texte espagnol fait foi. Les captures montrent l’app en espagnol.
+  note: Traduction de l’original espagnol ; en cas de différence, le texte espagnol fait foi. Les dialogues de macOS sont montrés en espagnol.
 
 it:
   name: Italiano
@@ -148,7 +148,7 @@ it:
   deploy: Distribuzione
   api: API
   dev: Sviluppo
-  note: Traduzione dell’originale spagnolo; in caso di differenze prevale lo spagnolo. Le schermate mostrano l’app in spagnolo.
+  note: Traduzione dell’originale spagnolo; in caso di differenze prevale lo spagnolo. Le finestre di macOS sono mostrate in spagnolo.
 
 ja:
   name: 日本語
@@ -169,7 +169,7 @@ ja:
   deploy: デプロイ
   api: API
   dev: 開発
-  note: スペイン語の原文からの翻訳です。内容に差異がある場合はスペイン語版が優先されます。スクリーンショットはスペイン語のアプリです。
+  note: スペイン語の原文からの翻訳です。内容に差異がある場合はスペイン語版が優先されます。macOS のダイアログの画像はスペイン語です。
 
 zh:
   name: 中文
@@ -190,7 +190,7 @@ zh:
   deploy: 部署
   api: API
   dev: 开发
-  note: 本页译自西班牙语原文；如有出入，以西班牙语版本为准。截图显示的是西班牙语界面。
+  note: 本页译自西班牙语原文；如有出入，以西班牙语版本为准。macOS 对话框的截图为西班牙语。
 
 ru:
   name: Русский
@@ -211,4 +211,4 @@ ru:
   deploy: Развёртывание
   api: API
   dev: Разработка
-  note: Перевод испанского оригинала; при расхождениях действует испанский текст. На снимках экрана приложение на испанском.
+  note: Перевод испанского оригинала; при расхождениях действует испанский текст. Диалоги macOS показаны на испанском.

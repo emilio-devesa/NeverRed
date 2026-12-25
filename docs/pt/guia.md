@@ -67,7 +67,7 @@ A partir daí abre-se normalmente. As atualizações seguintes chegam sozinhas p
 
 ## Instalar em Windows (primeira vez) {#instalar-en-windows-primera-vez}
 
-1. Descarrega `NeverRed-setup-*.exe` das [Releases](https://github.com/emilio-devesa/NeverRed/releases) e faz duplo clique. O assistente está em espanhol e **instala sem permissões de administrador** (para o teu utilizador), com atalhos no menu Iniciar e, se os assinalares, no ambiente de trabalho.
+1. Descarrega `NeverRed-setup-*.exe` das [Releases](https://github.com/emilio-devesa/NeverRed/releases) e faz duplo clique. O assistente usa o idioma do teu Windows (ou pergunta-te, se não o tiver) e **instala sem permissões de administrador** (para o teu utilizador), com atalhos no menu Iniciar e, se os assinalares, no ambiente de trabalho.
 2. Abre o NeverRed a partir do menu Iniciar: arranca o seu servidor e abre-se no teu navegador. Não precisas de instalar Python nem mais nada.
 3. No primeiro arranque pode aparecer o aviso do SmartScreen (**“O Windows protegeu o computador”**). Não é um vírus: clica em **Mais informações → Executar mesmo assim**. Só acontece da primeira vez. O programa não tem, de propósito, certificado Authenticode, tal como não assinamos com certificado da Apple; a integridade é garantida pela assinatura Ed25519 que acompanha cada release.
 
@@ -87,6 +87,11 @@ palavra-passe. Cada visitante tem a sua própria demo, que é apagada ao fim de 
 Num computador partilhado, desmarca **Lembrar-me da próxima vez**. Desde a
 2.17.0, assim o navegador não guarda o teu nome, o teu email nem uma cópia do
 teu livro (só as alterações ainda por enviar), e a sessão termina ao fechá-lo.
+
+Se o servidor não responder, **Trabalhar sem ligação** abre a cópia do teu livro
+sem pedir a palavra-passe. Desde a 2.18.0 funciona se entraste com **Lembrar-me
+da próxima vez** neste navegador, não terminaste a sessão e a usaste com ligação
+nos últimos 30 dias. O que mudares é enviado quando a ligação voltar.
 
 O botão do sol ou da lua, no ecrã de entrada e no cabeçalho, alterna entre o
 tema claro e o escuro. Por omissão usa o do sistema; se escolheres o outro,
@@ -113,7 +118,7 @@ Vista geral: atalhos (novo lançamento, ordenado, gasto, transferência) e, por 
 
 ## Diário {#diario}
 
-O livro de todos os teus lançamentos: cria-os (com N linhas), edita-os, **duplica-os**, marca-os como **↻ Mensal**, apaga-os e procura-os. Mostram-se mês a mês com **‹ Mês anterior / Mês seguinte ›** por cima da lista (50 de cada vez, com o botão **Mostrar mais** se houver mais). Se escolheres um intervalo de **datas Desde/Até** (mesmo abrangendo vários meses), a navegação por mês esconde-se e o título mostra o intervalo; **Voltar ao mês atual** retira o filtro. O botão **Importar CSV** serve para trazer movimentos do banco (`data;descrição;montante`).
+O livro de todos os teus lançamentos: cria-os (com N linhas), edita-os, **duplica-os**, marca-os como **↻ Mensal**, apaga-os e procura-os. Mostram-se mês a mês com **‹ Mês anterior / Mês seguinte ›** por cima da lista (50 de cada vez, com o botão **Mostrar mais** se houver mais). Se escolheres um intervalo de **datas Desde/Até** (mesmo abrangendo vários meses), a navegação por mês esconde-se e o título mostra o intervalo; **Voltar ao mês atual** retira o filtro. O botão **Importar CSV** serve para trazer movimentos do banco (`data;descrição;montante`): reconhece o separador, a codificação, as datas e as colunas, e antes de guardar mostra os totais, as linhas que não entende e os possíveis duplicados.
 
 Por baixo ficam os **Lançamentos recorrentes**: modelos mensais (ordenado, renda) e o botão **Gerar pendentes**, que cria o que faltar sem duplicados.
 
@@ -139,9 +144,9 @@ Três utilitários que não mexem na tua contabilidade.
 
 **Mercado**: adiciona tickers de valores cotados (AAPL, GOOG, AIR.MC…) e vê o seu gráfico dos últimos meses a verde (a subir), vermelho (a descer) ou branco (estável), com máximos, mínimos e variação do período; o nome de cada ticker liga à sua ficha no Yahoo Finance. Precisas da tua **chave gratuita da Alpha Vantage** (25 pedidos/dia): pedes-la num minuto em [alphavantage.co/support](https://www.alphavantage.co/support/) e colas-la no fundo do separador. Cada utilizador guarda a sua; a app mostra-te quanto te resta da quota diária e guarda cada série em cache 24 h para não a gastar. Os tickers reordenam-se arrastando-os (ou com ↑/↓) e a ordem mantém-se. Se algo falhar, a mensagem diz-te se é a ligação, o ritmo de pedidos ou a quota diária.
 
-**Simulador de empréstimos**: montante, TAN anual e anos → prestação constante, total, juros e TAEG, com gráfico anual empilhado (capital/juros) e tabela ano a ano. Em **Mais opções**: capitalização (diária, mensal, trimestral, semestral ou anual), periodicidade da prestação, meses de carência, comissões de abertura e de amortização antecipada, amortizações parciais (reduzindo a prestação ou o prazo) e liquidação total num mês dado.
+**Simulador de empréstimos**: montante, TAN anual, anos, capitalização (diária, mensal, trimestral, semestral ou anual) e periodicidade da prestação → prestação constante, total, juros e TAEG, com gráfico anual empilhado (capital/juros) e tabela ano a ano. Em **Carência, comissões e amortizações antecipadas**: meses de carência, comissões de abertura e de amortização antecipada, amortizações parciais (reduzindo a prestação ou o prazo) e liquidação total num mês dado.
 
-**Simulador de investimento**: capital inicial, entrega, rentabilidade anual e anos → entregue, valor final e ganho com juro composto, com gráfico anual empilhado e tabela ano a ano. Em **Mais opções**: capitalização, frequência e momento das entregas, aumento anual, levantamentos, comissão de gestão, imposto sobre o ganho e inflação.
+**Simulador de investimento**: capital inicial, entrega (com a sua frequência e o seu momento), rentabilidade anual, capitalização e anos → entregue, valor final e ganho com juro composto, com gráfico anual empilhado e tabela ano a ano. Em **Aumento das entregas, levantamentos, comissões, impostos e inflação**: aumento anual, levantamentos, comissão de gestão, imposto sobre o ganho e inflação.
 
 Ambos recalculam sozinhos quando mudas um dado (também com Enter ou com o botão **Calcular**). São estimativas.
 
@@ -149,13 +154,25 @@ Tudo se calcula no teu navegador: nada se guarda nem se envia.
 
 ## A tua conta {#tu-cuenta}
 
-O botão com o teu nome, em cima à direita, abre o menu da tua conta. Em **Conta**: mudar o nome ou a palavra-passe, o idioma, ver as sessões ativas (e terminar as outras) e a telemetria. Em **Dados**: exportar, importar e histórico. À parte e a vermelho, as **Ações que apagam dados**: apagar tudo ou eliminar a tua conta com todos os seus dados. **Sair** termina a sessão. O menu fecha-se com Escape ou tocando fora. Esqueceste a palavra-passe? A ligação de recuperação do ecrã de entrada chega por email, e só se o servidor tiver SMTP configurado (`NEVERRED_SMTP_*`, ver [Implementação]({{ '/pt/despliegue/' | relative_url }}#variables)). A app de computador não o traz configurado: guarda bem a tua palavra-passe e exporta cópias.
+O botão com o teu nome, em cima à direita, abre o menu da tua conta. Em **Conta**: mudar o nome ou a palavra-passe, o idioma, ver as sessões ativas, com o navegador e o sistema de cada uma (e terminar as outras), a telemetria e, na app de computador, **Procurar atualizações ao abrir**. Em **Dados**: exportar, importar, o histórico e a moeda. À parte e a vermelho, as **Ações que apagam dados**: apagar tudo ou eliminar a tua conta com todos os seus dados. **Sair** termina a sessão. O menu fecha-se com Escape ou tocando fora. Esqueceste a palavra-passe? A ligação de recuperação do ecrã de entrada chega por email, e só se o servidor tiver SMTP configurado (`NEVERRED_SMTP_*`, ver [Implementação]({{ '/pt/despliegue/' | relative_url }}#variables)). A app de computador não a pode enviar: segue os passos da [secção seguinte](#recuperar-sin-correo).
+
+## Recuperar a palavra-passe sem e-mail {#recuperar-sin-correo}
+
+A app de computador não pode enviar emails, mas desde a 2.18.0 pode escrever a ligação num ficheiro do teu computador:
+
+1. Fecha o NeverRed e abre-o com `NEVERRED_DEBUG=1`:
+   - macOS, no Terminal: `NEVERRED_DEBUG=1 /Applications/NeverRed.app/Contents/MacOS/NeverRed`
+   - Linux: `NEVERRED_DEBUG=1 ./NeverRed-X.Y.Z.AppImage`
+   - Windows, na **Linha de comandos**: primeiro `set NEVERRED_DEBUG=1` e depois `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
+2. No ecrã de entrada, carrega em **Esqueceste-te da palavra-passe?**, escreve o email da tua conta e carrega em **Enviar ligação**.
+3. Abre `server.log` e copia para o navegador a ligação que contém `#reset=`. Vale uma hora e uma só vez. O ficheiro está em `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) ou `%APPDATA%\NeverRed` (Windows).
+4. Escreve a palavra-passe nova, fecha o NeverRed e abre-o como sempre.
 
 ## Sincronização entre dispositivos {#sincronizacion-entre-dispositivos}
 
 O indicador de sincronização, no cabeçalho, mostra o estado: ✓ sincronizado, ● a enviar, ⚠ rever. Se editares em dois sítios ao mesmo tempo, a app avisa-te e escolhes: recarregar esses dados ou manter os teus. O aviso diz quantos lançamentos mudam em cada cópia, e a que descartares passa primeiro para o [histórico](#historial). E se tudo foi apagado noutro dispositivo, a app pergunta-te antes de voltar a enviar a tua cópia.
 
-Se o servidor não responder ao entrar (ou a ligação cair), verás uma barra de aviso com dois botões: **Recarregar** e **Trabalhar sem ligação**. Os teus dados nunca são substituídos sozinhos: sem a tua escolha, a app espera e volta a tentar. Se saíres com alterações por sincronizar, avisa-te antes.
+Se o servidor não responder ao entrar, o ecrã de entrada oferece **Tentar ligar de novo** e **Trabalhar sem ligação** ([quando é possível](#entrar)). Se a ligação cair enquanto trabalhas, um aviso di-lo, as alterações ficam nesse navegador e a app envia-as quando voltar. Se o livro também tiver mudado noutro sítio, pergunta-te antes: os teus dados nunca são substituídos sozinhos. Se saíres com alterações por sincronizar, avisa-te.
 
 ## Histórico e cópias {#historial}
 
@@ -175,6 +192,12 @@ Podes alterá-la no menu da tua conta → **Telemetria**. Ao desativá-la apaga-
 
 Em macOS o NeverRed vive na Dock enquanto está aberto. Ao saíres (cmd+Q ou botão direito → Sair) o servidor para sem deixar atividade em segundo plano. Em Windows fecha a janela do navegador: nada fica a correr no teu utilizador. Em ambos os sistemas, se fechares o **último separador** do NeverRed no navegador, tudo se desliga sozinho em cerca de 20 segundos. Os teus outros separadores não são afetados.
 
+## Se a porta 8000 estiver ocupada {#puerto}
+
+Desde a 2.18.0, se outro programa usar a porta 8000, a app de computador abre na primeira livre até à 8009. O navegador guarda em separado o que é de cada porta (o tema escolhido e a cópia para trabalhar sem ligação); os teus dados são sempre os mesmos.
+
 ## Atualizações (todas as plataformas) {#actualizaciones}
 
 Ao abrir, a app verifica se há uma versão nova: verás o diálogo do sistema com as alterações e três opções: **Instalar** (descarrega, substitui e reabre sozinha), **Ignorar esta versão** ou **Mais tarde**.
+
+Para o saber, a app pergunta ao GitHub, que vê o teu endereço IP mas nenhum dado teu; com uma ligação lenta espera no máximo 6 segundos. Desde a 2.18.0 podes desligá-lo no menu da tua conta → **Procurar atualizações ao abrir**: vale para todos os que usam essa instalação.

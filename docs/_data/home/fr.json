@@ -1,5 +1,5 @@
 {
- "badge": "v2.17.0 · publiée et signée",
+ "badge": "v2.18.0 · publiée et signée",
  "h1a": "Comptabilité personnelle en partie double.",
  "h1b": "Jamais dans le rouge.",
  "lead": "Chaque euro a deux faces : d’où il vient et où il va. Si <strong>débit = crédit</strong>, tu ne seras jamais dans le rouge sans le savoir. Simple pour commencer, rigoureuse pour durer.",
@@ -97,7 +97,7 @@
  "win": "Télécharge l’installeur <code>NeverRed-setup-*.exe</code> et lance-le sans droits d’administrateur. Si SmartScreen t’avertit, clique sur <strong>Informations complémentaires → Exécuter quand même</strong>. Le ZIP portable demande Python 3.12 et se lance ainsi :",
  "linux": "Télécharge l’<code>.AppImage</code>, rends-le exécutable et double-clique dessus. Il faut <code>python3</code>, que presque toutes les distributions fournissent déjà. Pour l’arrêter complètement, utilise <code>--stop</code>.",
  "source_title": "Depuis le code",
- "source": "Clone le dépôt et lance le serveur. Ouvre <a href=\"http://127.0.0.1:8000\">127.0.0.1:8000</a> et crée ton compte. Pour essayer avec des données : <code>python3 backend/seed_demo.py</code> (<code>demo@neverred.local</code> / <code>DemoNeverRed2026</code>).",
+ "source": "Clone le dépôt et lance le serveur. Ouvre <a href=\"http://127.0.0.1:8000\">127.0.0.1:8000</a> et crée ton compte. Pour essayer avec des données : <code>python3 backend/seed_demo.py</code> (<code>prueba@neverred.local</code> / <code>DemoNeverRed2026</code>).",
  "req_title": "Avant de commencer",
  "req": [
   "macOS (Intel ou Apple Silicon) ou Linux (AppImage), avec Python 3 installé.",
@@ -158,9 +158,9 @@
  "n_title": "Dernières versions.",
  "n_lead": "Un rapide tour de ce qui a changé. L’historique complet est dans le CHANGELOG.",
  "news": [
+  "Si le serveur ne répond pas, tu continues avec la copie de ton navigateur sans saisir le mot de passe, si « Se souvenir de moi » était coché. Il y a 147 devises et le CSV de ta banque est reconnu dans les dix langues. Sur ordinateur, les messages s’affichent dans ta langue et tu choisis si l’app cherche les mises à jour. Tes données ne changent pas.",
   "Plus rapide avec une connexion lente et avec de gros livres. Sans « Se souvenir de moi », le navigateur ne garde plus ton nom ni ton livre. Si deux appareils modifient le livre, l’avis dit en quoi ils diffèrent et la copie que tu écartes reste dans l’historique. Tes données ne changent pas.",
-  "Corrections pour l’ordinateur et la synchronisation : NeverRed ne s’arrête plus quand son onglet est masqué. Si tu effaces tout sur un autre appareil, il demande avant de renvoyer les données. L’accueil choisit les bons comptes dans les dix langues. Tes données ne changent pas.",
-  "Inscription et serveur plus sûrs : sur un service public, tu confirmes d’abord ton e-mail, puis tu choisis ton mot de passe. Sous Linux, la mise à jour vérifie que le paquet est bien la version annoncée. Tes données ne changent pas."
+  "Corrections pour l’ordinateur et la synchronisation : NeverRed ne s’arrête plus quand son onglet est masqué. Si tu effaces tout sur un autre appareil, il demande avant de renvoyer les données. L’accueil choisit les bons comptes dans les dix langues. Tes données ne changent pas."
  ],
  "see_release": "Voir la release →",
  "all_title": "Toutes les nouveautés",

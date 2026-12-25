@@ -37,8 +37,8 @@ description: Estrutura do código, tests e proceso de release de NeverRed.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>775 tests</h3>
-    <p>382 tests de backend, 346 de frontend e 47 no selftest de Windows. CI en cada push a <code>main</code> e ás ramas de desenvolvemento, e en pull requests.</p>
+    <h3>849 tests</h3>
+    <p>403 tests de backend, 393 de frontend e 53 no selftest de Windows. CI en cada push a <code>main</code> e ás ramas de desenvolvemento, e en pull requests.</p>
   </article>
 </div>
 
@@ -53,7 +53,7 @@ Sen dependencias de terceiros: stdlib de Python no backend e JS vanilla no front
   - `server.py` — servidor HTTP (Handler, táboa de rutas, sesións) e arranque
   - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — rutas de conta, datos, mercado e telemetría
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — límites de intentos, rexistro de auditoría e correos da conta no idioma de cada usuario
-  - `config.py` — rutas, directorios e a **versión única** (agora `2.17.0`)
+  - `config.py` — rutas, directorios e a **versión única** (agora `2.18.0`)
   - `schema.py` — conexión SQLite (WAL, FKs), esquema e migracións
   - `auth.py` — contrasinais (PBKDF2) e usuarios
   - `validation.py` — validación e reparación dos datos contables (as mesmas regras que o frontend)
@@ -66,6 +66,7 @@ Sen dependencias de terceiros: stdlib de Python no backend e JS vanilla no front
 - `frontend/tests/` — tests de Node da lóxica, a sincronización, a telemetría, o service worker e a accesibilidade
 - `e2e/` — un percorrido nun navegador Chromium real (non forma parte da app; a CI execútao)
 - `packaging/macos/` (`.app` + `.dmg` universal), `packaging/linux/` (AppImage), `packaging/windows/` (instalador e ZIP) e `packaging/update-common.sh` (sinatura Ed25519, verificación e actualización compartidas)
+- `packaging/i18n/` — textos dos lanzadores e das ventás de actualización nos dez idiomas (desde a 2.18.0)
 - `Dockerfile`, `compose.yaml`, `Caddyfile`; CI e workflows de release en `.github/workflows/`
 - `docs/ops/` — operacións redactadas de telemetría e releases (sen segredos)
 

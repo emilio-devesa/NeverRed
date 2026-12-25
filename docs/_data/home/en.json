@@ -1,5 +1,5 @@
 {
- "badge": "v2.17.0 · released and signed",
+ "badge": "v2.18.0 · released and signed",
  "h1a": "Double-entry personal accounting.",
  "h1b": "Never in the red.",
  "lead": "Every euro has two sides: where it comes from and where it goes. If <strong>debit = credit</strong>, you will never be in the red without knowing it. Simple to start, rigorous to keep up.",
@@ -97,7 +97,7 @@
  "win": "Download the <code>NeverRed-setup-*.exe</code> installer and run it without administrator rights. If SmartScreen warns you, click <strong>More info → Run anyway</strong>. The portable ZIP needs Python 3.12 and starts like this:",
  "linux": "Download the <code>.AppImage</code>, make it executable and double-click it. It needs <code>python3</code>, which almost every distribution already ships. To stop it completely, use <code>--stop</code>.",
  "source_title": "From source",
- "source": "Clone the repository and start the server. Open <a href=\"http://127.0.0.1:8000\">127.0.0.1:8000</a> and create your account. To try it with data: <code>python3 backend/seed_demo.py</code> (<code>demo@neverred.local</code> / <code>DemoNeverRed2026</code>).",
+ "source": "Clone the repository and start the server. Open <a href=\"http://127.0.0.1:8000\">127.0.0.1:8000</a> and create your account. To try it with data: <code>python3 backend/seed_demo.py</code> (<code>prueba@neverred.local</code> / <code>DemoNeverRed2026</code>).",
  "req_title": "Before you start",
  "req": [
   "macOS (Intel or Apple Silicon) or Linux (AppImage), with Python 3 installed.",
@@ -158,9 +158,9 @@
  "n_title": "Latest versions.",
  "n_lead": "A quick look at what has changed. The full history is in the CHANGELOG.",
  "news": [
+  "If the server does not respond, you carry on with the copy in your browser without typing your password, if you signed in with “Remember me”. There are 147 currencies, and your bank’s CSV is recognised in all ten languages. On the desktop, messages appear in your language and you choose whether it checks for updates. Your data does not change.",
   "Faster on slow connections and with large books. Without “Remember me”, the browser no longer keeps your name or your book. If two devices change the book, the notice says how they differ, and the copy you discard stays in the history. Your data does not change.",
-  "Desktop and sync fixes: NeverRed no longer stops while its tab is hidden. If you delete everything on another device, it asks before uploading it again. The welcome steps pick the right accounts in all ten languages. Your data does not change.",
-  "Safer sign-up and server: on a public service, you first confirm your email and then choose your password. On Linux, the update checks that the package is the announced version. Your data does not change."
+  "Desktop and sync fixes: NeverRed no longer stops while its tab is hidden. If you delete everything on another device, it asks before uploading it again. The welcome steps pick the right accounts in all ten languages. Your data does not change."
  ],
  "see_release": "See the release →",
  "all_title": "Everything new",

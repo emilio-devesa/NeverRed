@@ -6,7 +6,7 @@ eyebrow: Documentación
 description: Endpoints HTTP, autenticación por sesión, mercado, telemetría y códigos de respuesta.
 ---
 
-Sesión en cookie `HttpOnly`; para scripts también se acepta `Authorization: Bearer`. CORS restringido al mismo origen. Desde la 2.17.0, con HTTPS la cookie se llama `__Host-nr_session`, y la app de escritorio responde `421` si el `Host` no es `127.0.0.1`, `localhost` o `::1`.
+Sesión en cookie `HttpOnly`; para scripts también se acepta `Authorization: Bearer`. CORS restringido al mismo origen. Desde la 2.17.0, con HTTPS la cookie se llama `__Host-nr_session`, y la app de escritorio responde `421` si el `Host` no es `127.0.0.1`, `localhost` o `::1`. Desde la 2.18.0, la app envía `X-NeverRed-User` con el `id` de la cuenta cuyos datos tiene: si la sesión es de otra, la respuesta es `401`. Es opcional.
 
 <div class="doc-grid">
   <a class="doc-card" href="#autenticacion">
@@ -48,7 +48,7 @@ Sesión en cookie `HttpOnly`; para scripts también se acepta `Authorization: Be
 | POST | `/api/password` | `{current, new}` cambia la clave y cierra otras sesiones |
 | POST | `/api/reset-request` | `{email}` envía enlace de recuperación (1 h); a una cuenta sin confirmar, el enlace para crearla |
 | POST | `/api/reset-confirm` | `{token, new}` completa la recuperación |
-| POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión, sin registro; se borra a las 4 h. `503` si hay demasiadas a la vez |
+| POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión, sin registro; se borra a las 4 h. `503` si hay demasiadas a la vez. `{lang}`, opcional (2.18.0), es el idioma de sus datos |
 | DELETE | `/api/account` | Elimina el usuario y todos sus datos (también sin rastro en el registro interno de eventos) |
 | GET | `/api/me` | Usuario actual + `last_export` (última copia manual). `user.remember` (2.17.0) es `false` si se entró sin «Recuérdame» |
 | PUT | `/api/me` | `{name}` cambia el nombre de la cuenta (de 1 a 40 caracteres); `{lang}` (2.15.0), el idioma de la interfaz y de los correos: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` o `ru` (400 con otro) |
@@ -57,7 +57,7 @@ Sesión en cookie `HttpOnly`; para scripts también se acepta `Authorization: Be
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/api/sessions` | Sesiones propias |
+| GET | `/api/sessions` | Sesiones propias. `device` (2.18.0) es su navegador y su sistema, como `Firefox · Windows`, o `""` si no se sabe |
 | POST | `/api/sessions/rotate` | Cierra las demás sesiones |
 
 ## Contabilidad {#contabilidad}
@@ -85,7 +85,7 @@ Los importes se escriben con cifras y punto decimal, con dos decimales como máx
 | DELETE | `/api/market/key` | Olvida tu clave de Alpha Vantage |
 | GET | `/api/market/tickers` | Tus tickers con último cierre y tendencia (de caché, sin gastar cuota) |
 | POST | `/api/market/tickers` | `{symbol}` añade un ticker (valida y descarga su serie; si Alpha Vantage no responde, 429 «no responde» — sin gastar cuota) |
-| POST | `/api/market/order` | `{order}` guarda tu orden personalizado de tickers (lista de tus símbolos) |
+| PUT | `/api/market/order` | `{order}` guarda tu orden personalizado de tickers (lista de tus símbolos) |
 | DELETE | `/api/market/tickers?symbol=X` | Quita un ticker |
 | GET | `/api/market/history?symbol=X` | Serie diaria de cierre (~100 sesiones; sin ajustar, la ajustada es premium) + mín/máx/variación + dividendos/splits (`&refresh=1` fuerza descarga) |
 
@@ -94,7 +94,11 @@ Los importes se escriben con cifras y punto decimal, con dos decimales como máx
 | Método | Ruta | Descripción |
 |---|---|---|
 | POST | `/api/ping` | `{tab}` latido de pestaña para el autoapagado (sin auth). Desde la 2.16.1, también `hidden` y `closing` (opcionales): `true` si la pestaña está oculta o se está cerrando. Responde `quit_when_idle` (2.17.0): con `false` no hacen falta más latidos |
-| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` es `"low"` con menos de 500 MB libres; en el servicio público responde entonces `503` con `ok: false`. Con `NEVERRED_BACKUP_DIR`, `backup` (2.17.0) dice cómo fue la última copia: `ok`, `failed` o `pending` |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, mail, terms}`. `disk` es `"low"` con menos de 500 MB libres; en el servicio público responde entonces `503` con `ok: false`. Con `NEVERRED_BACKUP_DIR`, `backup` (2.17.0) dice cómo fue la última copia: `ok`, `failed` o `pending`. Desde la 2.18.0, `mail` dice si puede enviar correos y, en la app de escritorio, `updates`, si busca actualizaciones al abrirse |
 | POST | `/api/telemetry` | Registra el uso de funciones (403 sin consentimiento; 400 con un evento fuera del catálogo o reservado al servidor, como `modo_*`, `so_*`, `libro_*` o `cuenta_activa_dia`; 429 con más de 2000 eventos por cuenta y día, desde la 2.17.0) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |
 | PUT | `/api/telemetry-consent` | `{enabled}` activa o desactiva. Desactivar borra lo guardado en tu servidor, no lo ya enviado |
+| GET | `/api/telemetry-summary` | Tus eventos de los últimos 30 días guardados en este servidor → `200 {summary: [{event, count}]}` |
+| GET | `/api/telemetry-forward-status` | Estado de los envíos al receptor: si hay destino, el último correcto, los fallos y el próximo intento |
+| POST | `/api/telemetry-forward` | Envía ahora lo pendiente → `200 {configured, pending, sent}` (403 en la demo; 429 si se ha enviado hace menos de un minuto) |
+| PUT | `/api/updates` | `{enabled}` (2.18.0): si la app de escritorio busca actualizaciones al abrirse. Vale para toda la instalación. `404` fuera del escritorio |

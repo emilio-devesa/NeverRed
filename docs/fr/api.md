@@ -8,7 +8,7 @@ eyebrow: Documentation
 description: Endpoints HTTP, authentification par session, marché, télémétrie et codes de réponse.
 ---
 
-Session dans un cookie `HttpOnly` ; pour les scripts, `Authorization: Bearer` est aussi accepté. CORS limité à la même origine. Depuis la 2.17.0, en HTTPS le cookie s’appelle `__Host-nr_session`, et l’app de bureau répond `421` si le `Host` n’est pas `127.0.0.1`, `localhost` ou `::1`.
+Session dans un cookie `HttpOnly` ; pour les scripts, `Authorization: Bearer` est aussi accepté. CORS limité à la même origine. Depuis la 2.17.0, en HTTPS le cookie s’appelle `__Host-nr_session`, et l’app de bureau répond `421` si le `Host` n’est pas `127.0.0.1`, `localhost` ou `::1`. Depuis la 2.18.0, l’app envoie `X-NeverRed-User` avec l’`id` du compte dont elle a les données : si la session appartient à un autre, la réponse est `401`. Cet en-tête est facultatif.
 
 <div class="doc-grid">
   <a class="doc-card" href="#autenticacion">
@@ -50,7 +50,7 @@ Session dans un cookie `HttpOnly` ; pour les scripts, `Authorization: Bearer` e
 | POST | `/api/password` | `{current, new}` change le mot de passe et ferme les autres sessions |
 | POST | `/api/reset-request` | `{email}` envoie un lien de récupération (1 h) ; à un compte non confirmé, le lien pour le créer |
 | POST | `/api/reset-confirm` | `{token, new}` termine la récupération |
-| POST | `/api/demo` | Crée ta propre démo temporaire (`user.demo: true`) et ouvre une session, sans inscription ; elle est effacée au bout de 4 h. `503` s’il y en a trop en même temps |
+| POST | `/api/demo` | Crée ta propre démo temporaire (`user.demo: true`) et ouvre une session, sans inscription ; elle est effacée au bout de 4 h. `503` s’il y en a trop en même temps. `{lang}`, facultatif (2.18.0), est la langue de ses données |
 | DELETE | `/api/account` | Supprime l’utilisateur et toutes ses données (sans trace non plus dans le journal interne d’événements) |
 | GET | `/api/me` | Utilisateur courant + `last_export` (dernière sauvegarde manuelle). `user.remember` (2.17.0) vaut `false` si la connexion s’est faite sans « Se souvenir de moi » |
 | PUT | `/api/me` | `{name}` change le nom du compte (de 1 à 40 caractères) ; `{lang}` (2.15.0), la langue de l’interface et des e-mails : `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` ou `ru` (400 avec une autre) |
@@ -59,7 +59,7 @@ Session dans un cookie `HttpOnly` ; pour les scripts, `Authorization: Bearer` e
 
 | Méthode | Route | Description |
 |---|---|---|
-| GET | `/api/sessions` | Tes sessions |
+| GET | `/api/sessions` | Tes sessions. `device` (2.18.0) est leur navigateur et leur système, comme `Firefox · Windows`, ou `""` s’ils sont inconnus |
 | POST | `/api/sessions/rotate` | Ferme les autres sessions |
 
 ## Comptabilité {#contabilidad}
@@ -87,7 +87,7 @@ Les montants s’écrivent en chiffres avec un point décimal, avec au plus deux
 | DELETE | `/api/market/key` | Oublie ta clé Alpha Vantage |
 | GET | `/api/market/tickers` | Tes tickers avec dernière clôture et tendance (depuis le cache, sans consommer de quota) |
 | POST | `/api/market/tickers` | `{symbol}` ajoute un ticker (le valide et télécharge sa série ; si Alpha Vantage ne répond pas, 429 « ne répond pas », sans consommer de quota) |
-| POST | `/api/market/order` | `{order}` enregistre ton ordre personnalisé des tickers (liste de tes symboles) |
+| PUT | `/api/market/order` | `{order}` enregistre ton ordre personnalisé des tickers (liste de tes symboles) |
 | DELETE | `/api/market/tickers?symbol=X` | Retire un ticker |
 | GET | `/api/market/history?symbol=X` | Série quotidienne de clôture (~100 séances ; non ajustée, l’ajustée est premium) + min/max/variation + dividendes/divisions (`&refresh=1` force le téléchargement) |
 
@@ -96,7 +96,11 @@ Les montants s’écrivent en chiffres avec un point décimal, avec au plus deux
 | Méthode | Route | Description |
 |---|---|---|
 | POST | `/api/ping` | `{tab}` signal d’onglet pour l’arrêt automatique (sans authentification). Depuis la 2.16.1, aussi `hidden` et `closing` (facultatifs) : `true` si l’onglet est masqué ou en cours de fermeture. Répond `quit_when_idle` (2.17.0) : avec `false`, les signaux ne sont plus nécessaires |
-| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` vaut `"low"` avec moins de 500 Mo libres ; le service public répond alors `503` avec `ok: false`. Avec `NEVERRED_BACKUP_DIR`, `backup` (2.17.0) dit comment s’est passée la dernière copie : `ok`, `failed` ou `pending` |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, mail, terms}`. `disk` vaut `"low"` avec moins de 500 Mo libres ; le service public répond alors `503` avec `ok: false`. Avec `NEVERRED_BACKUP_DIR`, `backup` (2.17.0) dit comment s’est passée la dernière copie : `ok`, `failed` ou `pending`. Depuis la 2.18.0, `mail` dit s’il peut envoyer des e-mails et, dans l’app de bureau, `updates` si elle cherche les mises à jour à l’ouverture |
 | POST | `/api/telemetry` | Enregistre l’usage des fonctions (403 sans consentement ; 400 avec un événement hors catalogue ou réservé au serveur, comme `modo_*`, `so_*`, `libro_*` ou `cuenta_activa_dia` ; 429 au-delà de 2000 événements par compte et par jour, depuis la 2.17.0) |
 | GET | `/api/telemetry-consent` | État de l’option de télémétrie |
 | PUT | `/api/telemetry-consent` | `{enabled}` l’active ou la désactive. La désactiver efface ce qui est enregistré sur ton serveur, pas ce qui a déjà été envoyé |
+| GET | `/api/telemetry-summary` | Tes événements des 30 derniers jours enregistrés sur ce serveur → `200 {summary: [{event, count}]}` |
+| GET | `/api/telemetry-forward-status` | État des envois au récepteur : s’il y a une destination, le dernier réussi, les échecs et la prochaine tentative |
+| POST | `/api/telemetry-forward` | Envoie maintenant ce qui est en attente → `200 {configured, pending, sent}` (403 dans la démo ; 429 si un envoi date de moins d’une minute) |
+| PUT | `/api/updates` | `{enabled}` (2.18.0) : si l’app de bureau cherche les mises à jour à l’ouverture. Vaut pour toute l’installation. `404` hors de l’app de bureau |

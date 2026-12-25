@@ -32,7 +32,7 @@ description: Docker, VPS avec Python, variables d’environnement et sauvegardes
 
 ## Docker {#docker}
 
-L’image est construite et publiée par le workflow de Release à chaque tag (`ghcr.io/emilio-devesa/neverred:2.17.0`, ainsi que `:2.17` et `:latest`). Tu peux aussi utiliser le `compose.yaml` fourni : `docker compose up -d --build`. La base de données persiste dans le volume.
+L’image est construite et publiée par le workflow de Release à chaque tag (`ghcr.io/emilio-devesa/neverred:2.18.0`, ainsi que `:2.18` et `:latest`). Tu peux aussi utiliser le `compose.yaml` fourni : `docker compose up -d --build`. La base de données persiste dans le volume.
 
 L’exemple n’écoute que sur ton ordinateur. Pour y accéder depuis un autre, place devant un proxy avec TLS : n’expose pas le port en clair. Laisse le port sur `127.0.0.1` même derrière Caddy : publié sur tout le réseau, on pourrait entrer sans chiffrement et sans passer par lui (ni par `ufw`).
 
@@ -54,6 +54,7 @@ Sers toujours en **HTTPS** : derrière Caddy avec TLS automatique (exemple dans
 | `NEVERRED_ALPHA_VANTAGE_KEY` | — | Clé du serveur pour Outils → Marché (chaque utilisateur peut aussi enregistrer la sienne) |
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = arrête le serveur à la fermeture du dernier onglet (mode `.app` macOS) |
 | `NEVERRED_IDLE_TIMEOUT` | `20` | Secondes entre la fermeture du dernier onglet et l’arrêt du serveur |
+| `NEVERRED_NO_UPDATE` | — | `1` = l’app de bureau ne cherche pas les mises à jour et masque ce réglage |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Protection contre la force brute, par IP et par action (entrer, s’inscrire, récupérer le mot de passe…). Un réseau IPv6 /64 compte comme un seul client |
 | `NEVERRED_BACKUP_DIR` | — | Dossier où le serveur fait une copie quotidienne de la base (en garde 14). De préférence hors du volume ou du disque de la base. Depuis la 2.17.0, il vérifie chaque copie avant de la valider |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | E-mails de récupération. Sans SMTP, aucun lien n’est envoyé |

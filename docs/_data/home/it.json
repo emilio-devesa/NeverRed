@@ -1,5 +1,5 @@
 {
- "badge": "v2.17.0 · pubblicata e firmata",
+ "badge": "v2.18.0 · pubblicata e firmata",
  "h1a": "Contabilità personale in partita doppia.",
  "h1b": "Mai in rosso.",
  "lead": "Ogni euro ha due facce: da dove viene e dove va. Se <strong>dare = avere</strong>, non andrai mai in rosso senza saperlo. Semplice per iniziare, rigorosa nel tempo.",
@@ -97,7 +97,7 @@
  "win": "Scarica l’installer <code>NeverRed-setup-*.exe</code> ed eseguilo senza permessi di amministratore. Se SmartScreen ti avvisa, fai clic su <strong>Ulteriori informazioni → Esegui comunque</strong>. Lo ZIP portatile richiede Python 3.12 e si avvia così:",
  "linux": "Scarica l’<code>.AppImage</code>, rendilo eseguibile e fai doppio clic. Serve <code>python3</code>, che quasi tutte le distribuzioni includono già. Per fermarlo del tutto, usa <code>--stop</code>.",
  "source_title": "Dal codice",
- "source": "Clona il repository e avvia il server. Apri <a href=\"http://127.0.0.1:8000\">127.0.0.1:8000</a> e crea il tuo account. Per provarla con dei dati: <code>python3 backend/seed_demo.py</code> (<code>demo@neverred.local</code> / <code>DemoNeverRed2026</code>).",
+ "source": "Clona il repository e avvia il server. Apri <a href=\"http://127.0.0.1:8000\">127.0.0.1:8000</a> e crea il tuo account. Per provarla con dei dati: <code>python3 backend/seed_demo.py</code> (<code>prueba@neverred.local</code> / <code>DemoNeverRed2026</code>).",
  "req_title": "Prima di iniziare",
  "req": [
   "macOS (Intel o Apple Silicon) o Linux (AppImage), con Python 3 installato.",
@@ -158,9 +158,9 @@
  "n_title": "Ultime versioni.",
  "n_lead": "Un rapido riepilogo di ciò che è cambiato. La cronologia completa è nel CHANGELOG.",
  "news": [
+  "Se il server non risponde, continui con la copia del tuo browser senza scrivere la password, se hai fatto l’accesso con «Ricordami». Ci sono 147 valute e il CSV della banca viene riconosciuto nelle dieci lingue. Sul desktop, i messaggi appaiono nella tua lingua e scegli tu se cercare aggiornamenti. I tuoi dati non cambiano.",
   "Più veloce con una connessione lenta e con libri grandi. Senza «Ricordami», il browser non conserva più il tuo nome né il tuo libro. Se due dispositivi modificano il libro, l’avviso dice in che cosa differiscono e la copia che scarti resta nella cronologia. I tuoi dati non cambiano.",
-  "Correzioni per desktop e sincronizzazione: NeverRed non si spegne più con la scheda nascosta. Se cancelli tutto su un altro dispositivo, chiede prima di ricaricare i dati. I passi iniziali scelgono i conti giusti in tutte e dieci le lingue. I tuoi dati non cambiano.",
-  "Registrazione e server più sicuri: in un servizio pubblico prima confermi la tua email e poi scegli la password. Su Linux, l’aggiornamento controlla che il pacchetto sia la versione annunciata. I tuoi dati non cambiano."
+  "Correzioni per desktop e sincronizzazione: NeverRed non si spegne più con la scheda nascosta. Se cancelli tutto su un altro dispositivo, chiede prima di ricaricare i dati. I passi iniziali scelgono i conti giusti in tutte e dieci le lingue. I tuoi dati non cambiano."
  ],
  "see_release": "Vedi la release →",
  "all_title": "Tutte le novità",

@@ -67,7 +67,7 @@ Ensuite, l’app s’ouvre normalement. Les mises à jour suivantes arrivent tou
 
 ## Installer sur Windows (première fois) {#instalar-en-windows-primera-vez}
 
-1. Télécharge `NeverRed-setup-*.exe` depuis les [Releases](https://github.com/emilio-devesa/NeverRed/releases) et double-clique dessus. L’assistant est en espagnol et **installe sans droits d’administrateur** (pour ton utilisateur), avec des raccourcis dans le menu Démarrer et, si tu les coches, sur le bureau.
+1. Télécharge `NeverRed-setup-*.exe` depuis les [Releases](https://github.com/emilio-devesa/NeverRed/releases) et double-clique dessus. L’assistant s’affiche dans la langue de ton Windows (ou te la demande, s’il ne l’a pas) et **installe sans droits d’administrateur** (pour ton utilisateur), avec des raccourcis dans le menu Démarrer et, si tu les coches, sur le bureau.
 2. Ouvre NeverRed depuis le menu Démarrer : il démarre son serveur et s’ouvre dans ton navigateur. Pas besoin d’installer Python ni rien d’autre.
 3. Le premier lancement peut afficher l’avertissement SmartScreen (**« Windows a protégé votre ordinateur »**). Ce n’est pas un virus : clique sur **Informations complémentaires → Exécuter quand même**. Cela n’arrive que la première fois. Le programme n’a volontairement pas de certificat Authenticode, de même que nous ne signons pas avec un certificat Apple ; l’intégrité est garantie par la signature Ed25519 qui accompagne chaque release.
 
@@ -88,6 +88,13 @@ Sur un ordinateur partagé, décoche **Se souvenir de moi la prochaine fois**.
 Depuis la 2.17.0, le navigateur ne garde alors ni ton nom, ni ton adresse, ni
 une copie de ton livre (seulement les modifications pas encore envoyées), et la
 session se termine quand tu le fermes.
+
+Si le serveur ne répond pas, **Travailler hors ligne** ouvre la copie de ton
+livre sans demander le mot de passe. Depuis la 2.18.0, cela fonctionne si **Se
+souvenir de moi la prochaine fois** était coché à la connexion dans ce
+navigateur, si la session est restée ouverte et si elle a servi en ligne au
+cours des 30 derniers jours. Tes modifications sont envoyées au retour de la
+connexion.
 
 Le bouton soleil ou lune, sur l’écran de connexion et dans l’en-tête, passe du
 thème clair au thème sombre. Par défaut, c’est celui du système ; si tu choisis
@@ -114,7 +121,7 @@ Vue d’ensemble : raccourcis (nouvelle écriture, salaire, dépense, virement)
 
 ## Journal {#diario}
 
-Le livre de toutes tes écritures : créer (avec N lignes), modifier, **dupliquer**, marquer comme **↻ Mensuel**, supprimer et chercher. Elles s’affichent mois par mois avec **‹ Mois précédent / Mois suivant ›** au-dessus de la liste (50 à la fois, avec un bouton **Afficher plus** s’il y en a davantage). Si tu choisis une plage de **dates Du/Au** (même sur plusieurs mois), la navigation par mois disparaît et le titre affiche la plage ; **Revenir au mois en cours** désactive le filtre. Le bouton **Importer un CSV** sert à importer les mouvements de la banque (`date;description;montant`).
+Le livre de toutes tes écritures : créer (avec N lignes), modifier, **dupliquer**, marquer comme **↻ Mensuel**, supprimer et chercher. Elles s’affichent mois par mois avec **‹ Mois précédent / Mois suivant ›** au-dessus de la liste (50 à la fois, avec un bouton **Afficher plus** s’il y en a davantage). Si tu choisis une plage de **dates Du/Au** (même sur plusieurs mois), la navigation par mois disparaît et le titre affiche la plage ; **Revenir au mois en cours** désactive le filtre. Le bouton **Importer un CSV** sert à importer les mouvements de la banque (`date;description;montant`) : l’app reconnaît le séparateur, l’encodage, les dates et les colonnes et, avant d’enregistrer, affiche les totaux, les lignes qu’elle ne comprend pas et les doublons possibles.
 
 En dessous se trouvent les **Écritures récurrentes** : des modèles mensuels (salaire, loyer) et le bouton **Générer les écritures en attente**, qui crée ce qui manque sans doublons.
 
@@ -140,9 +147,9 @@ Trois utilitaires qui ne touchent pas à ta comptabilité.
 
 **Marché** : ajoute des tickers de valeurs cotées (AAPL, GOOG, AIR.MC…) et vois leur graphique des derniers mois en vert (à la hausse), rouge (à la baisse) ou blanc (stable), avec plus hauts, plus bas et variation sur la période ; le nom de chaque ticker renvoie à sa fiche Yahoo Finance. Il faut ta **clé gratuite Alpha Vantage** (25 requêtes/jour) : tu la demandes en une minute sur [alphavantage.co/support](https://www.alphavantage.co/support/) et tu la colles en bas de l’onglet. Chaque utilisateur garde la sienne ; l’app te montre combien de quota quotidien il te reste et met chaque série en cache 24 h pour ne pas le gaspiller. Les tickers se réordonnent en les faisant glisser (ou avec ↑/↓) et l’ordre est conservé. Si quelque chose échoue, le message t’indique si c’est la connexion, le rythme des requêtes ou le quota quotidien.
 
-**Simulateur de prêt** : montant, taux nominal annuel et années → mensualité constante, total, intérêts et TAEG, avec un graphique annuel empilé (capital/intérêts) et un tableau année par année. Dans **Plus d’options** : capitalisation (quotidienne, mensuelle, trimestrielle, semestrielle ou annuelle), périodicité des échéances, mois de différé, frais de dossier et de remboursement anticipé, remboursements partiels (en réduisant l’échéance ou la durée) et remboursement total à un mois donné.
+**Simulateur de prêt** : montant, taux nominal annuel, années, capitalisation (quotidienne, mensuelle, trimestrielle, semestrielle ou annuelle) et périodicité des échéances → mensualité constante, total, intérêts et TAEG, avec un graphique annuel empilé (capital/intérêts) et un tableau année par année. Dans **Différé, frais et remboursements anticipés** : mois de différé, frais de dossier et de remboursement anticipé, remboursements partiels (en réduisant l’échéance ou la durée) et remboursement total à un mois donné.
 
-**Simulateur de placement** : capital initial, versement, rendement annuel et années → versé, valeur finale et gain à intérêts composés, avec un graphique annuel empilé et un tableau année par année. Dans **Plus d’options** : capitalisation, fréquence et moment des versements, hausse annuelle, retraits, frais de gestion, impôt sur le gain et inflation.
+**Simulateur de placement** : capital initial, versement (avec sa fréquence et son moment), rendement annuel, capitalisation et années → versé, valeur finale et gain à intérêts composés, avec un graphique annuel empilé et un tableau année par année. Dans **Hausse des versements, retraits, frais, impôts et inflation** : hausse annuelle, retraits, frais de gestion, impôt sur le gain et inflation.
 
 Les deux se recalculent seuls dès que tu modifies une donnée (aussi avec Entrée ou le bouton **Calculer**). Ce sont des estimations.
 
@@ -150,13 +157,25 @@ Tout est calculé dans ton navigateur : rien n’est enregistré ni envoyé.
 
 ## Ton compte {#tu-cuenta}
 
-Le bouton à ton nom, en haut à droite, ouvre le menu de ton compte. Dans **Compte** : changer ton nom ou ton mot de passe, la langue, voir les sessions actives (et fermer les autres) et la télémétrie. Dans **Données** : exporter, importer et historique. À part et en rouge, les **Actions qui effacent des données** : tout effacer ou supprimer ton compte avec toutes ses données. **Quitter** ferme la session. Le menu se ferme avec Échap ou en touchant à côté. Mot de passe oublié ? Le lien de récupération de l’écran de connexion arrive par e-mail, et seulement si le serveur a un SMTP configuré (`NEVERRED_SMTP_*`, voir [Déploiement]({{ '/fr/despliegue/' | relative_url }}#variables)). L’app de bureau ne l’a pas configuré : garde bien ton mot de passe et exporte des sauvegardes.
+Le bouton à ton nom, en haut à droite, ouvre le menu de ton compte. Dans **Compte** : changer ton nom ou ton mot de passe, la langue, voir les sessions actives, avec le navigateur et le système de chacune (et fermer les autres), la télémétrie et, dans l’app de bureau, **Chercher les mises à jour à l’ouverture**. Dans **Données** : exporter, importer, l’historique et la devise. À part et en rouge, les **Actions qui effacent des données** : tout effacer ou supprimer ton compte avec toutes ses données. **Quitter** ferme la session. Le menu se ferme avec Échap ou en touchant à côté. Mot de passe oublié ? Le lien de récupération de l’écran de connexion arrive par e-mail, et seulement si le serveur a un SMTP configuré (`NEVERRED_SMTP_*`, voir [Déploiement]({{ '/fr/despliegue/' | relative_url }}#variables)). L’app de bureau ne peut pas l’envoyer : suis les étapes de la [section suivante](#recuperar-sin-correo).
+
+## Récupérer le mot de passe sans e-mail {#recuperar-sin-correo}
+
+L’app de bureau ne peut pas envoyer d’e-mails, mais depuis la 2.18.0 elle peut écrire le lien dans un fichier de ton ordinateur :
+
+1. Quitte NeverRed et ouvre-la avec `NEVERRED_DEBUG=1` :
+   - macOS, dans le Terminal : `NEVERRED_DEBUG=1 /Applications/NeverRed.app/Contents/MacOS/NeverRed`
+   - Linux : `NEVERRED_DEBUG=1 ./NeverRed-X.Y.Z.AppImage`
+   - Windows, dans l’**Invite de commandes** : d’abord `set NEVERRED_DEBUG=1`, puis `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
+2. Sur l’écran de connexion, choisis **Mot de passe oublié ?**, saisis l’adresse de ton compte et appuie sur **Envoyer le lien**.
+3. Ouvre `server.log` et copie dans le navigateur le lien qui contient `#reset=`. Il est valable une heure et une seule fois. Le fichier se trouve dans `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) ou `%APPDATA%\NeverRed` (Windows).
+4. Saisis le nouveau mot de passe, quitte NeverRed et ouvre-la comme d’habitude.
 
 ## Synchronisation entre appareils {#sincronizacion-entre-dispositivos}
 
 La pastille de synchronisation, dans l’en-tête, indique l’état : ✓ synchronisé, ● envoi en cours, ⚠ à vérifier. Si tu modifies à deux endroits en même temps, l’app t’avertit et tu choisis : recharger ces données ou garder les tiennes. L’avis indique combien d’écritures changent dans chaque copie, et celle que tu écartes passe d’abord dans l’[historique](#historial). Et si tout a été effacé depuis un autre appareil, l’app te demande avant de renvoyer ta copie.
 
-Si le serveur ne répond pas à la connexion (ou si la connexion tombe), tu verras une barre d’avertissement avec deux boutons : **Recharger** et **Travailler hors ligne**. Tes données ne sont jamais écrasées toutes seules : sans ton choix, l’app attend et réessaie. Si tu te déconnectes avec des changements non synchronisés, elle te prévient avant.
+Si le serveur ne répond pas à la connexion, l’écran de connexion propose **Réessayer la connexion** et **Travailler hors ligne** ([quand c’est possible](#entrar)). Si la connexion tombe pendant que tu travailles, un avis l’indique, tes modifications restent dans ce navigateur et l’app les envoie à son retour. Si le livre a aussi changé ailleurs, elle te demande d’abord : tes données ne sont jamais remplacées toutes seules. Si tu te déconnectes avec des modifications non synchronisées, elle te prévient.
 
 ## Historique et sauvegardes {#historial}
 
@@ -176,6 +195,12 @@ Tu peux la modifier dans le menu de ton compte → **Télémétrie**. La désact
 
 Sur macOS, NeverRed vit dans le Dock tant qu’elle est ouverte. Quand tu la quittes (cmd+Q ou clic droit → Quitter), le serveur s’arrête sans laisser d’activité en arrière-plan. Sur Windows, ferme la fenêtre du navigateur : rien d’autre ne reste actif dans ton compte utilisateur. Sur les deux systèmes, si tu fermes le **dernier onglet** de NeverRed dans le navigateur, tout s’éteint seul en une vingtaine de secondes. Tes autres onglets ne sont pas touchés.
 
+## Si le port 8000 est occupé {#puerto}
+
+Depuis la 2.18.0, si un autre programme utilise le port 8000, l’app de bureau s’ouvre sur le premier libre jusqu’au 8009. Le navigateur garde séparément ce qui concerne chaque port (le thème choisi et la copie pour travailler hors ligne) ; tes données sont toujours les mêmes.
+
 ## Mises à jour (toutes plateformes) {#actualizaciones}
 
 À l’ouverture, l’app vérifie s’il y a une nouvelle version : tu verras la boîte de dialogue du système avec les changements et trois options : **Installer** (télécharge, remplace et rouvre toute seule), **Ignorer cette version** ou **Plus tard**.
+
+Pour le savoir, l’app interroge GitHub, qui voit ton adresse IP mais aucune de tes données ; avec une connexion lente, elle attend 6 secondes au maximum. Depuis la 2.18.0, tu peux le désactiver dans le menu de ton compte → **Chercher les mises à jour à l’ouverture** : cela vaut pour toutes les personnes qui utilisent cette installation.

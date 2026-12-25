@@ -8,7 +8,7 @@ eyebrow: Dokumentation
 description: HTTP-Endpunkte, Sitzungsauthentifizierung, Markt, Telemetrie und Antwortcodes.
 ---
 
-Sitzung im `HttpOnly`-Cookie; für Skripte wird auch `Authorization: Bearer` akzeptiert. CORS ist auf denselben Ursprung beschränkt. Seit 2.17.0 heißt das Cookie bei HTTPS `__Host-nr_session`, und die Desktop-App antwortet mit `421`, wenn der `Host` nicht `127.0.0.1`, `localhost` oder `::1` ist.
+Sitzung im `HttpOnly`-Cookie; für Skripte wird auch `Authorization: Bearer` akzeptiert. CORS ist auf denselben Ursprung beschränkt. Seit 2.17.0 heißt das Cookie bei HTTPS `__Host-nr_session`, und die Desktop-App antwortet mit `421`, wenn der `Host` nicht `127.0.0.1`, `localhost` oder `::1` ist. Seit 2.18.0 sendet die App `X-NeverRed-User` mit der `id` des Kontos, dessen Daten sie hält: Gehört die Sitzung zu einem anderen, lautet die Antwort `401`. Der Header ist optional.
 
 <div class="doc-grid">
   <a class="doc-card" href="#autenticacion">
@@ -50,7 +50,7 @@ Sitzung im `HttpOnly`-Cookie; für Skripte wird auch `Authorization: Bearer` akz
 | POST | `/api/password` | `{current, new}` ändert das Passwort und beendet die anderen Sitzungen |
 | POST | `/api/reset-request` | `{email}` sendet einen Wiederherstellungslink (1 h); an ein unbestätigtes Konto den Link zum Erstellen |
 | POST | `/api/reset-confirm` | `{token, new}` schließt die Wiederherstellung ab |
-| POST | `/api/demo` | Legt eine eigene, vorübergehende Demo an (`user.demo: true`) und öffnet eine Sitzung, ohne Registrierung; sie wird nach 4 h gelöscht. `503`, wenn es zu viele gleichzeitig gibt |
+| POST | `/api/demo` | Legt eine eigene, vorübergehende Demo an (`user.demo: true`) und öffnet eine Sitzung, ohne Registrierung; sie wird nach 4 h gelöscht. `503`, wenn es zu viele gleichzeitig gibt. `{lang}`, optional (2.18.0), ist die Sprache ihrer Daten |
 | DELETE | `/api/account` | Löscht den Nutzer und alle seine Daten (auch spurlos im internen Ereignisprotokoll) |
 | GET | `/api/me` | Aktueller Nutzer + `last_export` (letzte manuelle Sicherung). `user.remember` (2.17.0) ist `false`, wenn die Anmeldung ohne „Beim nächsten Mal an mich erinnern“ erfolgte |
 | PUT | `/api/me` | `{name}` ändert den Namen des Kontos (1 bis 40 Zeichen); `{lang}` (2.15.0) die Sprache der Oberfläche und der E-Mails: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` oder `ru` (400 bei anderen) |
@@ -59,7 +59,7 @@ Sitzung im `HttpOnly`-Cookie; für Skripte wird auch `Authorization: Bearer` akz
 
 | Methode | Pfad | Beschreibung |
 |---|---|---|
-| GET | `/api/sessions` | Eigene Sitzungen |
+| GET | `/api/sessions` | Eigene Sitzungen. `device` (2.18.0) nennt Browser und System, etwa `Firefox · Windows`, oder `""`, wenn sie unbekannt sind |
 | POST | `/api/sessions/rotate` | Beendet die anderen Sitzungen |
 
 ## Buchhaltung {#contabilidad}
@@ -87,7 +87,7 @@ Beträge werden mit Ziffern und Dezimalpunkt geschrieben, mit höchstens zwei Na
 | DELETE | `/api/market/key` | Vergisst deinen Alpha-Vantage-Schlüssel |
 | GET | `/api/market/tickers` | Deine Ticker mit letztem Schlusskurs und Tendenz (aus dem Cache, ohne Kontingent zu verbrauchen) |
 | POST | `/api/market/tickers` | `{symbol}` fügt einen Ticker hinzu (prüft ihn und lädt seine Reihe; antwortet Alpha Vantage nicht, 429 „antwortet nicht“, ohne Kontingent zu verbrauchen) |
-| POST | `/api/market/order` | `{order}` speichert deine eigene Reihenfolge der Ticker (Liste deiner Symbole) |
+| PUT | `/api/market/order` | `{order}` speichert deine eigene Reihenfolge der Ticker (Liste deiner Symbole) |
 | DELETE | `/api/market/tickers?symbol=X` | Entfernt einen Ticker |
 | GET | `/api/market/history?symbol=X` | Tägliche Schlusskurse (~100 Handelstage; nicht bereinigt, die bereinigte ist Premium) + Min/Max/Veränderung + Dividenden/Splits (`&refresh=1` erzwingt den Download) |
 
@@ -96,7 +96,11 @@ Beträge werden mit Ziffern und Dezimalpunkt geschrieben, mit höchstens zwei Na
 | Methode | Pfad | Beschreibung |
 |---|---|---|
 | POST | `/api/ping` | `{tab}` Lebenszeichen des Tabs für das automatische Beenden (ohne Auth). Seit 2.16.1 auch `hidden` und `closing` (optional): `true`, wenn der Tab verborgen ist oder geschlossen wird. Antwortet mit `quit_when_idle` (2.17.0): Bei `false` sind keine weiteren Lebenszeichen nötig |
-| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}`. `disk` ist `"low"` bei weniger als 500 MB frei; im öffentlichen Dienst antwortet er dann mit `503` und `ok: false`. Mit `NEVERRED_BACKUP_DIR` sagt `backup` (2.17.0), wie die letzte Kopie verlief: `ok`, `failed` oder `pending` |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, mail, terms}`. `disk` ist `"low"` bei weniger als 500 MB frei; im öffentlichen Dienst antwortet er dann mit `503` und `ok: false`. Mit `NEVERRED_BACKUP_DIR` sagt `backup` (2.17.0), wie die letzte Kopie verlief: `ok`, `failed` oder `pending`. Seit 2.18.0 sagt `mail`, ob er E-Mails senden kann, und in der Desktop-App `updates`, ob sie beim Öffnen nach Updates sucht |
 | POST | `/api/telemetry` | Erfasst die Nutzung der Funktionen (403 ohne Zustimmung; 400 bei einem Ereignis außerhalb des Katalogs oder einem dem Server vorbehaltenen wie `modo_*`, `so_*`, `libro_*` oder `cuenta_activa_dia`; seit 2.17.0 429 bei mehr als 2000 Ereignissen pro Konto und Tag) |
 | GET | `/api/telemetry-consent` | Status der Telemetrie-Option |
 | PUT | `/api/telemetry-consent` | `{enabled}` schaltet sie ein oder aus. Ausschalten löscht, was auf deinem Server gespeichert ist, nicht bereits Gesendetes |
+| GET | `/api/telemetry-summary` | Deine auf diesem Server gespeicherten Ereignisse der letzten 30 Tage → `200 {summary: [{event, count}]}` |
+| GET | `/api/telemetry-forward-status` | Status der Übertragungen an den Empfänger: ob es ein Ziel gibt, die letzte erfolgreiche, die Fehler und der nächste Versuch |
+| POST | `/api/telemetry-forward` | Sendet sofort, was aussteht → `200 {configured, pending, sent}` (403 in der Demo; 429, wenn vor weniger als einer Minute gesendet wurde) |
+| PUT | `/api/updates` | `{enabled}` (2.18.0): ob die Desktop-App beim Öffnen nach Updates sucht. Gilt für die ganze Installation. `404` außerhalb der Desktop-App |

@@ -32,7 +32,7 @@ description: Docker、Python を使う VPS、環境変数、バックアップ�
 
 ## Docker {#docker}
 
-イメージはタグごとに Release ワークフローがビルドして公開します（`ghcr.io/emilio-devesa/neverred:2.17.0`、`:2.17` と `:latest` も）。付属の `compose.yaml` も使えます：`docker compose up -d --build`。データベースはボリュームに保持されます。
+イメージはタグごとに Release ワークフローがビルドして公開します（`ghcr.io/emilio-devesa/neverred:2.18.0`、`:2.18` と `:latest` も）。付属の `compose.yaml` も使えます：`docker compose up -d --build`。データベースはボリュームに保持されます。
 
 この例はあなたのパソコンでのみ待ち受けます。別のパソコンからアクセスするには、前段に TLS 付きのプロキシを置いてください。ポートを平文で公開しないでください。Caddy の背後でもポートは `127.0.0.1` のままにしてください。ネットワーク全体に公開すると、暗号化なしで、Caddy も `ufw` も通らずにアクセスできてしまいます。
 
@@ -54,6 +54,7 @@ description: Docker、Python を使う VPS、環境変数、バックアップ�
 | `NEVERRED_ALPHA_VANTAGE_KEY` | — | ツール → マーケット用のサーバーのキー（各ユーザーも自分のキーを保存できます） |
 | `NEVERRED_QUIT_WHEN_IDLE` | — | `1` = 最後のタブを閉じたらサーバーを停止（macOS の `.app` モード） |
 | `NEVERRED_IDLE_TIMEOUT` | `20` | 最後のタブを閉じてからサーバーが停止するまでの秒数 |
+| `NEVERRED_NO_UPDATE` | — | `1` = デスクトップアプリはアップデートを確認せず、その設定を表示しない |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | 総当たり攻撃への対策（IP ごと、かつログイン・登録・パスワード再設定などの操作ごと）。IPv6 の /64 ネットワークは 1 クライアントとして数えます |
 | `NEVERRED_BACKUP_DIR` | — | サーバーがデータベースを毎日コピーするフォルダー（14 件保持）。データベースのボリュームやディスクの外が望ましい。2.17.0 からは、各コピーを確認してから採用します |
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | パスワード再設定のメール。SMTP がなければリンクは送られません |
