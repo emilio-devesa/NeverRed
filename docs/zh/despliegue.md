@@ -32,7 +32,9 @@ description: Docker、使用 Python 的 VPS、环境变量和备份。
 
 ## Docker {#docker}
 
-镜像由 Release 工作流在每个标签上构建并发布（`ghcr.io/emilio-devesa/neverred:2.18.0`，也有 `:2.18` 和 `:latest`）。也可以使用附带的 `compose.yaml`：`docker compose up -d --build`。数据库保存在卷中。
+镜像由 Release 工作流在每个标签上构建并发布（`ghcr.io/emilio-devesa/neverred:2.19.0`，也有 `:2.19` 和 `:latest`）。也可以使用附带的 `compose.yaml`：`docker compose up -d --build`。数据库保存在卷中。
+
+从 2.19.0 起，镜像也支持 `arm64`（安装 64 位系统的 Raspberry Pi 和 ARM 服务器）。此外，使用 `compose.yaml` 时，容器只能写入 `/data` 和 `/tmp`，最多占用 512 MB 内存（`mem_limit`）：如果把备份或密钥放在其他文件夹，请将其挂载为卷。
 
 示例只在你的电脑上监听。要从另一台电脑访问，请在前面放一个带 TLS 的代理：不要以明文开放端口。即使在 Caddy 后面，也请让端口保持在 `127.0.0.1`：如果向整个网络开放，就可以不加密、绕过 Caddy（以及 `ufw`）直接访问。
 

@@ -1,5 +1,5 @@
 {
- "badge": "v2.18.0 · pubblicata e firmata",
+ "badge": "v2.19.0 · pubblicata e firmata",
  "h1a": "Contabilità personale in partita doppia.",
  "h1b": "Mai in rosso.",
  "lead": "Ogni euro ha due facce: da dove viene e dove va. Se <strong>dare = avere</strong>, non andrai mai in rosso senza saperlo. Semplice per iniziare, rigorosa nel tempo.",
@@ -109,7 +109,7 @@
  "d_eyebrow": "Distribuzione",
  "d_title": "La tua contabilità, sul tuo server.",
  "d_lead": "La stessa app che usi sul desktop può girare in Docker o su un VPS con Python. Il database SQLite persiste in un volume e gli aggiornamenti non toccano i tuoi dati.",
- "docker": "L’immagine viene pubblicata su GHCR a ogni release. Monta il volume <code>neverred-data</code> per conservare il database.",
+ "docker": "L’immagine viene pubblicata su GHCR a ogni release, per <code>amd64</code> e <code>arm64</code>. Monta il volume <code>neverred-data</code> per conservare il database.",
  "server_title": "Server proprio",
  "server": "Avvia il server con Python e pubblicalo solo in HTTPS, dietro Caddy o con TLS diretto. La guida completa è in <a href=\"%DESPLIEGUE%\">Distribuzione</a>.",
  "vars_title": "Variabili da conoscere",
@@ -158,9 +158,9 @@
  "n_title": "Ultime versioni.",
  "n_lead": "Un rapido riepilogo di ciò che è cambiato. La cronologia completa è nel CHANGELOG.",
  "news": [
+  "L’immagine Docker funziona anche su ARM, come un Raspberry Pi, e il container si avvia senza permessi superflui. Il server rifiuta le richieste grandi di chi non ha fatto l’accesso. Su Linux, se a Python manca qualcosa, l’app dice cosa installare. I tuoi dati non cambiano.",
   "Se il server non risponde, continui con la copia del tuo browser senza scrivere la password, se hai fatto l’accesso con «Ricordami». Ci sono 147 valute e il CSV della banca viene riconosciuto nelle dieci lingue. Sul desktop, i messaggi appaiono nella tua lingua e scegli tu se cercare aggiornamenti. I tuoi dati non cambiano.",
-  "Più veloce con una connessione lenta e con libri grandi. Senza «Ricordami», il browser non conserva più il tuo nome né il tuo libro. Se due dispositivi modificano il libro, l’avviso dice in che cosa differiscono e la copia che scarti resta nella cronologia. I tuoi dati non cambiano.",
-  "Correzioni per desktop e sincronizzazione: NeverRed non si spegne più con la scheda nascosta. Se cancelli tutto su un altro dispositivo, chiede prima di ricaricare i dati. I passi iniziali scelgono i conti giusti in tutte e dieci le lingue. I tuoi dati non cambiano."
+  "Più veloce con una connessione lenta e con libri grandi. Senza «Ricordami», il browser non conserva più il tuo nome né il tuo libro. Se due dispositivi modificano il libro, l’avviso dice in che cosa differiscono e la copia che scarti resta nella cronologia. I tuoi dati non cambiano."
  ],
  "see_release": "Vedi la release →",
  "all_title": "Tutte le novità",

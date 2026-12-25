@@ -37,8 +37,8 @@ description: Estrutura do código, testes e processo de release do NeverRed.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>849 testes</h3>
-    <p>403 testes de backend, 393 de frontend e 53 no selftest de Windows. CI em cada push para <code>main</code> e para os ramos de desenvolvimento, e nos pull requests.</p>
+    <h3>868 testes</h3>
+    <p>421 testes de backend, 394 de frontend e 53 no selftest de Windows. CI em cada push para <code>main</code> e para os ramos de desenvolvimento, e nos pull requests.</p>
   </article>
 </div>
 
@@ -53,7 +53,7 @@ Sem dependências de terceiros: stdlib de Python no backend e JS vanilla no fron
   - `server.py` — servidor HTTP (Handler, tabela de rotas, sessões) e arranque
   - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — rotas de conta, dados, mercado e telemetria
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — limites de tentativas, registo de auditoria e emails da conta no idioma de cada utilizador
-  - `config.py` — caminhos, pastas e a **versão única** (agora `2.18.0`)
+  - `config.py` — caminhos, pastas e a **versão única** (agora `2.19.0`)
   - `schema.py` — ligação SQLite (WAL, FKs), esquema e migrações
   - `auth.py` — palavras-passe (PBKDF2) e utilizadores
   - `validation.py` — validação e reparação dos dados contabilísticos (as mesmas regras que o frontend)
@@ -78,7 +78,7 @@ node --test frontend/tests/*.test.mjs                              # frontend
 python3 packaging/windows/selftest.py                              # pacote Windows
 ```
 
-O número de testes de cada versão está no `CHANGELOG.md`. O glob `*.test.mjs` é necessário: `node --test frontend/tests/` falha com Node ≥ 22. A CI (`.github/workflows/ci.yml`) usa Python 3.12 e Node 20.
+O glob `*.test.mjs` é necessário: `node --test frontend/tests/` falha com Node ≥ 22. A CI (`.github/workflows/ci.yml`) usa Python 3.9, 3.12 e 3.15, e Node 24.
 
 ## Releases {#releases}
 

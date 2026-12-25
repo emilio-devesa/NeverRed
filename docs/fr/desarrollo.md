@@ -37,8 +37,8 @@ description: Structure du code, tests et processus de release de NeverRed.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>849 tests</h3>
-    <p>403 tests backend, 393 frontend et 53 dans le selftest Windows. CI à chaque push sur <code>main</code> et sur les branches de développement, et sur les pull requests.</p>
+    <h3>868 tests</h3>
+    <p>421 tests backend, 394 frontend et 53 dans le selftest Windows. CI à chaque push sur <code>main</code> et sur les branches de développement, et sur les pull requests.</p>
   </article>
 </div>
 
@@ -53,7 +53,7 @@ Sans dépendances tierces : stdlib Python côté backend et JS vanilla côté f
   - `server.py` — serveur HTTP (Handler, table des routes, sessions) et démarrage
   - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — routes du compte, des données, du marché et de la télémétrie
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — limites de tentatives, journal d’audit et e-mails du compte dans la langue de chaque utilisateur
-  - `config.py` — chemins, dossiers et la **version unique** (actuellement `2.18.0`)
+  - `config.py` — chemins, dossiers et la **version unique** (actuellement `2.19.0`)
   - `schema.py` — connexion SQLite (WAL, FK), schéma et migrations
   - `auth.py` — mots de passe (PBKDF2) et utilisateurs
   - `validation.py` — validation et réparation des données comptables (mêmes règles que le frontend)
@@ -78,7 +78,7 @@ node --test frontend/tests/*.test.mjs                              # frontend
 python3 packaging/windows/selftest.py                              # paquet Windows
 ```
 
-Le nombre de tests de chaque version figure dans `CHANGELOG.md`. Le glob `*.test.mjs` est nécessaire : `node --test frontend/tests/` échoue avec Node ≥ 22. La CI (`.github/workflows/ci.yml`) utilise Python 3.12 et Node 20.
+Le glob `*.test.mjs` est nécessaire : `node --test frontend/tests/` échoue avec Node ≥ 22. La CI (`.github/workflows/ci.yml`) utilise Python 3.9, 3.12 et 3.15, et Node 24.
 
 ## Releases {#releases}
 

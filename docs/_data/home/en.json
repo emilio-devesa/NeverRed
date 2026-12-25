@@ -1,5 +1,5 @@
 {
- "badge": "v2.18.0 · released and signed",
+ "badge": "v2.19.0 · released and signed",
  "h1a": "Double-entry personal accounting.",
  "h1b": "Never in the red.",
  "lead": "Every euro has two sides: where it comes from and where it goes. If <strong>debit = credit</strong>, you will never be in the red without knowing it. Simple to start, rigorous to keep up.",
@@ -109,7 +109,7 @@
  "d_eyebrow": "Deployment",
  "d_title": "Your books, on your server.",
  "d_lead": "The same app you use on the desktop can run in Docker or on a VPS with Python. The SQLite database persists in a volume and updates do not touch your data.",
- "docker": "The image is published on GHCR with every release. Mount the <code>neverred-data</code> volume to keep the database.",
+ "docker": "The image is published on GHCR with every release, for <code>amd64</code> and <code>arm64</code>. Mount the <code>neverred-data</code> volume to keep the database.",
  "server_title": "Your own server",
  "server": "Start the server with Python and publish it over HTTPS only, behind Caddy or with direct TLS. The full guide is in <a href=\"%DESPLIEGUE%\">Deployment</a>.",
  "vars_title": "Variables worth knowing",
@@ -158,9 +158,9 @@
  "n_title": "Latest versions.",
  "n_lead": "A quick look at what has changed. The full history is in the CHANGELOG.",
  "news": [
+  "The Docker image now also runs on ARM, such as a Raspberry Pi, and the container starts without extra permissions. The server rejects large requests from anyone who has not signed in. On Linux, if Python is missing something, the app says what to install. Your data does not change.",
   "If the server does not respond, you carry on with the copy in your browser without typing your password, if you signed in with “Remember me”. There are 147 currencies, and your bank’s CSV is recognised in all ten languages. On the desktop, messages appear in your language and you choose whether it checks for updates. Your data does not change.",
-  "Faster on slow connections and with large books. Without “Remember me”, the browser no longer keeps your name or your book. If two devices change the book, the notice says how they differ, and the copy you discard stays in the history. Your data does not change.",
-  "Desktop and sync fixes: NeverRed no longer stops while its tab is hidden. If you delete everything on another device, it asks before uploading it again. The welcome steps pick the right accounts in all ten languages. Your data does not change."
+  "Faster on slow connections and with large books. Without “Remember me”, the browser no longer keeps your name or your book. If two devices change the book, the notice says how they differ, and the copy you discard stays in the history. Your data does not change."
  ],
  "see_release": "See the release →",
  "all_title": "Everything new",

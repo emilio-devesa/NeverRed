@@ -37,8 +37,8 @@ description: NeverRed 的代码结构、测试和发布流程。
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>849 项测试</h3>
-    <p>403 项后端测试、393 项前端测试和 53 项 Windows 自检。每次推送到 <code>main</code> 和开发分支以及拉取请求时运行 CI。</p>
+    <h3>868 项测试</h3>
+    <p>421 项后端测试、394 项前端测试和 53 项 Windows 自检。每次推送到 <code>main</code> 和开发分支以及拉取请求时运行 CI。</p>
   </article>
 </div>
 
@@ -53,7 +53,7 @@ description: NeverRed 的代码结构、测试和发布流程。
   - `server.py` — HTTP 服务器（Handler、路由表、会话）和启动
   - `routes_auth.py`、`routes_data.py`、`routes_market.py`、`routes_telemetry.py` — 账户、数据、行情和遥测的路由
   - `ratelimit.py`、`auditlog.py`、`mail.py`、`mail_i18n.py` — 尝试次数限制、审计日志，以及以每位用户的语言发送的账户邮件
-  - `config.py` — 路径、目录和 **唯一的版本号**（目前为 `2.18.0`）
+  - `config.py` — 路径、目录和 **唯一的版本号**（目前为 `2.19.0`）
   - `schema.py` — SQLite 连接（WAL、外键）、模式和迁移
   - `auth.py` — 密码（PBKDF2）和用户
   - `validation.py` — 账目数据的验证和修复（与前端规则相同）
@@ -78,7 +78,7 @@ node --test frontend/tests/*.test.mjs                              # 前端
 python3 packaging/windows/selftest.py                              # Windows 安装包
 ```
 
-每个版本的测试数量见 `CHANGELOG.md`。必须使用 glob `*.test.mjs`：`node --test frontend/tests/` 在 Node ≥ 22 上会失败。CI（`.github/workflows/ci.yml`）使用 Python 3.12 和 Node 20。
+必须使用 glob `*.test.mjs`：`node --test frontend/tests/` 在 Node ≥ 22 上会失败。CI（`.github/workflows/ci.yml`）使用 Python 3.9、3.12、3.15 和 Node 24。
 
 ## 发布 {#releases}
 

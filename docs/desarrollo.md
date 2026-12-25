@@ -35,8 +35,8 @@ description: Estructura del código, pruebas y proceso de release de NeverRed.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>849 tests</h3>
-    <p>403 pruebas de backend, 393 de frontend y 53 del selftest de Windows. CI en push a <code>main</code> y a las ramas de desarrollo, y en pull requests.</p>
+    <h3>868 tests</h3>
+    <p>421 pruebas de backend, 394 de frontend y 53 del selftest de Windows. CI en push a <code>main</code> y a las ramas de desarrollo, y en pull requests.</p>
   </article>
 </div>
 
@@ -51,7 +51,7 @@ Sin dependencias de terceros: Python stdlib en el backend y JS vainilla en el fr
   - `server.py` — servidor HTTP (Handler, tabla de rutas, sesiones) y arranque
   - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — rutas de cuenta, datos, mercado y telemetría
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — límites de intentos, registro de auditoría y correos de la cuenta en el idioma de cada usuario
-  - `config.py` — rutas, directorios y la **versión única** (ahora `2.18.0`)
+  - `config.py` — rutas, directorios y la **versión única** (ahora `2.19.0`)
   - `schema.py` — conexión SQLite (WAL, FKs), esquema y migraciones
   - `auth.py` — contraseñas (PBKDF2) y usuarios
   - `validation.py` — validación y reparación de los datos contables (mismas reglas que el frontal)
@@ -76,7 +76,7 @@ node --test frontend/tests/*.test.mjs                              # frontal
 python3 packaging/windows/selftest.py                              # paquete de Windows
 ```
 
-El número de pruebas de cada versión está en el `CHANGELOG.md`. El glob `*.test.mjs` es necesario: `node --test frontend/tests/` falla en Node ≥ 22. El CI (`.github/workflows/ci.yml`) usa Python 3.12 y Node 20.
+El glob `*.test.mjs` es necesario: `node --test frontend/tests/` falla en Node ≥ 22. El CI (`.github/workflows/ci.yml`) usa Python 3.9, 3.12 y 3.15, y Node 24.
 
 ## Releases {#releases}
 

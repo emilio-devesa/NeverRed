@@ -1,5 +1,5 @@
 {
- "badge": "v2.18.0 · publicada e assinada",
+ "badge": "v2.19.0 · publicada e assinada",
  "h1a": "Contabilidade pessoal por partidas dobradas.",
  "h1b": "Nunca no vermelho.",
  "lead": "Cada euro tem duas faces: de onde vem e para onde vai. Se <strong>débito = crédito</strong>, nunca estarás no vermelho sem saberes. Simples para começar, rigorosa para manter.",
@@ -109,7 +109,7 @@
  "d_eyebrow": "Implementação",
  "d_title": "A tua contabilidade, no teu servidor.",
  "d_lead": "A mesma app que usas no computador pode correr em Docker ou num VPS com Python. A base SQLite persiste num volume e as atualizações não tocam nos teus dados.",
- "docker": "A imagem é publicada no GHCR a cada release. Monta o volume <code>neverred-data</code> para conservar a base de dados.",
+ "docker": "A imagem é publicada no GHCR a cada release, para <code>amd64</code> e <code>arm64</code>. Monta o volume <code>neverred-data</code> para conservar a base de dados.",
  "server_title": "Servidor próprio",
  "server": "Arranca o servidor com Python e publica-o só por HTTPS, atrás do Caddy ou com TLS direto. O guia completo está em <a href=\"%DESPLIEGUE%\">Implementação</a>.",
  "vars_title": "Variáveis que convém conhecer",
@@ -158,9 +158,9 @@
  "n_title": "Últimas versões.",
  "n_lead": "Um resumo rápido do que mudou. O histórico completo está no CHANGELOG.",
  "news": [
+  "A imagem Docker também funciona em ARM, como um Raspberry Pi, e o contentor arranca sem permissões a mais. O servidor rejeita os pedidos grandes de quem não iniciou sessão. No Linux, se faltar algo ao Python, a app diz o que instalar. Os teus dados não mudam.",
   "Se o servidor não responder, continuas com a cópia do teu navegador sem escrever a palavra-passe, se entraste com «Lembrar-me». Há 147 moedas e o CSV do banco é reconhecido nos dez idiomas. No computador, os avisos aparecem no teu idioma e podes escolher se procura atualizações. Os teus dados não mudam.",
-  "Mais rápida com ligações lentas e com livros grandes. Sem «Lembrar-me», o navegador já não guarda o teu nome nem o teu livro. Se dois dispositivos alterarem o livro, o aviso diz em que diferem e a cópia que descartares fica no histórico. Os teus dados não mudam.",
-  "Correções no computador e na sincronização: o NeverRed já não se desliga com o separador oculto. Se apagares tudo noutro dispositivo, pergunta antes de voltar a enviar os dados. As boas-vindas acertam nas contas nos dez idiomas. Os teus dados não mudam."
+  "Mais rápida com ligações lentas e com livros grandes. Sem «Lembrar-me», o navegador já não guarda o teu nome nem o teu livro. Se dois dispositivos alterarem o livro, o aviso diz em que diferem e a cópia que descartares fica no histórico. Os teus dados não mudam."
  ],
  "see_release": "Ver a release →",
  "all_title": "Todas as novidades",

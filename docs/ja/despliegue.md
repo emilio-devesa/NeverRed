@@ -32,7 +32,9 @@ description: Docker、Python を使う VPS、環境変数、バックアップ�
 
 ## Docker {#docker}
 
-イメージはタグごとに Release ワークフローがビルドして公開します（`ghcr.io/emilio-devesa/neverred:2.18.0`、`:2.18` と `:latest` も）。付属の `compose.yaml` も使えます：`docker compose up -d --build`。データベースはボリュームに保持されます。
+イメージはタグごとに Release ワークフローがビルドして公開します（`ghcr.io/emilio-devesa/neverred:2.19.0`、`:2.19` と `:latest` も）。付属の `compose.yaml` も使えます：`docker compose up -d --build`。データベースはボリュームに保持されます。
+
+2.19.0 からは `arm64`（64 ビットのシステムを入れた Raspberry Pi や ARM サーバー）でも動きます。また、`compose.yaml` ではコンテナが書き込めるのは `/data` と `/tmp` だけで、メモリは最大 512 MB です（`mem_limit`）。バックアップや鍵を別のフォルダーに置く場合は、ボリュームとしてマウントしてください。
 
 この例はあなたのパソコンでのみ待ち受けます。別のパソコンからアクセスするには、前段に TLS 付きのプロキシを置いてください。ポートを平文で公開しないでください。Caddy の背後でもポートは `127.0.0.1` のままにしてください。ネットワーク全体に公開すると、暗号化なしで、Caddy も `ufw` も通らずにアクセスできてしまいます。
 

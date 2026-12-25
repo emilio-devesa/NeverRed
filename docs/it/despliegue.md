@@ -32,7 +32,9 @@ description: Docker, VPS con Python, variabili d’ambiente e backup.
 
 ## Docker {#docker}
 
-L’immagine la costruisce e la pubblica il workflow di Release a ogni tag (`ghcr.io/emilio-devesa/neverred:2.18.0`, anche come `:2.18` e `:latest`). Puoi anche usare il `compose.yaml` incluso: `docker compose up -d --build`. Il database resta nel volume.
+L’immagine la costruisce e la pubblica il workflow di Release a ogni tag (`ghcr.io/emilio-devesa/neverred:2.19.0`, anche come `:2.19` e `:latest`). Puoi anche usare il `compose.yaml` incluso: `docker compose up -d --build`. Il database resta nel volume.
+
+Dalla 2.19.0 l’immagine funziona anche su `arm64` (Raspberry Pi e server ARM, con un sistema a 64 bit). Inoltre, con `compose.yaml` il container può scrivere solo in `/data` e in `/tmp` e occupa al massimo 512 MB di memoria (`mem_limit`): se tieni le copie o la chiave in un’altra cartella, montala come volume.
 
 L’esempio ascolta solo sul tuo computer. Per accedere da un altro, metti davanti un proxy con TLS: non esporre la porta in chiaro. Lascia la porta su `127.0.0.1` anche dietro Caddy: pubblicata su tutta la rete, si potrebbe entrare senza cifratura e senza passare da lui (né da `ufw`).
 

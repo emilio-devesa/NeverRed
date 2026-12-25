@@ -37,8 +37,8 @@ description: Структура кода, тесты и процесс выпу�
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>849 тестов</h3>
-    <p>403 теста бэкенда, 393 фронтенда и 53 в самопроверке Windows. CI при каждом push в <code>main</code> и ветки разработки, а также в pull request.</p>
+    <h3>868 тестов</h3>
+    <p>421 тест бэкенда, 394 — фронтенда и 53 в самопроверке Windows. CI при каждом push в <code>main</code> и ветки разработки, а также в pull request.</p>
   </article>
 </div>
 
@@ -53,7 +53,7 @@ description: Структура кода, тесты и процесс выпу�
   - `server.py` — HTTP-сервер (Handler, таблица маршрутов, сеансы) и запуск
   - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — маршруты учётной записи, данных, рынка и телеметрии
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — ограничение попыток, журнал аудита и письма учётной записи на языке каждого пользователя
-  - `config.py` — пути, каталоги и **единая версия** (сейчас `2.18.0`)
+  - `config.py` — пути, каталоги и **единая версия** (сейчас `2.19.0`)
   - `schema.py` — подключение к SQLite (WAL, FK), схема и миграции
   - `auth.py` — пароли (PBKDF2) и пользователи
   - `validation.py` — проверка и исправление бухгалтерских данных (те же правила, что во фронтенде)
@@ -78,7 +78,7 @@ node --test frontend/tests/*.test.mjs                              # фронт�
 python3 packaging/windows/selftest.py                              # пакет Windows
 ```
 
-Число тестов в каждой версии указано в `CHANGELOG.md`. Glob `*.test.mjs` обязателен: `node --test frontend/tests/` не работает в Node ≥ 22. CI (`.github/workflows/ci.yml`) использует Python 3.12 и Node 20.
+Glob `*.test.mjs` обязателен: `node --test frontend/tests/` не работает в Node ≥ 22. CI (`.github/workflows/ci.yml`) использует Python 3.9, 3.12 и 3.15, а также Node 24.
 
 ## Релизы {#releases}
 

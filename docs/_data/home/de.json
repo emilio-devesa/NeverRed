@@ -1,5 +1,5 @@
 {
- "badge": "v2.18.0 · veröffentlicht und signiert",
+ "badge": "v2.19.0 · veröffentlicht und signiert",
  "h1a": "Private Buchhaltung mit doppelter Buchführung.",
  "h1b": "Nie im Minus.",
  "lead": "Jeder Euro hat zwei Seiten: woher er kommt und wohin er geht. Wenn <strong>Soll = Haben</strong>, rutschst du nie ins Minus, ohne es zu merken. Einfach für den Anfang, gründlich auf Dauer.",
@@ -109,7 +109,7 @@
  "d_eyebrow": "Betrieb",
  "d_title": "Deine Buchhaltung, auf deinem Server.",
  "d_lead": "Dieselbe App, die du am Desktop nutzt, läuft auch in Docker oder auf einem VPS mit Python. Die SQLite-Datenbank bleibt in einem Volume erhalten, und Updates rühren deine Daten nicht an.",
- "docker": "Das Image wird mit jedem Release auf GHCR veröffentlicht. Binde das Volume <code>neverred-data</code> ein, um die Datenbank zu behalten.",
+ "docker": "Das Image wird mit jedem Release auf GHCR veröffentlicht, für <code>amd64</code> und <code>arm64</code>. Binde das Volume <code>neverred-data</code> ein, um die Datenbank zu behalten.",
  "server_title": "Eigener Server",
  "server": "Starte den Server mit Python und veröffentliche ihn nur über HTTPS, hinter Caddy oder mit direktem TLS. Die vollständige Anleitung steht unter <a href=\"%DESPLIEGUE%\">Betrieb</a>.",
  "vars_title": "Variablen, die du kennen solltest",
@@ -158,9 +158,9 @@
  "n_title": "Neueste Versionen.",
  "n_lead": "Ein kurzer Überblick über die Änderungen. Der vollständige Verlauf steht im CHANGELOG.",
  "news": [
+  "Das Docker-Image läuft jetzt auch auf ARM, etwa auf einem Raspberry Pi, und der Container startet ohne unnötige Rechte. Große Anfragen ohne Anmeldung lehnt der Server ab. Fehlt Python unter Linux etwas, sagt die App, was zu installieren ist. Deine Daten ändern sich nicht.",
   "Antwortet der Server nicht, arbeitest du mit der Kopie in deinem Browser weiter, ohne das Passwort einzugeben, wenn du dich mit „Beim nächsten Mal an mich erinnern“ angemeldet hast. Es gibt 147 Währungen, und die CSV deiner Bank wird in allen zehn Sprachen erkannt. Auf dem Desktop erscheinen die Hinweise in deiner Sprache, und du wählst, ob nach Updates gesucht wird. Deine Daten ändern sich nicht.",
-  "Schneller bei langsamer Verbindung und bei großen Büchern. Ohne „Beim nächsten Mal an mich erinnern“ behält der Browser weder deinen Namen noch dein Buch. Ändern zwei Geräte das Buch, sagt der Hinweis, worin sie sich unterscheiden, und die verworfene Kopie bleibt im Verlauf. Deine Daten ändern sich nicht.",
-  "Korrekturen für Desktop und Synchronisierung: NeverRed beendet sich nicht mehr, wenn der Tab im Hintergrund ist. Löschst du auf einem anderen Gerät alles, fragt es nach, bevor es die Daten wieder hochlädt. Die ersten Schritte wählen in allen zehn Sprachen die richtigen Konten. Deine Daten ändern sich nicht."
+  "Schneller bei langsamer Verbindung und bei großen Büchern. Ohne „Beim nächsten Mal an mich erinnern“ behält der Browser weder deinen Namen noch dein Buch. Ändern zwei Geräte das Buch, sagt der Hinweis, worin sie sich unterscheiden, und die verworfene Kopie bleibt im Verlauf. Deine Daten ändern sich nicht."
  ],
  "see_release": "Release ansehen →",
  "all_title": "Alle Neuigkeiten",
