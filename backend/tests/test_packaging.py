@@ -781,6 +781,26 @@ class LauncherPortTest(unittest.TestCase):
                         os.kill(pid, 0)
                         time.sleep(0.05)
 
+    def test_espera_a_un_servidor_que_tarda_en_arrancar(self):
+        """D-139: recién lanzado, el proceso aún no es Python. Se le daba por muerto y la
+        app se cerraba culpando al puerto. Aquí tarda porque nadie lee su registro."""
+        for name in ("macos", "linux"):
+            with self.subTest(name):
+                cmd, env, data = self._install(name)
+                log = os.path.join(data, "server.log")
+                os.mkfifo(log)
+                proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                try:
+                    with self.assertRaises(subprocess.TimeoutExpired, msg=self._notes()):
+                        proc.wait(1.5)
+                    with open(log):
+                        self.assertEqual(len(self._opened(1)), 1, self._notes())
+                        proc.send_signal(signal.SIGTERM)
+                        proc.wait(20)
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+
     def test_linea_vacia_quita_el_destino(self):
         """S-37: vaciar la línea de telemetry.conf volvía al destino del build."""
         port = self._serve(b"<h1>Otro programa</h1>")

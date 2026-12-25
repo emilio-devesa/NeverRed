@@ -15,6 +15,8 @@ telemetría. Casi todo está en cómo se construye y se publica NeverRed.
 - **Memoria del servidor:** cualquiera, sin haber entrado, podía enviar hasta 10 MB por
   petición, y ocho a la vez ocupaban 1 GB. Ahora esas peticiones llegan como mucho a
   64 KB; para guardar tu libro, el límite sigue en 10 MB.
+- **Arranque en macOS y Linux:** desde la 2.18.0, si el servidor tardaba un instante en
+  arrancar, la aplicación podía decir que no había podido abrirse y cerrarse.
 - **Linux:** si a Python le faltan `sqlite3` o `ssl`, que algunas distribuciones
   empaquetan aparte, la aplicación dice qué instalar. Antes culpaba al puerto.
 - **Windows:** los paquetes estropeaban las tildes del propio lanzador. Desde la 2.18.0
