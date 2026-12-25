@@ -10,6 +10,7 @@ La prueba copia exactamente los módulos declarados por cada script a un
 directorio temporal e importa `server`, de modo que cualquier import nuevo
 que se olvide en una lista hace fallar el test.
 """
+import hashlib
 import http.server
 import json
 import os
@@ -83,6 +84,14 @@ class PackagingModulesTest(unittest.TestCase):
                              r'(?m)^cp -R packaging/i18n "\$(APP/Contents/MacOS|DIR)/i18n"$', name)
 
 
+    def test_variables_pegadas_a_un_caracter_no_ascii(self):
+        """El sh de macOS mete en el nombre el primer byte de lo que sigue: con
+        «$VERSION…» el guion se para, porque esa variable no existe."""
+        scripts = [p for p in (ROOT / "packaging").rglob("*") if p.suffix == ".sh" or p.name == "AppRun"]
+        self.assertGreater(len(scripts), 5)
+        for path in scripts:
+            self.assertEqual(re.findall(r"\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7f].*",
+                                        path.read_text(encoding="utf-8")), [], path.name)
 
 
 class BuildSinkTest(unittest.TestCase):
@@ -120,6 +129,88 @@ class BuildSinkTest(unittest.TestCase):
             text = (ROOT / ".github" / "workflows" / ("packaging-%s.yml" % name)
                     ).read_text(encoding="utf-8")
             self.assertIn("NEVERRED_BUILD_SINK: ${{ secrets.NEVERRED_BUILD_SINK }}", text)
+
+
+class AppImageBuildTest(unittest.TestCase):
+    """D-122: appimagetool iba fijado por hash, pero él bajaba el runtime (lo
+    primero que se ejecuta al abrir el AppImage) de una dirección que cambia.
+
+    El build.sh real sobre una copia del código, con `curl` simulado: ni red ni
+    herramientas de verdad.
+    """
+
+    TOOL = '#!/bin/sh\necho "$@" > "$PWD/ordenes"\nfor f in "$@"; do :; done\necho imagen > "$f"\n'
+    RUNTIME = "runtime de prueba\n"
+
+    def setUp(self):
+        if not shutil.which("sha256sum"):
+            self.skipTest("sin sha256sum")
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.src = self.tmp / "codigo"
+        skip = shutil.ignore_patterns(".git", "dist", "tests", "backups", "__pycache__", "*.db*",
+                                      "*.key", "appimagetool*", "appimage-runtime*")
+        self.src.mkdir()
+        for name in ("backend", "packaging", "js", "lib", "assets"):
+            shutil.copytree(ROOT / name, self.src / name, ignore=skip)
+        for path in ROOT.iterdir():
+            if path.suffix in (".html", ".css", ".js", ".svg", ".webmanifest"):
+                shutil.copy(path, self.src)
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        (self.tmp / "tool").write_text(self.TOOL, encoding="utf-8")
+        (self.tmp / "runtime").write_text(self.RUNTIME, encoding="utf-8")
+        curl = self.bin / "curl"
+        curl.write_text("""#!/bin/sh
+while [ $# -gt 0 ]; do
+  case "$1" in -o) out="$2"; shift ;; http*) url="$1" ;; esac
+  shift
+done
+echo "$url" >> '%(t)s/descargas'
+case "$url" in */appimagetool-*) cp '%(t)s/tool' "$out" ;; *) cp '%(t)s/runtime' "$out" ;; esac
+""" % {"t": self.tmp}, encoding="utf-8")
+        curl.chmod(0o755)
+
+    def _build(self):
+        sums = {name: hashlib.sha256(text.encode("utf-8")).hexdigest()
+                for name, text in (("TOOL", self.TOOL), ("RUNTIME", self.RUNTIME))}
+        env = dict(os.environ, PATH="%s%s%s" % (self.bin, os.pathsep, os.environ["PATH"]),
+                   APPIMAGETOOL_SHA256=sums["TOOL"], APPIMAGE_RUNTIME_SHA256=sums["RUNTIME"])
+        env.pop("APPIMAGETOOL", None)
+        return subprocess.run(["sh", "packaging/linux/build.sh", "9.9.9"], cwd=str(self.src),
+                              env=env, text=True, capture_output=True)
+
+    def _downloads(self):
+        path = self.tmp / "descargas"
+        return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+    def test_lleva_el_runtime_fijado(self):
+        out = self._build()
+        self.assertEqual(out.returncode, 0, out.stderr)
+        order = (self.src / "ordenes").read_text(encoding="utf-8").split()
+        self.assertEqual(order[0], "--runtime-file")
+        self.assertEqual((self.src / order[1]).read_text(encoding="utf-8"), self.RUNTIME)
+        self.assertTrue((self.src / "dist" / "NeverRed-9.9.9-x86_64.AppImage").is_file())
+        self.assertEqual(len(self._downloads()), 2)
+        for url in self._downloads():
+            self.assertNotIn("continuous", url)
+        # Lo ya bajado se vuelve a usar, pero solo si es lo que tiene que ser.
+        self.assertEqual(self._build().returncode, 0)
+        self.assertEqual(len(self._downloads()), 2)
+        (self.src / order[1]).write_text("otra versión", encoding="utf-8")
+        self.assertEqual(self._build().returncode, 0)
+        self.assertEqual(len(self._downloads()), 3)
+
+    def test_si_no_es_el_esperado_no_se_construye(self):
+        for name in ("tool", "runtime"):
+            with self.subTest(name):
+                self.setUp()
+                (self.tmp / name).write_text("manipulado\n", encoding="utf-8")
+                self.assertNotEqual(self._build().returncode, 0)
+                self.assertEqual(list((self.src / "dist").glob("*.AppImage")), [])
+                left = [p.name for p in self.src.iterdir() if p.name.startswith("appimage")]
+                self.assertNotIn("appimage-runtime" if name == "runtime" else "appimagetool", left)
+                self.assertFalse([n for n in left if n.endswith(".tmp")], left)
 
 
 class LinuxUpdateTest(unittest.TestCase):
