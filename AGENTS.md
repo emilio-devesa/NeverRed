@@ -58,7 +58,8 @@ Both versions can be installed on the same Mac and share the GitHub repository.
 - `js/i18n/`: translation functions and one table per language.
 - `lib/contabilidad.js`: pure accounting logic shared by the frontend and Node.js tests. `lib/theme.js` and `lib/served.js` are the small scripts that run before the rest.
 - `backend/server.py`: HTTP server, sessions, route table and application startup.
-- `backend/routes_auth.py`, `backend/routes_data.py`, `backend/routes_market.py`, `backend/routes_telemetry.py`: the account, data, market and telemetry routes, mixed into the `Handler` of `server.py`.
+- `backend/routes_auth.py`, `backend/routes_twofactor.py`, `backend/routes_data.py`, `backend/routes_market.py`, `backend/routes_telemetry.py`: the account, two-step verification, data, market and telemetry routes, mixed into the `Handler` of `server.py`.
+- `backend/twofactor.py`: two-step verification: TOTP and recovery codes, the signed permits between its steps and `NEVERRED_2FA_OFF`.
 - `backend/ratelimit.py`, `backend/auditlog.py`, `backend/mail.py`, `backend/mail_i18n.py`: rate limits, audit log, account emails and their texts in every language.
 - `backend/accounts.py`, `backend/demo.py`: periodic clean-up of temporary and inactive accounts, and the demo account.
 - `backend/secretbox.py`: encryption of the secrets stored in the database (`secret.key`).
@@ -110,7 +111,7 @@ The following files and data must be treated as sensitive or local-only:
 - Real user data in any other form: exported `neverred-*.json` files and the whole application data directory of both versions.
 - `backend/backups/`.
 - `market.key`, `backend/market.key`, `backend/install.id`.
-- `secret.key`, `backend/secret.key` (server key that encrypts secrets in the database, since 2.14.0). On the maintainer's computer it lives outside the repository, in `~/Documents/Claves/NeverRed/secret.key`: run local development servers with `NEVERRED_SECRET_KEY_FILE=~/Documents/Claves/NeverRed/secret.key` so it is never created inside the working copy. Never read, print, copy or move it. Tests use a fixed `NEVERRED_SECRET_KEY` or temporary directories instead.
+- `secret.key`, `backend/secret.key` (server key that encrypts secrets in the database, since 2.14.0; since 2.20.0 also the keys of the two-step verification, so losing it leaves only the recovery codes). On the maintainer's computer it lives outside the repository, in `~/Documents/Claves/NeverRed/secret.key`: run local development servers with `NEVERRED_SECRET_KEY_FILE=~/Documents/Claves/NeverRed/secret.key` so it is never created inside the working copy. Never read, print, copy or move it. Tests use a fixed `NEVERRED_SECRET_KEY` or temporary directories instead.
 - `packaging/release-key` (private signing key).
 - `telemetry.conf`, `telemetry-key*`.
 - `REPORT.MD`, `REPORT.DOCX`, `TELEMETRY-OPS.MD`, `RELEASE-OPS.MD`.

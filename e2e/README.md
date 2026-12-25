@@ -44,7 +44,8 @@ Con una base de datos temporal y un servidor real:
 16. Registro del servicio público (`S-51`), con su propio servidor: el primer
     paso solo pide el correo; el enlace pide el nombre, la contraseña y las
     condiciones, y sin aceptarlas no se crea la cuenta. Cambiar de idioma a medias no
-    pierde el enlace.
+    pierde el enlace. Después, la verificación en dos pasos (`N-10`): sin activarla no se
+    entra, se vuelve a entrar con un código y se borra el libro con otro.
 17. Accesibilidad y móvil: ningún control sin nombre (`U-13`), Escape y subpestañas
     con el teclado (`U-12`, `U-14`), el foco no se pierde al borrar o reordenar, y
     ninguna vista se sale de la pantalla en un móvil (`U-11`).
