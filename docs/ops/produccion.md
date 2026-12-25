@@ -21,7 +21,7 @@
       (sección 4).
 - [ ] Vigilancia de `/api/health` (sección 5).
 - [ ] Contacto de soporte y abusos publicado en las páginas legales, y el
-      procedimiento de incidentes (sección 6) a mano.
+      procedimiento de incidentes (sección 7) a mano.
 
 ## 2. Configuración
 

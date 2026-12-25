@@ -106,7 +106,8 @@ Igual en macOS, Linux y Windows:
 La app de escritorio no puede enviar correos, pero puede escribir el enlace en un
 fichero de tu equipo:
 
-1. Cierra NeverRed y ábrela con `NEVERRED_DEBUG=1`:
+1. Cierra NeverRed, espera medio minuto a que se apague y ábrela con
+   `NEVERRED_DEBUG=1`:
 
    ```bash
    # macOS, en el Terminal
