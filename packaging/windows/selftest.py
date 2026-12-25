@@ -440,7 +440,9 @@ class Textos(unittest.TestCase):
     def test_idioma_del_sistema(self):
         for lang, titulo in (("de_DE.UTF-8", "NeverRed-Update"), ("ja_JP.UTF-8", "NeverRed のアップデート"),
                              ("nl_NL.UTF-8", "Actualización de NeverRed"), ("", "Actualización de NeverRed")):
-            with mock.patch.dict(os.environ, {"LC_ALL": "", "LANG": lang}):
+            # LANG solo manda en macOS y Linux: en un Windows de verdad hay que fingirlos.
+            with mock.patch.object(launcher.os, "name", "posix"), \
+                    mock.patch.dict(os.environ, {"LC_ALL": "", "LANG": lang}):
                 self.assertEqual(launcher.text("update_title"), titulo)
         import ctypes  # antes de fingir Windows: al importarlo mira el sistema
         windll = mock.Mock()
@@ -721,6 +723,12 @@ class DialogoDeRespaldo(unittest.TestCase):
     """Si el diálogo de tkinter no se abre, se pregunta con el de Windows:
     antes contaba como «Más tarde» y el usuario no veía nada."""
 
+    def setUp(self):
+        # Las ventanas salen en el idioma del equipo; aquí se miran en español.
+        idioma = mock.patch.object(launcher, "system_lang", lambda: "es")
+        idioma.start()
+        self.addCleanup(idioma.stop)
+
     def _notas(self, d, texto):
         path = os.path.join(d, "notas.txt")
         with open(path, "w", encoding="utf-8") as f:
@@ -941,6 +949,4 @@ class Instalador(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    # Los textos salen en el idioma del sistema: las pruebas los miran en español.
-    os.environ.update(LC_ALL="", LANG="es_ES.UTF-8")
     unittest.main(verbosity=2)

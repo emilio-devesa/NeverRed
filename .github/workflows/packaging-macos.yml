@@ -24,11 +24,16 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # En un tag, GITHUB_REF_NAME ya es el tag; a mano, se indica cuál.
+          # En un tag, github.ref_name ya es el tag; a mano, se indica cuál.
           ref: ${{ github.event.inputs.tag || github.ref_name }}
           fetch-depth: 0
+      # Antes en ci.yml: allí, sin runner de macOS no se publicaba nada (D-121).
+      # Los tags anteriores a la 2.19.0 no llevan el script.
+      - name: Diálogo de actualización e icono
+        if: hashFiles('packaging/macos/selftest.sh') != ''
+        run: sh packaging/macos/selftest.sh
       - name: Construir el DMG
         env:
           NR_TAG: ${{ github.event.inputs.tag || github.ref_name }}

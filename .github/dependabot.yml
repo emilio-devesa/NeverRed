@@ -1,0 +1,39 @@
+# Avisa de las versiones nuevas de lo que va fijado por commit, digest o hash:
+# sin esto, nadie se entera de un parche de seguridad (D-119). Abre un PR al mes
+# por grupo contra `main`; el CI lo prueba y se fusiona a mano. Lo que no cubre
+# (appimagetool, su runtime e Inno Setup) está en docs/ops/releases.md.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      acciones:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(ci)"
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      imagen-base:
+        patterns: ["*"]
+    ignore:
+      # De Python 3.12 a otra versión se pasa a propósito, no por un aviso.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    commit-message:
+      prefix: "chore(docker)"
+
+  - package-ecosystem: pip
+    directory: /packaging/windows
+    schedule:
+      interval: monthly
+    groups:
+      pyinstaller:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(windows)"

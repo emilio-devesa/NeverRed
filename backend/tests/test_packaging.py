@@ -131,6 +131,31 @@ class BuildSinkTest(unittest.TestCase):
             self.assertIn("NEVERRED_BUILD_SINK: ${{ secrets.NEVERRED_BUILD_SINK }}", text)
 
 
+class MacSelftestTest(unittest.TestCase):
+    """D-121: packaging/macos/selftest.sh avisa cuando algo falla. Con `osascript`
+    e `iconutil` simulados: el diálogo de verdad solo se abre en el CI."""
+
+    def _run(self, dialog="later", alpha="0 1", icns=0):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, body in (("osascript", """case "$*" in
+  *update-dialog.js*) echo "%s" ;; *icon.js*) mkdir "$5" 2>/dev/null; : ;; *) echo "%s" ;;
+esac""" % (dialog, alpha)), ("iconutil", "exit %d" % icns)):
+                path = os.path.join(tmp, name)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("#!/bin/sh\n%s\n" % body)
+                os.chmod(path, 0o755)
+            return subprocess.run(
+                ["sh", str(ROOT / "packaging" / "macos" / "selftest.sh")], text=True,
+                env=dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"]),
+                capture_output=True)
+
+    def test_falla_si_algo_no_va(self):
+        self.assertEqual(self._run().returncode, 0)
+        for case in ({"dialog": ""}, {"dialog": "install"}, {"alpha": "1 1"}, {"alpha": ""}, {"icns": 1}):
+            with self.subTest(**case):
+                self.assertNotEqual(self._run(**case).returncode, 0)
+
+
 class AppImageBuildTest(unittest.TestCase):
     """D-122: appimagetool iba fijado por hash, pero él bajaba el runtime (lo
     primero que se ejecuta al abrir el AppImage) de una dirección que cambia.

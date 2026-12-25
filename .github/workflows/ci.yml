@@ -1,4 +1,5 @@
 # CI: tests del backend (Python stdlib) y del frontal (node --test, sin dependencias).
+# Lo que necesita un Mac va en ci-macos.yml.
 name: CI
 
 on:
@@ -18,15 +19,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (Node 24)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "20"
+          node-version: "24"
       - name: Sintaxis Python
-        run: python3 -m py_compile backend/*.py backend/tests/*.py packaging/*.py packaging/windows/*.py
+        run: python3 -m py_compile backend/*.py backend/tests/*.py e2e/*.py packaging/*.py packaging/windows/*.py
       - name: Sintaxis JavaScript
         run: |
           for f in app.js sw.js lib/*.js js/*.mjs js/*/*.mjs frontend/tests/*.mjs e2e/*.mjs packaging/macos/*.js; do
@@ -37,6 +38,9 @@ jobs:
           for f in packaging/*.sh packaging/macos/*.sh packaging/linux/*.sh packaging/linux/AppRun; do
             sh -n "$f"
           done
+      # Un error en un flujo de publicación solo se vería al subir la etiqueta.
+      - name: Sintaxis YAML
+        run: ruby -ryaml -e 'ARGV.each { |f| YAML.load_file(f) }' .github/*.yml .github/workflows/*.yml compose.yaml
       - name: Selftest de Windows
         run: python3 packaging/windows/selftest.py
       # El contrato de telemetría vive también en la rama del monitor y debe ser
@@ -53,11 +57,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 3.9 es la que trae macOS y usa el DMG; 3.12, la de Docker y Windows.
-        python-version: ["3.9", "3.12"]
+        # 3.9 es la que trae macOS y usa el DMG; 3.12, la de Docker y Windows; la
+        # más reciente, la de quien abre el AppImage en una distribución nueva.
+        python-version: ["3.9", "3.12", "3.15"]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (Node 24)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
       # Todas las suites de la carpeta: una nueva no se puede quedar fuera.
@@ -74,10 +79,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "20"
+          node-version: "24"
       # Glob explícito: `node --test frontend/tests/` falla en Node ≥ 22.
       # Los tests son ESM (.mjs): no hay package.json que declare el tipo.
       - run: node --test frontend/tests/*.test.mjs
@@ -87,13 +92,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (Node 24)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22" # necesita el WebSocket global
+          node-version: "24"
       - name: Recorrido e2e
         run: NEVERRED_CHROME="$(command -v google-chrome)" node e2e/e2e.mjs
 
@@ -101,7 +106,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Construir la imagen
         # La imagen base es pública: se descarga sin las credenciales de Docker
         # Hub que trae el runner, que el registro puede rechazar (401).
@@ -124,33 +129,12 @@ jobs:
             docker exec "$c" python3 backend/healthcheck.py || { docker logs "$c"; exit 1; }
           done
 
-  # El diálogo nativo de actualización de macOS se abre y responde (se
-  # cierra solo; las demás plataformas lo prueban en sus jobs de update), y
-  # el icono de la app se genera con fondo transparente.
-  dialog-macos:
-    runs-on: macos-15
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
-      - name: El diálogo de actualización se abre
-        run: |
-          printf '## Novedades\nVersión «v» & <b>\n' > notas.txt
-          test "$(NEVERRED_DIALOG_TIMEOUT_MS=3000 osascript -l JavaScript \
-            packaging/macos/update-dialog.js v2.10.2 notas.txt 2.10.1 "" packaging/i18n/ja.txt)" = later
-      - name: El icono tiene fondo transparente
-        run: |
-          osascript -l JavaScript packaging/macos/icon.js "$PWD/icon.svg" "$PWD/AppIcon.iconset"
-          iconutil -c icns AppIcon.iconset -o AppIcon.icns
-          test "$(osascript -l JavaScript -e "ObjC.import('Cocoa')
-            var r = \$.NSBitmapImageRep.imageRepWithContentsOfFile('$PWD/AppIcon.iconset/icon_512x512@2x.png')
-            r.colorAtXY(4, 4).alphaComponent + ' ' + r.colorAtXY(512, 512).alphaComponent")" = "0 1"
-
   # Paquetes de verdad: instalar, actualizar, fallar y volver atrás.
   update-linux:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sudo apt-get update && sudo apt-get install -y librsvg2-bin fuse3 xvfb xdotool zenity python3-tk
       - name: El diálogo de actualización se abre
         run: |
@@ -173,13 +157,17 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (Node 24)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      # También aquí y no solo en Linux (`quick`): el idioma del sistema, las rutas
+      # y las DLL solo son los de verdad en Windows (D-137).
+      - name: Selftest del paquete
+        run: python -X utf8 -u packaging/windows/selftest.py
       - name: Herramientas (las mismas versiones que packaging-windows.yml)
         run: |
           choco install innosetup --version 6.7.1 -y --no-progress
-          python -m pip install --quiet pyinstaller==6.22.3
+          python -m pip install --quiet --require-hashes --only-binary :all: -r packaging/windows/requirements.txt
       - name: Actualización completa del instalador y del portable
         run: python -X utf8 -u packaging/e2e_update.py windows
