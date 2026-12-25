@@ -65,6 +65,9 @@ import urllib.parse  # noqa: F401
 CREATE_NO_WINDOW = 0x08000000   # solo Windows
 DETACHED_PROCESS = 0x00000008   # solo Windows
 UPDATED_EXIT = 42               # como check-update.sh: ya se instaló y reabrió la nueva
+# Idioma de Windows, sin la región, de los que hay en packaging/i18n/.
+LANG_IDS = {0x0A: "es", 0x56: "gl", 0x09: "en", 0x16: "pt", 0x07: "de",
+            0x0C: "fr", 0x10: "it", 0x11: "ja", 0x04: "zh", 0x19: "ru"}
 
 
 def is_frozen():
@@ -114,6 +117,24 @@ def config_version(root):
         return m.group(1) if m else "0.0.0"
     except OSError:
         return "0.0.0"
+
+
+def system_lang():
+    """Idioma de las ventanas (U-51): el del sistema o, si no está, español, como la app."""
+    if os.name == "nt":
+        import ctypes
+        lang = LANG_IDS.get(ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF)
+    else:
+        lang = (os.environ.get("LC_ALL") or os.environ.get("LANG") or "")[:2]
+    return lang if lang in LANG_IDS.values() else "es"
+
+
+def text(key, **values):
+    """Texto de packaging/i18n/<idioma>.txt: los mismos que en macOS y Linux."""
+    path = os.path.join(app_root(), "packaging", "i18n", system_lang() + ".txt")
+    with open(path, encoding="utf-8") as f:
+        texts = dict(line.rstrip("\n").split("=", 1) for line in f)
+    return texts[key].replace("\\n", "\n").format(**values)
 
 
 def ulog(data, msg):
@@ -229,16 +250,51 @@ def health_ok(url):
         return False
 
 
-def wait_health(proc, url, seconds=15):
-    """Espera a que el servidor responda. False si no arranca."""
+def server_url(data):
+    """Dirección del servidor de estos datos, o None. El puerto lo elige él, porque el
+    8000 puede estar ocupado, y lo escribe en server.port (U-47)."""
+    try:
+        with open(os.path.join(data, "server.port"), encoding="ascii") as f:
+            return "http://127.0.0.1:%d" % int(f.read())
+    except (OSError, ValueError):
+        return None
+
+
+def wait_server(data, alive, seconds=15):
+    """Espera a que responda mientras `alive()`. Devuelve su dirección, o None.
+    Preguntar solo al 8000 abría el NeverRed de otra persona del equipo (D-133)."""
     end = time.time() + seconds
-    while time.time() < end:
-        if health_ok(url):
-            return True
-        if proc.poll() is not None:
-            return health_ok(url)
+    while True:
+        url = server_url(data)
+        if url and health_ok(url):
+            return url
+        if not alive() or time.time() >= end:
+            return None
         time.sleep(0.25)
-    return False
+
+
+def running_url(data):
+    """Dirección del servidor que ya está abierto con estos datos, o None."""
+    pidfile = os.path.join(data, "server.pid")
+    try:
+        with open(pidfile, encoding="ascii") as f:
+            pid = int(f.read())
+        age = time.time() - os.path.getmtime(pidfile)
+    except (OSError, ValueError):
+        return None
+    if not process_alive(pid):
+        return None
+    # Recién abierto (un doble clic de más), puede estar arrancando: se le espera.
+    # Si no, ese número de proceso puede ser ya de otro programa.
+    return wait_server(data, lambda: process_alive(pid), 15 if age < 20 else 0)
+
+
+def forget_server(data):
+    for name in ("server.pid", "server.port"):
+        try:
+            os.remove(os.path.join(data, name))
+        except OSError:
+            pass
 
 
 def rotate_log(path, limit=1_000_000):
@@ -313,38 +369,29 @@ def serve(root, data):
     return 0
 
 
-def drop_stale_pid(data, port):
+def drop_stale_pid(data):
     """Olvida el servidor que ya no responde antes de actualizar (D-82).
     Windows reutiliza los números de proceso: update.cmd cerraría otro programa,
     o a sí mismo, creyendo que es el servidor."""
-    pidfile = os.path.join(data, "server.pid")
-    if os.path.isfile(pidfile) and not health_ok("http://127.0.0.1:%s" % port):
-        try:
-            os.remove(pidfile)
-        except OSError:
-            pass
+    if not running_url(data):
+        forget_server(data)
 
 
-def run_server_child(root, data, port, no_browser):
+def run_server_child(root, data, no_browser):
     """Modo por defecto: hijo servidor, abrir navegador, esperar y salir."""
-    port = str(port)
-    url = "http://127.0.0.1:%s" % port
     pidfile = os.path.join(data, "server.pid")
-    # ¿Servidor vivo ya en ese puerto? Solo abre el navegador, como macOS.
-    if health_ok(url) and os.path.isfile(pidfile):
+    # ¿Ya está abierto? Solo abre el navegador, como macOS.
+    url = running_url(data)
+    if url:
         open_browser(url, no_browser)
         return 0
-    if os.path.isfile(pidfile):
-        try:
-            os.remove(pidfile)  # pidfile rancio (tras un autoapagado)
-        except OSError:
-            pass
+    forget_server(data)  # de un arranque anterior que ya terminó
 
     env = dict(os.environ)
     env.update({
         "NEVERRED_DB": os.path.join(data, "neverred.db"),
+        "NEVERRED_DESKTOP_DIR": data,
         "HOST": "127.0.0.1",
-        "PORT": port,
         "NEVERRED_QUIT_WHEN_IDLE": "1",
         "NEVERRED_IDLE_TIMEOUT": env.get("NEVERRED_IDLE_TIMEOUT", "20"),
         "NEVERRED_PARENT_PID": str(os.getpid()),
@@ -361,21 +408,18 @@ def run_server_child(root, data, port, no_browser):
                             creationflags=creation, cwd=root)
     with open(pidfile, "w", encoding="utf-8") as f:
         f.write(str(proc.pid))
-    if not wait_health(proc, url):
-        ulog(data, "el servidor no responde en el puerto %s" % port)
+    url = wait_server(data, lambda: proc.poll() is None)
+    if not url:
+        ulog(data, "el servidor no responde")
         if proc.poll() is None:
             proc.terminate()
-        try:
-            os.remove(pidfile)
-        except OSError:
-            pass
+        forget_server(data)
         if not no_browser:
-            warn("NeverRed no ha podido arrancar. Puede que otro programa esté "
-                 "usando el puerto %s: ciérralo y vuelve a abrir NeverRed.\n\n"
-                 "Detalles: %s" % (port, log_path))
+            warn("%s. %s" % (text("start_title"), text(
+                "start_text", port=os.environ.get("PORT") or "8000-8009", log=log_path)))
         return 1
     open_browser(url, no_browser)
-    ulog(data, "servidor arrancado pid=%d puerto=%s" % (proc.pid, port))
+    ulog(data, "servidor arrancado pid=%d en %s" % (proc.pid, url))
     try:
         return proc.wait()
     except KeyboardInterrupt:
@@ -384,10 +428,7 @@ def run_server_child(root, data, port, no_browser):
             proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
             proc.kill()
-        try:
-            os.remove(pidfile)
-        except OSError:
-            pass
+        forget_server(data)
         return 0
 
 
@@ -428,9 +469,10 @@ def main():
     if "--serve" in sys.argv:
         return serve(root, data)
 
-    port = int(os.environ.get("PORT", "8000"))
+    # Ajuste de la app: no buscar una versión nueva al abrir (U-50).
+    no_update = no_update or os.path.isfile(os.path.join(data, "no_updates"))
     if not no_update:
-        drop_stale_pid(data, port)
+        drop_stale_pid(data)
         cmd = updater_command(root)
         if cmd:
             creation = CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -448,7 +490,7 @@ def main():
                 return 0
     sink, token = telemetry_conf_markers()
     telemetry_from_conf(data, sink, token)
-    return run_server_child(root, data, port, no_browser)
+    return run_server_child(root, data, no_browser)
 
 
 if __name__ == "__main__":

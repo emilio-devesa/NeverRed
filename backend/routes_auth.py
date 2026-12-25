@@ -30,6 +30,7 @@ from accounts import sweep_accounts
 from demo import DEMO_DOMAIN, DEMO_NAME, demo_data, is_demo_email, new_demo_email
 from money import api_data_to_blob, dump_blob
 from schema import db, erase_user, etag_of
+from static import lang_table
 
 
 def _lang(value):
@@ -364,6 +365,12 @@ class AuthRoutes:
         token = self._current_token()
         if token:
             con = db()
+            row = con.execute("SELECT user_id FROM sessions WHERE token_hash = ?",
+                              (token_hash(token),)).fetchone()
+            if row is not None and self._other_page(row["user_id"]):
+                # La sesión es de otra cuenta, abierta en otra pestaña (D-131): sigue.
+                con.close()
+                return self._send_json(200, {"ok": True})
             con.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash(token),))
             con.commit()
             con.close()
@@ -491,13 +498,14 @@ class AuthRoutes:
         mine = token_hash(self._current_token() or "")
         con = db()
         rows = con.execute(
-            "SELECT token_hash, created_at, expires_at FROM sessions WHERE user_id = ?"
+            "SELECT token_hash, created_at, expires_at, device FROM sessions WHERE user_id = ?"
             " AND expires_at > ? ORDER BY created_at",
             (user["id"], int(time.time()))).fetchall()
         con.close()
         self._send_json(200, {"sessions": [
-            {"id": t[:12], "current": t == mine, "created_at": c, "expires_at": e}
-            for t, c, e in rows]})
+            {"id": t[:12], "current": t == mine, "created_at": c, "expires_at": e,
+             "device": d}
+            for t, c, e, d in rows]})
 
     def _api_sessions_rotate(self):
         user = self._auth_user()
@@ -520,6 +528,7 @@ class AuthRoutes:
             return self._send_json(403, {"error": "La demo está desactivada en este servidor."})
         if self._ip_limited("demo"):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
+        texts = lang_table(_lang((self._read_json() or {}).get("lang")))
         now = int(time.time())
         con = db()
         try:
@@ -536,7 +545,7 @@ class AuthRoutes:
                 "INSERT INTO users (name, email, password_hash, created_at) VALUES (?,?,?,?)",
                 (DEMO_NAME, new_demo_email(), hash_password(secrets.token_urlsafe(24)), now))
             user_id = cur.lastrowid
-            blob = api_data_to_blob(demo_data())
+            blob = api_data_to_blob(demo_data(lambda text: texts.get(text, text)))
             con.execute("INSERT INTO user_data (user_id, data, updated_at, etag) VALUES (?,?,?,?)",
                         (user_id, dump_blob(blob), now, etag_of(blob)))
             con.commit()

@@ -1,5 +1,6 @@
 /* NeverRed — sesiones activas, cambio de contraseña y de nombre. */
-import { setFieldError } from '../core/util.mjs';
+import { currencyOptions, personName } from '../core/format.mjs';
+import { hidePasswords, setFieldError } from '../core/util.mjs';
 import { t } from '../i18n/i18n.mjs';
 
 export function createSettings(ctx) {
@@ -17,8 +18,10 @@ export function createSettings(ctx) {
       if (!res.ok) throw new Error();
       box.innerHTML = (data.sessions || []).map(s => {
         const until = ctx.format.fmtDate(new Date(s.expires_at * 1000));
+        // «Firefox · Windows» (U-48). Las sesiones anteriores a la 2.18.0 no lo dicen.
+        const device = s.device || t('Dispositivo sin identificar');
         return `<div class="acc-row"><span class="code">…${ctx.esc(s.id.slice(-4))}</span>
-          <span>${s.current ? t('Este dispositivo ✓') : t('Otro dispositivo')}</span>
+          <span>${ctx.esc(device)}<br /><small class="muted">${s.current ? t('Este dispositivo ✓') : ctx.esc(t('Abierta el {date}', { date: ctx.format.fmtDate(new Date(s.created_at * 1000)) }))}</small></span>
           <span class="bal muted small">${ctx.esc(t('hasta {date}', { date: until }))}</span></div>`;
       }).join('') || `<p class="muted">${t('Sin sesiones.')}</p>`;
     } catch {
@@ -48,6 +51,8 @@ export function createSettings(ctx) {
     });
 
     document.getElementById('btnPassword').addEventListener('click', () => {
+      hidePasswords();
+      document.getElementById('pwUser').value = ctx.currentUser.email;
       document.getElementById('pwCurrent').value = '';
       document.getElementById('pwNew').value = '';
       setFieldError(document.getElementById('pwError'), '');
@@ -55,7 +60,8 @@ export function createSettings(ctx) {
       document.getElementById('pwCurrent').focus();
     });
     document.getElementById('btnCancelPw').addEventListener('click', () => ctx.closeModal(passwordModal));
-    document.getElementById('btnSavePw').addEventListener('click', async () => {
+    document.getElementById('passwordForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
       const err = document.getElementById('pwError');
       setFieldError(err, '');
       try {
@@ -76,14 +82,56 @@ export function createSettings(ctx) {
 
     document.getElementById('btnRename').addEventListener('click', async () => {
       const name = await ctx.showPrompt(t('¿Cómo quieres que te llame NeverRed?'), {
-        title: t('Cambiar nombre'), label: t('Nombre'), value: ctx.currentUser.name,
+        title: t('Cambiar nombre'), label: t('Tu nombre'), value: personName(ctx.currentUser.name),
         type: 'text', autocomplete: 'name', ok: t('Guardar'),
       });
       if (name === null) return;
-      if (await rename(name.trim())) await ctx.showAlert(t('Nombre cambiado.'), t('Nombre'));
+      if (await rename(name.trim())) await ctx.showAlert(t('Nombre cambiado.'), t('Tu nombre'));
     });
 
+    // Las opciones se escriben al abrir el menú: son muchas y casi nunca hacen falta.
+    const currency = document.getElementById('currencySelect');
+    document.getElementById('accountMenu').addEventListener('toggle', paintCurrency);
+    currency.addEventListener('change', async () => {
+      const code = currency.value;
+      const sure = await ctx.showConfirm(t('Los importes se quedan como están: no se convierten. Solo cambia la moneda con la que se muestran, en todos los meses.'),
+        { title: t('Cambiar la moneda a {code}', { code }), ok: t('Cambiar moneda'), okClass: 'btn primary' });
+      if (sure && ctx.currentUser) {
+        ctx.state.user.currency = code;
+        ctx.save(); ctx.renderAll();
+      }
+      paintCurrency();
+    });
+
+    document.getElementById('updatesToggle').addEventListener('change', saveUpdates);
+
     ctx.dialogs.registerModal(sessionsModal, passwordModal);
+  }
+
+  /** ¿Pregunta la app de escritorio a GitHub si hay una versión nueva al abrirse? (U-50). */
+  async function saveUpdates(ev) {
+    const box = ev.target;
+    const enabled = box.checked;
+    if (!enabled && !await ctx.showConfirm(t('NeverRed dejará de preguntar a GitHub, cada vez que lo abras, si hay una versión nueva. No te avisará de las correcciones de seguridad: tendrás que mirar tú en github.com/emilio-devesa/NeverRed/releases.'),
+      { title: t('No buscar actualizaciones'), ok: t('No buscar') })) {
+      box.checked = true;
+      return;
+    }
+    try {
+      const res = await fetch(ctx.api('/api/updates'), {
+        method: 'PUT', headers: ctx.authHeaders(), body: JSON.stringify({ enabled }),
+      });
+      if (res.status === 401) { ctx.endSession(true); return; }
+      if (!res.ok) throw new Error();
+    } catch {
+      box.checked = !enabled;
+      await ctx.showAlert(t('No se ha podido guardar el ajuste.'), t('Actualizaciones'));
+    }
+  }
+
+  /** Selector de moneda del menú, con la del libro elegida (U-42). */
+  function paintCurrency() {
+    document.getElementById('currencySelect').innerHTML = currencyOptions(ctx.state.user.currency || 'EUR');
   }
 
   /** Guarda el nombre en la cuenta (N-9). true si el servidor lo confirma. */
@@ -95,7 +143,7 @@ export function createSettings(ctx) {
       if (res.status === 401) { ctx.endSession(true); return false; }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.user) {
-        await ctx.showAlert(t(data.error) || t('No se pudo cambiar el nombre.'), t('Nombre'));
+        await ctx.showAlert(t(data.error) || t('No se pudo cambiar el nombre.'), t('Tu nombre'));
         return false;
       }
       ctx.currentUser.name = data.user.name;
@@ -105,7 +153,7 @@ export function createSettings(ctx) {
       ctx.renderAll();
       return true;
     } catch {
-      await ctx.showAlert(t('Sin conexión con el servidor: el nombre no ha cambiado.'), t('Nombre'));
+      await ctx.showAlert(t('Sin conexión con el servidor: el nombre no ha cambiado.'), t('Tu nombre'));
       return false;
     }
   }

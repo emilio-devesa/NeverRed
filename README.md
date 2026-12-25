@@ -6,31 +6,35 @@ Contabilidad personal con el sistema de **doble partida**. Simple para empezar, 
 
 📖 **Documentación web**: [emilio-devesa.github.io/NeverRed](https://emilio-devesa.github.io/NeverRed/) (guía de uso, despliegue, API y desarrollo).
 
-- [Descargar para macOS](#descargar-para-macos) · [Descargar para Linux](#descargar-para-linux) · [Descargar para Windows](#descargar-para-windows-sin-instalar-nada) · [Puesta en marcha](#puesta-en-marcha-con-usuarios-y-base-de-datos) · [Qué incluye](#qué-incluye) · [Capturas](#capturas) · [Reglas contables](#reglas-contables-aplicadas) · [Estructura](#estructura) · [API](#api) · [Despliegue](#despliegue) · [Releases](#releases-automáticas-con-github-actions)
+- [Descargar para macOS](#descargar-para-macos) · [Descargar para Linux](#descargar-para-linux) · [Descargar para Windows](#descargar-para-windows-sin-instalar-nada) · [Uso en el escritorio](#uso-en-el-escritorio) · [Puesta en marcha](#puesta-en-marcha-con-usuarios-y-base-de-datos) · [Qué incluye](#qué-incluye) · [Capturas](#capturas) · [Reglas contables](#reglas-contables-aplicadas) · [Estructura](#estructura) · [API](#api) · [Despliegue](#despliegue) · [Releases](#releases-automáticas-con-github-actions)
 
 ## Descargar para macOS
 
 1. Descarga el `.dmg` desde **Releases** en GitHub (vale para Intel
    y Apple Silicon).
 2. Ábrelo y arrastra **NeverRed** a **Aplicaciones**.
-3. Abre el **Terminal** (está en Aplicaciones → Utilidades) y ejecuta
-   esta orden una sola vez:
+3. Haz doble clic en NeverRed. La app no lleva certificado de Apple, así que la
+   primera vez macOS la bloquea («No se ha abierto NeverRed.app»): pulsa
+   **Aceptar**, abre **Ajustes → Privacidad y seguridad**, baja hasta el aviso,
+   pulsa **Abrir igualmente** y confirma una vez más
+   ([paso a paso con capturas](https://emilio-devesa.github.io/NeverRed/guia#instalar-en-macos-primera-vez)).
+4. Se abre en tu navegador. Listo.
 
-   ```bash
-   xattr -cr /Applications/NeverRed.app
-   ```
-
-   (macOS marca las descargas de internet; sin este paso dice que la
-   app "está dañada". No vuelve a pedirlo nunca más).
-4. Doble clic en NeverRed: se abre en tu navegador. Listo.
+> Si prefieres el **Terminal**, ejecuta `xattr -cr /Applications/NeverRed.app` antes
+> del primer doble clic y macOS no la bloqueará: quita la marca de descarga de
+> internet.
 
 Necesita Python 3, que no siempre está en un Mac nuevo. Si falta, la app te lo
 dice al abrirla: instálalo desde [python.org](https://www.python.org/downloads/)
 o escribe `xcode-select --install` en el Terminal, y vuelve a abrirla. No hace
 falta nada más. Tus datos quedan en tu Mac
 (`~/Library/Application Support/NeverRed`).
-Las siguientes actualizaciones llegan solas desde la propia app
-y no necesitan repetir este paso.
+Las siguientes actualizaciones llegan desde la propia app y macOS no vuelve a
+bloquearla.
+
+NeverRed vive en el Dock mientras está abierta: al salir de ella
+(cmd+Q o clic derecho → Salir) se detiene el servidor y no queda
+actividad en segundo plano.
 
 ## Descargar para Linux
 
@@ -42,32 +46,16 @@ Necesita `python3`, que casi todas las distribuciones ya traen; si falta, la app
 te avisa.
 
 Tus datos quedan en `~/.local/share/NeverRed`. Para detenerlo del todo:
-`./NeverRed-*.AppImage --stop`. Al abrir comprueba actualizaciones
-(diálogo propio si el sistema tiene `python3-tk`; si no, con zenity o kdialog;
-sin ninguno, avisa por consola y sigue).
-
-La app comprueba actualizaciones al abrirse: si hay versión nueva muestra
-un diálogo con los cambios y opciones de **Instalar** (descarga, sustituye
-y reabre sola), **Omitir versión** o **Más tarde**.
-
-NeverRed vive en el Dock mientras está abierta: al salir de ella
-(cmd+Q o clic derecho → Salir) se detiene el servidor y no queda
-actividad en segundo plano. Volver a abrirla reutiliza el servidor si
-ya estaba en marcha. Y si cierras su última pestaña en el navegador,
-todo se apaga solo en unos 20 segundos (las demás pestañas no se
-ven afectadas).
-
-> La app no está firmada con certificado Apple: la primera vez macOS la
-> bloquea ("No se ha abierto NeverRed.app"). Pulsa **Aceptar**, abre
-> **Ajustes → Privacidad y seguridad**, baja hasta el aviso y pulsa
-> **Abrir igualmente**, y confirma una vez más. Solo pasa la primera vez
-> ([paso a paso con capturas](https://emilio-devesa.github.io/NeverRed/guia#instalar-en-macos-primera-vez)).
+`./NeverRed-*.AppImage --stop`. La ventana de actualización es propia si el
+sistema tiene `python3-tk`; si no, usa zenity o kdialog; sin ninguno, avisa por
+consola y sigue.
 
 ## Descargar para Windows (sin instalar nada)
 
 1. Descarga `NeverRed-setup-*.exe` desde **Releases** en GitHub.
-2. Haz doble clic: instala con asistente en español, **sin permisos de
-   administrador** (se instala para tu usuario en
+2. Haz doble clic: el asistente sale en el idioma de Windows (en español si es
+   gallego y en inglés si es chino) e instala **sin permisos de
+   administrador** (para tu usuario, en
    `%LOCALAPPDATA%\NeverRed`), con accesos directos en el menú inicio y
    —si los marcas— en el escritorio.
 3. Abre NeverRed desde el menú inicio: se abre en tu navegador. Listo.
@@ -75,8 +63,7 @@ ven afectadas).
 No pide instalar Python ni nada más (el `exe` lleva todo lo suyo). Tus
 datos quedan en tu equipo (`%APPDATA%\NeverRed`) y **se conservan** si
 desinstalas (Apps y características → NeverRed: quita el programa, no
-toca los datos). Como el resto de plataformas, comprueba
-actualizaciones al abrirse y las instala sola (diálogo con los cambios).
+toca los datos).
 
 > Windows puede mostrar el aviso de SmartScreen la primera vez
 > («Windows protegió tu PC»): pulsa **Más información → Ejecutar de
@@ -94,6 +81,55 @@ llevarla en una carpeta sin instalar nada. Requiere Python 3.12 en el
 equipo; se arranca con `NeverRed.bat` y se detiene con
 `NeverRed-stop.bat`.
 
+## Uso en el escritorio
+
+Igual en macOS, Linux y Windows:
+
+- **Actualizaciones**: al abrirse, la app pregunta a GitHub (`api.github.com`) si
+  hay una versión nueva. Si la hay, enseña los cambios y eliges **Instalar**
+  (la descarga, comprueba su firma, la sustituye y se reabre sola), **Omitir
+  versión** o **Más tarde**. GitHub ve tu dirección IP, pero ningún dato
+  tuyo; con mala conexión, la espera es de 6 segundos como mucho. Para que no pregunte, desmarca
+  **Buscar actualizaciones al abrir** en el menú de tu cuenta: vale para todos los
+  que usan esa instalación. También sirve la variable `NEVERRED_NO_UPDATE=1`.
+- **Puerto**: usa el 8000 y, si lo tiene otro programa, el primero libre hasta el
+  8009. Con la variable `PORT` usa solo el que digas. El navegador guarda por
+  separado lo de cada puerto (el tema elegido y la copia para trabajar sin
+  conexión); tus datos son siempre los mismos.
+- **Cerrar**: al cerrar su última pestaña en el navegador se apaga sola en unos
+  20 segundos. Si la abres otra vez con el servidor en marcha, lo reutiliza.
+- **Idioma**: las ventanas de la app (actualización y errores) salen en el del
+  sistema, y en español si no es uno de los diez.
+
+### Recuperar la contraseña sin correo
+
+La app de escritorio no puede enviar correos, pero puede escribir el enlace en un
+fichero de tu equipo:
+
+1. Cierra NeverRed y ábrela con `NEVERRED_DEBUG=1`:
+
+   ```bash
+   # macOS, en el Terminal
+   NEVERRED_DEBUG=1 /Applications/NeverRed.app/Contents/MacOS/NeverRed
+   # Linux
+   NEVERRED_DEBUG=1 ./NeverRed-X.Y.Z.AppImage
+   ```
+
+   En Windows, en el **Símbolo del sistema**, son dos órdenes:
+
+   ```bat
+   set NEVERRED_DEBUG=1
+   "%LOCALAPPDATA%\NeverRed\NeverRed.exe"
+   ```
+2. En la pantalla de acceso, pulsa **¿Olvidaste tu contraseña?**, escribe el correo
+   de tu cuenta y pulsa **Enviar enlace**.
+3. Abre `server.log`, en la carpeta de tus datos (la indica el apartado de cada
+   sistema), y copia en el navegador el enlace que contiene `#reset=`. Vale una
+   hora y una sola vez.
+4. Escribe la contraseña nueva, cierra NeverRed y ábrela como siempre.
+
+Con `python3 backend/server.py` es igual, pero el enlace sale en el terminal.
+
 ## Puesta en marcha (con usuarios y base de datos)
 
 La app requiere registrarse con correo y contraseña antes de usarla. Los usuarios y sus datos contables se guardan en una base de datos SQLite a través del servidor incluido (solo biblioteca estándar de Python, sin dependencias):
@@ -108,12 +144,16 @@ navegador: avatar, nombre y correo enmascarado; un clic y solo pide la
 contraseña, al estilo macOS). En un equipo compartido, desmárcala: el navegador no
 guarda tu nombre ni tu correo, y tampoco una copia de tu libro salvo los cambios
 que aún no han llegado al servidor.
+Si el servidor no responde, puedes trabajar con la copia de ese navegador sin escribir
+la contraseña, siempre que entraras con **Recuérdame**, no hayas cerrado la sesión y la
+hayas abierto con conexión en los últimos 30 días. Los cambios se suben al volver la
+conexión.
 Opciones del servidor: `python3 backend/server.py --port 8001 --host 127.0.0.1`.
 El servidor escucha en localhost por defecto; para exponerlo en red, ponlo
 detrás de Caddy/TLS (ver [Despliegue](#despliegue)) en lugar de abrirlo en claro.
 
-Para verla con datos de ejemplo, entra como **Demo** (último en la lista
-de acceso) —o por terminal—:
+Para verla con datos de ejemplo, entra como **Demo** (al final de la lista
+de acceso) o crea un usuario de prueba desde el terminal:
 
 ```bash
 python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo desarrollo)
@@ -135,10 +175,10 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   El token nunca se expone al JavaScript del frontal.
 - **Recuperar contraseña**: enlace de un solo uso (1 h) por correo con SMTP
   estándar (`NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM`, `NEVERRED_APP_URL`).
-  Sin SMTP no se envía nada y el enlace **no** aparece en la consola. En un
-  equipo propio puedes mostrarlo arrancando el servidor desde un terminal con
-  `NEVERRED_DEBUG=1` y `NEVERRED_DB` apuntando a tu base de datos. Afecta
-  también a la app de escritorio, que no trae SMTP configurado.
+  Sin SMTP no se envía nada, la pantalla de acceso lo dice y el enlace **no**
+  aparece en la consola. En un equipo propio puedes obtenerlo con
+  `NEVERRED_DEBUG=1` ([cómo hacerlo](#recuperar-la-contraseña-sin-correo)). La app
+  de escritorio no trae SMTP configurado.
   El certificado del servidor de correo se comprueba siempre; si usa una
   autoridad propia, indícala con `NEVERRED_SMTP_CA` (fichero PEM).
 - **Demo y registro**: abiertos por defecto. En un servidor expuesto puedes
@@ -180,8 +220,9 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   servidores propios. Un guardado que supera la cuota y hace crecer el libro
   se rechaza con `413` y lo no guardado sigue en el navegador; si no lo hace
   crecer, se acepta, para que quien ya la supera pueda seguir corrigiendo.
-- **Sesiones**: listado propio y rotación (`GET /api/sessions`,
-  `POST /api/sessions/rotate`). Caducan a los `NEVERRED_SESSION_DAYS` días
+- **Sesiones**: listado propio, con el navegador y el sistema de cada una
+  («Firefox · Windows»: no se guarda nada más del `User-Agent`), y rotación
+  (`GET /api/sessions`, `POST /api/sessions/rotate`). Caducan a los `NEVERRED_SESSION_DAYS` días
   (30 por defecto) o, antes, tras `NEVERRED_SESSION_IDLE_DAYS` días sin uso
   (7 por defecto). Sin **Recuérdame** duran como mucho un día y se cierran con
   el navegador.
@@ -256,8 +297,11 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   que el contador que ve cada usuario incluye el consumo de los demás.
 - **Cada usuario tiene su propia contabilidad aislada**: al registrar una cuenta nueva se parte del plan base vacío; al cerrar sesión se borran el estado en memoria y su copia local (si hay cambios sin sincronizar, antes pregunta), y nadie hereda los datos de otro usuario. Si la sesión caduca (401) con cambios aún sin sincronizar, la copia local se conserva para recuperarla tras volver a entrar. Los tickers de Mercado y la clave de Alpha Vantage también son por usuario.
 - **Tu cuenta es tuya**: puedes cambiar la contraseña (cierra las demás sesiones) o eliminar tu cuenta y todos tus datos desde el menú con tu nombre, arriba a la derecha.
-- **Demo**: siempre la última en la lista de acceso; entrar crea o restablece
-  sus 6 meses de datos sin pedir contraseña ni tocar a otros usuarios.
+- **Dos cuentas en el mismo navegador**: la sesión es una para todas las pestañas.
+  Si en otra se entra con una cuenta distinta, la primera deja de leer y de guardar
+  y lo explica; lo que tuviera sin subir espera a que esa cuenta vuelva a entrar.
+- **Demo**: siempre la última en la lista de acceso; crea una cuenta temporal con
+  6 meses de movimientos de muestra en el idioma de la app, sin pedir contraseña.
 
 > Sin el servidor en marcha (p. ej. abriendo `index.html` directamente), la pantalla de acceso avisará de que no hay conexión.
 
@@ -267,7 +311,9 @@ Los importes se guardan en **céntimos enteros** dentro de la base de datos
 (`schema_version: 2`), mientras que la API y el export/import JSON siguen en
 **decimales**: un export de esta versión se puede importar en la 2.8.0. El
 formato anterior (decimal) se sigue leyendo sin migrar, pero conviene pasarlo
-al nuevo. Detén el servidor antes de migrar y usa las utilidades incluidas:
+al nuevo. Detén el servidor antes de migrar y usa las utilidades de este
+repositorio. La imagen Docker las lleva; los paquetes de escritorio, no, pero
+sirven igual si pasas la ruta de su base de datos en `--db`:
 
 ```bash
 python3 backend/diagnose_data.py --db backend/neverred.db   # informe, no escribe
@@ -310,7 +356,9 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   italiano, japonés, chino y ruso, en la app, los textos legales y los correos.
   Por defecto el del navegador; la cuenta recuerda el que elijas. Tus datos no
   se traducen.
-- **Asistente de inicio**: crea tu asiento de apertura (efectivo + banco − deudas = capital inicial).
+- **Asistente de inicio**: eliges la moneda y crea tu asiento de apertura (efectivo + banco − deudas = capital inicial).
+- **Moneda**: una por libro, de una lista de 147. Se puede cambiar en el menú de tu
+  cuenta; los importes no se convierten.
 - **Libro diario**: asientos con N líneas, validación `Debe = Haber`, edición, borrado, filtros y búsqueda (paginado de 50 en 50).
 - **Libro mayor**: movimientos y saldo acumulado por cuenta, con naturaleza deudora/acreedora; abre la cuenta con más movimientos y muestra la evolución del saldo de activos y pasivos.
 - **Plan de cuentas**: 5 familias (Activo, Pasivo, Patrimonio, Ingreso, Gasto), crear/editar/archivar (archivar oculta la cuenta pero su saldo sigue contando; los asientos que la usan la conservan al editarlos).
@@ -330,10 +378,12 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 - **Presupuestos**: pestaña propia con un límite mensual por cuenta de gasto; avisa al 80 % y al superarlo, y marca en cada barra la parte del mes ya pasada.
 - **Recurrentes**: plantillas mensuales (nómina, alquiler) con generación sin duplicados.
 - **Importar CSV** del banco como asientos cuadrados: reconoce separador,
-  codificación y columnas, y antes de guardar enseña los totales, las filas que
-  no entiende y los posibles duplicados (sin marcar).
+  codificación, fechas y columnas (también con cabeceras en los otros nueve
+  idiomas), y antes de guardar enseña los totales, las filas que no entiende y los
+  posibles duplicados (sin marcar).
 - **PWA**: instalable (iconos para Android e iOS, capturas en el manifiesto) y
-  carcasa offline (la API necesita red). Si la red tarda más de 3 s, se abre con
+  utilizable sin conexión con la copia de ese navegador, si entraste con
+  **Recuérdame**. Si la red tarda más de 3 s, se abre con
   la carcasa guardada. Una versión nueva se aplica sola solo
   si no hay nada abierto ni sin guardar; si no, avisa para recargar. Instalada,
   pide al navegador que no borre la copia local.
@@ -398,8 +448,9 @@ manuales:
 - **Movimiento**: `prefers-reduced-motion` desactiva animaciones y transiciones.
 - **Sin color exclusivo**: los estados llevan texto o símbolo además del color.
 
-Queda pendiente la validación manual con **VoiceOver + Safari** (macOS),
-**NVDA + Firefox/Chrome** (Windows), zoom al 200 % y la app empaquetada. Las
+VoiceOver en macOS se revisó a mano el 2026-12-24, sin problemas. Queda pendiente la
+validación manual con **NVDA + Firefox/Chrome** (Windows), VoiceOver en iPhone,
+TalkBack, zoom al 200 % y la app empaquetada. Las
 exclusiones AAA no aplicables (lengua de signos, alternativa sin CSS) se
 documentan en el informe de auditoría.
 
@@ -448,6 +499,7 @@ frontend/tests/           — tests node ESM de la lógica pura, carcasa, SW y a
 packaging/macos/          — Launcher.sh + build.sh (.app + .dmg sin dependencias)
 packaging/windows/        — launcher.py + update_run.py + build.ps1 + installer.iss (Inno Setup)
 packaging/update-common.sh — firma, descarga y versiones comunes a macOS/Linux
+packaging/i18n/           — textos de los lanzadores y del actualizador, uno por idioma
 Dockerfile, compose.yaml, Caddyfile — despliegue
 .github/workflows/       — CI (pruebas, e2e y Docker) y release, que llama a packaging-macos/-linux/-windows (tags v*)
 docs/                     — capturas y notas de operación redactadas (la web se mantiene en la rama `docs`)
@@ -465,12 +517,12 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/password` | `{current, new}` cambia la contraseña y cierra otras sesiones |
 | POST | `/api/reset-request` | `{email}` envía enlace de recuperación (1 h, sin filtrar usuarios); a una cuenta sin confirmar, el enlace para crearla |
 | POST | `/api/reset-confirm` | `{token, new}` completa la recuperación |
-| POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión; se borra a las 4 h. `503` si hay demasiadas a la vez |
+| POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión; se borra a las 4 h. `{lang}`, opcional (2.18.0), es el idioma de sus datos. `503` si hay demasiadas a la vez |
 | DELETE | `/api/account` | Elimina el usuario y todos sus datos |
 | GET | `/api/me` | Usuario de la sesión actual + `last_export` (última copia). `user.remember` es `false` si se entró sin «Recuérdame» (también en las respuestas que abren sesión) |
 | PUT | `/api/me` | `{name}` cambia el nombre de la cuenta; `{lang}` (2.15.0), el idioma de la app y de los correos (`es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` o `ru`; 400 con otro) |
 | POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
-| GET | `/api/sessions` | Sesiones propias (sin exponer tokens) |
+| GET | `/api/sessions` | Sesiones propias (sin exponer tokens). `device` (2.18.0) es su navegador y su sistema, por ejemplo `Firefox · Windows`, o `""` si no se sabe |
 | POST | `/api/sessions/rotate` | Cierra todas las sesiones salvo la actual |
 | GET | `/api/data` | Datos contables del usuario (importes en decimal) → `200 {data, etag}`, comprimido con gzip si se acepta. `etag` es la versión, igual que en la cabecera `ETag`; úsala del cuerpo si hay un proxy que comprime, porque cambia la cabecera. Con `If-None-Match`, `304` si no ha cambiado. Si lo guardado está dañado, `500` con `code: "data_unreadable"` |
 | PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes). Con `If-Match`, `409` si otro dispositivo ha guardado o borrado los datos entretanto. `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` y hace crecer el libro |
@@ -485,14 +537,23 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | DELETE | `/api/market/key` | Olvida tu clave de Alpha Vantage |
 | GET | `/api/market/tickers` | Tus tickers con último cierre y tendencia (de caché, sin gastar cuota) |
 | POST | `/api/market/tickers` | `{symbol}` añade un ticker (valida y descarga su serie) |
-| POST | `/api/market/order` | `{order}` guarda tu orden personalizado de tickers (lista de tus símbolos) |
+| PUT | `/api/market/order` | `{order}` guarda tu orden personalizado de tickers (lista de tus símbolos) |
 | DELETE | `/api/market/tickers?symbol=X` | Quita un ticker (la serie en caché se conserva) |
 | GET | `/api/market/history?symbol=X` | Serie diaria de cierre (~100 sesiones; sin ajustar, la ajustada es premium) + mín/máx/variación + dividendos/splits (`&refresh=1` fuerza descarga) |
 | POST | `/api/ping` | `{tab, hidden, closing}` latido de pestaña para el autoapagado (sin auth). `hidden` y `closing` son opcionales: `true` si está oculta o se está cerrando. Responde `{ok, quit_when_idle}`; con `false`, la app no envía más |
-| GET | `/api/health` | Salud del servicio → `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}` (usado por Docker; `terms` es la versión de las condiciones que exige el registro, o `0`). `disk` es `"low"` con menos de 500 MB libres junto a la BD; en el servicio público (`NEVERRED_VERIFY_EMAIL=1`) responde entonces `503` con `ok: false`. Con `NEVERRED_BACKUP_DIR` añade `backup`: `"ok"`, `"failed"` o `"pending"` (aún sin hacer), según la última copia |
+| GET | `/api/health` | Salud del servicio → `200 {ok: true, disk, version, build, demo, registration, verify_email, mail, terms}` (usado por Docker; `mail` dice si hay SMTP y `terms` es la versión de las condiciones que exige el registro, o `0`). En la app de escritorio añade `updates`: si busca actualizaciones al abrirse. `disk` es `"low"` con menos de 500 MB libres junto a la BD; en el servicio público (`NEVERRED_VERIFY_EMAIL=1`) responde entonces `503` con `ok: false`. Con `NEVERRED_BACKUP_DIR` añade `backup`: `"ok"`, `"failed"` o `"pending"` (aún sin hacer), según la última copia |
 | POST | `/api/telemetry` | Telemetría opt-in (solo conteos; 403 sin consentimiento; 429 con más de 2000 eventos por cuenta y día o 600 lotes por IP cada 10 min) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |
 | PUT | `/api/telemetry-consent` | Activa o desactiva (desactivar borra lo acumulado) |
+| GET | `/api/telemetry-summary` | Tus eventos de los últimos 30 días guardados en este servidor → `200 {summary: [{event, count}]}` |
+| GET | `/api/telemetry-forward-status` | Estado de los envíos al receptor: si hay destino, el último correcto, los fallos y el próximo intento |
+| POST | `/api/telemetry-forward` | Envía ahora lo pendiente → `200 {configured, pending, sent}` (403 en la demo; 429 si se ha enviado hace menos de un minuto) |
+| PUT | `/api/updates` | `{enabled}` (2.18.0): si la app de escritorio busca actualizaciones al abrirse. Vale para toda la instalación. `404` fuera del escritorio |
+
+Una petición puede llevar `X-NeverRed-User` con el `id` de la cuenta cuyos datos
+tiene el cliente (2.18.0; la app lo envía siempre). Si la sesión es de otra cuenta,
+la respuesta es `401`, y `POST /api/logout` no cierra esa sesión. Sin la cabecera
+todo funciona como antes.
 
 ### Carcasa, caché y versiones
 
@@ -565,8 +626,9 @@ docker compose up -d --build
 | `NEVERRED_MAX_TABS` | `64` | Pestañas que vigila el autoapagado |
 | `NEVERRED_FORWARD_EVERY` | `900` | Segundos entre envíos de telemetría |
 | `NEVERRED_NO_BROWSER` | `0` | `1`: el AppImage no abre el navegador ni muestra avisos |
+| `NEVERRED_NO_UPDATE` | `0` | `1`: la app de escritorio no busca actualizaciones y oculta ese ajuste |
 
-`NEVERRED_FAST_HASH`, `NEVERRED_PARENT_PID`, `NEVERRED_APPDATA_ROOT`,
+`NEVERRED_FAST_HASH`, `NEVERRED_PARENT_PID`, `NEVERRED_DESKTOP_DIR`, `NEVERRED_APPDATA_ROOT`,
 `NEVERRED_VERSION` y `NEVERRED_DIALOG_TIMEOUT_MS` son internas: las usan las
 pruebas y los lanzadores.
 

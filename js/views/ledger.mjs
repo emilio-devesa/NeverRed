@@ -16,11 +16,11 @@ export function createLedgerView(ctx) {
     const sel = document.getElementById('mayorAccount');
     const prev = sel.value;
     const options = list => [...list].sort(byCode).map(a =>
-      `<option value="${ctx.esc(a.id)}">${ctx.esc(a.code + ' · ' + a.name + ' (' + a.type + ')')}</option>`).join('');
+      `<option value="${ctx.esc(a.id)}">${ctx.esc(a.code + ' · ' + a.name + ' (' + t(a.type) + ')')}</option>`).join('');
     const archived = ctx.state.accounts.filter(a => a.archived);
     // Siguen contando en los informes: su detalle también se puede ver (U-16).
     sel.innerHTML = options(ctx.state.accounts.filter(a => !a.archived)) +
-      (archived.length ? `<optgroup label="Archivadas">${options(archived)}</optgroup>` : '');
+      (archived.length ? `<optgroup label="${t('Archivadas')}">${options(archived)}</optgroup>` : '');
     if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
     else {
       const best = busiest();

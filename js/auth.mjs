@@ -3,17 +3,22 @@
 import { NR } from './core/nr.mjs';
 import { KNOWN_KEY, STORAGE_KEY, isDemoUser } from './core/constants.mjs';
 import { fingerprint, hasLedger, payloadOf, repairDocument, validateDocument } from './core/document.mjs';
-import { esc, readJson, setFieldError } from './core/util.mjs';
+import { currencyOptions, personName } from './core/format.mjs';
+import { bindShowPassword, esc, hidePasswords, readJson, setFieldError } from './core/util.mjs';
 import { loadBucket } from './core/telemetry.mjs';
 import { currentLang, t } from './i18n/i18n.mjs';
+import { selectTab, tabKeys } from './ui/nav.mjs';
 
 export function createAuth(ctx) {
   const authOverlay = ctx.dialogs.authOverlay;
   const authNote = document.getElementById('authBackendNote');
+  const authForms = document.getElementById('authForms');
+  const authTabs = [document.getElementById('tabLogin'), document.getElementById('tabRegister')];
   const resetModal = document.getElementById('resetModal');
   const welcomeModal = document.getElementById('welcomeModal');
 
   let quickUser = null;
+  let busy = false; // hay un formulario de acceso esperando respuesta
   let firstEntry = false; // usuario sin nada guardado: solo entonces hay bienvenida (U-08)
   let repaired = []; // correcciones hechas al cargar, para avisar (D-63)
   let damaged = null; // detalle del 500 `data_unreadable` (D-37)
@@ -31,13 +36,29 @@ export function createAuth(ctx) {
   try { verifyToken = new URLSearchParams(location.hash.slice(1)).get('verify'); } catch { verifyToken = null; }
   let demoAllowed = true;
   let termsVersion = 0; // condiciones que exige este servidor (S-49); 0 = ninguna
+  let hasMail = true; // ¿puede enviar correos este servidor? (U-38)
 
   function setAuthTab(which) {
     const reg = which === 'register';
-    document.getElementById('tabRegister').classList.toggle('active', reg);
-    document.getElementById('tabLogin').classList.toggle('active', !reg);
-    document.getElementById('formRegister').hidden = !reg;
-    document.getElementById('formLogin').hidden = reg;
+    selectTab(authTabs, authTabs[reg ? 1 : 0]);
+    document.getElementById('panelRegister').hidden = !reg;
+    document.getElementById('panelLogin').hidden = reg;
+  }
+
+  /** Acceso con sus formularios. Al abrir la página no se enseñan hasta saber si ya
+   *  hay sesión: a quien la tiene le parpadeaban en cada visita (U-48). */
+  function showForms() {
+    ctx.openModal(authOverlay);
+    authOverlay.classList.remove('booting');
+    authForms.hidden = false;
+    focusAuth();
+  }
+
+  /** Qué se puede hacer en la pantalla de acceso. */
+  function invite() {
+    authNote.textContent = document.getElementById('tabRegister').hidden
+      ? t('Inicia sesión con tu correo y tu contraseña.')
+      : t('Inicia sesión o, si es tu primera vez, crea una cuenta en «Registrarse».');
   }
 
   /** Campos del registro. Si el servidor confirma el correo hay dos pasos
@@ -75,7 +96,7 @@ export function createAuth(ctx) {
    *  que no dice nada al visitante. */
   function paintAccount(user) {
     const demo = user && isDemoUser(user);
-    document.getElementById('accountName').textContent = !user ? '' : demo ? t('Demo temporal') : (user.name || user.email);
+    document.getElementById('accountName').textContent = !user ? '' : demo ? t('Demo temporal') : (user.name ? personName(user.name) : user.email);
     document.getElementById('userEmail').textContent = !user ? '' : demo ? t('Cuenta temporal de demostración') : user.email;
   }
 
@@ -108,7 +129,7 @@ export function createAuth(ctx) {
       </div>`;
   }
   function renderKnown() {
-    const list = knownUsers().filter(u => !isDemoUser(u));
+    const list = knownUsers().filter(u => !isDemoUser(u)).map(u => ({ ...u, name: personName(u.name) }));
     const rows = list.map(u => `
       <div class="acc-row">
         <img class="avatar" src="${avatarSrc(u.name)}" alt="${esc(t('Avatar de {name}', { name: u.name }))}" />
@@ -126,6 +147,7 @@ export function createAuth(ctx) {
     try {
       const res = await fetch(ctx.api('/api/demo'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lang: currentLang() }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.token) {
@@ -141,12 +163,13 @@ export function createAuth(ctx) {
 
   function openQuick(u) {
     quickUser = u;
+    const name = personName(u.name);
     document.getElementById('knownBox').hidden = true;
     document.getElementById('authTabsWrap').hidden = true;
     document.getElementById('quickLogin').hidden = false;
-    document.getElementById('quickAvatar').src = avatarSrc(u.name);
-    document.getElementById('quickAvatar').alt = t('Avatar de ') + u.name;
-    document.getElementById('quickName').textContent = u.name;
+    document.getElementById('quickAvatar').src = avatarSrc(name);
+    document.getElementById('quickAvatar').alt = t('Avatar de {name}', { name });
+    document.getElementById('quickName').textContent = name;
     document.getElementById('quickEmail').textContent = maskEmail(u.email);
     document.getElementById('quickPassword').value = '';
     setFieldError(document.getElementById('quickError'), '');
@@ -157,6 +180,21 @@ export function createAuth(ctx) {
     document.getElementById('quickLogin').hidden = true;
     document.getElementById('authTabsWrap').hidden = false;
     renderKnown();
+  }
+
+  /** Envía un formulario de acceso. Mientras se espera respuesta, el botón lo dice y
+   *  otro Intro no lo repite (U-48). Sigue activo para no perder el foco. */
+  async function sendForm(form, endpoint, payload, errEl) {
+    const button = form.querySelector('[type="submit"]');
+    if (busy) return;
+    busy = true;
+    button.setAttribute('aria-disabled', 'true');
+    form.setAttribute('aria-busy', 'true');
+    try { await handleAuth(endpoint, payload, errEl); } finally {
+      busy = false;
+      button.removeAttribute('aria-disabled');
+      form.removeAttribute('aria-busy');
+    }
   }
 
   async function handleAuth(endpoint, payload, errEl) {
@@ -229,6 +267,7 @@ export function createAuth(ctx) {
   /** Ninguna contraseña se queda escrita en la página: tras cerrar la sesión, un
    *  clic en «Entrar» volvía a abrir la cuenta (S-67). */
   function forgetPasswords() {
+    hidePasswords();
     for (const el of document.querySelectorAll('input[type="password"]')) el.value = '';
   }
 
@@ -236,6 +275,7 @@ export function createAuth(ctx) {
     // La cookie HttpOnly manda; el token nunca se guarda en JS. Se limpia el
     // resto de `neverred_session` que pudieran dejar versiones anteriores.
     ctx.currentUser = user;
+    ctx.store.leaving = false; // la sesión que quedaba por cerrar ya no es la de aquí
     forgetPasswords();
     rememberKnown(user);
     try { localStorage.removeItem('neverred_session'); } catch {}
@@ -266,8 +306,7 @@ export function createAuth(ctx) {
 
   /** La sesión es válida pero no se pudo leer la contabilidad: se pide reintentar. */
   function showLoadFailure(text) {
-    ctx.openModal(authOverlay);
-    focusAuth();
+    showForms();
     authNote.textContent = text ||
       t('No se pudo cargar tu contabilidad del servidor. Comprueba la conexión y pulsa Reintentar.');
     document.getElementById('btnRetryBackend').hidden = false;
@@ -303,24 +342,25 @@ export function createAuth(ctx) {
   }
 
   async function workOffline() {
+    // Sin servidor no se sabe de quién es la sesión: vale la última que confirmó,
+    // si aquí queda su copia (U-39). La pantalla ya ha explicado lo que supone.
+    const known = !ctx.currentUser && ctx.store.offlineUser();
+    if (known) ctx.currentUser = known;
     if (!ctx.currentUser) {
       authNote.textContent = t('Vuelve a iniciar sesión para continuar.');
       return;
     }
     const cached = ctx.store.cachedState();
-    const ok = await ctx.showConfirm(t('Vas a trabajar sin conexión.\n\n') +
+    if (!known && !await ctx.showConfirm(t('Vas a trabajar sin conexión.\n\n') +
       (cached ? '' : t('En este navegador no hay ninguna copia de tu contabilidad: verás un libro vacío, no tus datos. ')) +
-      t('Lo que cambies se guardará solo en este navegador. Cuando vuelva la conexión se te preguntará si quieres subir esta copia o conservar la del servidor.\n\n¿Continuar?'), {
+      t('Lo que cambies se guardará solo en este navegador y se subirá cuando vuelva la conexión. Si entretanto cambia algo en el servidor, se te preguntará qué copia conservar.\n\n¿Continuar?'), {
       title: t('Trabajar sin conexión'), ok: t('Continuar'), okClass: 'btn primary',
-    });
-    if (!ok) return;
+    })) return;
     ctx.state = repairDocument(cached) || ctx.store.freshState(ctx.currentUser.name);
     if (!ctx.state.budgets || typeof ctx.state.budgets !== 'object') ctx.state.budgets = {};
     if (!Array.isArray(ctx.state.recurring)) ctx.state.recurring = [];
     ctx.state.user = { name: ctx.currentUser.name, currency: (ctx.state.user && ctx.state.user.currency) || 'EUR' };
-    ctx.sync.offline = true;
-    ctx.sync.etag = null;
-    ctx.store.markOfflinePending();
+    ctx.sync.startOffline();
     document.getElementById('btnWorkOffline').hidden = true;
     enterApp();
     ctx.sync.showOfflineBar();
@@ -339,6 +379,7 @@ export function createAuth(ctx) {
     ctx.sync.reset();
     ctx.telemetry.reset(); // los eventos sin enviar de esta sesión se descartan
     ctx.history.reset(); // metadatos de versiones del usuario anterior
+    ctx.store.forgetSession();
     ctx.currentUser = null;
     ctx.state = ctx.store.freshState(''); // que el siguiente usuario no vea ni herede nada
     clearViews();
@@ -350,8 +391,11 @@ export function createAuth(ctx) {
     document.getElementById('authTabsWrap').hidden = false;
     setAuthTab('login');
     renderKnown();
-    ctx.openModal(authOverlay);
-    focusAuth();
+    showForms();
+    // Quien no lo ha pedido tiene que saber por qué está otra vez aquí. Antes se
+    // quedaba el último texto de la carga: «Recuperando tu sesión…».
+    if (preserveLocal === true) authNote.textContent = t('Tu sesión ha terminado: ha caducado o se ha cerrado desde otro sitio. Vuelve a entrar para continuar.');
+    else invite();
   }
 
   /** Vacía la página: detrás del acceso no pueden quedar cuentas ni importes. */
@@ -381,10 +425,23 @@ export function createAuth(ctx) {
       note = t('Se ha descargado una copia. Comprueba que tienes el archivo antes de salir.\n\n');
     }
     if (ctx.currentUser !== user) return;
+    let closed = false;
     try {
-      await fetch(ctx.api('/api/logout'), { method: 'POST', headers: ctx.authHeaders() });
+      closed = (await fetch(ctx.api('/api/logout'), { method: 'POST', headers: ctx.authHeaders() })).ok;
     } catch {}
-    if (ctx.currentUser === user) endSession();
+    if (ctx.currentUser !== user) return;
+    endSession();
+    if (!closed) ctx.store.leaving = true; // se cierra al volver la conexión (D-132)
+  }
+
+  /** Se salió sin conexión y en el servidor la sesión sigue abierta: se cierra antes
+   *  de preguntar quién es, o se volvería a entrar sin contraseña (D-132). */
+  async function whoAmI() {
+    if (ctx.store.leaving) {
+      if (!(await fetch(ctx.api('/api/logout'), { method: 'POST', headers: ctx.authHeaders() })).ok) return null;
+      ctx.store.leaving = false;
+    }
+    return fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() });
   }
 
   /**
@@ -472,11 +529,12 @@ export function createAuth(ctx) {
   /** Condiciones nuevas o nunca aceptadas (S-49): se piden en la pantalla de
    * acceso antes de entrar. El libro ya está cargado; solo falta mostrarlo. */
   function askTerms() {
-    for (const id of ['knownBox', 'quickLogin', 'authTabsWrap']) document.getElementById(id).hidden = true;
+    authForms.hidden = true;
     authNote.textContent = '';
     setFieldError(document.getElementById('termsError'), '');
     document.getElementById('termsBox').hidden = false;
     ctx.openModal(authOverlay);
+    authOverlay.classList.remove('booting');
     document.getElementById('btnAcceptTerms').focus();
   }
 
@@ -500,6 +558,7 @@ export function createAuth(ctx) {
     if (!ctx.currentUser) return;
     // Sin conexión no se pueden aceptar: se piden al volver a entrar con servidor.
     if (ctx.currentUser.terms_required && !ctx.sync.offline) { askTerms(); return; }
+    if (!ctx.sync.offline) ctx.store.rememberSession();
     ctx.views.tools.resetMarket(); // la pestaña recargará los tickers de ESTE usuario al abrirse
     ctx.views.tools.resetSimulators(); // los simuladores no persisten: empiezan limpios
     ctx.backup.refreshBackupBanner(lastExport); // aviso de copia según tu última exportación
@@ -521,20 +580,20 @@ export function createAuth(ctx) {
       if (loadMs !== null) ctx.track(loadBucket(loadMs));
       // Aplicación web instalada (el servidor la ignora en el modo escritorio).
       if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ctx.track('pwa_instalada');
-      // Primer arranque: una sola pregunta, sin bloquear (Esc = decidir luego).
-      if (!ctx.telemetry.asked) {
-        ctx.openModal(ctx.telemetry.consentModal);
-        document.getElementById('btnConsentYes').focus();
-      }
-      ctx.switchTab('inicio'); // al entrar siempre se muestra la vista general (+vista_inicio)
+      // Primer arranque: una sola pregunta, sin bloquear (Esc = decidir luego). El
+      // foco va al título y no a una respuesta (U-40).
+      if (!ctx.telemetry.asked) ctx.dialogs.openWhenFree(ctx.telemetry.consentModal, 'consentTitle');
+      // La vista que hay ahora: con una red lenta, quizá ya no es Inicio (U-41).
+      ctx.track('vista_' + ctx.nav.activeView);
     });
-    ctx.renderAll();
+    ctx.switchTab('inicio'); // al entrar siempre se muestra la vista general
     if (loadStarted) loadMs = Date.now() - loadStarted;
     loadStarted = 0;
     const welcome = firstEntry;
     firstEntry = false;
     if (welcome) {
       document.getElementById('wName').value = ctx.currentUser.name === 'contable' ? '' : ctx.currentUser.name;
+      document.getElementById('wCurrency').innerHTML = currencyOptions(ctx.state.user.currency);
       ctx.openModal(welcomeModal);
       document.getElementById('wName').focus();
     }
@@ -591,6 +650,8 @@ export function createAuth(ctx) {
   }
 
   function openReset(stepNew) {
+    document.getElementById('resetHelp').textContent = hasMail ? t('Te enviaremos un enlace válido durante 1 hora.')
+      : t('Este NeverRed no tiene configurado el envío de correos, así que el enlace no te llegará. Si está en tu equipo, la guía explica cómo obtenerlo («Recuperar la contraseña sin correo»); si no, pídeselo a quien administra el servidor.');
     document.getElementById('resetStepEmail').hidden = !!stepNew;
     document.getElementById('resetStepNew').hidden = !stepNew;
     const resetErr = document.getElementById('resetError');
@@ -639,14 +700,25 @@ export function createAuth(ctx) {
     } catch {}
   }
 
-  /** Muestra el acceso sin borrar una posible sesión guardada (fallo de red, no de credenciales). */
-  function endSessionKeepOverlay() { ctx.openModal(authOverlay); focusAuth(); }
+  /** El servidor no responde. Si aquí queda la copia de quien tenía la sesión abierta,
+   *  se puede seguir con ella (U-39); si no, solo queda reintentar. */
+  function noServer() {
+    const known = ctx.store.offlineUser();
+    showForms();
+    authNote.textContent = known
+      ? t('Sin conexión con el servidor. Puedes trabajar con la copia de tu contabilidad que hay en este navegador: lo que cambies se subirá cuando vuelva la conexión.')
+      : t('Sin conexión con el servidor. Arráncalo con: python3 backend/server.py y pulsa Reintentar.');
+    document.getElementById('btnRetryBackend').hidden = false;
+    document.getElementById('btnWorkOffline').hidden = !known;
+    if (!known) return;
+    authForms.hidden = true; // sin servidor no se puede entrar
+    document.getElementById('btnWorkOffline').focus();
+  }
 
   async function boot() {
     ctx.openModal(authOverlay);
     setAuthTab('login');
     renderKnown();
-    focusAuth();
     document.getElementById('btnRetryBackend').hidden = true;
     document.getElementById('btnWorkOffline').hidden = true;
     authNote.textContent = t('Conectando con la base de datos…');
@@ -654,13 +726,17 @@ export function createAuth(ctx) {
     // entrar, y con una conexión lenta cada viaje se nota (D-111).
     const [h, me] = await Promise.all([
       fetch(ctx.api('/api/health')).then(r => r.json().catch(() => ({}))).catch(() => null),
-      fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() }).catch(() => null),
+      whoAmI().catch(() => null),
     ]);
     if (h) {
       if (h.version) document.getElementById('appVersion').textContent = 'v' + h.version;
       demoAllowed = h.demo !== false;
       document.getElementById('tabRegister').hidden = h.registration === false;
       emailFirst = !!h.verify_email;
+      hasMail = h.mail !== false;
+      // Solo lo dice la app de escritorio: en un servidor no hay nada que buscar (U-50).
+      document.getElementById('updatesOption').hidden = typeof h.updates !== 'boolean';
+      document.getElementById('updatesToggle').checked = h.updates !== false;
       // Servicio público: enlaces a los textos legales y aceptación al registrarse.
       termsVersion = Number.isInteger(h.terms) ? h.terms : 0;
       document.getElementById('regTerms').required = !!termsVersion;
@@ -668,25 +744,22 @@ export function createAuth(ctx) {
       for (const el of document.querySelectorAll('.legal-links')) el.hidden = !termsVersion;
       renderKnown();
     }
-    if (!me) { // cualquier respuesta, también un 401, es que el servidor está vivo
-      authNote.textContent =
-        t('Sin conexión con el servidor. Arráncalo con: python3 backend/server.py y pulsa Reintentar.');
-      document.getElementById('btnRetryBackend').hidden = false;
-      endSessionKeepOverlay();
-      return;
-    }
+    // Un 401 es que el servidor está vivo; un 5xx puede ser del proxy que hay delante.
+    if (!me || me.status >= 500) { noServer(); return; }
     if (me.status === 401) ctx.store.dropSyncedCopies();
     await ensureFreshShell(h || {});
     if (resetToken) {
       // El token ya está en memoria: sácalo de la URL para que no quede en el
       // historial del navegador.
       try { history.replaceState(null, '', location.pathname); } catch {}
+      showForms();
       openReset(true); return; // viene del enlace del correo
     }
     if (verifyToken) {
       const token = verifyToken;
       verifyToken = null;
       try { history.replaceState(null, '', location.pathname); } catch {}
+      showForms();
       await openSignupLink(token);
       return;
     }
@@ -701,15 +774,16 @@ export function createAuth(ctx) {
       enterApp(lastExport);
     } catch {
       try { localStorage.removeItem('neverred_session'); } catch {}
-      authNote.textContent = document.getElementById('tabRegister').hidden
-        ? t('Inicia sesión con tu correo y tu contraseña.')
-        : t('Inicia sesión o, si es tu primera vez, crea una cuenta en «Registrarse».');
+      showForms();
+      invite();
     }
   }
 
   function bind() {
     document.getElementById('tabRegister').addEventListener('click', () => setAuthTab('register'));
     document.getElementById('tabLogin').addEventListener('click', () => setAuthTab('login'));
+    tabKeys(document.getElementById('authTabs'), authTabs);
+    bindShowPassword();
     document.getElementById('knownList').addEventListener('click', ev => {
       const f = ev.target.closest('[data-forget]');
       if (f) {
@@ -728,7 +802,7 @@ export function createAuth(ctx) {
     document.getElementById('formQuick').addEventListener('submit', ev => {
       ev.preventDefault();
       if (!quickUser) return;
-      handleAuth('/api/login', {
+      sendForm(ev.target, '/api/login', {
         email: quickUser.email,
         password: document.getElementById('quickPassword').value,
         remember: document.getElementById('quickRemember').checked,
@@ -738,7 +812,7 @@ export function createAuth(ctx) {
       ev.preventDefault();
       const email = document.getElementById('regEmail').value.trim();
       if (emailFirst && !signup) {
-        handleAuth('/api/register', { email, lang: currentLang() }, document.getElementById('regError'));
+        sendForm(ev.target, '/api/register', { email, lang: currentLang() }, document.getElementById('regError'));
         return;
       }
       const accepted = document.getElementById('regTerms').checked;
@@ -747,7 +821,7 @@ export function createAuth(ctx) {
           t('Para crear la cuenta, acepta las condiciones de uso y la política de privacidad.'));
         return;
       }
-      handleAuth(signup ? '/api/verify' : '/api/register', {
+      sendForm(ev.target, signup ? '/api/verify' : '/api/register', {
         ...(signup ? { token: signup.token, lang: currentLang() } : { email }),
         name: document.getElementById('regName').value.trim(),
         password: document.getElementById('regPassword').value,
@@ -761,7 +835,7 @@ export function createAuth(ctx) {
     });
     document.getElementById('formLogin').addEventListener('submit', ev => {
       ev.preventDefault();
-      handleAuth('/api/login', {
+      sendForm(ev.target, '/api/login', {
         email: document.getElementById('loginEmail').value.trim(),
         password: document.getElementById('loginPassword').value,
         remember: document.getElementById('loginRemember').checked,
@@ -776,7 +850,8 @@ export function createAuth(ctx) {
 
     document.getElementById('linkReset').addEventListener('click', ev => { ev.preventDefault(); openReset(false); });
     document.getElementById('btnCancelReset').addEventListener('click', () => ctx.closeModal(resetModal));
-    document.getElementById('btnSendReset').addEventListener('click', async () => {
+    document.getElementById('resetStepEmail').addEventListener('submit', async ev => {
+      ev.preventDefault();
       const err = document.getElementById('resetError');
       setFieldError(err, '');
       err.style.color = '';
@@ -795,7 +870,8 @@ export function createAuth(ctx) {
         err.textContent = t('Si el correo está registrado, recibirás el enlace en unos minutos.');
       } catch { setFieldError(err, t('Sin conexión con el servidor.')); }
     });
-    document.getElementById('btnConfirmReset').addEventListener('click', async () => {
+    document.getElementById('resetStepNew').addEventListener('submit', async ev => {
+      ev.preventDefault();
       const err = document.getElementById('resetError2');
       setFieldError(err, '');
       try {
@@ -824,7 +900,7 @@ export function createAuth(ctx) {
   }
 
   return {
-    bind, boot, startSession, endSession, endSessionKeepOverlay, focusAuth,
+    bind, boot, startSession, endSession, focusAuth,
     renderKnown, setAuthTab, ensureFreshShell, loadUserData, enterApp, rememberKnown, paintAccount,
     keepSignupLink,
   };

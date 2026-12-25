@@ -32,7 +32,7 @@ export function hbarsHTML(rows, { esc, fmt, total, avgLabel }) {
     const avg = r.avg != null && r.avg > 0
       ? `<span class="hbar-avg" data-l="${pct1(Math.min(100, (r.avg / max) * 100))}" title="${esc(avgLabel)}: ${esc(fmt(r.avg))}"></span>` : '';
     return `<div class="hbar-row${r.other ? ' other' : ''}">
-      <span class="hbar-name">${esc(r.name)}</span>
+      <span class="hbar-name" title="${esc(r.name)}">${esc(r.name)}</span>
       <span class="hbar-track" aria-hidden="true"><span class="hbar-fill" data-w="${pct1((r.value / max) * 100)}"></span>${avg}</span>
       <span class="hbar-val">${esc(fmt(r.value))} <span class="muted small">${share} %</span></span>
     </div>`;
@@ -53,7 +53,7 @@ export function waterfallHTML(steps, { esc, fmt }) {
     const neg = s.kind === 'total' && s.to < 0;
     const value = s.kind === 'out' ? -(s.from - s.to) : (s.kind === 'total' ? s.to : s.to - s.from);
     return `<div class="hbar-row wf-${s.kind}${neg ? ' neg' : ''}">
-      <span class="hbar-name">${esc(s.name)}</span>
+      <span class="hbar-name" title="${esc(s.name)}">${esc(s.name)}</span>
       <span class="hbar-track" aria-hidden="true">${zero}<span class="hbar-fill" data-l="${at(a)}" data-w="${pct1(Math.max(0.4, at(b) - at(a)))}"></span></span>
       <span class="hbar-val">${esc(fmt(value))}</span>
     </div>`;

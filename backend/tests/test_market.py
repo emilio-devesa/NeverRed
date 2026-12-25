@@ -131,10 +131,10 @@ class ParseCase(unittest.TestCase):
         ):
             self.assertEqual(market.failure_cause(payload), cause, payload)
             # Nunca se repite el texto del proveedor: puede llevar la clave.
-            code, text = market.failure_message(cause, "AAPL")
+            code, text = market.failure_message(cause)
             self.assertNotIn("ABCDEF123456", text)
             self.assertNotEqual(code, 401)  # cerraría la sesión del usuario
-        texts = {market.failure_message(c, "AAPL")[1]
+        texts = {market.failure_message(c)[1]
                  for c in ("key", "invalid", "premium", "burst", "daily", "net", "empty")}
         self.assertEqual(len(texts), 7)
 

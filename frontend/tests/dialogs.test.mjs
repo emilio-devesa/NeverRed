@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { installDom, makeCtx, account, line } from './fake-dom.mjs';
+import { installDom, makeCtx, account, line, submit } from './fake-dom.mjs';
 
 const { createDialogs } = await import('../../js/ui/dialogs.mjs');
 const { createSettings } = await import('../../js/ui/settings.mjs');
@@ -19,7 +19,7 @@ function open() {
   const all = ['entryModal', 'csvModal', 'msgModal', 'confirmModal', 'promptModal'].map(id => {
     const el = $(id); el.hidden = true; el.contains = () => false; return el;
   });
-  document.querySelectorAll = sel => (sel === '.modal-backdrop' ? all : []);
+  document.querySelectorAll = sel => (sel.startsWith('.modal-backdrop') ? all : []);
   const dialogs = createDialogs();
   return { $, dialogs, escape: () => keys.forEach(fn => fn({ key: 'Escape', preventDefault() {} })) };
 }
@@ -68,6 +68,35 @@ test('U-12: Escape pregunta si hay cambios y cierra solo el de encima', async ()
   assert.equal($('confirmModal').hidden, true, 'ha preguntado sin cambios');
 });
 
+test('U-40: lo que puede esperar no se abre encima de otro diálogo', async () => {
+  const { $, dialogs } = open();
+  const tick = () => new Promise(r => setTimeout(r, 1));
+  const consent = $('csvModal'); // cualquiera de la lista sirve
+  let focused = 0;
+  $('consentTitle').focus = () => { focused++; };
+  dialogs.openModal($('entryModal'));
+  dialogs.openWhenFree(consent, 'consentTitle');
+  await tick();
+  assert.equal(consent.hidden, true, 'tapa lo que se está escribiendo');
+  dialogs.closeModal($('entryModal'));
+  const notice = dialogs.showAlert('Guardado'); // quien cierra abre otro: va antes
+  await tick();
+  assert.equal(consent.hidden, true);
+  $('msgOk').click();
+  await notice;
+  await tick();
+  assert.deepEqual([consent.hidden, focused], [false, 1]);
+  dialogs.closeModal(consent);
+  await tick();
+  assert.equal(consent.hidden, true, 'se abre una sola vez');
+  // Al cerrar la sesión se olvida: no puede salir sobre el acceso.
+  dialogs.openModal($('entryModal'));
+  dialogs.openWhenFree(consent, 'consentTitle');
+  dialogs.closeAll();
+  await tick();
+  assert.deepEqual([consent.hidden, focused], [true, 1]);
+});
+
 test('U-12: el asiento solo cuenta como cambiado si se ha tocado', () => {
   const { $ } = installDom();
   const ctx = makeCtx({ accounts: [account('a', 'Activo'), account('b', 'Gasto')] });
@@ -104,7 +133,7 @@ test('D-70: pedir el enlace no promete un correo que no llegará', async () => {
     ctx.dialogs = { registerModal() {}, authOverlay: $('authOverlay') };
     createAuth(ctx).bind();
     globalThis.fetch = failing(failure);
-    await $('btnSendReset').handlers.click();
+    await submit($, 'resetStepEmail');
     assert.match($('resetError').textContent, failure[1] ? new RegExp(failure[1]) : /Sin conexión/);
     assert.doesNotMatch($('resetError').textContent, /recibirás/);
   }

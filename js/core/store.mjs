@@ -1,7 +1,7 @@
 /* NeverRed — estado de la sesión y persistencia local (A-04.1).
  * La fuente de verdad es la base de datos; la copia local solo cubre el
  * trabajo sin conexión. Los módulos reciben este objeto explícitamente. */
-import { STORAGE_KEY } from './constants.mjs';
+import { LAST_KEY, LEAVING_KEY, OFFLINE_DAYS, STORAGE_KEY } from './constants.mjs';
 
 export function createStore({ baseAccounts, newId }) {
   // Una función da el plan base en el idioma del momento (2.15.0).
@@ -14,8 +14,9 @@ export function createStore({ baseAccounts, newId }) {
   };
 
   let currentUser = null;
-  let state = readLegacy() || {
-    user: { name: '', currency: 'EUR' }, accounts: [], entries: [], seq: 1,
+  // Completo también antes de entrar: la vista de debajo se puede repintar (D-134).
+  let state = {
+    user: { name: '', currency: 'EUR' }, accounts: [], entries: [], seq: 1, budgets: {}, recurring: [], ...readLegacy(),
   };
   if (!state.accounts.length && !state.entries.length && !localStorage.getItem(STORAGE_KEY)) {
     state.accounts = base().map(a => ({ id: newId(), ...a, archived: false }));
@@ -76,16 +77,20 @@ export function createStore({ baseAccounts, newId }) {
     try { const c = JSON.parse(localStorage.getItem(userKey()) || 'null'); return c || null; }
     catch { return null; }
   }
+  /** Lo anotado como pendiente, si la copia local es la misma que se anotó. Otra
+   *  borraría lo que le falte (D-66). */
+  function notedCopy() {
+    const detail = pendingDetail();
+    if (!detail || !detail.size) return null;
+    try { return (localStorage.getItem(userKey()) || '').length === detail.size ? detail : null; } catch { return null; }
+  }
   /**
-   * ¿La copia local es la que se anotó como pendiente y parte de lo que tiene el
-   * servidor (`etag`, o un envío de aquí con huella `theirs`)? Solo entonces se
-   * puede subir sin preguntar: otra copia borraría lo que le falte (D-66).
+   * ¿La copia local pendiente parte de lo que tiene el servidor (`etag`, o un envío
+   * de aquí con huella `theirs`)? Solo entonces se puede subir sin preguntar.
    */
   function canResume(etag, theirs) {
-    const detail = pendingDetail();
-    if (!detail || !detail.size) return false;
-    try { if ((localStorage.getItem(userKey()) || '').length !== detail.size) return false; } catch { return false; }
-    return (!!detail.base && detail.base === etag) || (detail.sent || []).includes(theirs);
+    const detail = notedCopy();
+    return !!detail && ((!!detail.base && detail.base === etag) || (detail.sent || []).includes(theirs));
   }
   /**
    * Guarda la copia local. Sin usuario no escribe nada: no habría de quién.
@@ -106,9 +111,30 @@ export function createStore({ baseAccounts, newId }) {
       return false;
     }
   }
+  /** El servidor acaba de confirmar esta sesión (U-39). La de quien no pidió que se
+   *  le recuerde no se anota y, como la cookie es una sola, borra la de antes. */
+  function rememberSession() {
+    if (!currentUser) return;
+    if (forgets()) { forgetSession(); return; }
+    const { id, name, email } = currentUser;
+    try { localStorage.setItem(LAST_KEY, JSON.stringify({ id, name, email, at: Date.now() })); } catch {}
+  }
+  function forgetSession() { try { localStorage.removeItem(LAST_KEY); } catch {} }
+  /** Quién puede abrir su copia sin servidor (U-39): quien entró aquí con
+   *  «Recuérdame», no ha salido ni ha visto caducar su sesión, y tiene copia. */
+  function offlineUser() {
+    try {
+      const last = JSON.parse(localStorage.getItem(LAST_KEY) || 'null');
+      if (!last || !(Math.abs(Date.now() - last.at) < OFFLINE_DAYS * 86400000)) return null;
+      if (!localStorage.getItem(STORAGE_KEY + ':' + last.id)) return null;
+      return { id: last.id, name: last.name, email: last.email, remember: true };
+    } catch { return null; }
+  }
+
   /** La sesión ha caducado: fuera las copias que ya están en el servidor (S-61).
    *  Las que tienen cambios sin subir esperan a que su usuario vuelva a entrar. */
   function dropSyncedCopies() {
+    forgetSession();
     try {
       const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
       for (const key of keys) {
@@ -141,10 +167,17 @@ export function createStore({ baseAccounts, newId }) {
     clearOfflinePending,
     clearOwnPending,
     pendingDetail,
+    notedCopy,
     cachedState,
     canResume,
     firstMisfit,
     persist,
     dropSyncedCopies,
+    rememberSession,
+    forgetSession,
+    offlineUser,
+    /** Se salió sin poder avisar al servidor: allí la sesión sigue abierta (D-132). */
+    get leaving() { try { return localStorage.getItem(LEAVING_KEY) === '1'; } catch { return false; } },
+    set leaving(on) { try { if (on) localStorage.setItem(LEAVING_KEY, '1'); else localStorage.removeItem(LEAVING_KEY); } catch {} },
   };
 }

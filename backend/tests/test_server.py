@@ -37,7 +37,7 @@ import static  # noqa: E402
 
 
 def call(port, path, method="GET", payload=None, token=None, origin=None,
-         cookie=None, if_match=None):
+         cookie=None, if_match=None, page=None, agent=None):
     req = urllib.request.Request(
         "http://127.0.0.1:%d%s" % (port, path), method=method,
         data=json.dumps(payload).encode() if payload is not None else None,
@@ -50,6 +50,10 @@ def call(port, path, method="GET", payload=None, token=None, origin=None,
         req.add_header("Origin", origin)
     if if_match:
         req.add_header("If-Match", if_match)
+    if page is not None:  # de quién es la página que pide (D-131)
+        req.add_header("X-NeverRed-User", str(page))
+    if agent:
+        req.add_header("User-Agent", agent)
     try:
         with urllib.request.urlopen(req) as r:
             return r.status, dict(r.headers), json.loads(r.read().decode() or "{}")
@@ -1014,6 +1018,111 @@ class ServerCase(unittest.TestCase):
             toks.append(d["token"])
         st, _, got = call(self.port, "/api/sessions", token=toks[-1])
         self.assertLessEqual(len(got["sessions"]), 10)
+
+    def test_cada_sesion_dice_su_navegador_y_su_sistema(self):
+        """U-48: cuatro letras y una fecha no bastaban para saber cuál cerrar."""
+        tok = mkuser(self.port, "aparatos")
+        mozilla = "Mozilla/5.0 (%s) "
+        webkit = mozilla + "AppleWebKit/605.1.15 (KHTML, like Gecko) "
+        windows, mac = "Windows NT 10.0; Win64; x64", "Macintosh; Intel Mac OS X 10_15_7"
+        cases = [
+            (mozilla % (windows + "; rv:146.0") + "Gecko/20100101 Firefox/146.0", "Firefox · Windows"),
+            (webkit % windows + "Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0", "Edge · Windows"),
+            (webkit % mac + "Chrome/143.0.0.0 Safari/537.36", "Chrome · macOS"),
+            (webkit % mac + "Chrome/143.0.0.0 Safari/537.36 OPR/127.0.0.0", "Opera · macOS"),
+            (webkit % mac + "Version/26.2 Safari/605.1.15", "Safari · macOS"),
+            (webkit % "iPhone; CPU iPhone OS 26_2 like Mac OS X" + "Version/26.2 Mobile/15E148 Safari/604.1", "Safari · iPhone"),
+            (webkit % "iPad; CPU OS 18_7 like Mac OS X" + "CriOS/143.0 Mobile/15E148 Safari/604.1", "Chrome · iPad"),
+            (webkit % "Linux; Android 16; K" + "SamsungBrowser/29.0 Chrome/136.0.0.0 Mobile Safari/537.36", "Samsung Internet · Android"),
+            (webkit % "X11; CrOS x86_64 14541.0.0" + "Chrome/143.0.0.0 Safari/537.36", "Chrome · ChromeOS"),
+            (mozilla % "X11; Linux x86_64; rv:146.0" + "Gecko/20100101 Firefox/146.0", "Firefox · Linux"),
+            ("curl/8.7.1", ""),
+        ]
+        body = {"email": "aparatos@t.local", "password": "secreta123"}
+        for agent, expected in cases:
+            ratelimit._rate.clear()
+            st, _, data = call(self.port, "/api/login", "POST", body, agent=agent)
+            self.assertEqual(st, 200)
+            _, _, got = call(self.port, "/api/sessions", token=data["token"])
+            current = [s for s in got["sessions"] if s["current"]]
+            self.assertEqual([s["device"] for s in current], [expected], agent)
+        # Solo queda ese nombre: la cabecera entera distinguiría un equipo de otro.
+        con = sqlite3.connect(server.DB_PATH)
+        stored = {r[0] for r in con.execute("SELECT device FROM sessions")}
+        con.close()
+        self.assertFalse([d for d in stored if re.search(r"\d|Mozilla|/", d)], stored)
+
+    def test_una_pagina_no_lee_ni_guarda_en_la_cuenta_de_otra(self):
+        """D-131: la cookie es una para todas las pestañas. Al entrar en otra con otra
+        cuenta, la primera guardaba su libro encima del de la segunda."""
+        ana, luis = mkuser(self.port, "pagana"), mkuser(self.port, "pagluis")
+        ids = [call(self.port, "/api/me", token=t)[2]["user"]["id"] for t in (ana, luis)]
+        self.assertEqual(call(self.port, "/api/data", "PUT", VALID_DATA, token=luis, page=ids[1])[0], 200)
+        # La página de Ana, con la cookie de Luis.
+        other = dict(VALID_DATA, accounts=[dict(VALID_DATA["accounts"][0], name="De Ana")])
+        self.assertEqual(call(self.port, "/api/data", "PUT", other, token=luis, page=ids[0])[0], 401)
+        for path in ("/api/data", "/api/me", "/api/sessions", "/api/data/snapshots"):
+            self.assertEqual(call(self.port, path, token=luis, page=ids[0])[0], 401, path)
+        st, _, _ = call(self.port, "/api/account", "DELETE", {"current": "secreta123"}, token=luis, page=ids[0])
+        self.assertEqual(st, 401)
+        # Al salir, esa página no cierra la sesión de la otra.
+        self.assertEqual(call(self.port, "/api/logout", "POST", token=luis, page=ids[0])[0], 200)
+        st, _, got = call(self.port, "/api/data", token=luis, page=ids[1])
+        self.assertEqual((st, got["data"]["accounts"][0]["name"]), (200, "Banco"))
+        # Sin la cabecera (una página anterior a la 2.18.0, un script) todo sigue igual.
+        self.assertEqual(call(self.port, "/api/me", token=luis)[0], 200)
+        for wrong in ("", "x", "%d " % ids[1] + "1"):
+            self.assertEqual(call(self.port, "/api/me", token=luis, page=wrong)[0], 401, repr(wrong))
+        self.assertEqual(call(self.port, "/api/logout", "POST", token=luis, page=ids[1])[0], 200)
+        self.assertEqual(call(self.port, "/api/me", token=luis)[0], 401)
+
+    def test_la_demo_habla_el_idioma_del_visitante(self):
+        """U-48: los nombres y las descripciones de la demo estaban solo en español."""
+        def demo(body):
+            ratelimit._rate.clear()
+            st, _, data = call(self.port, "/api/demo", "POST", body)
+            self.assertEqual(st, 200, body)
+            got = call(self.port, "/api/data", token=data["token"])[2]["data"]
+            return ({a["name"] for a in got["accounts"]},
+                    {e["desc"] for e in got["entries"]} | {r["desc"] for r in got["recurring"]}, got)
+        spanish = [demo(body) for body in (None, {}, ["en"], {"lang": "es"}, {"lang": "xx"},
+                                              {"lang": ["en"]})]
+        names, descs, _ = spanish[0]
+        self.assertIn("Alquiler piso", descs)
+        for other, _, _ in spanish:
+            self.assertEqual(other, names)
+        same = {"Netflix + Spotify"}  # marcas
+        for lang in config.LANGS[1:]:
+            table = static.lang_table(lang)
+            got_names, got_descs, got = demo({"lang": lang})
+            self.assertEqual(got_names, {table[n] for n in names}, lang)
+            self.assertIn(table["Alquiler piso"], got_descs)
+            source = {v: k for k, v in table.items() if isinstance(v, str)}
+            self.assertFalse([d for d in got_descs - same if d not in source], lang)
+            # Los tipos son del formato de los datos: no se traducen.
+            self.assertLessEqual({a["type"] for a in got["accounts"]},
+                                 {"Activo", "Pasivo", "Patrimonio", "Ingreso", "Gasto"})
+
+    def test_el_manifiesto_sigue_el_idioma(self):
+        """U-33: el navegador enseña su nombre y su descripción al instalar la app."""
+        st, h, raw = get_raw(self.port, "/manifest.webmanifest")
+        original = json.loads(raw.decode("utf-8"))
+        self.assertEqual((st, original["lang"]), (200, "es"))
+        for lang in config.LANGS[1:]:
+            st, headers, raw = get_raw(self.port, "/manifest.webmanifest?lang=" + lang)
+            data, table = json.loads(raw.decode("utf-8")), static.lang_table(lang)
+            self.assertEqual((st, data["lang"], headers["Content-Type"]), (200, lang, h["Content-Type"]))
+            self.assertEqual(data["name"], table[original["name"]])
+            self.assertEqual(data["description"], table[original["description"]])
+            self.assertEqual([s["label"] for s in data["screenshots"]],
+                             [table[s["label"]] for s in original["screenshots"]])
+            # Lo que identifica a la aplicación instalada no cambia con el idioma.
+            for key in ("id", "start_url", "scope", "short_name", "icons"):
+                self.assertEqual(data.get(key), original.get(key), key)
+            self.assertNotEqual(headers["ETag"], h["ETag"])
+        for query in ("?lang=es", "?lang=xx", "?lang=../en", "?lang=", "?x=1"):
+            self.assertEqual(get_raw(self.port, "/manifest.webmanifest" + query)[2],
+                             get_raw(self.port, "/manifest.webmanifest")[2], query)
 
     def test_demo_sin_registro(self):
         st, _, d1 = call(self.port, "/api/demo", "POST")

@@ -1,13 +1,15 @@
 /* NeverRed — formateadores de importes y fechas (A-04.1).
  * `fmt()` depende de la divisa del usuario, así que se construye con un lector
  * explícito de la divisa en lugar de leer el estado global. */
+import { CURRENCIES } from './constants.mjs';
 import { NR } from './nr.mjs';
+import { esc } from './util.mjs';
 
-export { esc } from './util.mjs';
+export { esc };
 
 export function round2(n) { return NR.round2(n); }
 
-import { currentLocale } from '../i18n/i18n.mjs';
+import { currentLocale, t } from '../i18n/i18n.mjs';
 
 /* Los formateadores siguen el idioma elegido (2.15.0). Se crean al primer uso
  * de cada idioma y se guardan: crear un Intl.NumberFormat en cada importe de
@@ -47,8 +49,27 @@ export function fmtPct(n) {
 
 const fmtDate = ts => cached('date', l => new Intl.DateTimeFormat(l)).format(ts);
 const fmtDateTime = ts => cached('datetime', l => new Intl.DateTimeFormat(l, {
-  day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
 })).format(ts);
+
+/** Nombre de la persona. «contable» es el valor que se guarda cuando no ha dado
+ *  ninguno: se enseña en el idioma de la interfaz (U-33). */
+export const personName = name => (!name || name === 'contable' ? t('contable') : name);
+
+/** «MXN · peso mexicano», en el idioma de la interfaz (U-42). */
+function currencyLabel(code) {
+  try {
+    const name = cached('currency', l => new Intl.DisplayNames(l, { type: 'currency' })).of(code);
+    return name && name !== code ? `${code} · ${name}` : code;
+  } catch { return code; }
+}
+
+/** Opciones de un selector de divisa. La del libro está siempre, aunque no sea de
+ *  la lista: sin ella, el selector elegiría la primera. */
+export function currencyOptions(selected) {
+  return [...new Set([...CURRENCIES, selected])].sort().map(code =>
+    `<option value="${esc(code)}"${code === selected ? ' selected' : ''}>${esc(currencyLabel(code))}</option>`).join('');
+}
 
 /** Nombres de los meses y fechas de un idioma, para `NR.setLocaleText`. */
 export function localeText(locale, from, to) {
@@ -76,8 +97,16 @@ export function createFormat(getCurrency) {
     fmt(n) {
       const wanted = (getCurrency() || 'EUR') + '|' + currentLocale();
       if (wanted !== code) {
-        try { currency = new Intl.NumberFormat(currentLocale(), { style: 'currency', currency: wanted.split('|')[0], useGrouping: 'always' }); }
-        catch { currency = null; }
+        const make = more => new Intl.NumberFormat(currentLocale(),
+          { style: 'currency', currency: wanted.split('|')[0], useGrouping: 'always', ...more });
+        try {
+          currency = make();
+          // El libro guarda dos decimales. Una divisa que no los usa (el yen) se
+          // redondearía, y se vería un importe distinto del apuntado (U-42).
+          if (currency.resolvedOptions().maximumFractionDigits < 2) {
+            currency = make({ minimumFractionDigits: 2, maximumFractionDigits: 2, trailingZeroDisplay: 'stripIfInteger' });
+          }
+        } catch { currency = null; }
         code = wanted;
       }
       return currency ? currency.format(n || 0) : (n || 0).toFixed(2);

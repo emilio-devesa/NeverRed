@@ -7,6 +7,7 @@ import json
 import time
 from urllib.parse import parse_qs, urlparse
 
+from config import text_with
 from market import (
     MARKET_MAX_TICKERS,
     MARKET_SYMBOL_RE,
@@ -109,9 +110,9 @@ class MarketRoutes:
             "SELECT symbol FROM market_tickers WHERE user_id = ?", (user["id"],))}
         con.close()
         if symbol not in mine and len(mine) >= MARKET_MAX_TICKERS:
-            return self._send_json(409, {
-                "error": "Has llegado al máximo de %d valores: quita alguno"
-                         " para añadir otro." % MARKET_MAX_TICKERS})
+            return self._send_json(409, text_with(
+                "Has llegado al máximo de {max} valores: quita alguno para añadir otro.",
+                max=MARKET_MAX_TICKERS))
         code, obj = market_history(symbol, key)
         if code != 200:
             return self._send_json(code, obj)

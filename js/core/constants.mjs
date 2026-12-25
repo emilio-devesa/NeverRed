@@ -3,6 +3,23 @@
 /** Clave local histórica (datos de la versión anterior a las cuentas). */
 export const STORAGE_KEY = 'neverred_v1';
 
+/** Quién tiene la sesión abierta en este navegador y cuándo lo confirmó el
+ *  servidor. Solo con «Recuérdame»: con ella se puede abrir su copia sin
+ *  conexión durante OFFLINE_DAYS, lo que dura una sesión (U-39). */
+export const LAST_KEY = STORAGE_KEY + ':last';
+export const OFFLINE_DAYS = 30;
+/** Se salió sin conexión: la sesión se cierra en cuanto vuelva (D-132). */
+export const LEAVING_KEY = STORAGE_KEY + ':leaving';
+
+/** Divisas en uso (ISO 4217) con dos decimales o ninguno, que es lo que guarda el
+ *  libro. Faltan las de tres: BHD, IQD, JOD, KWD, LYD, OMR y TND (U-42). */
+export const CURRENCIES = ('AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BIF BMD BND BOB BRL BSD BTN BWP BYN BZD '
+  + 'CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD '
+  + 'HKD HNL HTG HUF IDR ILS INR IRR ISK JMD JPY KES KGS KHR KMF KPW KRW KYD KZT LAK LBP LKR LRD LSL MAD MDL MGA MKD '
+  + 'MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF '
+  + 'SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH UGX USD UYU UZS '
+  + 'VES VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW ZWG').split(' ');
+
 /** Lo que se lee como mucho de un archivo que se importa (D-108). El servidor
  *  admite 10 MB, pero una copia exportada va con sangrías y ocupa el triple. */
 export const MAX_FILE_MB = 50;
@@ -29,6 +46,10 @@ export const BASE_ACCOUNTS = [
   { code: '603', name: 'Ocio y suscripciones', type: 'Gasto' },
   { code: '604', name: 'Salud', type: 'Gasto' },
 ];
+
+/** Primer código de cada tipo en el plan base: las cuentas nuevas sin código
+ *  toman el siguiente libre (U-43). */
+export const FIRST_CODE = { Activo: 570, Pasivo: 520, Patrimonio: 101, Ingreso: 700, Gasto: 600 };
 
 /** Cuentas del plan base que buscan el asistente y los accesos rápidos: código,
  *  tipo y palabra del nombre. Manda el código, porque el nombre cambia con el

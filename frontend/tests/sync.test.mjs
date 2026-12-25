@@ -12,7 +12,9 @@ globalThis.document = {
     if (!elements.has(id)) elements.set(id, { hidden: true, textContent: '', handlers: {}, addEventListener(t, f) { this.handlers[t] = f; } });
     return elements.get(id);
   },
+  querySelector: () => openDialog, // el diálogo abierto, si lo hay
 };
+let openDialog = null;
 globalThis.window = { addEventListener(t, f) { handlers[t] = f; } };
 globalThis.navigator ??= {}; // Node 20 no lo define
 const disk = new Map();
@@ -92,6 +94,7 @@ const conflictVisible = () => !document.getElementById('conflictBar').hidden;
 let server;
 beforeEach(() => {
   elements.clear(); disk.clear();
+  openDialog = null;
   server = makeServer();
   globalThis.fetch = (...a) => server.fetch(...a);
 });
@@ -285,6 +288,110 @@ test('D-97: al volver la conexión, un servidor sin datos no recibe la copia sin
   assert.equal(server.puts.length, 0, 'se ha subido sin preguntar');
   await document.getElementById('btnConflictKeep').handlers.click();
   assert.deepEqual(names(server.data), ['a']);
+});
+
+// ---- U-39: abrir la aplicación sin conexión ----
+/** Deja en el navegador la copia de una sesión anterior, ya subida o con el último
+ *  cambio pendiente, y la abre sin servidor, como «Trabajar sin conexión». */
+async function openOffline({ pending = false } = {}) {
+  elements.clear(); disk.clear();
+  server = makeServer();
+  const before = makeTab(server);
+  before.edit('a');
+  await until(() => !before.sync.hasUnsaved(), 'primer guardado');
+  server.mode = 'down';
+  if (pending) before.edit('sin subir');
+  before.sync.reset();
+  return reload();
+}
+function reload() {
+  const tab = makeTab(server);
+  tab.store.state = JSON.parse(disk.get('neverred_v1:7'));
+  tab.sync.startOffline();
+  server.puts.length = 0;
+  return tab;
+}
+const otherDevice = (...list) => server.commit({ accounts: list.map(name => ({ id: name, name, type: 'Activo', code: '1' })), entries: [], seq: 1 });
+const reconnect = async () => { server.mode = 'ok'; handlers.online(); await sleep(40); };
+
+test('U-39: al volver la conexión solo se pregunta si hay algo que elegir', async () => {
+  // [qué se hace aquí, qué ha pasado en el servidor, se pregunta, qué queda aquí, qué queda allí]
+  for (const [here, there, asks, mine, theirs] of [
+    [[], null, false, 'a', 'a'],
+    [[], ['a', 'z'], false, 'a,z', 'a,z'],
+    [['b'], null, false, 'a,b', 'a,b'],
+    [['b'], ['a', 'z'], true, 'a,b', 'a,z'],
+    [[], [], true, 'a', ''],
+    [['b'], [], true, 'a,b', ''],
+  ]) {
+    const label = JSON.stringify([here, there]);
+    const tab = await openOffline();
+    for (const name of here) tab.edit(name);
+    await sleep(15);
+    assert.equal(server.puts.length, 0, label);
+    if (there) otherDevice(...there);
+    await reconnect();
+    assert.equal(conflictVisible(), asks, label);
+    assert.deepEqual([names(tab.store.state).join(), names(server.data).join()], [mine, theirs], label);
+    assert.equal(tab.sync.offline, asks, label);
+    assert.equal(tab.sync.hasUnsaved(), asks, label);
+    tab.sync.reset();
+  }
+});
+
+test('U-39: con un diálogo abierto no se cambia el libro por debajo: se pregunta', async () => {
+  const tab = await openOffline();
+  otherDevice('a', 'z');
+  openDialog = {};
+  await reconnect();
+  assert.deepEqual(names(tab.store.state), ['a']);
+  assert.ok(conflictVisible());
+  tab.sync.reset();
+});
+
+test('U-39: lo que quedó sin subir también vuelve solo si el servidor sigue igual', async () => {
+  for (const changed of [false, true]) {
+    let tab = await openOffline({ pending: true });
+    tab.edit('b');
+    tab.sync.reset();
+    tab = reload(); // recargar otra vez sin conexión no olvida de qué versión partía
+    tab.edit('c');
+    if (changed) otherDevice('a', 'z');
+    await reconnect();
+    assert.equal(conflictVisible(), changed);
+    assert.equal(names(tab.store.state).join(), 'a,sin subir,b,c');
+    assert.equal(names(server.data).join(), changed ? 'a,z' : 'a,sin subir,b,c');
+    tab.sync.reset();
+  }
+});
+
+test('U-39: quién puede abrir su copia sin servidor', () => {
+  const day = 86400000, realNow = Date.now;
+  const open = user => { const s = createStore({ baseAccounts: [], newId: () => 'x' }); s.currentUser = user; return s; };
+  const ana = { id: 7, name: 'Ana', email: 'ana@t.local', remember: true, token: 'no se guarda' };
+  try {
+    open(ana).rememberSession();
+    assert.equal(open(null).offlineUser(), null, 'sin copia no hay nada que abrir');
+    disk.set('neverred_v1:7', '{}');
+    assert.deepEqual(open(null).offlineUser(), { id: 7, name: 'Ana', email: 'ana@t.local', remember: true });
+    assert.doesNotMatch(disk.get('neverred_v1:last'), /token/);
+    for (const [days, ok] of [[29, true], [31, false], [-31, false]]) { // y con el reloj cambiado
+      Date.now = () => realNow() + days * day;
+      assert.equal(!!open(null).offlineUser(), ok, `${days} días`);
+    }
+    Date.now = realNow;
+    // Quien entra después sin «Recuérdame» no se anota, y la de antes ya no vale:
+    // la cookie es una sola.
+    open({ id: 8, name: 'Luis', email: 'luis@t.local', remember: false }).rememberSession();
+    assert.equal(open(null).offlineUser(), null);
+    open(ana).rememberSession();
+    open(null).dropSyncedCopies(); // la sesión ha caducado
+    assert.equal(open(null).offlineUser(), null);
+    for (const broken of ['{', 'null', '5', '{"id":7}']) {
+      disk.set('neverred_v1:last', broken);
+      assert.equal(open(null).offlineUser(), null, broken);
+    }
+  } finally { Date.now = realNow; }
 });
 
 test('un rechazo nombra al culpable, avisa una vez y no da nada por guardado', async () => {

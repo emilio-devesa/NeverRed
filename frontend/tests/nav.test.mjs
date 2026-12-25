@@ -134,6 +134,19 @@ test('teclado: flechas, Inicio y Fin en la barra principal y en las subpestañas
   assert.deepEqual(active(), ['contabilidad', 'diario']);
 });
 
+test('U-48: las flechas saltan la pestaña que no se ve (registro cerrado)', async () => {
+  const { tabKeys } = await import('../../js/ui/nav.mjs');
+  const tabs = [el(), el(), el()], list = el();
+  tabKeys(list, tabs);
+  globalThis.document = { activeElement: null };
+  tabs[1].hidden = true;
+  tabs[0].focus();
+  list.dispatch('keydown', { key: 'ArrowRight' });
+  assert.equal(document.activeElement, tabs[2]);
+  list.dispatch('keydown', { key: 'ArrowRight' });
+  assert.equal(document.activeElement, tabs[0]);
+});
+
 test('telemetría: solo eventos del catálogo; Contabilidad cuenta su subpestaña y Presupuestos el suyo', () => {
   const { tabOf, tracked } = setup();
   for (const v of ['inicio', 'contabilidad', 'mayor', 'cuentas', 'informes', 'presupuestos', 'herramientas']) tabOf(v).click();

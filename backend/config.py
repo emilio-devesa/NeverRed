@@ -7,12 +7,12 @@ DB_PATH = os.environ.get(
     "NEVERRED_DB",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "neverred.db"),
 )
-VERSION = os.environ.get("NEVERRED_VERSION", "2.17.0")
+VERSION = os.environ.get("NEVERRED_VERSION", "2.18.0")
 # Identificador de la carcasa (assets del frontal), independiente de VERSION.
 # Debe coincidir con NEVERRED_BUILD en app.js, con styles.css?v= en index.html y
 # con CACHE en sw.js; /api/health lo publica para detectar carcasas mezcladas (RC-05).
 # Súbelo al cambiar cualquier asset de la carcasa (ver docs/ops/releases.md).
-SHELL = "2026-12-24.4"
+SHELL = "2026-12-25.1"
 
 # Ambas puertas están abiertas por defecto; en un servidor expuesto se pueden
 # cerrar. Cerrar el registro no afecta a las cuentas que ya existen.
@@ -49,6 +49,20 @@ TERMS_VERSION = 1
 # Idiomas de la interfaz (2.15.0): los de js/i18n/i18n.mjs y backend/mail_i18n.py.
 # Se guarda el de cada cuenta para los demás dispositivos y para los correos.
 LANGS = ("es", "gl", "en", "pt", "de", "fr", "it", "ja", "zh", "ru")
+
+# Carpeta de datos de la app de escritorio. Solo la ponen sus lanzadores, que leen de
+# ahí en qué puerto escucha el servidor (server.port, U-47) y si la persona no quiere
+# que busquen actualizaciones al abrir (no_updates, U-50).
+DESKTOP_DIR = os.environ.get("NEVERRED_DESKTOP_DIR", "")
+
+
+def text_with(template, field="error", **params):
+    """Texto con datos para una respuesta de la API (U-33): completo en `field`, como
+    siempre, y aparte la plantilla con sus valores. La app traduce la plantilla; el
+    texto ya relleno no está en ninguna tabla."""
+    return {field: template.format(**params), "i18n": {"text": template, "params": params}}
+
+
 TERMS_REQUIRED = VERIFY_EMAIL
 # Cuentas inactivas (D-94): tras estos días sin entrar se avisa por correo y,
 # si siguen sin entrar INACTIVE_GRACE días más, se borran. 0 = nunca (por

@@ -6,7 +6,7 @@ import { NR } from '../core/nr.mjs';
 import { MAX_FILE_MB } from '../core/constants.mjs';
 import { MAX_AMOUNT } from '../core/document.mjs';
 import { byCode, clip, isCalendarDate, setFieldError } from '../core/util.mjs';
-import { N_, t, tn } from '../i18n/i18n.mjs';
+import { currentLang, currentLocale, N_, t, tn } from '../i18n/i18n.mjs';
 
 const REASONS = {
   columns: N_('número de columnas distinto del resto'),
@@ -22,16 +22,28 @@ const REASONS = {
   split: N_('importe partido por una coma sin comillas'),
 };
 
+const OLD_ENCODING = { ja: 'shift_jis', zh: 'gb18030', ru: 'windows-1251' };
+
 /** Texto del archivo. Muchos bancos exportan en Windows-1252: si no es UTF-8
- *  válido, se lee así en vez de romper las tildes. */
+ *  válido, se lee así en vez de romper las tildes. Un extracto ruso, chino o japonés
+ *  usa otra codificación, y entraría con las descripciones ilegibles (U-46): se
+ *  conoce en que casi todos sus bytes altos van seguidos; las tildes van sueltas. */
 export function decodeCsv(buffer) {
   const b = new Uint8Array(buffer);
   if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(buffer);
   if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(buffer);
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(buffer); }
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buffer); } catch {}
+  const old = OLD_ENCODING[currentLang()];
+  if (old) {
+    let high = 0, together = 0;
+    for (let i = 0; i < b.length; i++) if (b[i] > 127) { high++; if (b[i + 1] > 127) together++; }
+    if (together * 2 >= high) {
+      try { return new TextDecoder(old, { fatal: true }).decode(buffer); } catch {}
+    }
+  }
   // `stream` no cambia nada en una codificación de un byte, pero evita un atajo
   // de Node 20 que la lee como Latin-1 y pierde el «€».
-  catch { return new TextDecoder('windows-1252').decode(buffer, { stream: true }); }
+  return new TextDecoder('windows-1252').decode(buffer, { stream: true });
 }
 
 /** Separa filas y columnas respetando las comillas. Cada celda recuerda si
@@ -62,25 +74,62 @@ function splitRows(text, delim) {
   return rows;
 }
 
-const DATE_RE = /^(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})([/.-])(\d{1,2})\5(\d{4}))$/;
+// Con el año delante (2026-12-25, 2026/12/25, 2026年12月25日) o las tres cifras como
+// vengan: 25/12/2026, 25.12.26 o 26/12/25.
+const DATE_RE = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$|^(\d{4})年(\d{1,2})月(\d{1,2})日$|^(\d{1,2})([-/.])(\d{1,2})\9(\d{4}|\d{2})$/;
 
-function readDate(text) {
-  const m = DATE_RE.exec(text);
+/** Partes de una fecha, aún sin interpretar si el año no va delante; null si no lo es. */
+function dateParts(text) {
+  const m = DATE_RE.exec(text || '');
   if (!m) return null;
-  const iso = m[1] ? text : `${m[7]}-${m[6].padStart(2, '0')}-${m[4].padStart(2, '0')}`;
+  if (m[8]) return { a: m[8], b: m[10], c: m[11], dots: m[9] === '.', short: m[11].length === 2 };
+  return { year: m[1] || m[5], month: m[3] || m[6], day: m[4] || m[7] };
+}
+
+/** Dónde va el año en las fechas que lo llevan con dos cifras: delante (`a`) o detrás
+ *  (`c`). Vale la lectura en la que todos los años han llegado ya, como mucho el
+ *  siguiente, y caben en una década; delante, además, el mes es el segundo número. Si
+ *  valen las dos, o ninguna, null: no se sabe. Con puntos va siempre detrás (25.12.26). */
+function shortYear(dates, thisYear) {
+  if (dates.every(p => p.dots)) return 'c';
+  const fits = part => {
+    let min = Infinity, max = 0;
+    for (const p of dates) {
+      if (p[part].length !== 2 || (part === 'a' && Number(p.b) > 12)) return false;
+      const year = 2000 + Number(p[part]);
+      min = Math.min(min, year); max = Math.max(max, year);
+    }
+    return max <= thisYear + 1 && max - min < 10;
+  };
+  const first = fits('a'), last = fits('c');
+  return first === last ? null : (first ? 'a' : 'c');
+}
+
+function readDate(p, yearAt) {
+  if (!p) return null;
+  let { year, month, day } = p;
+  if (!year) [day, month, year] = p.short && yearAt === 'a' ? [p.c, p.b, p.a] : [p.a, p.b, p.c];
+  const iso = `${year.padStart(4, '20')}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
   return isCalendarDate(iso) ? iso : null;
 }
 
-/** Formas en que se escribe la divisa de la contabilidad: €, EUR… */
+/** Formas en que se escribe la divisa de la contabilidad: €, EUR, 円… */
 function currencyNames(code) {
-  const names = new Set([code]);
-  for (const currencyDisplay of ['symbol', 'narrowSymbol']) {
-    try {
-      const parts = new Intl.NumberFormat('es-ES', { style: 'currency', currency: code, currencyDisplay }).formatToParts(0);
-      names.add(parts.find(p => p.type === 'currency').value);
-    } catch {}
+  const names = new Set([code, ...({ JPY: '円', CNY: '元' }[code] || '')]);
+  for (const locale of ['es-ES', currentLocale()]) {
+    for (const currencyDisplay of ['symbol', 'narrowSymbol']) {
+      try {
+        const parts = new Intl.NumberFormat(locale, { style: 'currency', currency: code, currencyDisplay }).formatToParts(0);
+        names.add(parts.find(p => p.type === 'currency').value);
+      } catch {}
+    }
   }
   return names;
+}
+
+/** ¿Se usa sin decimales? Entonces «80,000» son ochenta mil, no ochenta. */
+function wholeOnly(code) {
+  try { return !new Intl.NumberFormat('es-ES', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits; } catch { return false; }
 }
 
 const CUR = "([^\\d\\s.,'’()+-]{1,4})?";
@@ -123,14 +172,15 @@ function provenDecimal(scan) {
   return scan[dec].frac.length <= 2 ? dec : null;
 }
 
-/** Importe final o {reason}. `fileDec` es el separador que usa el archivo. */
-function readAmount(scan, fileDec) {
+/** Importe final o {reason}. `fileDec` es el separador que usa el archivo; `whole`,
+ *  si la divisa no tiene decimales. */
+function readAmount(scan, fileDec, whole) {
   if (scan.reason) return scan;
   const { ',': comma, '.': dot } = scan;
   let n = comma || dot;
   if (comma && dot && !sameNumber(comma, dot)) {
-    if (!fileDec) return { reason: REASONS.ambiguous };
-    n = scan[fileDec];
+    n = scan[fileDec] || (whole && [comma, dot].find(x => !x.frac));
+    if (!n) return { reason: REASONS.ambiguous };
   }
   if (n.frac.length > 2) return { reason: REASONS.decimals };
   const value = Number(n.whole + '.' + (n.frac || '0'));
@@ -141,26 +191,40 @@ function readAmount(scan, fileDec) {
 
 const plain = text => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
   .replace(/\(.*?\)|[€$£]/g, ' ').replace(/\s+/g, ' ').trim();
+// Cabeceras que usan los bancos, en los diez idiomas de la app (U-46), tal como las
+// deja `plain`: en minúsculas y sin tildes. En ruso eso convierte la «й» en «и».
+// `more`: chino y japonés, que no separan las palabras.
+const head = (words, more = '(?!)') => new RegExp(`^(?:${words})(?!\\p{L})|${more}`, 'u');
 const HEAD = {
-  amount: /^(importe|amount|cantidad|monto|valor)\b/,
-  date: /^f\.? ?(echa|oper|valor|contable)|^date\b|\b(fecha|date)$/,
-  balance: /^(saldo|balance)\b/,
-  split: /^(cargos?|abonos?|debe|haber|debitos?|creditos?|debit|credit|ingresos?|gastos?|pagos?|cobros?)\b/,
-  desc: [/^(concepto|descripcion|description)\b/, /^(detalles?|details|movimiento|observaciones|comercio|memo|payee)\b/],
+  amount: head('importe|importo|importancia|montante?|monto|cantidad|(?:transaction )?amount|valor|betrag|umsatz|сумма', '金額|金额|^入出金$'),
+  date: head('f\\.? ?(?:echa\\p{L}*|oper\\p{L}*|valor|contable)|data|date|datum|buchung(?:stag|sdatum)?|valuta(?:datum)?|wertstellung(?:sdatum)?|дата',
+    ' (?:fecha|data|date|datum)$|日期|日付|年月日|取引日|记账日'),
+  value: /valor|value|valuta|valeur|wertstellung/,
+  balance: head('saldo|balance|solde|kontostand|остаток|баланс', '残高|余额'),
+  split: head('cargos?|abonos?|aboamentos?|debe|haber|debitos?|creditos?|debits?|credits?|ingresos?|gastos?|pagos?|cobros?|'
+    + '(?:paid|money) (?:in|out)|withdrawals?|deposits?|soll|haben|lastschrift|gutschrift|dare|avere|addebit[oi]|accredit[oi]|entrate|uscite|'
+    + 'приход|расход|дебет|кредит|поступлен\\p{L}*|списан\\p{L}*', '^お?(?:出金|入金|引出|預入|支払|預か?り)|收入|支出|借方|贷方|貸方'),
+  desc: [
+    head('concepto|descripcion|descricion|(?:transaction )?description|descricao|descritivo|descrizione|verwendungszweck|beschreibung|libelle|описание|назначение', '摘要|内容|说明|描述'),
+    head('detalles?|detalhes?|details?|dettagli|movimi?ento|historico|observaciones|causale|buchungstext|empfanger|comercio|memo|payee|получатель', '备注|備考'),
+    head('operacion|operacao|operation|operazione'),
+  ],
+  exact: /^(?:importe|importo|montante?|amount|betrag|сумма|金額|金额)(?: [a-z]{3})?$/,
 };
 
 /** Columnas según la cabecera. null si la fila no es una cabecera. */
 function readHeader(cells) {
+  if (cells.some(c => DATE_RE.test(c.text))) return null; // ya es un movimiento
   const names = cells.map(c => plain(c.text));
   const find = re => names.flatMap((n, i) => (re.test(n) ? [i] : []));
   const dates = find(HEAD.date);
-  const amounts = find(HEAD.amount);
-  const descs = HEAD.desc.map(re => find(re)).find(list => list.length) || [];
   const split = find(HEAD.split);
+  const amounts = find(HEAD.amount).filter(i => !split.includes(i)); // «支払金額» es un cargo
+  const descs = HEAD.desc.map(re => find(re)).find(list => list.length) || [];
   if (!dates.length || !(amounts.length || descs.length || split.length)) return null;
-  const exact = amounts.filter(i => names[i].replace(/ [a-z]{3}$/, '') === 'importe');
+  const exact = amounts.filter(i => HEAD.exact.test(names[i]));
   return {
-    date: dates.find(i => !/valor|value/.test(names[i])) ?? dates[0],
+    date: dates.find(i => !HEAD.value.test(names[i])) ?? dates[0],
     desc: descs[0],
     amount: amounts.length === 1 ? amounts[0] : (exact.length === 1 ? exact[0] : undefined),
     severalAmounts: amounts.length > 1 && exact.length !== 1,
@@ -173,7 +237,7 @@ function readHeader(cells) {
 const SPLIT_HELP = () => t('El extracto separa cargos y abonos en dos columnas. Hace falta una sola columna de importe, con los pagos en negativo.');
 const failed = (error, found = 0) => ({ rows: [], skipped: [], headers: 0, error, found });
 
-function interpret(text, delim, names) {
+function interpret(text, delim, { names, whole, thisYear }) {
   const all = splitRows(text, delim);
   if (!all) return failed(t('Hay unas comillas sin cerrar y no se sabe dónde acaba cada movimiento. No se ha leído nada.'), 1);
   const isDate = c => !!c && DATE_RE.test(c.text);
@@ -199,10 +263,14 @@ function interpret(text, delim, names) {
     }
   }
 
+  const dates = data.map(r => dateParts(r.cells[cols.date]?.text));
+  const short = dates.filter(p => p && p.short);
+  const yearAt = short.length ? shortYear(short, thisYear) : 'c';
+  if (!yearAt) return stop(t('Las fechas llevan el año con dos cifras y no se sabe cuál de las tres es. Escríbelo con cuatro: dd/mm/aaaa.'));
   // Día y mes: si el archivo solo tiene sentido como mes/día/año, las fechas
   // que parecen válidas tampoco lo son.
-  const parts = data.map(r => DATE_RE.exec(r.cells[cols.date]?.text || '')).filter(m => m && m[4]);
-  if (parts.some(m => Number(m[6]) > 12 && Number(m[4]) <= 12) && !parts.some(m => Number(m[4]) > 12)) {
+  const parts = dates.filter(p => p && p.a && !(p.short && yearAt === 'a'));
+  if (parts.some(p => Number(p.b) > 12 && Number(p.a) <= 12) && !parts.some(p => Number(p.a) > 12)) {
     return stop(t('Las fechas parecen estar en formato mes/día/año. Cámbialas a día/mes/año o a aaaa-mm-dd.'));
   }
 
@@ -235,9 +303,9 @@ function interpret(text, delim, names) {
 
   const rows = [], skipped = [];
   data.forEach((r, i) => {
-    const date = readDate(r.cells[cols.date]?.text || '');
+    const date = readDate(dates[i], yearAt);
     const desc = clip(r.cells[cols.desc]?.text || '', 120);
-    const { amount, reason } = readAmount(scans[i], fileDec);
+    const { amount, reason } = readAmount(scans[i], fileDec, whole);
     const why = scans[i].reason === REASONS.columns ? (date ? REASONS.columns : REASONS.date)
       : (!date ? REASONS.date : (!desc ? REASONS.desc : reason));
     if (why) skipped.push({ line: r.line, reason: why });
@@ -251,12 +319,12 @@ function interpret(text, delim, names) {
  * `skipped` (línea y motivo de cada fila omitida), `headers` (filas previas a
  * los datos) y `error` si el archivo entero no se puede leer con seguridad.
  */
-export function parseCsv(text, currency = 'EUR') {
+export function parseCsv(text, currency = 'EUR', now = new Date()) {
   const clean = String(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n');
   if (!clean.trim()) return failed(t('El archivo está vacío.'));
-  const names = currencyNames(currency);
+  const how = { names: currencyNames(currency), whole: wholeOnly(currency), thisYear: now.getFullYear() };
   // El separador es el que deja más filas con una fecha en su sitio.
-  return [';', '\t', ','].map(d => interpret(clean, d, names)).reduce((a, b) => (b.found > a.found ? b : a));
+  return [';', '\t', ','].map(d => interpret(clean, d, how)).reduce((a, b) => (b.found > a.found ? b : a));
 }
 
 const keyOf = (date, desc, cents) => [date, desc.replace(/\s+/g, ' ').trim(), cents].join('|');

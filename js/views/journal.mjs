@@ -136,7 +136,7 @@ export function createJournalView(ctx) {
     // Borrada en otro equipo (D-105): tampoco se cambia por la primera.
     const gone = selected && !ctx.accById(selected) ? `<option value="">${t('Cuenta eliminada')}</option>` : '';
     return gone + ctx.state.accounts.filter(a => !a.archived || a.id === selected).sort(byCode).map(a =>
-      `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${ctx.esc(a.code + ' · ' + a.name + ' (' + a.type + (a.archived ? t(', archivada') : '') + ')')}</option>`).join('');
+      `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${ctx.esc(a.code + ' · ' + a.name + ' (' + t(a.type) + (a.archived ? t(', archivada') : '') + ')')}</option>`).join('');
   }
 
   function firstOf(type) { return ctx.state.accounts.find(a => a.type === type && !a.archived)?.id || ''; }
@@ -150,9 +150,9 @@ export function createJournalView(ctx) {
   function addLine(accountId, debit, credit) {
     const tr = document.createElement('tr');
     tr.innerHTML = `<td><select aria-label="${t('Cuenta')}" aria-describedby="entryError">${accountOptions(accountId)}</select></td>
-      <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${debit || ''}" aria-label="${t('Debe')}" aria-describedby="entryError" /></td>
-      <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${credit || ''}" aria-label="${t('Haber')}" aria-describedby="entryError" /></td>
-      <td><button class="btn ghost small" title="${t('Quitar línea')}">✕</button></td>`;
+      <td><input type="number" min="0" step="0.01" placeholder="${ctx.fmtNum(0)}" value="${debit || ''}" aria-label="${t('Debe')}" aria-describedby="entryError" /></td>
+      <td><input type="number" min="0" step="0.01" placeholder="${ctx.fmtNum(0)}" value="${credit || ''}" aria-label="${t('Haber')}" aria-describedby="entryError" /></td>
+      <td><button class="btn ghost small" type="button" title="${t('Quitar línea')}">✕</button></td>`;
     tr.querySelector('button').addEventListener('click', () => {
       const next = tr.nextElementSibling || tr.previousElementSibling;
       tr.remove(); nameLines(); updateTotals();
@@ -322,9 +322,13 @@ export function createJournalView(ctx) {
       render();
     }));
 
-    document.getElementById('recurringList').addEventListener('click', ev => {
+    document.getElementById('recurringList').addEventListener('click', async ev => {
       const del = ev.target.dataset.recDel;
-      if (del) { ctx.state.recurring = ctx.state.recurring.filter(r => r.id !== del); ctx.save(); ctx.renderAll(); }
+      const tpl = del && ctx.state.recurring.find(r => r.id === del);
+      if (!tpl || !await ctx.showConfirm(t('¿Quitar la plantilla mensual «{desc}»? Los asientos que ya ha generado no se borran.', { desc: tpl.desc }),
+        { title: t('Quitar plantilla'), ok: t('Quitar') })) return;
+      ctx.state.recurring = ctx.state.recurring.filter(r => r.id !== del);
+      ctx.save(); ctx.renderAll();
     });
     document.getElementById('btnRunRecurring').addEventListener('click', runRecurring);
 
@@ -350,7 +354,8 @@ export function createJournalView(ctx) {
                 { accountId: bank, debit: 0, credit: 200 }],
       });
     });
-    document.getElementById('btnSaveEntry').addEventListener('click', () => {
+    document.getElementById('entryForm').addEventListener('submit', ev => {
+      ev.preventDefault();
       const date = document.getElementById('entryDate').value || ctx.todayISO();
       const desc = document.getElementById('entryDesc').value.trim();
       const rawLines = readLines();

@@ -83,7 +83,7 @@ test('topRows agrupa lo que sobra en «Otros» sin perder importe', () => {
 test('barras horizontales: nombre e importe en texto, sin estilos inline (CSP)', () => {
   const html = hbarsHTML([{ name: 'Alquiler <casa>', value: 850, avg: 800 }, { name: 'Ocio', value: 150, avg: null }],
     { esc, fmt, total: 1000, avgLabel: 'Media' });
-  assert.match(html, /Alquiler &lt;casa&gt;/);
+  assert.match(html, /<span class="hbar-name" title="Alquiler &lt;casa&gt;">Alquiler &lt;casa&gt;</, 'U-49: cortado, el nombre se lee entero');
   assert.match(html, /850\.00 € <span class="muted small">85 %<\/span>/);
   assert.match(html, /data-w="100"/);
   assert.match(html, /class="hbar-avg" data-l="94\.1"/);
@@ -97,6 +97,7 @@ test('cascada: cada gasto baja desde lo que quedaba y el total sale de cero', ()
     { name: 'Ahorro', from: 0, to: 400, kind: 'total' },
   ], { esc, fmt });
   assert.match(html, /wf-in[\s\S]*data-l="0" data-w="100"/);
+  assert.match(html, /<span class="hbar-name" title="Alquiler">/);
   assert.match(html, /wf-out[\s\S]*data-l="40" data-w="60"[\s\S]*-600\.00 €/);
   assert.match(html, /wf-total[\s\S]*data-l="0" data-w="40"[\s\S]*400\.00 €/);
   // Con déficit, el cero se marca y el total va rayado (no solo por color).

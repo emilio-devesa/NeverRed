@@ -53,7 +53,7 @@ export function createLanguage(ctx, { applyLanguage }) {
 
   /** Al entrar: manda el idioma de la cuenta; una cuenta sin idioma recibe el actual. */
   async function onEnter(user) {
-    if (!user) return;
+    if (!user || ctx.sync.offline) return; // sin servidor no se sabe el de la cuenta (U-39)
     if (isLang(user.lang) && user.lang !== currentLang()) {
       remember(user.lang);
       await useLive(user.lang);

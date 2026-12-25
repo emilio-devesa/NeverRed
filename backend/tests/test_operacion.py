@@ -1,11 +1,14 @@
 """Operación y capacidad (fase 4 de 2.14.0): tope de contraseñas a la vez
 (D-95), aviso de disco lleno en /api/health y comprobación de copias (W-18).
+Y lo propio de la app de escritorio: su puerto (U-47) y su ajuste de
+actualizaciones (U-50).
 
 Servidor local y BD temporal con datos sintéticos.
 """
 import http.client
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -179,6 +182,126 @@ class EstadoDeLaCopiaTest(Base):
                 with mock.patch.object(backup, "state", state):
                     st, data = self.call("GET", "/api/health")
                 self.assertEqual((st, data["ok"], data["backup"]), (200, True, state))
+
+
+class CorreoTest(Base):
+    def test_health_dice_si_puede_enviar_correos(self):
+        """U-38: sin SMTP, «Te hemos enviado un enlace» no era verdad."""
+        with mock.patch.dict(os.environ):
+            os.environ.pop("NEVERRED_SMTP_HOST", None)
+            self.assertIs(self.call("GET", "/api/health")[1]["mail"], False)
+            os.environ["NEVERRED_SMTP_HOST"] = "smtp.example"
+            self.assertIs(self.call("GET", "/api/health")[1]["mail"], True)
+
+
+class ActualizacionesTest(Base):
+    """U-50: buscar versiones nuevas al abrir se apaga desde la app. El lanzador lee
+    el fichero (test_packaging.py); aquí, quién y cómo lo cambia."""
+
+    def setUp(self):
+        super().setUp()
+        self.token = self.register("ajustes-%d@t.local" % time.time_ns())
+
+    def desktop(self):
+        folder = tempfile.mkdtemp(dir=_tmpdir)
+        patch = mock.patch.object(config, "DESKTOP_DIR", folder)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return os.path.join(folder, "no_updates")
+
+    def put(self, body):
+        return self.call("PUT", "/api/updates", body, token=self.token)
+
+    def test_en_un_servidor_no_existe(self):
+        self.assertNotIn("updates", self.call("GET", "/api/health")[1])
+        self.assertEqual(self.put({"enabled": False})[0], 404)
+
+    def test_se_guarda_para_el_lanzador(self):
+        path = self.desktop()
+        self.assertIs(self.call("GET", "/api/health")[1]["updates"], True)
+        for enabled in (False, False, True, True, False):
+            self.assertEqual(self.put({"enabled": enabled}), (200, {"ok": True, "updates": enabled}))
+            self.assertEqual(os.path.exists(path), not enabled)
+            self.assertIs(self.call("GET", "/api/health")[1]["updates"], enabled)
+
+    def test_solo_con_sesion_y_con_un_si_o_un_no(self):
+        path = self.desktop()
+        self.assertEqual(self.call("PUT", "/api/updates", {"enabled": False})[0], 401)
+        for body in (None, {}, [], {"enabled": None}, {"enabled": 0}, {"enabled": "false"}):
+            self.assertEqual(self.put(body)[0], 400, body)
+        self.assertFalse(os.path.exists(path))
+
+    def test_si_no_se_puede_guardar_se_dice(self):
+        path = self.desktop()
+        shutil.rmtree(os.path.dirname(path))
+        st, data = self.put({"enabled": False})
+        self.assertEqual((st, data["error"]), (500, "No se ha podido guardar el ajuste."))
+
+    def test_quien_lo_apago_en_el_equipo_no_ve_el_ajuste(self):
+        self.desktop()
+        with mock.patch.dict(os.environ, NEVERRED_NO_UPDATE="1"):
+            self.assertNotIn("updates", self.call("GET", "/api/health")[1])
+
+
+class PuertoTest(unittest.TestCase):
+    """U-47: con el 8000 ocupado, la app de escritorio no se abría."""
+
+    def listen(self, port, desktop, busy=()):
+        tried = []
+
+        def fake(address, handler):
+            tried.append(address[1])
+            if address[1] in busy:
+                raise OSError("ocupado %d" % address[1])
+            return address
+        with mock.patch.object(server, "Server", fake), \
+                mock.patch.object(config, "DESKTOP_DIR", desktop):
+            try:
+                return server.listen("127.0.0.1", port), tried
+            except OSError as e:
+                return str(e), tried
+
+    def test_en_el_escritorio_el_primero_libre(self):
+        self.assertEqual(self.listen(None, "/datos"), (("127.0.0.1", 8000), [8000]))
+        self.assertEqual(self.listen(None, "/datos", {8000, 8001}),
+                         (("127.0.0.1", 8002), [8000, 8001, 8002]))
+        every = set(range(8000, 8010))
+        self.assertEqual(self.listen(None, "/datos", every), ("ocupado 8009", sorted(every)))
+
+    def test_un_servidor_no_cambia_de_puerto(self):
+        # Detrás hay un proxy o un contenedor que espera ese y no otro.
+        self.assertEqual(self.listen(None, "", {8000}), ("ocupado 8000", [8000]))
+        for desktop in ("", "/datos"):
+            self.assertEqual(self.listen(9000, desktop, {9000}), ("ocupado 9000", [9000]))
+
+    def test_el_puerto_real_se_anota_y_va_en_los_enlaces(self):
+        folder = tempfile.mkdtemp(dir=_tmpdir)
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("PORT", "NEVERRED_APP_URL", "NEVERRED_SMTP_HOST", "PYTHONUNBUFFERED")}
+        # D-135: la salida llega línea a línea, como a server.log. Antes, el enlace se
+        # quedaba en memoria y esta lectura no terminaba.
+        env.update(NEVERRED_DB=os.path.join(folder, "n.db"), NEVERRED_DESKTOP_DIR=folder,
+                   NEVERRED_DEBUG="1", PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
+        proc = subprocess.Popen([sys.executable, os.path.join(HERE, "server.py"), "--port", "0"],
+                                env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                encoding="utf-8")
+        self.addCleanup(proc.wait, 10)
+        self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.kill)
+        timer = threading.Timer(30, proc.kill)  # que una espera no cuelgue la suite
+        timer.start()
+        self.addCleanup(timer.cancel)
+        port = int(re.search(r"http://127\.0\.0\.1:(\d+) ", proc.stdout.readline()).group(1))
+        with open(os.path.join(folder, "server.port")) as f:
+            self.assertEqual(f.read(), str(port))
+        for path, body in (("/api/register", {"name": "Ana", "email": "ana@t.local", "password": "secreta123"}),
+                           ("/api/reset-request", {"email": "ana@t.local"})):
+            con = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+            con.request("POST", path, json.dumps(body), {"Content-Type": "application/json"})
+            self.assertIn(con.getresponse().status, (200, 201), path)
+            con.close()
+        link = next(line for line in proc.stdout if "#reset=" in line)
+        self.assertIn("http://127.0.0.1:%d/#reset=" % port, link)
 
 
 class VerificarCopiaTest(Base):

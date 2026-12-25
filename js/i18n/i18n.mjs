@@ -62,6 +62,13 @@ export function t(es, params) {
   return fill(out, params);
 }
 
+/** Texto que manda el servidor en `data[field]`. Si lleva datos dentro no está en
+ *  ninguna tabla: vienen aparte la plantilla y sus valores, en `i18n` (U-33). */
+export function serverText(data, field = 'error') {
+  const tpl = data.i18n;
+  return tpl && tpl.text ? t(tpl.text, tpl.params) : t(data[field]);
+}
+
 /** Marca un texto para el catálogo sin traducirlo aún (gettext N_): se
  *  traduce al usarse, con `t(valor)`. Para tablas de módulo que se crean antes
  *  de cargar el idioma. */

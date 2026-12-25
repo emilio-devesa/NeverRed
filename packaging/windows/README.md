@@ -1,12 +1,13 @@
-# NeverRed para Windows (fase nivel 2)
+# NeverRed para Windows
 
-Estado: implementado y probado **lógicamente** en macOS (selftest 23/23 —
-en una Windows XP sin OpenSSH: 22 + 1 skip) y **parcialmente en Windows real
-(Windows XP SP3, Python 3.4.4 + PyInstaller 3.5)**: los dos `.exe` se generan
-allá y responden `--version`; el `--check` del actualizador completa contra
-GitHub (ver «Lo probado en Windows real (VM XP)»). El resto —doble clic,
-diálogo tkinter y el swap real— sigue en «Pendiente de probar en Windows».
-**Nada de esto está commiteado todavía.**
+Dos paquetes con el mismo código:
+
+- **Instalador** (`NeverRed-setup-<v>.exe`): lleva todo lo suyo, también Python.
+- **ZIP portable** (`NeverRed-windows-<v>-portable.zip`): sin instalar nada, con el
+  Python 3.12 o posterior del equipo.
+
+El tercer paquete de cada release, `NeverRed-windows-<v>.zip`, es el que descarga
+el actualizador de la versión instalada.
 
 ## Estructura
 
@@ -14,239 +15,141 @@ diálogo tkinter y el swap real— sigue en «Pendiente de probar en Windows».
 packaging/windows/
 ├─ launcher.py         lanzador (equivale al Launcher.sh de macOS)
 ├─ update_run.py       actualizador (equivale a check-update.sh + update-common.sh)
-├─ NeverRed.bat         arranque portable (doble clic; requiere Python 3.12+)
-├─ NeverRed-stop.bat    detiene el servidor portable por PID
-├─ build.ps1            build para Windows: .exe (PyInstaller) + ZIP portable
-├─ cacert.pem           bundle de CAs (curl.se) para TLS en Windows sin roots modernos
-└─ selftest.py          pruebas de la lógica (corren en cualquier SO)
-.github/workflows/packaging-windows.yml   lo llama release.yml en tags v* (windows-latest)
+├─ NeverRed.bat        arranque del portable (doble clic)
+├─ NeverRed-stop.bat   detiene el servidor del portable por PID
+├─ build.ps1           construye los .exe (PyInstaller), los ZIP y el instalador
+├─ installer.iss       instalador (Inno Setup 6)
+├─ make_icon.py        regenera assets/icon.ico a partir de icon.svg (en un Mac)
+├─ cacert.pem          certificados raíz (curl.se) para un Windows que no los tenga
+└─ selftest.py         pruebas de la lógica (corren en cualquier sistema)
+packaging/i18n/        textos de las ventanas, un fichero por idioma (los tres sistemas)
+.github/workflows/packaging-windows.yml   lo llama release.yml en los tags v*
 ```
 
 ## Cómo corre la app en Windows
 
-- **Datos:** `%APPDATA%\NeverRed` (launcher exporta `NEVERRED_DB`; no se toca
-  `backend/config.py`). Igual que macOS guarda en `~/Library/Application
-  Support/NeverRed`.
-- **Servidor:** hijo del launcher (`launcher.py --serve`), escucha en
-  `127.0.0.1:8000` (puerto configurado). Con `HOST=127.0.0.1` no salta el
-  firewall de Windows en la primera ejecución.
-- **Autoapagado:** paridad con macOS: `NEVERRED_QUIT_WHEN_IDLE=1` + latidos
-  (`/api/ping`); 20 s tras cerrar la última pestaña se apaga todo. Una pestaña
-  oculta sigue contando como abierta.
-- **Vigía padre-hijo:** sin `trap` de señales (no existen en Windows), el
-  hijo `--serve` vigila al launcher y muere con él (`process_alive` vía
-  `OpenProcess`/`os.kill(pid, 0)`).
+- **Datos:** `%APPDATA%\NeverRed`. El lanzador pasa `NEVERRED_DB` y
+  `NEVERRED_DESKTOP_DIR`; `backend/config.py` no sabe nada de Windows.
+- **Servidor:** es un proceso hijo del lanzador (`NeverRed.exe --serve`) que solo
+  escucha en `127.0.0.1`, así que el cortafuegos no pregunta. Usa el puerto 8000 y,
+  si está ocupado, el primero libre hasta el 8009; con `PORT`, solo ese. Escribe el
+  que le ha tocado en `server.port` y su salida en `server.log`, en la carpeta de
+  datos.
+- **Segunda apertura:** si el servidor de esa carpeta de datos sigue en marcha
+  (`server.pid`), solo se abre el navegador. No se mira el puerto 8000 sin más,
+  porque puede ser el NeverRed de otra persona del mismo equipo.
+- **Autoapagado:** como en macOS, unos 20 s después de cerrar la última pestaña
+  (`NEVERRED_QUIT_WHEN_IDLE=1` y los latidos de `/api/ping`). Una pestaña oculta
+  sigue contando como abierta.
+- **Vigía padre-hijo:** en Windows no hay `trap` de señales. El hijo `--serve` vigila
+  al lanzador y muere con él.
+- **Idioma:** las ventanas del lanzador y del actualizador salen en el de Windows, y
+  en español si no es ninguno de los diez de la app.
 
-## Actualizaciones (mismo criterio Ed25519 que macOS/Linux)
+## Actualizaciones (mismo criterio Ed25519 que macOS y Linux)
 
-1. Al abrir, el launcher ejecuta `NeverRed-Update.exe --check`
-   (portable: `update_run.py --check`).
-2. Consulta la última release de GitHub, filtra el activo
-   `NeverRed-windows-<v>.zip` (exe) o `...-portable.zip` (portable) y su `.sig`.
-3. Descarga, verifica con `ssh-keygen -Y verify` (clave pública embebida,
-   identidad `neverred-release`, namespace `neverred-update`). Con OpenSSH
-   < 8.9 (algunos Windows 10) falla cerrado y lo deja en el `update.log`.
-   TLS: se usa el almacén del sistema; si ese almacén no trae los roots
-   actuales (Windows XP) se usa `cacert.pem` junto al exe (o la ruta de
-   `NEVERRED_CA`). Sin almacén ni bundle: falla cerrado («sin red»).
-4. Diálogo tkinter (mismo criterio que mac: Instalar / Omitir versión /
-   Más tarde; se recuerda la versión omitida). Si no se puede abrir, se
-   pregunta con el cuadro de mensajes de Windows (Sí instala, No lo deja
-   para más tarde).
-5. Intercambio seguro: extrae el zip a un directorio HERMANO
-   (`.NeverRed.update-new`), lo valida (versión + estructura), escribe
-   `update.cmd` en el directorio de datos y se desvincula. El launcher sale
-   (código 42) y el `.cmd`: para el servidor por PID (`taskkill /T /F`),
-   aparta la instalación vieja, mueve la nueva, verifica
-   `.update_version`, relanza y se borra a sí mismo. Todo con vuelta atrás.
-6. Si un intercambio se queda a medias (fallo del swap), el siguiente
-   arranque detecta `.update_pending` sin `.update_ok`, quita la marca de
-   «omitido» y vuelve a ofrecer la actualización.
+1. Al abrir, el lanzador ejecuta `NeverRed-Update.exe --check` (en el portable,
+   `update_run.py --check`), salvo con `NEVERRED_NO_UPDATE=1` o si el ajuste **Buscar
+   actualizaciones al abrir** está desmarcado (fichero `no_updates` en la carpeta de
+   datos).
+2. Consulta la última release de GitHub. La app no se abre hasta que esto acaba, así
+   que el plazo es de 6 s. Busca el paquete de su clase (`NeverRed-windows-<v>.zip` o
+   `…-portable.zip`) y su `.sig`.
+3. Pregunta con una ventana propia (tkinter): **Instalar**, **Omitir versión** (se
+   recuerda) o **Más tarde**. Si no se puede abrir, usa el cuadro de mensajes de
+   Windows: Sí instala y No lo deja para más tarde.
+4. Descarga (200 MB y 10 minutos como máximo) y verifica con `ssh-keygen -Y verify`
+   (clave pública embebida, identidad `neverred-release`, espacio `neverred-update`).
+   Sin OpenSSH 8.9 o posterior no se instala nada y queda anotado en `update.log`. Los
+   certificados TLS son los del sistema; si no los tiene, los de `cacert.pem` (o los de
+   `NEVERRED_CA`). Sin ellos, tampoco se instala.
+5. Intercambio con vuelta atrás: extrae el ZIP a una carpeta hermana
+   (`.NeverRed.update-new`), comprueba su versión y su estructura, escribe
+   `update.cmd` en la carpeta de datos y el lanzador sale con el código 42. El `.cmd`
+   detiene el servidor por PID, aparta la instalación anterior, mueve la nueva,
+   comprueba `.update_version`, la abre y se borra.
+6. Si el intercambio se queda a medias (`.update_pending`), se reabre la versión
+   anterior, que lo explica, y la nueva se vuelve a ofrecer en la siguiente apertura.
 
-## Build del .exe (en tu entorno de Windows)
-
-```powershell
-python -m pip install pyinstaller
-powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 `
-  [-Version 2.6.9] [-SkipExe]
-```
-
-- Produce `dist/windows/NeverRed-windows-<v>.zip` (NeverRed.exe +
-  NeverRed-Update.exe + app) y `...-portable.zip` (mismo árbol, sin `.exe`,
-  con los `.bat` y los scripts Python en `packaging/windows/`).
-- Icono: `assets/icon.ico` se aplica a `NeverRed.exe`, al actualizador y al
-  instalador. Es el mismo dibujo que el de macOS (16 a 256 px, fondo
-  transparente) y va en el repositorio: si cambia `icon.svg`, se regenera en
-  un Mac con `python3 packaging/windows/make_icon.py`.
-- Telemetría del build: `-SinkUrl`, `-SinkToken`, paridad con
-  `NEVERRED_BUILD_SINK`/`NEVERRED_BUILD_TOKEN` en los builds de mac/Linux.
-  Si no se pasan, el paquete queda **sin destino** (telemetría local pura).
-- Tras publicar, firma cada zip y sube sus `.sig` (docs/ops/releases.md):
-  el flujo Ed25519 es el mismo.
-
-## Instalador de Windows (Inno Setup 6)
-
-`build.ps1` genera automáticamente el instalador si encuentra Inno Setup 6
-(winget: `JRSoftware.InnoSetup`):
+## Construir
 
 ```powershell
 winget install --id JRSoftware.InnoSetup -e --source winget
 python -m pip install pyinstaller
-powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 -Version X.Y.Z
-# -> dist\windows\NeverRed-setup-X.Y.Z.exe  (+ los zips y el árbol en dist\windows\NeverRed)
+powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 `
+  [-Version X.Y.Z] [-SkipExe]
 ```
 
-Características del instalador (`installer.iss`):
+- Deja en `dist\windows\` los dos ZIP y, si encuentra Inno Setup 6, el instalador. Con
+  `-SkipExe`, solo el portable.
+- Las versiones exactas de PyInstaller y de Inno Setup que usan las releases están en
+  `.github/workflows/packaging-windows.yml`.
+- Icono: `assets/icon.ico` es el mismo dibujo que el de macOS y va en el repositorio.
+  Si cambia `icon.svg`, se regenera en un Mac con
+  `python3 packaging/windows/make_icon.py`.
+- Telemetría: `-SinkUrl` y `-SinkToken`, o `NEVERRED_BUILD_SINK` y
+  `NEVERRED_BUILD_TOKEN`, como en macOS y Linux. Sin ellos, el paquete queda **sin
+  destino** y nada sale del equipo.
+- La firma Ed25519 de cada paquete es un paso manual posterior
+  ([`docs/ops/releases.md`](../../docs/ops/releases.md)). Los `.exe` van sin
+  Authenticode a propósito, por eso sale el aviso de SmartScreen.
 
-- **Per-usuario, sin UAC** (`PrivilegesRequired=lowest`): instala en
-  `%LOCALAPPDATA%\NeverRed`. Razón: el auto-update renombra su propio
-  directorio al aplicar una release; en `Program Files` eso exigiría
-  elevación constante. Los **datos** del usuario viven en
-  `%APPDATA%\NeverRed` y sobreviven a cualquier desinstalación.
-- Incluye el árbol completo del build (`NeverRed.exe`,
-  `NeverRed-Update.exe`, app web, `backend/` como ficheros, `cacert.pem`).
-- Desinstalación integrada en «Apps y características»
-  (`{9E7A2C1F-4B8D-4E3A-9F1C-6D2B5A7C8E90}_is1` en
-  `HKCU\...\Uninstall`). La clave como GUID es la convención estándar de
-  Inno; el nombre visible es «NeverRed».
-- `AppMutex=NeverRedAppMutex`: el launcher mantiene ese mutex mientras
-  corre (`hold_app_mutex()`), de modo que el setup detecta si la app está
-  en marcha al **actualizar** por encima de una instalación (con
-  `CloseApplications=force`).
-- Asistente en español; tareas opcionales de accesos directos (menú inicio
-  + escritorio); ejecución opcional al terminar.
-- Modo silencioso soportado: `NeverRed-setup-<v>.exe /VERYSILENT
-  /SUPPRESSMSGBOXES /NORESTART`.
+## Instalador (`installer.iss`)
 
-Limitación conocida (verificada en Windows real, Inno 6.7.3): el
-**desinstalador** silencioso de Inno aborta `rc=1` sin tocar nada si la
-app está en marcha — el desinstalador de Inno no aplica
-`CloseApplications` ni `AppMutex` (solo el setup lo hace); los hooks
-`[UninstallRun]`/`InitializeUninstall` con `taskkill` quedan como barra
-de seguridad pero el aborto a nivel de engine ocurre antes. En la
-práctica no afecta al usuario final: la app **autoapaga el servidor ~20 s
-después de cerrar la última pestaña** y el asistente interactivo (vía
-«Apps y características») espera al usuario con normalidad. La
-desinstalación silenciosa funciona siempre que la app no esté en marcha
-y preserva siempre los datos.
+- **Por usuario y sin UAC** (`PrivilegesRequired=lowest`), en `%LOCALAPPDATA%\NeverRed`:
+  el actualizador renombra su propia carpeta y en `Program Files` necesitaría permisos
+  de administrador cada vez. Los datos, en `%APPDATA%\NeverRed`, sobreviven a la
+  desinstalación.
+- **Idioma:** el de Windows. Inno Setup no trae traducción oficial al gallego ni al
+  chino: en esos dos casos el asistente sale en español y en inglés. La app sí sale en
+  el suyo.
+- **Desinstalar:** desde «Apps y características». `[UninstallRun]` cierra NeverRed
+  antes de borrar los ficheros.
+- `AppMutex=NeverRedAppMutex`: el lanzador lo mantiene mientras corre
+  (`hold_app_mutex()`), para que el instalador detecte la app abierta al instalar
+  encima.
+- Modo silencioso: `NeverRed-setup-<v>.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`.
+  El **desinstalador** silencioso falla (código 1, sin tocar nada) si la app sigue
+  abierta: no aplica `AppMutex` ni `CloseApplications`, que son solo del instalador.
 
-### Firma (paridad con dmg/AppImage)
+## Pruebas
 
-Como en macOS y Linux, los binarios Windows van **sin firma de
-plataforma** (sin Authenticode): la confianza la da la `.sig` Ed25519
-del proyecto que se publica junto a cada asset (`docs/ops/releases.md`).
-El `.exe` va en la Release **sin firmar Authenticode**: Windows puede
-mostrar el aviso de SmartScreen («Windows protegió tu PC → Más
-información → Ejecutar de todas formas»), análogo al «Abrir igualmente»
-de Gatekeeper en el DMG. Tras firmar el asset con la clave Ed25519 del
-proyecto:
+- `python3 packaging/windows/selftest.py`: la lógica del lanzador, del actualizador, de
+  los textos y del instalador, en cualquier sistema. En un Windows sin OpenSSH se salta
+  la de la firma.
+- `packaging/e2e_update.py windows`, en el trabajo `update-windows` de la CI, en un
+  Windows real y con la carpeta de instalación con espacios y tildes. Para el instalador
+  y para el portable: instala, guarda un asiento, actualiza y comprueba que sigue ahí;
+  rechaza una firma ajena; vuelve a la versión anterior si la carpeta está en uso, y
+  avisa si el puerto pedido está ocupado. También abre la ventana de actualización y
+  desinstala conservando los datos. **No la ejecutes en tu equipo**: instala y
+  desinstala NeverRed.
 
-```bash
-ssh-keygen -Y sign -f packaging/release-key -n neverred-update NeverRed-setup-<v>.exe
-gh release upload vX.Y.Z NeverRed-setup-<v>.exe.sig
-```
+Variables para probar:
 
-Si algún día se usa un certificado Authenticode, configurar `SignTool` +
-`SignedUninstaller=yes` en `installer.iss` (los desinstaladores sin
-firmar pueden ser bloqueados por Defender ASR).
+- `NEVERRED_APPDATA_DATA`: otra carpeta de datos.
+- `NEVERRED_NO_UPDATE=1`: no busca actualizaciones.
+- `NEVERRED_BROWSER=none`: no abre el navegador.
+- `NEVERRED_UPDATE_CHOICE=install|skip|later`: respuesta fija, sin ventana.
+- `NEVERRED_CA`: otro fichero de certificados para el actualizador.
 
-## Lo probado en Windows real (VM de pruebas Win11, build 10.0.26200)
+Queda por mirar a mano, en un Windows de escritorio:
 
-Máquina: Windows 11 Pro con acceso por SSH (sshd de terceros, sesiones
-cortas). Python **3.12** (winget `Python.Python.3.12`, instalación
-per-usuario) + pip + PyInstaller 6.22.3. Se ha ejecutado `build.ps1` tal
-cual y el instalador end-to-end. Hallazgos aplicados:
+- [ ] El asistente del instalador en alguno de los idiomas nuevos.
+- [ ] La ventana de actualización con la pantalla al 150 % o más.
+- [ ] `NeverRed-stop.bat` con el portable abierto.
 
-- `build.ps1` completo en Win11: PyInstaller 6 genera ambos `.exe`, los
-  chequeos y los dos zips. Bugs pillados y arreglos:
-  - `Copy-Item` con destino inexistente escribe el fichero COMO ese
-    destino: sin `New-Item` previo del directorio `backend`, los módulos
-    acababan en UN fichero llamado `backend` y el exe leía `--version →
-    0.0.0`. Ahora el directorio se crea explícitamente antes.
-  - El chequeo `& exe --version` en PowerShell no espera a exes GUI
-    (`--noconsole`): cambiado a `Start-Process -Wait` con redirección a
-    fichero.
-  - Copias al `portable\packaging\windows` antes de crear el directorio
-    (corte del primer intento de build; orden arreglado).
-- **stdlib embebida**: en un exe congelado, PyInstaller solo embebe lo
-  que el entry-point importa estáticamente; el hijo `--serve` carga
-  `server.py` desde disco y fallaba con `ModuleNotFoundError: No module
-  named 'json'`. El launcher ahora importa la unión de stdlib de los 9
-  módulos backend (bloque documentado en `launcher.py`).
-- Mutex de app (`ctypes` en launcher) para `AppMutex`/`CloseApplications`
-  de Inno.
-- Instalador Inno 6.7.3 (winget `JRSoftware.InnoSetup`): compilación con
-  ISCC (~10–20 s) y ciclo completo verificado en Win11 (silencioso):
-  install rc=0 → 14 entradas en `%LOCALAPPDATA%\NeverRed` →
-  `--version` → 2.6.8 → ejecución real con `health` HTTP 200 y DB en
-  `%APPDATA%\NeverRed` → uninstall rc=0 (dir, accesos y registro fuera,
-  datos preservados). Reinstalación idempotente OK.
-- Quirks del entorno SSH/cmd en Win11 (para quien repita pruebas):
-  `%VAR%` no se expande en la misma línea de cmd; comandos que empiezan
-  por entrecomillado disparan «etiqueta del volumen»; los exes GUI no se
-  esperan ni desde cmd ni desde PowerShell sin `Start-Process -Wait`;
-  para cualquier comprobación seria, usar Python (`subprocess.Popen` +
-  `communicate`). Mejor no usar `reg query` en cascada: python `winreg`.
+## Lecciones de Windows real
 
-## Lo probado en Windows real (VM de pruebas XP)
+Fallos encontrados en máquinas de verdad que el código evita a propósito:
 
-Máquina de prueba: Windows XP SP3 (5.1.2600), Python 3.4.4 32-bit, pip 19.1.1,
-PyInstaller 3.5 (el último compatible con 3.4). Hallazgos aplicados:
-
-- `buildvm.py` (equivalente de build.ps1 sin PowerShell) genera ambos `.exe`
-  en XP: `NeverRed.exe` (≈4,8 MB) y `NeverRed-Update.exe` (≈7,4 MB, Tcl/Tk
-  incluido); ambos responden `--version` → la versión (rc=0).
-- Bugs pillados y arreglados al probar en Windows real:
-  - `time.strftime("%F")` no existe en el CRT de Windows → `ValueError` al
-    escribir `update.log` en cualquier Windows. Arreglado con
-    `%Y-%m-%d %H:%M:%S` (launcher.py y update_run.py).
-  - `unskip_if_failed_swap` borraba `skipped_version` **dentro** del `with
-    open(sp)` → `PermissionError` en Windows (no se puede borrar un fichero
-    que el propio proceso tiene abierto). Arreglado: leer, cerrar y borrar.
-  - La XP no tiene en su almacén los roots TLS de `api.github.com` →
-    `CERTIFICATE_VERIFY_FAILED`. Fallback: `cacert.pem` junto al exe
-    (`ca_context()` en update_run.py).
-- `update_run.py --check` end-to-end en XP (exe congelado y Python plano):
-  fetch de la release vía `cacert.pem`, «sin activo de Windows para v2.6.8»,
-  rc=0; el `update.log` queda bien tarjado.
-- Pip/PyPI con TLS 1.2 desde XP funciona vía OpenSSL 1.0.2d.
-- Limitación conocida de la XP: el código del servidor (committeado) usa
-  sintaxis/APIs de Python 3.5–3.7 (`{**data}` en server.py, literales 200_000
-  en auth.py/market.py/telemetry_common.py, `ThreadingHTTPServer`, `secrets`,
-  `capture_output`) y no arranca en su Python 3.4. Para soportar XP como
-  máquina de *ejecución* haría falta un backport de compatibilidad en ficheros
-  commiteados — decisión aparte.
-
-## Pendiente de probar en Windows
-
-- [x] `NeverRed.exe --version` y `NeverRed-Update.exe --version` en Windows
-      real — XP (PyInstaller 3.5/buildvm.py) y Win11 (`build.ps1` completo,
-      PyInstaller 6.22.3; incluye el paso del instalador si está Inno Setup).
-- [x] Doble clic en `NeverRed.exe` → servidor + `health` HTTP 200 + datos en
-      `%APPDATA%\NeverRed` (verificado en Win11 lanzando el exe instalado).
-- [x] Instalador end-to-end en Win11 (Inno 6.7.3): install/desinstall
-      silenciosos rc=0, datos preservados, reinstalación idempotente,
-      ejecución real con `health` 200.
-- [ ] ZIP portable: `NeverRed.bat` con Python instalado → también funciona.
-- [ ] `NeverRed-stop.bat` detiene; y cerrar la última pestaña autoapaga.
-- [ ] Firewall no salta (localhost) — y si salta, permitir una vez.
-- [ ] Update end-to-end: con la app instalada y una release con zip firmado,
-      comprobar el diálogo, descarga, firma y swap con relanza limpia
-      (mirar `%APPDATA%\NeverRed\update.log`). El `--check` sin activo ya
-      está probado en la XP (exe congelado y Python plano).
-- [ ] Swap con rutas con espacios y con la instalación en `C:\Archivos de
-      programa\` (el `ren` de cmd solo acepta un nombre, no ruta: por eso va
-      suelto en `%~7` — verificarlo en un caso real).
-- [ ] Diálogo tkinter en Windows (fuentes/escalado).
-
-## Hooks de prueba
-
-- `NEVERRED_APPDATA_DATA` — anula el directorio de datos (sandbox).
-- `NEVERRED_NO_UPDATE=1` — sin comprobación de updates.
-- `NEVERRED_BROWSER=none` — no abre navegador.
-- `NEVERRED_UPDATE_CHOICE=install|skip|later` — respuesta fija del diálogo
-  (no abre ventana; para automatizar).
-- `NEVERRED_CA` — fuerza la ruta de un bundle de CAs para el TLS del
-  actualizador (si no, usa `cacert.pem` junto al exe si existe).
-- `python3 packaging/windows/selftest.py` — pruebas del paquete
-  (en Windows sin OpenSSH se salta la de la firma).
+- Un `.exe` de PyInstaller solo lleva los módulos que importa su fichero de entrada. El
+  hijo `--serve` carga `server.py` desde el disco, así que `launcher.py` importa todos
+  los de la biblioteca estándar que usa `backend/`. `selftest.py` falla si falta uno.
+- `Copy-Item` a una carpeta que no existe crea un **fichero** con ese nombre: hay que
+  crear antes la carpeta.
+- PowerShell no espera a un `.exe` sin consola: `Start-Process -Wait` y la salida a un
+  fichero.
+- `time.strftime("%F")` falla en Windows.
+- Un fichero abierto por el propio proceso no se puede borrar: leer, cerrar y borrar.
+- `ren` solo acepta un nombre, no una ruta: por eso `update.cmd` lo recibe aparte.

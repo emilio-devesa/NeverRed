@@ -1,7 +1,8 @@
-// Cambio de nombre de la cuenta (N-9) y nombre de la bienvenida (D-91).
+// Ajustes de la cuenta: nombre (N-9, D-91), moneda (U-42), sesiones (U-48),
+// contraseña (U-37) y búsqueda de actualizaciones (U-50).
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom, makeCtx } from './fake-dom.mjs';
+import { installDom, makeCtx, submit } from './fake-dom.mjs';
 
 const { createSettings } = await import('../../js/ui/settings.mjs');
 
@@ -55,6 +56,7 @@ test('N-9: el botón pregunta con el nombre actual y lo guarda', async () => {
   await $('btnRename').click();
   assert.equal(asked.value, 'contable');
   assert.equal(asked.type, 'text');
+  assert.equal(asked.label, 'Tu nombre'); // «Nombre» es el de una cuenta contable (U-52)
   assert.deepEqual(JSON.parse(sent[0].body), { name: 'Ana' });
 });
 
@@ -68,12 +70,112 @@ test('D-91: el nombre de la bienvenida se guarda en la cuenta', async () => {
   createWelcome(ctx).bind();
   $('wName').value = '  Ana  ';
   $('wCurrency').value = 'EUR';
-  await $('btnStartWelcome').click();
+  await submit($, 'welcomeForm');
   assert.deepEqual(names, ['Ana']);
   // Si no cambia, no se llama al servidor.
   ctx.currentUser.name = 'Ana';
-  await $('btnStartWelcome').click();
+  await submit($, 'welcomeForm');
   assert.deepEqual(names, ['Ana']);
+});
+
+test('U-42: cambiar de moneda no toca ningún importe y se confirma', async () => {
+  const { $, ctx, settings } = open(() => answer(200, {}));
+  settings.bind();
+  const select = $('currencySelect');
+  const shown = () => /value="(\w+)" selected/.exec(select.innerHTML)[1];
+  $('accountMenu').handlers.toggle();
+  assert.equal(shown(), 'EUR');
+  const before = JSON.stringify({ ...ctx.state, user: null });
+  ctx.answers.confirm = false;
+  select.value = 'JPY';
+  await select.handlers.change();
+  assert.deepEqual([ctx.state.user.currency, shown(), ctx.saves], ['EUR', 'EUR', 0], 'cancelar no cambia nada');
+  assert.match(ctx.confirms[0].message, /no se convierten/);
+  ctx.answers.confirm = true;
+  select.value = 'JPY';
+  await select.handlers.change();
+  assert.deepEqual([ctx.state.user.currency, shown(), ctx.saves], ['JPY', 'JPY', 1]);
+  assert.equal(JSON.stringify({ ...ctx.state, user: null }), before);
+  // La sesión puede caducar con la pregunta abierta: ya no hay libro que cambiar.
+  ctx.showConfirm = async () => { ctx.currentUser = null; return true; };
+  select.value = 'GBP';
+  await select.handlers.change();
+  assert.deepEqual([ctx.state.user.currency, ctx.saves], ['JPY', 1]);
+});
+
+test('U-42: «Empezar vacío» respeta la moneda elegida', async () => {
+  const { createWelcome } = await import('../../js/data/welcome.mjs');
+  const { $, ctx } = open(() => answer(200, {}));
+  createWelcome(ctx).bind();
+  $('wCurrency').value = 'GBP';
+  $('btnSkipWelcome').click();
+  assert.deepEqual([ctx.state.user.currency, ctx.saves], ['GBP', 1]);
+});
+
+test('U-48: cada sesión dice desde qué navegador y sistema se abrió', async () => {
+  const sessions = [
+    { id: 'aaaa1111', current: true, device: 'Firefox · Windows', created_at: 1766620800, expires_at: 1769212800 },
+    { id: 'bbbb2222', current: false, device: '<b>Safari</b> · iPhone', created_at: 1766620800, expires_at: 1769212800 },
+    { id: 'cccc3333', current: false, device: '', created_at: 1766620800, expires_at: 1769212800 }, // de antes de la 2.18.0
+  ];
+  const { $, ctx, settings } = open(() => answer(200, { sessions }));
+  ctx.format = { fmtDate: d => d.toISOString().slice(0, 10) };
+  settings.bind();
+  await $('btnSessions').click();
+  await new Promise(setImmediate);
+  const rows = $('sessionsList').innerHTML.split('<div class="acc-row">').slice(1);
+  assert.match(rows[0], /Firefox · Windows[\s\S]*Este dispositivo ✓/);
+  assert.match(rows[1], /&lt;b&gt;Safari&lt;\/b&gt; · iPhone[\s\S]*Abierta el 2025-12-25/);
+  assert.match(rows[2], /Dispositivo sin identificar[\s\S]*Abierta el/);
+});
+
+test('U-37: la contraseña se puede ver, y al enviar se vuelve a ocultar', async () => {
+  const { $, settings, sent } = open(() => answer(200, {}));
+  const { bindShowPassword } = await import('../../js/core/util.mjs');
+  const box = Object.assign($('pwNewShow'), { dataset: { showPassword: 'pwNew' }, form: { addEventListener(type, fn) { this[type] = fn; } } });
+  document.querySelectorAll = sel => (sel === '[data-show-password]' ? [box] : []);
+  settings.bind();
+  bindShowPassword();
+  $('btnPassword').click();
+  assert.equal($('pwUser').value, 'a@t.local', 'el gestor no sabe de quién es la contraseña');
+  assert.equal($('pwNew').type, 'password');
+  box.checked = true;
+  box.handlers.change();
+  assert.equal($('pwNew').type, 'text');
+  box.form.submit();
+  assert.deepEqual([$('pwNew').type, box.checked], ['password', false]);
+  $('pwCurrent').value = 'secreta123';
+  $('pwNew').value = 'nueva4567';
+  await submit($, 'passwordForm');
+  assert.deepEqual([sent.at(-1).url, JSON.parse(sent.at(-1).body)], ['/api/password', { current: 'secreta123', new: 'nueva4567' }]);
+});
+
+test('U-50: apagar la búsqueda de actualizaciones se explica; si no se guarda, la casilla no miente', async () => {
+  let reply = () => answer(200, {});
+  const { $, ctx, sent, settings } = open(() => reply());
+  settings.bind();
+  const box = $('updatesToggle');
+  const change = checked => { box.checked = checked; return box.handlers.change({ target: box }); };
+  ctx.answers.confirm = false;
+  await change(false);
+  assert.deepEqual([box.checked, sent.length], [true, 0]);
+  assert.match(ctx.confirms[0].message, /correcciones de seguridad/);
+  ctx.answers.confirm = true;
+  await change(false);
+  assert.deepEqual([box.checked, sent[0].url, sent[0].method, sent[0].body], [false, '/api/updates', 'PUT', '{"enabled":false}']);
+  await change(true); // volver a encenderla no necesita explicación
+  assert.deepEqual([box.checked, sent[1].body, ctx.confirms.length], [true, '{"enabled":true}', 2]);
+  for (const failure of [() => answer(500, {}), () => { throw new TypeError('red'); }]) {
+    reply = failure;
+    await change(false);
+    assert.equal(box.checked, true);
+    assert.match(ctx.alerts.pop().message, /No se ha podido guardar el ajuste/);
+  }
+  let ended = 0;
+  ctx.endSession = () => { ended++; };
+  reply = () => answer(401, {});
+  await change(false);
+  assert.deepEqual([ended, ctx.alerts.length], [1, 0]);
 });
 
 test('U-27: Escape en la bienvenida equivale a «Empezar vacío»', async () => {

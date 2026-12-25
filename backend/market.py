@@ -14,7 +14,7 @@ import threading
 import time
 
 import secretbox
-from config import VERSION
+from config import VERSION, text_with
 from schema import db
 
 MARKET_DAYS = 180
@@ -171,14 +171,14 @@ def failure_cause(payload):
     return "empty" if payload.get("Time Series (Daily)") else "invalid"
 
 
-def failure_message(cause, symbol):
-    """(código HTTP, texto propio). Nunca 401: la app cerraría la sesión."""
+def failure_message(cause):
+    """(código HTTP, texto propio, con {symbol}). Nunca 401: la app cerraría la sesión."""
     return {
         "key": (400, "Alpha Vantage ha rechazado tu clave: quítala abajo y "
                      "guarda una válida."),
-        "invalid": (404, "No se encontró el ticker %s en Alpha Vantage." % symbol),
-        "empty": (404, "Alpha Vantage no tiene precios válidos de %s." % symbol),
-        "premium": (403, "Alpha Vantage solo ofrece %s con un plan de pago." % symbol),
+        "invalid": (404, "No se encontró el ticker {symbol} en Alpha Vantage."),
+        "empty": (404, "Alpha Vantage no tiene precios válidos de {symbol}."),
+        "premium": (403, "Alpha Vantage solo ofrece {symbol} con un plan de pago."),
         "net": (429, "Alpha Vantage no responde (revisa tu conexión a internet "
                      "y prueba de nuevo)."),
         "burst": (429, "Demasiadas peticiones seguidas a Alpha Vantage: "
@@ -305,8 +305,8 @@ def market_history(symbol, key, force=False):
             if cached:
                 return 200, _history(symbol, cached, row["fetched_at"], True,
                                      retry_after=wait)
-            return 429, {"error": "Cuota de la API: reintenta en %d s." % wait,
-                         "retry_after": wait}
+            return 429, dict(text_with("Cuota de la API: reintenta en {seconds} s.",
+                                       seconds=wait), retry_after=wait)
         _market_calls[mark] = int(time.time())
     # Ajustado en compact: 1 llamada siempre, sin sonseo premium. La cuota se
     # computa solo si la petición SALIÓ de verdad y hubo respuesta (antes se
@@ -326,7 +326,8 @@ def market_history(symbol, key, force=False):
         con.close()
         return 200, _history(symbol, data, fetched_at, False)
     cause = failure_cause(payload)
-    code, text = failure_message(cause, symbol)
+    code, text = failure_message(cause)
     if cached and cause not in ("invalid", "empty"):
-        return 200, _history(symbol, cached, row["fetched_at"], True, notice=text)
-    return code, {"error": text}
+        return 200, _history(symbol, cached, row["fetched_at"], True,
+                             **text_with(text, "notice", symbol=symbol))
+    return code, text_with(text, symbol=symbol)

@@ -503,6 +503,7 @@ class CuotaTest(Base):
             st, _, body = self.call("PUT", "/api/data", doc, token)
         self.assertEqual((st, body.get("code")), (413, "quota"))
         self.assertIn("No se ha guardado", body["error"])
+        self.assertEqual(body["i18n"]["text"].format(**body["i18n"]["params"]), body["error"])  # U-33
         # Lo anterior sigue intacto en el servidor.
         got = self.call("GET", "/api/data", token=token)[2]["data"]
         self.assertEqual(got["user"]["name"], "Ana")
@@ -759,6 +760,41 @@ class MigracionIdiomaTest(unittest.TestCase):
             con = sqlite3.connect(path)
             self.assertEqual(con.execute("SELECT name, lang FROM users").fetchone(), ("Ana", ""))
             con.close()
+        finally:
+            for name in os.listdir(tmp):
+                os.remove(os.path.join(tmp, name))
+            os.rmdir(tmp)
+
+
+class MigracionDispositivoTest(unittest.TestCase):
+    def test_bd_de_2_17_conserva_las_sesiones_abiertas(self):
+        """U-48: la columna nueva queda vacía en las sesiones que ya estaban."""
+        tmp = tempfile.mkdtemp()
+        path = os.path.join(tmp, "vieja.db")
+        try:
+            with mock.patch.object(schema, "DB_PATH", path):
+                schema.init_db()
+                con = sqlite3.connect(path)
+                con.execute("INSERT INTO users (name, email, password_hash, created_at)"
+                            " VALUES ('Ana', 'ana@t.local', 'x', 1)")
+                con.execute("INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_seen)"
+                            " VALUES ('h', 1, 10, 20, 15)")
+                # Como la dejó la 2.17.0: sin la columna. Se rehace la tabla porque el
+                # SQLite de Python 3.9 puede no saber quitar columnas.
+                cols = [r[1] for r in con.execute("PRAGMA table_info(sessions)") if r[1] != "device"]
+                self.assertIn("last_seen", cols)
+                con.execute("CREATE TABLE vieja AS SELECT %s FROM sessions" % ", ".join(cols))
+                con.execute("DROP TABLE sessions")
+                con.execute("ALTER TABLE vieja RENAME TO sessions")
+                con.commit()
+                con.close()
+                schema.init_db()
+                schema.init_db()  # idempotente
+                con = sqlite3.connect(path)
+                self.assertEqual(con.execute("SELECT token_hash, user_id, created_at, expires_at,"
+                                             " last_seen, device FROM sessions").fetchall(),
+                                 [("h", 1, 10, 20, 15, "")])
+                con.close()
         finally:
             for name in os.listdir(tmp):
                 os.remove(os.path.join(tmp, name))

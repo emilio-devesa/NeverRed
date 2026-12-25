@@ -83,8 +83,8 @@ class DataUnreadable(ValueError):
     """La fila de datos existe, pero su contenido no se puede interpretar."""
 
 
-DATA_UNREADABLE = ("Los datos guardados están dañados y no se pueden leer."
-                   " No se ha sobrescrito nada.")
+DATA_UNREADABLE = ("Los datos guardados en el servidor están dañados y no se pueden leer."
+                   " No se ha borrado ni sobrescrito nada.")
 
 
 def _read_blob(payload):
@@ -217,10 +217,9 @@ class DataRoutes:
             # error; lo no guardado sigue en el navegador. Solo si el libro
             # crece: quien ya la supera puede seguir corrigiendo y borrando.
             con.close()
-            return self._send_json(413, {
-                "error": "Tu libro ocupa %d KB y el máximo de este servidor es %d KB. "
-                         "No se ha guardado." % (size // 1024, limit // 1024),
-                "code": "quota"})
+            return self._send_json(413, dict(config.text_with(
+                "Tu libro ocupa {size} KB y el máximo de este servidor es {max} KB. "
+                "No se ha guardado.", size=size // 1024, max=limit // 1024), code="quota"))
         if previous is not None and not _is_readable(previous):
             con.close()
             return self._send_json(

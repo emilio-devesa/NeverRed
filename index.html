@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NeverRed — Contabilidad personal por partida doble</title>
   <meta name="description" content="NeverRed: empieza y mantén tu contabilidad personal con el sistema de doble partida. Sin números rojos." />
-  <link rel="stylesheet" href="styles.css?v=2026-12-24.4" />
+  <link rel="stylesheet" href="styles.css?v=2026-12-25.1" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#0e1116" />
@@ -49,7 +49,7 @@
 <body>
   <a class="skip-link" href="#main">Saltar al contenido</a>
   <!-- Acceso: bloquea la app hasta registrarse o iniciar sesión -->
-  <div id="authOverlay" class="auth-overlay">
+  <div id="authOverlay" class="auth-overlay booting">
     <div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="authTitle" aria-describedby="authHelp">
       <div class="brand">
         <img src="icon.svg" class="logo" alt="" />
@@ -59,6 +59,8 @@
       <label class="auth-lang">Idioma <select id="authLang" data-lang-select></select></label>
       <h2 id="authTitle">Bienvenido a NeverRed</h2>
       <p class="muted small" id="authHelp">Tus datos se guardan en la base de datos de NeverRed, asociados a tu usuario.</p>
+      <!-- Ocultos hasta saber si hay sesión: a quien ya la tiene no se le enseñan (U-48). -->
+      <div id="authForms" hidden>
       <div id="knownBox" hidden>
         <p class="muted small">¿Quién eres?</p>
         <div id="knownList" class="list"></div>
@@ -77,19 +79,25 @@
       </form>
       </div>
       <div id="authTabsWrap">
-      <div class="auth-tabs">
-        <button class="tab active" id="tabLogin" type="button">Iniciar sesión</button>
-        <button class="tab" id="tabRegister" type="button">Registrarse</button>
+      <div class="auth-tabs" id="authTabs" role="tablist" aria-label="Acceso">
+        <button class="tab active" id="tabLogin" type="button" role="tab" aria-selected="true" aria-controls="panelLogin" tabindex="0">Iniciar sesión</button>
+        <button class="tab" id="tabRegister" type="button" role="tab" aria-selected="false" aria-controls="panelRegister" tabindex="-1">Registrarse</button>
       </div>
-      <form id="formRegister" class="auth-form" hidden>
+      <div id="panelRegister" role="tabpanel" aria-labelledby="tabRegister" hidden>
+      <form id="formRegister" class="auth-form">
         <p class="muted small" id="regHint" hidden></p>
-        <label id="regNameRow">Nombre<input type="text" id="regName" placeholder="Ej. Emilio" maxlength="40" autocomplete="name" aria-describedby="regHint regError" /></label>
+        <label id="regNameRow">Tu nombre<input type="text" id="regName" placeholder="Ej. Emilio" maxlength="40" autocomplete="name" aria-describedby="regHint regError" /></label>
         <label>Correo electrónico<input type="email" id="regEmail" placeholder="tu@correo.com" required autocomplete="email" aria-describedby="regHint regError" /></label>
-        <label id="regPasswordRow">Contraseña (mín. 8 caracteres)<input type="password" id="regPassword" placeholder="••••••••" required minlength="8" autocomplete="new-password" aria-describedby="regError" /></label>
+        <div id="regPasswordRow" class="auth-form">
+          <label>Contraseña (mín. 8 caracteres)<input type="password" id="regPassword" placeholder="••••••••" required minlength="8" autocomplete="new-password" aria-describedby="regError" /></label>
+          <label class="check"><input type="checkbox" data-show-password="regPassword" /> Mostrar contraseña</label>
+        </div>
         <label class="check" id="regTermsRow" hidden><input type="checkbox" id="regTerms" aria-describedby="regError" /> <span>He leído y acepto las <a href="condiciones.html" target="_blank" rel="noopener">condiciones de uso</a> y la <a href="privacidad.html" target="_blank" rel="noopener">política de privacidad</a></span></label>
         <p class="error" id="regError" role="alert"></p>
         <button class="btn primary" type="submit" id="btnRegister">Crear cuenta y entrar</button>
       </form>
+      </div>
+      <div id="panelLogin" role="tabpanel" aria-labelledby="tabLogin">
       <form id="formLogin" class="auth-form">
         <label>Correo electrónico<input type="email" id="loginEmail" placeholder="tu@correo.com" required autocomplete="email" aria-describedby="loginError" /></label>
         <label>Contraseña<input type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password" aria-describedby="loginError" /></label>
@@ -98,6 +106,8 @@
         <button class="btn primary" type="submit" id="btnLogin">Entrar</button>
         <p class="small muted"><a href="#" id="linkReset">¿Olvidaste tu contraseña?</a></p>
       </form>
+      </div>
+      </div>
       </div>
       <!-- Condiciones nuevas o nunca aceptadas (S-49): se piden antes de entrar. -->
       <div id="termsBox" hidden>
@@ -150,12 +160,14 @@
             <button class="btn ghost" id="btnSessions" type="button">Sesiones</button>
             <button class="btn ghost" id="btnTelemetry" type="button">Telemetría</button>
             <label class="menu-lang">Idioma <select id="langSelect" data-lang-select></select></label>
+            <label class="check menu-lang" id="updatesOption" hidden>Buscar actualizaciones al abrir <input type="checkbox" id="updatesToggle" /></label>
           </div>
           <div class="menu-group" role="group" aria-labelledby="menuDataLabel">
             <p class="menu-label" id="menuDataLabel">Datos</p>
             <button id="btnExport" class="btn ghost" type="button" title="Exportar datos JSON">Exportar</button>
             <button id="btnImport" class="btn ghost" type="button" title="Importar datos JSON">Importar</button>
             <button id="btnHistory" class="btn ghost" type="button" title="Historial de versiones guardadas">Historial</button>
+            <label class="menu-lang">Moneda <select id="currencySelect"></select></label>
           </div>
           <div class="menu-group menu-danger" role="group" aria-labelledby="menuDangerLabel">
             <p class="menu-label" id="menuDangerLabel">Acciones que borran datos</p>
@@ -560,6 +572,7 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="entryTitle" aria-describedby="entryHelp">
       <h3 id="entryTitle">Nuevo asiento</h3>
       <p class="muted small" id="entryHelp">Un asiento necesita al menos 2 líneas y <strong>Total debe = Total haber</strong>.</p>
+      <form id="entryForm" novalidate>
       <div class="form-grid">
         <label>Fecha<input type="date" id="entryDate" aria-describedby="entryError" /></label>
         <label class="span2">Descripción<input type="text" id="entryDesc" placeholder="Ej. Nómina enero" maxlength="120" aria-describedby="entryError" /></label>
@@ -571,11 +584,12 @@
       </table>
       <p id="entryError" class="error" role="alert"></p>
       <div class="modal-actions">
-        <button class="btn ghost" id="btnAddLine">+ Añadir línea</button>
+        <button class="btn ghost" id="btnAddLine" type="button">+ Añadir línea</button>
         <span class="spacer"></span>
-        <button class="btn ghost" id="btnCancelEntry">Cancelar</button>
-        <button class="btn primary" id="btnSaveEntry">Guardar asiento</button>
+        <button class="btn ghost" id="btnCancelEntry" type="button">Cancelar</button>
+        <button class="btn primary" id="btnSaveEntry" type="submit">Guardar asiento</button>
       </div>
+      </form>
     </div>
   </div>
 
@@ -583,6 +597,7 @@
   <div class="modal-backdrop" id="accountModal" hidden>
     <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
       <h3 id="accountTitle">Nueva cuenta</h3>
+      <form id="accountForm" novalidate>
       <div class="form-grid">
         <label class="span2">Nombre<input type="text" id="accName" placeholder="Ej. Banco BBVA" maxlength="60" aria-describedby="accError" /></label>
         <label>Tipo
@@ -599,9 +614,10 @@
       <p id="accError" class="error" role="alert"></p>
       <div class="modal-actions">
         <span class="spacer"></span>
-        <button class="btn ghost" id="btnCancelAcc">Cancelar</button>
-        <button class="btn primary" id="btnSaveAcc">Guardar</button>
+        <button class="btn ghost" id="btnCancelAcc" type="button">Cancelar</button>
+        <button class="btn primary" id="btnSaveAcc" type="submit">Guardar</button>
       </div>
+      </form>
     </div>
   </div>
 
@@ -610,10 +626,11 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle" aria-describedby="welcomeHelp">
       <h3 id="welcomeTitle">Bienvenido a NeverRed</h3>
       <p class="muted" id="welcomeHelp">En 1 minuto dejamos tu contabilidad lista con un <strong>asiento de apertura</strong> (partida doble desde el minuto cero).</p>
+      <form id="welcomeForm" novalidate>
       <div class="form-grid">
         <label class="span2">Tu nombre<input type="text" id="wName" placeholder="Ej. Emilio" maxlength="40" /></label>
         <label>Moneda
-          <select id="wCurrency"><option value="EUR">EUR €</option><option value="USD">USD $</option><option value="MXN">MXN $</option><option value="GBP">GBP £</option></select>
+          <select id="wCurrency"></select>
         </label>
         <label>Efectivo inicial<input type="number" id="wCash" placeholder="Ej. 500" min="0" step="0.01" /></label>
         <label class="span2">Saldo en banco<input type="number" id="wBank" placeholder="Ej. 2000" min="0" step="0.01" /></label>
@@ -621,9 +638,10 @@
       </div>
       <div class="modal-actions">
         <span class="spacer"></span>
-        <button class="btn ghost" id="btnSkipWelcome">Empezar vacío</button>
-        <button class="btn primary" id="btnStartWelcome">Crear mi contabilidad</button>
+        <button class="btn ghost" id="btnSkipWelcome" type="button">Empezar vacío</button>
+        <button class="btn primary" id="btnStartWelcome" type="submit">Crear mi contabilidad</button>
       </div>
+      </form>
     </div>
   </div>
 
@@ -631,16 +649,21 @@
   <div class="modal-backdrop" id="passwordModal" hidden>
     <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="passwordTitle">
       <h3 id="passwordTitle">Cambiar contraseña</h3>
+      <form id="passwordForm" novalidate>
+      <!-- Con el correo, un gestor de contraseñas sabe de qué cuenta es la nueva. -->
+      <input type="email" id="pwUser" autocomplete="username" hidden />
       <div class="form-grid">
         <label class="span2">Contraseña actual<input type="password" id="pwCurrent" autocomplete="current-password" aria-describedby="pwError" /></label>
         <label class="span2">Nueva contraseña (mín. 8 caracteres)<input type="password" id="pwNew" autocomplete="new-password" aria-describedby="pwError" /></label>
+        <label class="check span2"><input type="checkbox" data-show-password="pwNew" /> Mostrar contraseña</label>
       </div>
       <p id="pwError" class="error" role="alert"></p>
       <div class="modal-actions">
         <span class="spacer"></span>
-        <button class="btn ghost" id="btnCancelPw">Cancelar</button>
-        <button class="btn primary" id="btnSavePw">Cambiar</button>
+        <button class="btn ghost" id="btnCancelPw" type="button">Cancelar</button>
+        <button class="btn primary" id="btnSavePw" type="submit">Cambiar</button>
       </div>
+      </form>
     </div>
   </div>
 
@@ -648,29 +671,30 @@
   <div class="modal-backdrop" id="resetModal" hidden>
     <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="resetTitle">
       <h3 id="resetTitle">Recuperar contraseña</h3>
-      <div id="resetStepEmail">
-        <p class="muted small">Te enviaremos un enlace válido durante 1 hora.</p>
+      <form id="resetStepEmail" novalidate>
+        <p class="muted small pre-line" id="resetHelp">Te enviaremos un enlace válido durante 1 hora.</p>
         <div class="form-grid">
           <label class="span2">Correo electrónico<input type="email" id="resetEmail" autocomplete="email" aria-describedby="resetError" /></label>
         </div>
         <p id="resetError" class="error" role="alert"></p>
         <div class="modal-actions">
           <span class="spacer"></span>
-          <button class="btn ghost" id="btnCancelReset">Cancelar</button>
-          <button class="btn primary" id="btnSendReset">Enviar enlace</button>
+          <button class="btn ghost" id="btnCancelReset" type="button">Cancelar</button>
+          <button class="btn primary" id="btnSendReset" type="submit">Enviar enlace</button>
         </div>
-      </div>
-      <div id="resetStepNew" hidden>
+      </form>
+      <form id="resetStepNew" novalidate hidden>
         <p class="muted small">Escribe tu nueva contraseña.</p>
         <div class="form-grid">
           <label class="span2">Nueva contraseña (mín. 8 caracteres)<input type="password" id="resetNew" autocomplete="new-password" aria-describedby="resetError2" /></label>
+          <label class="check span2"><input type="checkbox" data-show-password="resetNew" /> Mostrar contraseña</label>
         </div>
         <p id="resetError2" class="error" role="alert"></p>
         <div class="modal-actions">
           <span class="spacer"></span>
-          <button class="btn primary" id="btnConfirmReset">Guardar nueva contraseña</button>
+          <button class="btn primary" id="btnConfirmReset" type="submit">Guardar nueva contraseña</button>
         </div>
-      </div>
+      </form>
     </div>
   </div>
 
@@ -722,7 +746,7 @@
   <!-- MODAL CONSENTIMIENTO TELEMETRÍA (primer arranque) -->
   <div class="modal-backdrop" id="consentModal" hidden>
     <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="consentTitle" aria-describedby="consentHelp">
-      <h3 id="consentTitle">Ayúdanos a mejorar NeverRed</h3>
+      <h3 id="consentTitle" tabindex="-1">Ayúdanos a mejorar NeverRed</h3>
       <div class="muted small consent-text" id="consentHelp">
         <p>¿Quieres compartir qué funciones usas? Se registra:</p>
         <ul>
@@ -738,9 +762,9 @@
         <p>Puedes cambiarlo en el menú de tu cuenta → Telemetría; lo ya enviado no se borra del receptor. Si ya habías aceptado, te lo preguntamos otra vez porque ahora se envían más datos.</p>
       </div>
       <div class="modal-actions">
-        <button class="btn ghost" id="btnConsentNo">Ahora no</button>
         <span class="spacer"></span>
-        <button class="btn primary" id="btnConsentYes">Sí, participar</button>
+        <button class="btn" id="btnConsentNo">Ahora no</button>
+        <button class="btn" id="btnConsentYes">Sí, participar</button>
       </div>
     </div>
   </div>

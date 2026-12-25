@@ -10,7 +10,7 @@ import { BASE_ACCOUNTS, isDemoUser } from './js/core/constants.mjs';
 import { uid, todayISO, esc } from './js/core/util.mjs';
 import { createFormat, fmtNum, localeText, round2 } from './js/core/format.mjs';
 import { currentLang, currentLocale, detectLang, isLang, LANG_KEY, loadLang, t, tn } from './js/i18n/i18n.mjs';
-import { createDomTranslator } from './js/i18n/dom.mjs';
+import { createDomTranslator, createThemeLabel } from './js/i18n/dom.mjs';
 import { createLanguage } from './js/ui/language.mjs';
 import { createDialogs } from './js/ui/dialogs.mjs';
 import { createStore } from './js/core/store.mjs';
@@ -36,16 +36,21 @@ import { createAuth } from './js/auth.mjs';
 // versión de release. Debe coincidir con SHELL (backend/config.py), con
 // styles.css?v= (index.html) y con CACHE (sw.js); /api/health lo publica para
 // detectar carcasas mezcladas. Súbelo al cambiar cualquier asset de la carcasa.
-const NEVERRED_BUILD = '2026-12-24.4';
+const NEVERRED_BUILD = '2026-12-25.1';
 
 // Idioma (2.15.0): antes de pintar nada. El HTML estático se traduce una vez
 // aquí; las vistas traducen lo suyo con `t()` al pintarse. Primero, lo elegido
 // en este navegador; si no, el idioma del navegador. Al entrar manda el de la cuenta.
 const domText = createDomTranslator(document, t);
+const labelTheme = createThemeLabel(document, t);
 function applyLanguage() {
-  document.documentElement.lang = currentLang();
-  NR.setLocaleText(currentLang() === 'es' ? null : localeText(currentLocale(), t('Desde {d}'), t('Hasta {d}')));
+  const lang = currentLang();
+  document.documentElement.lang = lang;
+  // El nombre y la descripción que enseña el navegador al instalar la aplicación.
+  document.querySelector('link[rel="manifest"]').href = 'manifest.webmanifest' + (lang === 'es' ? '' : '?lang=' + lang);
+  NR.setLocaleText(lang === 'es' ? null : localeText(currentLocale(), t('Desde {d}'), t('Hasta {d}')));
   domText.apply();
+  labelTheme();
 }
 let startLang = null;
 try { startLang = localStorage.getItem(LANG_KEY); } catch { startLang = null; }
@@ -54,7 +59,7 @@ await loadLang(startLang);
 applyLanguage();
 
 const store = createStore({ baseAccounts: () => BASE_ACCOUNTS.map(a => ({ ...a, name: t(a.name) })), newId: uid });
-const api = createApi();
+const api = createApi(() => store.currentUser);
 const format = createFormat(() => (store.state.user && store.state.user.currency) || 'EUR');
 const dialogs = createDialogs();
 

@@ -10,10 +10,12 @@ DATA="$2"
 . "$(dirname "$0")/update-common.sh" 2>/dev/null || exit 0
 
 [ "${NEVERRED_NO_UPDATE:-0}" = "1" ] && exit 0
+[ -f "$DATA/no_updates" ] && exit 0  # ajuste de la app: no buscar al abrir (U-50)
 command -v python3 >/dev/null 2>&1 || exit 0
 
 LOCAL="$(defaults read "$MACOS_DIR/../Info.plist" CFBundleShortVersionString 2>/dev/null || echo 0.0.0)"
-JSON="$(curl -fsSL -m 15 "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null)" || { ulog "sin red (local=$LOCAL)"; exit 0; }
+# Plazo corto: la app no se abre hasta que esto termina.
+JSON="$(curl -fsSL --connect-timeout 3 -m 6 "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null)" || { ulog "sin red (local=$LOCAL)"; exit 0; }
 
 EVAL="$(printf '%s' "$JSON" | release_eval .dmg)" || exit 0
 REMOTE="$(printf '%s' "$EVAL" | sed -n 1p)"
@@ -36,28 +38,29 @@ NOTES_FILE="$DATA/release-notes.txt"
 printf '%s' "$NOTES" | tr -d '\r' > "$NOTES_FILE"
 ulog "notas: ${#NOTES} caracteres"
 CHOICE="$(osascript -l JavaScript "$MACOS_DIR/update-dialog.js" "$REMOTE" "$NOTES_FILE" "$LOCAL" \
-  "$MACOS_DIR/../Resources/AppIcon.icns" 2>/dev/null)"
+  "$MACOS_DIR/../Resources/AppIcon.icns" "$MSGS" 2>/dev/null)"
 [ -n "$CHOICE" ] && ulog "diálogo: $CHOICE"
-case "$CHOICE" in
-  install) CHOICE='Instalar' ;;
-  skip) CHOICE='Omitir versión' ;;
-  later) CHOICE='Más tarde' ;;
-esac
 if [ -z "$CHOICE" ]; then
   ulog "diálogo sistema"
   # Los textos van como argumentos: AppleScript lee las variables de entorno
   # como Mac Roman y las tildes salían rotas («Versi√≥n»). Recorte a lo que cabe.
-  CHOICE="$(osascript -e '
+  ANSWER="$(osascript -e '
 on run argv
-set notes to item 3 of argv
+set {head, notes, skip, later, install} to items 1 thru 5 of argv
 if length of notes > 400 then set notes to text 1 thru 400 of notes
-display dialog "NeverRed " & (item 1 of argv) & " disponible (tienes " & (item 2 of argv) & ")." & return & return & notes buttons {"Omitir versión", "Más tarde", "Instalar"} default button "Instalar" cancel button "Más tarde" with title "Actualización de NeverRed" giving up after 120
-end run' "${REMOTE#v}" "$LOCAL" "$NOTES" 2>/dev/null | sed -n 's/.*button returned:\(.*\)/\1/p')" || exit 0
+display dialog head & "." & return & return & notes buttons {skip, later, install} default button install cancel button later with title (item 6 of argv) giving up after 120
+end run' "$(msg update_head remote "${REMOTE#v}" local "$LOCAL")" "$NOTES" \
+    "$(msg skip)" "$(msg later)" "$(msg install)" "$(msg update_title)" 2>/dev/null \
+    | sed -n 's/^button returned:\(.*\), gave up:.*/\1/p')"
+  case "$ANSWER" in
+    "$(msg install)") CHOICE=install ;;
+    "$(msg skip)") CHOICE=skip ;;
+  esac
 fi
 
 case "$CHOICE" in
-  *Omitir*) mark_skipped "$REMOTE"; ulog "omitida por el usuario: $REMOTE"; exit 0 ;;
-  *Instalar*) ;;
+  skip) mark_skipped "$REMOTE"; ulog "omitida por el usuario: $REMOTE"; exit 0 ;;
+  install) ;;
   *) ulog "pospuesta por el usuario: $REMOTE"; exit 0 ;; # Más tarde, abandono o error: seguir normal
 esac
 
@@ -66,8 +69,8 @@ esac
 fallo() { # $1=motivo para update.log
   ulog "$1"
   osascript -e 'on run argv' \
-    -e 'display alert "Actualización de NeverRed" message (item 1 of argv) as warning giving up after 120' \
-    -e 'end run' "$(failure_text "$REMOTE" "$LOCAL")" >/dev/null 2>&1 || true
+    -e 'display alert (item 1 of argv) message (item 2 of argv) as warning giving up after 120' \
+    -e 'end run' "$(msg update_title)" "$(failure_text "$REMOTE" "$LOCAL")" >/dev/null 2>&1 || true
   exit 0
 }
 

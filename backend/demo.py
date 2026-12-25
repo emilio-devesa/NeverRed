@@ -26,8 +26,9 @@ def is_demo_email(email):
     return email == DEMO_EMAIL or email.endswith("@" + DEMO_DOMAIN)
 
 
-def demo_data():
-    """Genera 6 meses de contabilidad de muestra (dinámico, siempre actual)."""
+def demo_data(t=str):
+    """Genera 6 meses de contabilidad de muestra (dinámico, siempre actual). `t`
+    traduce los nombres y las descripciones al idioma del visitante (U-48)."""
     import calendar
     import datetime
     import random
@@ -55,8 +56,8 @@ def demo_data():
         ('a604', '604', 'Salud', 'Gasto'),
         ('a605', '605', 'Suministros (luz, agua, internet)', 'Gasto'),
     ]
-    accounts = [{'id': i, 'code': c, 'name': n, 'type': t, 'archived': False}
-                for i, c, n, t in acc]
+    accounts = [{'id': i, 'code': c, 'name': t(n), 'type': kind, 'archived': False}
+                for i, c, n, kind in acc]
     entries, seq = [], [1]
 
     def add(date, desc, pairs):
@@ -66,37 +67,37 @@ def demo_data():
         seq[0] += 1
 
     y0, m0, _ = months[0]
-    add('%04d-%02d-01' % (y0, m0), 'Asiento de apertura',
+    add('%04d-%02d-01' % (y0, m0), t('Asiento de apertura'),
         [('a570', 800, 0), ('a572', 3500, 0), ('a101', 0, 4300)])
-    supers = ['Mercadona semanal', 'Compra grande Carrefour', 'Frutería del barrio']
-    ocios = [('Netflix + Spotify', 15.99), ('Cena con amigos', 42.5), ('Cine', 19.0),
-             ('Concierto', 55.0), ('Escapada fin de semana', 120.0)]
+    supers = [t('Mercadona semanal'), t('Compra grande Carrefour'), t('Frutería del barrio')]
+    ocios = [('Netflix + Spotify', 15.99), (t('Cena con amigos'), 42.5), (t('Cine'), 19.0),
+             (t('Concierto'), 55.0), (t('Escapada fin de semana'), 120.0)]
     for idx, (y, m, current) in enumerate(months):
         last = calendar.monthrange(y, m)[1]
         top = min(last, today.day) if current else last
         P = lambda d: '%04d-%02d-%02d' % (y, m, min(d, top))
         mk = '%04d-%02d' % (y, m)
-        add(P(1), 'Nómina del mes', [('a572', 2450, 0), ('a700', 0, 2450)])
-        add(P(5), 'Alquiler piso', [('a600', 850, 0), ('a572', 0, 850)])
-        add(P(3), 'Abono transporte', [('a602', 40, 0), ('a572', 0, 40)])
+        add(P(1), t('Nómina del mes'), [('a572', 2450, 0), ('a700', 0, 2450)])
+        add(P(5), t('Alquiler piso'), [('a600', 850, 0), ('a572', 0, 850)])
+        add(P(3), t('Abono transporte'), [('a602', 40, 0), ('a572', 0, 40)])
         s = round(random.uniform(82, 112), 2)
-        add(P(12), 'Suministros (luz, agua, internet)', [('a605', s, 0), ('a572', 0, s)])
+        add(P(12), t('Suministros (luz, agua, internet)'), [('a605', s, 0), ('a572', 0, s)])
         for _ in range(3):
             g = round(random.uniform(45, 130), 2)
             add(P(random.randint(1, top)), random.choice(supers),
                 [('a601', g, 0), ('a520', 0, g)])
         desc, imp = random.choice(ocios)
         add(P(random.randint(1, top)), desc, [('a603', imp, 0), ('a572', 0, imp)])
-        add(P(20), 'Transferencia a ahorros', [('a573', 200, 0), ('a572', 0, 200)])
+        add(P(20), t('Transferencia a ahorros'), [('a573', 200, 0), ('a572', 0, 200)])
         deuda = round(sum(l['credit'] - l['debit'] for e in entries
                           for l in e['lines'] if l['accountId'] == 'a520'
                           and e['date'].startswith(mk)), 2)
         if deuda > 0 and not current:
-            add(P(last), 'Pago tarjeta de crédito', [('a520', deuda, 0), ('a572', 0, deuda)])
+            add(P(last), t('Pago tarjeta de crédito'), [('a520', deuda, 0), ('a572', 0, deuda)])
     entries.sort(key=lambda e: (e['date'], e['n']))
     data = {'accounts': accounts, 'entries': entries, 'seq': seq[0], 'currency': 'EUR',
             'budgets': {'a601': 350, 'a603': 120},
-            'recurring': [{'id': 'r001', 'desc': 'Alquiler piso', 'day': 5,
+            'recurring': [{'id': 'r001', 'desc': t('Alquiler piso'), 'day': 5,
                            'lastRun': '%04d-%02d' % (today.year, today.month),
                            'lines': [{'accountId': 'a600', 'debit': 850, 'credit': 0},
                                      {'accountId': 'a572', 'debit': 0, 'credit': 850}]}]}

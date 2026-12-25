@@ -2,7 +2,7 @@
 import { NR } from '../core/nr.mjs';
 import { EXPENSE_COLOR, INCOME_COLOR } from '../core/constants.mjs';
 import { applyDynamicStyles, chartWidth, niceTicks, prepareCanvas, themeColor } from '../core/util.mjs';
-import { fmtPct, fmtTick } from '../core/format.mjs';
+import { fmtPct, fmtTick, personName } from '../core/format.mjs';
 import { hbarsHTML, topRows } from '../ui/charts.mjs';
 import { t } from '../i18n/i18n.mjs';
 
@@ -45,7 +45,7 @@ export function createDashboardView(ctx) {
     // En céntimos exactos, con la misma cuenta que los informes.
     const data = months.map(m => {
       const f = NR.monthFlow(ctx.state.accounts, ctx.state.entries, m);
-      return { m: m.slice(5), inc: f.income, exp: f.expense };
+      return { m: NR.monthLabel(m), inc: f.income, exp: f.expense };
     });
     // Escala con importes redondos: sin ella las barras no decían cuánto (U-21).
     const scale = niceTicks(0, Math.max(1, ...data.map(d => Math.max(d.inc, d.exp))), 4);
@@ -78,7 +78,7 @@ export function createDashboardView(ctx) {
     g.fillStyle = ink; g.fillText(t('Gastos'), padL + 101, 17);
     document.getElementById('chartFlowData').innerHTML =
       `<table class="table" aria-label="${t('Ingresos y gastos de los últimos 6 meses')}"><thead><tr><th scope="col">${t('Mes')}</th><th scope="col" class="num">${t('Ingresos')}</th><th scope="col" class="num">${t('Gastos')}</th></tr></thead><tbody>` +
-      data.map(d => `<tr><td>${d.m}</td><td class="num">${ctx.fmt(d.inc)}</td><td class="num">${ctx.fmt(d.exp)}</td></tr>`).join('') +
+      data.map(d => `<tr><td>${ctx.esc(d.m)}</td><td class="num">${ctx.fmt(d.inc)}</td><td class="num">${ctx.fmt(d.exp)}</td></tr>`).join('') +
       `</tbody></table>`;
   }
 
@@ -143,7 +143,7 @@ export function createDashboardView(ctx) {
   }
 
   function render() {
-    document.getElementById('userName').textContent = ctx.state.user.name || t('contable');
+    document.getElementById('userName').textContent = personName(ctx.state.user.name);
     const tt = ctx.typeTotals();
     const net = ctx.round2(tt.Activo - tt.Pasivo);
     const today = ctx.todayISO();

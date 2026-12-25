@@ -29,9 +29,11 @@ export function createWelcome(ctx) {
     });
     document.getElementById('btnSkipWelcome').addEventListener('click', () => {
       if (!ctx.state.user.name) ctx.state.user.name = 'contable';
+      ctx.state.user.currency = document.getElementById('wCurrency').value; // la que haya elegido (U-42)
       ctx.save(); ctx.closeModal(welcomeModal); ctx.renderAll();
     });
-    document.getElementById('btnStartWelcome').addEventListener('click', async () => {
+    document.getElementById('welcomeForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
       // Lo que no se puede guardar tal cual se corrige: ni se da por cero (D-106)
       // ni se redondea (D-109).
       const wrong = ['wCash', 'wBank', 'wDebt'].map(id => document.getElementById(id))

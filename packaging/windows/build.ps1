@@ -74,6 +74,9 @@ try {
     # (p. ej. XP) verifica contra este fichero junto al exe; en 10/11 el
     # almacén del sistema basta pero tenerlo no molesta (firma igual de válida).
     Copy-Item (Join-Path $PSScriptRoot "cacert.pem") $ExeDir
+    # Textos de las ventanas del lanzador y del actualizador (U-51).
+    New-Item -ItemType Directory -Force (Join-Path $ExeDir "packaging") | Out-Null
+    Copy-Item (Join-Path $Root "packaging\i18n") (Join-Path $ExeDir "packaging") -Recurse
 
     # ── ZIP portable: mismos ficheros, sin los .exe, con scripts y .bat en la raíz ──
     Copy-Item -Path "$ExeDir\*" -Destination $Portable -Recurse -Force
