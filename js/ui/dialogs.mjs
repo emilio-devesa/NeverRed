@@ -7,7 +7,7 @@ import { t } from '../i18n/i18n.mjs';
 export function createDialogs() {
   const authOverlay = document.getElementById('authOverlay');
   const modalReturnFocus = new WeakMap();
-  const extraModals = new Map(); // modal → función que dice si hay algo sin guardar
+  const extraModals = new Map(); // modal → { isDirty, close }: si hay algo sin guardar y cómo se cierra
   let current = null;            // diálogo abierto: {modal, prepare, resolve}
   const waiting = [];            // los que han llegado mientras tanto
   let later = null;              // {modal, focus}: se abre cuando no quede ninguno
@@ -77,10 +77,11 @@ export function createDialogs() {
 
   /** Registra un modal para que Escape lo cierre (además de los diálogos). */
   function registerModal(...modals) {
-    for (const m of modals) if (m) extraModals.set(m, extraModals.get(m) || null);
+    for (const m of modals) if (m && !extraModals.has(m)) guardModal(m);
   }
-  /** Con `isDirty()` cierto, Escape pregunta antes de descartar (U-12). */
-  function guardModal(modal, isDirty) { extraModals.set(modal, isDirty); }
+  /** Con `isDirty()` cierto, Escape pregunta antes de descartar (U-12). `close` es para los
+   *  que tienen algo más que hacer al cerrarse. */
+  function guardModal(modal, isDirty = () => false, close = closeModal) { extraModals.set(modal, { isDirty, close }); }
 
   const msgModal = document.getElementById('msgModal');
   const confirmModal = document.getElementById('confirmModal');
@@ -148,6 +149,8 @@ export function createDialogs() {
     });
   }
 
+  /** Pide un dato y resuelve lo escrito, o null si se cancela. Con `opts.code` pide además un
+   *  código de la verificación en dos pasos y resuelve `{ value, code }` (N-10). */
   function showPrompt(message, opts = {}) {
     return ask(promptModal, () => {
       document.getElementById('promptTitle').textContent = opts.title || t('Confirmar');
@@ -157,11 +160,13 @@ export function createDialogs() {
       input.value = opts.value || '';
       input.type = opts.type || 'password';
       input.autocomplete = opts.autocomplete || 'current-password';
-      setFieldError(document.getElementById('promptError'), '');
+      document.getElementById('promptCodeRow').hidden = !opts.code;
+      document.getElementById('promptCode').value = '';
+      setFieldError(document.getElementById('promptError'), opts.error, document.getElementById(opts.code ? 'promptCode' : 'promptInput'));
       const ok = document.getElementById('promptOk');
       ok.textContent = opts.ok || t('Aceptar');
       ok.className = opts.okClass || 'btn primary';
-      return 'promptInput';
+      return opts.code && opts.value ? 'promptCode' : 'promptInput';
     });
   }
 
@@ -170,12 +175,20 @@ export function createDialogs() {
   document.getElementById('confirmAlt').addEventListener('click', () => closeDialog(confirmModal, 'alt'));
   document.getElementById('confirmCancel').addEventListener('click', () => closeDialog(confirmModal, false));
   document.getElementById('promptOk').addEventListener('click', () => {
-    closeDialog(promptModal, document.getElementById('promptInput').value);
+    const value = document.getElementById('promptInput').value;
+    closeDialog(promptModal, document.getElementById('promptCodeRow').hidden ? value
+      : { value, code: document.getElementById('promptCode').value });
   });
   document.getElementById('promptCancel').addEventListener('click', () => closeDialog(promptModal, null));
-  document.getElementById('promptInput').addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); document.getElementById('promptOk').click(); }
-  });
+  for (const id of ['promptInput', 'promptCode']) {
+    document.getElementById(id).addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const code = document.getElementById('promptCode');
+      if (e.target !== code && !document.getElementById('promptCodeRow').hidden && !code.value) code.focus();
+      else document.getElementById('promptOk').click();
+    });
+  }
   msgModal.addEventListener('click', e => { if (e.target === msgModal) closeDialog(msgModal); });
   confirmModal.addEventListener('click', e => { if (e.target === confirmModal) closeDialog(confirmModal, false); });
   promptModal.addEventListener('click', e => { if (e.target === promptModal) closeDialog(promptModal, null); });
@@ -190,11 +203,11 @@ export function createDialogs() {
     const top = [...document.querySelectorAll('.modal-backdrop')]
       .filter(m => !m.hidden && extraModals.has(m)).pop();
     if (!top) return;
-    const isDirty = extraModals.get(top);
-    if (!isDirty || !isDirty()) { closeModal(top); return; }
+    const { isDirty, close } = extraModals.get(top);
+    if (!isDirty()) { close(top); return; }
     showConfirm(t('Hay cambios sin guardar. Si cierras ahora, se pierden.'), {
       title: t('Descartar cambios'), ok: t('Descartar'),
-    }).then(ok => { if (ok === true) closeModal(top); });
+    }).then(ok => { if (ok === true) close(top); });
   });
 
   // Trampa de foco: el Tab recorre solo el diálogo de encima y, si está a la

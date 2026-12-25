@@ -149,7 +149,7 @@ test('U-23: Exportar, Importar e Historial van en el grupo Datos del menú «Tu 
   assert.deepEqual([...data.matchAll(/<button id="([^"]+)"/g)].map(m => m[1]), ['btnExport', 'btnImport', 'btnHistory']);
   assert.match(data, /<p class="menu-label" id="menuDataLabel">Datos<\/p>/);
   const account = menuGroup(menu, 'menuAccountLabel');
-  assert.deepEqual([...account.matchAll(/id="(btn[^"]+)"/g)].map(m => m[1]), ['btnRename', 'btnPassword', 'btnSessions', 'btnTelemetry']);
+  assert.deepEqual([...account.matchAll(/id="(btn[^"]+)"/g)].map(m => m[1]), ['btnRename', 'btnPassword', 'btnFactor', 'btnSessions', 'btnTelemetry']);
   assert.match(menu, /<summary class="btn ghost"/);
   // Se cierra al elegir, al pulsar fuera y con Escape, y el foco vuelve al botón.
   const nav = read('js/ui/nav.mjs');

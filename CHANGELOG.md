@@ -1,5 +1,39 @@
 # NeverRed — Historial de cambios
 
+## v2.20.0 — Verificación en dos pasos
+No cambia la contabilidad, el formato de los datos ni la telemetría. La base de datos
+añade una tabla, la de los códigos de recuperación, y tres columnas en la de usuarios.
+
+- **Verificación en dos pasos:** además de la contraseña, un código de 6 cifras que sale
+  en una aplicación del móvil (Google Authenticator, Microsoft Authenticator, Aegis…) y
+  cambia cada 30 segundos. Se activa escaneando un código QR al crear la cuenta; a las que
+  ya existían se les ofrece la próxima vez que entren. En tu equipo y en tu propio servidor
+  es opcional: se puede dejar para luego, y activarla o quitarla en el menú de tu cuenta.
+- **También en lo que no se puede deshacer:** «Borrar todo», «Eliminar mi cuenta», cambiar
+  la contraseña, restaurar una versión del historial y cambiar o quitar la verificación
+  piden un código. Cada uno vale una sola vez: para dos cosas seguidas hay que esperar al
+  siguiente, 30 segundos como mucho.
+- **Códigos de recuperación:** diez, de un solo uso, para entrar si pierdes el móvil. Se
+  enseñan al activarla y se pueden renovar. Si tampoco los tienes, quien tiene el equipo o
+  administra el servidor puede quitarla al arrancar con `NEVERRED_2FA_OFF=<correo>`.
+  «¿Olvidaste tu contraseña?» no la quita.
+- **Sin servicios ajenos:** el código QR se dibuja en el navegador. La clave que comparten
+  la aplicación y el servidor se guarda cifrada con `secret.key` y, de los códigos de
+  recuperación, solo una huella.
+- **En un servidor público** (`NEVERRED_VERIFY_EMAIL=1`) es **obligatoria**: nadie llega a
+  su libro sin activarla, tampoco las cuentas que ya existían. Si administras uno:
+  - Guarda una copia de `secret.key`. Sin ella, los códigos de la aplicación dejan de valer
+    y solo se entra con los de recuperación. Si está dañada, el servidor no arranca.
+  - Comprueba que está en hora: con más de medio minuto de diferencia empiezan a fallar
+    códigos y, desde un minuto, no vale ninguno.
+  - Si vuelves a una versión anterior, esa versión no pide el código.
+- **API:** entrar en una cuenta que la usa son dos peticiones, `/api/login` y
+  `/api/login/code`. Borrar los datos o la cuenta, cambiar la contraseña y restaurar una
+  versión aceptan `code`. Con las demás cuentas, todo responde como antes.
+- **Textos legales:** la política de privacidad dice qué se guarda para la verificación y
+  las condiciones, que cada persona guarda sus códigos de recuperación. No se vuelven a
+  pedir.
+
 ## v2.19.0 — Docker en ARM y dependencias al día
 No cambia la contabilidad, el formato de los datos, la base de datos ni la
 telemetría. Casi todo está en cómo se construye y se publica NeverRed.

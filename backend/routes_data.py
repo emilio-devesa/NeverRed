@@ -8,7 +8,6 @@ import time
 
 import config
 
-from auth import verify_password
 from validation import repair_data, validate_data
 from integrity import analyze_data
 from money import (
@@ -361,6 +360,7 @@ class DataRoutes:
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
+        body = self._read_json() or {}
         want = (self.headers.get("If-Match") or "").strip()
         if not want:
             return self._send_json(428, {
@@ -408,6 +408,10 @@ class DataRoutes:
             con.close()
             return self._send_json(
                 500, {"error": "La copia guardada no supera la validación contable."})
+        # Sustituye todo el libro: pide el código si la cuenta lo usa (N-10).
+        if not self._second_factor(user, body.get("code")):
+            con.close()
+            return None
         now = int(time.time())
         # Siempre se guarda el estado actual antes de restaurar (AD-14); si la
         # restauración falla a mitad, el rollback deja intacto el estado.
@@ -486,21 +490,18 @@ class DataRoutes:
     def _api_delete_data(self):
         """«Borrar todo» (RC-18): datos y snapshots se borran juntos o nada.
 
-        Exige la contraseña, como borrar la cuenta, y deja una sola versión con
-        lo borrado para poder deshacerlo desde el historial (D-85)."""
+        Exige la contraseña, y el código si la cuenta lo usa, como borrar la
+        cuenta, y deja una sola versión con lo borrado para poder deshacerlo
+        desde el historial (D-85)."""
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
         body = self._read_json()
         if not body:
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        key = "clave:%d" % user["id"]
-        if self._rate_limited(key):
-            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
-        if not verify_password(str(body.get("current") or ""), user["password_hash"]):
-            self._audit("wipe_denied", user["id"])
-            return self._send_json(403, {"error": "La contraseña no es correcta."})
-        self._rate_refund(key)
+        if not self._password_ok(user, body, "wipe_denied") \
+                or not self._second_factor(user, body.get("code")):
+            return None
         con = db()
         previous = con.execute("SELECT data, etag FROM user_data WHERE user_id = ?",
                                (user["id"],)).fetchone()

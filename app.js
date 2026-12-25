@@ -30,13 +30,14 @@ import { createBackup } from './js/data/backup.mjs';
 import { createHistory } from './js/data/history.mjs';
 import { createWelcome } from './js/data/welcome.mjs';
 import { createSettings } from './js/ui/settings.mjs';
+import { createTwoFactor } from './js/ui/twofactor.mjs';
 import { createAuth } from './js/auth.mjs';
 
 // Identificador de esta carcasa (assets del frontal), independiente de la
 // versión de release. Debe coincidir con SHELL (backend/config.py), con
 // styles.css?v= (index.html) y con CACHE (sw.js); /api/health lo publica para
 // detectar carcasas mezcladas. Súbelo al cambiar cualquier asset de la carcasa.
-const NEVERRED_BUILD = '2026-12-25.2';
+const NEVERRED_BUILD = '2026-12-26.1';
 
 // Idioma (2.15.0): antes de pintar nada. El HTML estático se traduce una vez
 // aquí; las vistas traducen lo suyo con `t()` al pintarse. Primero, lo elegido
@@ -136,6 +137,7 @@ ctx.backup = createBackup(ctx);
 ctx.csv = createCsvImport(ctx);
 ctx.welcome = createWelcome(ctx);
 ctx.settings = createSettings(ctx);
+ctx.twofactor = createTwoFactor(ctx);
 ctx.auth = createAuth(ctx);
 ctx.history = createHistory(ctx);
 ctx.language = createLanguage(ctx, { applyLanguage });
@@ -160,6 +162,7 @@ ctx.views.accounts.bind();
 ctx.views.reports.bind();
 ctx.views.tools.bind();
 ctx.settings.bind();
+ctx.twofactor.bind();
 ctx.csv.bind();
 ctx.backup.bind();
 ctx.history.bind();

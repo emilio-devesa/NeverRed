@@ -396,12 +396,19 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 .modal.small { width: min(440px, 100%); }
 /* Los que pueden salir con la pantalla de acceso delante. El resto queda por
    debajo: enseñaría datos de una sesión ya cerrada (U-29). */
-#resetModal, #msgModal, #confirmModal, #promptModal { z-index: 110; }
+#factorModal, #resetModal, #msgModal, #confirmModal, #promptModal { z-index: 110; }
 .modal-actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
 .lines td input, .lines td select { width: 100%; }
 .lines td:nth-child(2), .lines td:nth-child(3) { width: 130px; }
 .consent-text p { margin: 0 0 8px; }
 .consent-text ul { margin: 0 0 8px; padding-left: 20px; }
+/* Verificación en dos pasos (N-10). Los tres botones de los códigos no caben en un móvil. */
+#factorModal .modal-actions { flex-wrap: wrap; }
+#factorModal .modal-actions .primary { margin-left: auto; }
+.factor-options { display: grid; gap: 8px; }
+.qr { display: grid; place-items: center; margin: 12px 0; }
+.codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 16px; margin: 12px 0; padding: 12px; list-style: none; background: var(--panel2); border-radius: 10px; font: 14px/1.6 ui-monospace, monospace; }
+.copyable { -webkit-user-select: all; user-select: all; }
 
 /* ---------------- Avisos ---------------- */
 /* Aviso de versión nueva (D-92): por encima de los diálogos, porque suele

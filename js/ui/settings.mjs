@@ -55,6 +55,8 @@ export function createSettings(ctx) {
       document.getElementById('pwUser').value = ctx.currentUser.email;
       document.getElementById('pwCurrent').value = '';
       document.getElementById('pwNew').value = '';
+      document.getElementById('pwCode').value = '';
+      document.getElementById('pwCodeRow').hidden = !ctx.currentUser.second_factor;
       setFieldError(document.getElementById('pwError'), '');
       ctx.openModal(passwordModal);
       document.getElementById('pwCurrent').focus();
@@ -71,10 +73,20 @@ export function createSettings(ctx) {
           body: JSON.stringify({
             current: document.getElementById('pwCurrent').value,
             new: document.getElementById('pwNew').value,
+            ...(ctx.currentUser.second_factor && { code: document.getElementById('pwCode').value }),
           }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) { setFieldError(err, t(data.error) || t('No se pudo cambiar la contraseña.')); return; }
+        if (!res.ok) {
+          const code = data.code === 'second_factor' ? document.getElementById('pwCode') : null;
+          setFieldError(err, t(data.error) || t('No se pudo cambiar la contraseña.'), code);
+          if (code) {
+            ctx.currentUser.second_factor = true; // sin conexión no se sabía (N-10)
+            document.getElementById('pwCodeRow').hidden = false;
+            code.select();
+          }
+          return;
+        }
         ctx.closeModal(passwordModal);
         await ctx.showAlert(t('Contraseña cambiada. Las demás sesiones se han cerrado.'), t('Contraseña'));
       } catch { setFieldError(err, t('Sin conexión con el servidor.')); }

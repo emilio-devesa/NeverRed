@@ -21,7 +21,7 @@
       (sección 4).
 - [ ] Vigilancia de `/api/health` (sección 5).
 - [ ] Contacto de soporte y abusos publicado en las páginas legales, y el
-      procedimiento de incidentes (sección 6) a mano.
+      procedimiento de incidentes (sección 7) a mano.
 
 ## 2. Configuración
 
@@ -29,7 +29,7 @@ Variables del contenedor para el servicio público (en un fichero `.env`
 fuera del repositorio, nunca en `compose.yaml`):
 
 ```sh
-NEVERRED_VERIFY_EMAIL=1          # confirmar el correo; activa también las condiciones
+NEVERRED_VERIFY_EMAIL=1          # confirmar el correo; exige también las condiciones y la verificación en dos pasos
 NEVERRED_APP_URL=https://<dominio>
 NEVERRED_TRUST_PROXY=1           # Caddy delante: IP real para los límites y cookie Secure
 NEVERRED_SMTP_HOST=<smtp>
@@ -75,15 +75,38 @@ Las dos carpetas tienen que ser del usuario 1000, el del contenedor:
   menos la última. Súbelo según crezca el servicio y el disco.
 - Sin `NEVERRED_SMTP_HOST` o `NEVERRED_APP_URL`, el servidor **no arranca** con
   `NEVERRED_VERIFY_EMAIL=1` ni con `NEVERRED_INACTIVE_DAYS`.
-- `secret.key` cifra las claves de Alpha Vantage. Guárdala aparte de las
+- `secret.key` cifra las claves de Alpha Vantage y las de la verificación en dos
+  pasos. El servidor la crea al arrancar si no existe. Guárdala aparte de las
   copias de la BD (otro volumen montado en `/claves`) y haz copia de ella por
-  separado. Si se pierde, cada usuario vuelve a escribir su clave; los libros
-  no se ven afectados. Si está vacía, recortada o dañada, el servidor lo avisa al
-  arrancar y sigue funcionando sin las claves de Mercado: mira el registro
-  después de moverla o restaurarla.
+  separado. **Si se pierde, la aplicación de códigos deja de servir a todos**: cada
+  usuario entra con un código de recuperación y la activa otra vez, y quien no los
+  tenga necesita que se la quites. Los libros no se ven afectados. Si está vacía,
+  recortada o dañada, el servidor no arranca; si no es la de siempre, arranca y lo
+  avisa: mira el registro después de moverla o restaurarla.
 - La demo (`NEVERRED_DEMO`) y el registro (`NEVERRED_REGISTRATION`) siguen
   abiertos por defecto. La demo crea cuentas temporales de 4 horas, como mucho
   1000 a la vez.
+
+### Verificación en dos pasos
+
+Es obligatoria: quien se registra la activa antes de entrar, y las cuentas anteriores a la
+2.20.0, la próxima vez que abran o recarguen la aplicación. Hasta entonces no pueden leer ni
+guardar; lo que tuvieran sin subir sigue en su navegador.
+
+- **Hora:** el servidor tiene que estar en hora (`timedatectl` debe decir `System clock
+  synchronized: yes`). Con más de medio minuto de diferencia empiezan a fallar códigos y,
+  desde un minuto, no vale ninguno.
+- **Quitársela a una cuenta**, solo si su titular ha perdido el móvil y los códigos de
+  recuperación:
+  1. Comprobar que lo pide su titular con algo más que el correo de la cuenta: quien lo
+     controle puede cambiar también la contraseña, y la verificación es lo único que lo
+     frena. Por ejemplo, el nombre de la cuenta y desde qué navegador entra.
+  2. Añadir `NEVERRED_2FA_OFF=<correo>` al `.env`, `docker compose up -d` y buscar en
+     `docker compose logs` la línea `verificación en dos pasos quitada`.
+  3. Borrar la línea del `.env` y repetir `docker compose up -d`. Al entrar tendrá que
+     activarla de nuevo.
+- **Volver a una versión anterior a la 2.20.0** deja las cuentas sin ella mientras tanto:
+  esa versión no pide el código.
 
 ## 3. Correo
 
@@ -124,13 +147,15 @@ aislada, nunca sobre el servidor en uso:
 3. Copiarla como `neverred.db` en una carpeta vacía y arrancar un servidor
    con `NEVERRED_DB` apuntando ahí y `NEVERRED_SECRET_KEY_FILE` a la copia de
    `secret.key`, escuchando solo en `127.0.0.1`.
-4. Entrar con una cuenta de prueba propia y comprobar sus asientos y su
-   clave de Mercado.
+4. Entrar con una cuenta de prueba propia, con el código de la aplicación (solo
+   vale si `secret.key` es la buena), y comprobar sus asientos y su clave de
+   Mercado.
 5. Apuntar la fecha y el resultado. Borrar la carpeta del simulacro.
 
 Comprobado en local con datos sintéticos (diciembre de 2026): la copia
 restaurada abre la sesión con todos los asientos; sin la `secret.key`
-original también, pero la clave de Mercado deja de leerse.
+original también, pero solo con un código de recuperación, y la clave de
+Mercado deja de leerse.
 
 **Restaurar de verdad:** parar el contenedor, guardar aparte la BD dañada (no
 borrarla), copiar la copia verificada como `/data/neverred.db`, comprobar que
@@ -152,7 +177,8 @@ el navegador verán el aviso de conflicto al volver.
   borra ninguna copia anterior.
 - **Disco:** además, una alarma del sistema al 80 % de uso, para tener margen.
 - **Registros:** `docker compose logs`. Buscar `500`, `database is locked`,
-  `No se pudo enviar` y `La copia de seguridad automática ha fallado`.
+  `No se pudo enviar`, `La copia de seguridad automática ha fallado` y, al
+  arrancar, `Aviso`.
 
 ## 6. Capacidad
 
@@ -207,7 +233,9 @@ núcleos con Python 3.9:
    sede electrónica de la AEPD.
 4. **Avisar a los afectados** sin demora si el riesgo es alto (art. 34):
    qué ha pasado, qué datos, qué se ha hecho y qué pueden hacer (por ejemplo,
-   cambiar la contraseña).
+   cambiar la contraseña). Si han podido leer a la vez la BD y `secret.key`,
+   también tienen las claves de la verificación en dos pasos: hay que activarla
+   otra vez con «Cambiar de móvil».
 5. **Corregir y revisar:** arreglar la causa, restaurar si hace falta
    (sección 4) y añadir una prueba que lo cubra.
 

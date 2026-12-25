@@ -27,6 +27,15 @@
     '655e786674d9d3e77bc05ed1de37b4b6bc89f788829f9f3c679e7687b410c89b'"
   ```
 
+- En ese modo, la verificación en dos pasos es obligatoria. Vale la aplicación de
+  códigos de un móvil o, sin él, esta orden desde la raíz del repositorio con la clave
+  de «¿No puedes escanearlo?», sin espacios:
+
+  ```sh
+  python3 -c "import sys, time; sys.path.insert(0, 'backend'); import twofactor
+  print(twofactor.totp(sys.argv[1], int(time.time()) // 30))" <clave>
+  ```
+
 - Para un móvil real hace falta HTTPS (sin él no hay instalación ni service
   worker): un dominio de pruebas detrás de Caddy, nunca el servicio en uso.
 
@@ -58,6 +67,12 @@
     la pantalla.
 12. Pie: la versión y el aviso de dónde viven los datos; debajo, los enlaces
     legales si el servicio los tiene.
+13. Verificación en dos pasos: tras crear la cuenta enseña el código QR y no deja
+    seguir sin activarla («Salir» vuelve al acceso); después, diez códigos de
+    recuperación, que Escape no cierra. Se pide un código al volver a entrar, al
+    borrar los datos, restaurar una versión, cambiar la contraseña y eliminar la
+    cuenta. «Usar un código de recuperación» deja entrar sin el móvil. Sin
+    `NEVERRED_VERIFY_EMAIL` se ofrece una vez y «Ahora no» la deja para luego.
 
 ## 3. Por plataforma
 
@@ -72,6 +87,10 @@
       webs no instaladas).
 - [ ] Teclado: al escribir importes sale el teclado numérico y el diálogo de
       asiento no queda tapado.
+- [ ] Verificación en dos pasos en el propio móvil: «Abrir la aplicación de códigos
+      de este dispositivo» la abre con la cuenta puesta. Al volver a NeverRed, el QR
+      sigue ahí y el código la activa.
+- [ ] El código QR de la pantalla de un ordenador se lee con la cámara del móvil.
 
 ### Android (Chrome)
 
@@ -80,6 +99,8 @@
 - [ ] Icono adaptable sin recortes en el lanzador.
 - [ ] Recorrido común.
 - [ ] Aviso de versión nueva tras publicar una (botón «Recargar»).
+- [ ] Verificación en dos pasos en el propio móvil y código QR con la cámara, como en
+      el iPhone.
 
 ### Escritorio
 
@@ -103,6 +124,8 @@
 | Safari 27.3, macOS: botón de tema (WebDriver) | 2026-12-22 | Correcto | Ratón y teclado; persiste y las páginas legales lo respetan |
 | Brave (Chromium), revisión visual de 100 capturas | 2026-12-22 | Correcto tras corregir | Ver el informe de la fase 5 |
 | Brave (Chromium), 320–1280 px, claro y oscuro | 2026-12-18 | Correcto | Auditoría automática de 88 pantallas: nombres accesibles, contraste AA, sin desbordes, zonas táctiles ≥ 24 px (salvo casillas dentro de su etiqueta y enlaces dentro de una frase) |
+| Brave (Chromium): verificación en dos pasos, 320 y 375 px, claro y oscuro, diez idiomas | 2026-12-25 | Correcto | Automático: sin desbordes, contraste AA, zonas táctiles ≥ 24 px, teclado, puntero táctil y sin conexión. Corregido: un botón se salía a 320 px |
+| Código QR de la verificación | 2026-12-25 | Correcto en el equipo | Leído por los dos lectores de macOS (Core Image y Vision). Falta la cámara de un móvil |
 | iPhone real (Safari) | — | Pendiente | |
 | Android real (Chrome) | — | Pendiente | |
 | Firefox de escritorio | — | Pendiente | |

@@ -239,21 +239,22 @@ export function createBackup(ctx) {
     document.getElementById('btnWipe').addEventListener('click', async () => {
       if (!await ctx.showConfirm(t('¿Borrar TODOS los datos de NeverRed? El historial de versiones se vaciará y solo quedará una copia de lo que borras, que podrás restaurar desde «Historial de versiones».'), { title: t('Borrar todo'), ok: t('Borrar todo') })) return;
       // D-85: como al eliminar la cuenta, se pide la contraseña.
-      const current = await ctx.showPrompt(t('Escribe tu contraseña actual para confirmar el borrado:'),
-        { title: t('Borrar todo'), ok: t('Borrar todo'), okClass: 'btn danger' });
-      if (current === null) return;
       // RC-18: datos y snapshots se borran juntos en el servidor; sin
       // conexión no se borra nada (no queda una purga pendiente ni copias
       // del estado supuestamente eliminado).
       const resumeSaving = () => { if (ctx.sync.hasUnsaved()) ctx.sync.queueSync(); };
       try {
-        // Un guardado en curso volvería a crear los datos después de borrarlos.
-        await ctx.sync.settle();
-        const res = await fetch(ctx.api('/api/data'), {
-          method: 'DELETE', headers: ctx.authHeaders(), body: JSON.stringify({ current }),
-        });
+        const answer = await ctx.twofactor.prove(t('Escribe tu contraseña actual para confirmar el borrado:'),
+          { title: t('Borrar todo'), ok: t('Borrar todo'), okClass: 'btn danger' }, async proof => {
+            // Un guardado en curso volvería a crear los datos después de borrarlos.
+            await ctx.sync.settle();
+            return fetch(ctx.api('/api/data'), {
+              method: 'DELETE', headers: ctx.authHeaders(), body: JSON.stringify(proof),
+            });
+          });
+        if (!answer) { resumeSaving(); return; }
+        const { res, data: body } = answer;
         if (res.status === 401) { ctx.endSession(true); return; }
-        const body = await res.json().catch(() => ({}));
         if (!res.ok) {
           resumeSaving();
           await ctx.showAlert(res.status === 403 ? t('No se ha borrado nada: la contraseña no es correcta.')

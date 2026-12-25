@@ -40,8 +40,8 @@ def client_key(ip):
 
 
 # Claves que no se expulsan con la tabla llena: los fallos por cuenta protegen
-# las contraseñas aunque el atacante cambie de IP.
-_RATE_KEEP = ("cuenta:", "clave:")
+# las contraseñas y los códigos aunque el atacante cambie de IP.
+_RATE_KEEP = ("cuenta:", "clave:", "paso2")
 
 
 def _rate_evict():

@@ -185,6 +185,35 @@ test('U-32: al caducar la sesión, Mercado no añade un error propio en ningún 
   }
 });
 
+test('N-10: la pregunta puede pedir además un código, y señala cuál de los dos falla', async () => {
+  const { $, dialogs } = open();
+  const marked = [];
+  for (const id of ['promptInput', 'promptCode']) $(id).setAttribute = () => marked.push(id);
+  const all = document.querySelectorAll;
+  document.querySelectorAll = sel => (sel.includes('"promptError"') ? [$('promptInput'), $('promptCode')] : all(sel));
+  const enter = id => $(id).handlers.keydown({ key: 'Enter', target: $(id), preventDefault() {} });
+  let focused = '';
+  for (const id of ['promptInput', 'promptCode']) $(id).focus = () => { focused = id; };
+  let answer = dialogs.showPrompt('¿Borrar?', { code: true });
+  assert.deepEqual([$('promptCodeRow').hidden, focused], [false, 'promptInput']);
+  $('promptInput').value = 'clave';
+  enter('promptInput'); // falta el código: Intro va a su campo en vez de enviar
+  assert.deepEqual([focused, $('promptModal').hidden], ['promptCode', false]);
+  $('promptCode').value = '123456';
+  enter('promptCode');
+  assert.deepEqual(await answer, { value: 'clave', code: '123456' });
+  answer = dialogs.showPrompt('¿Borrar?', { code: true, value: 'clave', error: 'El código no es correcto.' });
+  assert.deepEqual([$('promptError').textContent, focused, $('promptCode').value, marked], ['El código no es correcto.', 'promptCode', '', ['promptCode']]);
+  $('promptCancel').click();
+  assert.equal(await answer, null);
+  // Las demás preguntas siguen dando el texto.
+  answer = dialogs.showPrompt('¿Nombre?', { type: 'text' });
+  assert.equal($('promptCodeRow').hidden, true);
+  $('promptInput').value = 'Ana';
+  enter('promptInput');
+  assert.equal(await answer, 'Ana');
+});
+
 test('U-29: al terminar la sesión no queda nada abierto y lo que no se contestó es un «no»', async () => {
   const { $, dialogs } = open();
   dialogs.openModal($('entryModal'));
@@ -200,7 +229,7 @@ test('U-29: sobre el acceso se ven sus diálogos y no los que enseñan datos', (
   const css = readFileSync(new URL('../../styles.css', import.meta.url), 'utf8');
   const layer = sel => Number(new RegExp(`(?:^|[,}\\s])${sel}(?:\\s*,[^{}]*)?\\s*\\{[^}]*z-index:\\s*(\\d+)`, 'm').exec(css)[1]);
   const access = layer('\\.auth-overlay');
-  for (const id of ['resetModal', 'msgModal', 'confirmModal', 'promptModal']) assert.ok(layer('#' + id) > access, id);
+  for (const id of ['factorModal', 'resetModal', 'msgModal', 'confirmModal', 'promptModal']) assert.ok(layer('#' + id) > access, id);
   assert.ok(layer('\\.modal-backdrop') < access);
   assert.ok(layer('\\.update-notice') > layer('#msgModal'), 'el aviso de versión queda tapado');
 });

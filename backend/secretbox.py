@@ -1,5 +1,5 @@
-"""Cifrado de secretos guardados en la BD (S-47): de momento, las claves de
-Alpha Vantage de cada usuario.
+"""Cifrado de secretos guardados en la BD (S-47): las claves de Alpha Vantage de
+cada usuario y las de su verificación en dos pasos (N-10).
 
 La clave del servidor vive fuera de la BD: en NEVERRED_SECRET_KEY o, si no
 está, en un fichero (600) que se crea la primera vez: el que indique
@@ -33,7 +33,8 @@ _keys = None  # (clave de cifrado, clave de autenticación)
 
 class SecretKeyError(Exception):
     """La clave del servidor no vale o no se puede crear. El libro no depende de
-    ella: solo se quedan sin guardar o sin leer las claves de Mercado."""
+    ella: solo se quedan sin guardar o sin leer las claves de Mercado y las de la
+    verificación en dos pasos."""
 
 
 def key_path():
@@ -66,7 +67,9 @@ def _master():
         # Vacío o recortado también es un fichero dañado: antes servía de clave,
         # y cualquiera con la base de datos podía descifrar los secretos (S-57).
         raise SecretKeyError("%s no es válido: restáuralo o bórralo para crear uno nuevo "
-                             "(habrá que volver a escribir las claves de Mercado)." % path)
+                             "(habrá que volver a escribir las claves de Mercado, y quien use la "
+                             "verificación en dos pasos entrará con un código de recuperación)."
+                             % path)
     key = secrets.token_bytes(32)
     # O_EXCL: si dos procesos arrancan a la vez, gana uno y el otro lo lee.
     try:
@@ -90,16 +93,26 @@ def _derived():
         return _keys
 
 
-def check():
+def exists():
+    """¿Hay clave, sirva o no? Sin crearla."""
+    return bool(os.environ.get("NEVERRED_SECRET_KEY", "").strip()) or os.path.exists(key_path())
+
+
+def check(needed=False):
     """Al arrancar: avisa si la clave no vale, sin crear ninguna. No impide
-    arrancar, porque el libro no la usa."""
-    if not os.environ.get("NEVERRED_SECRET_KEY", "").strip() and not os.path.exists(key_path()):
+    arrancar, porque el libro no la usa. Con `needed`, sí: el servidor exige la
+    verificación en dos pasos y sin clave nadie podría activarla ni registrarse."""
+    if not needed and not exists():
         return  # se creará cuando haga falta
     try:
         _derived()
     except SecretKeyError as e:
-        print("[neverred] Aviso: %s Mientras tanto no se pueden guardar ni usar claves de "
-              "Mercado; la contabilidad no se ve afectada." % e)
+        if needed:
+            raise SystemExit("[neverred] %s Este servidor la necesita: la verificación en dos "
+                             "pasos es obligatoria en él." % e)
+        print("[neverred] Aviso: %s Mientras tanto no se pueden usar las claves de Mercado ni "
+              "los códigos de la verificación en dos pasos (los de recuperación, sí); la "
+              "contabilidad no se ve afectada." % e)
 
 
 def reset():

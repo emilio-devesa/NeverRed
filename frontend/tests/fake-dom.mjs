@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 const NR = globalThis.NR = createRequire(import.meta.url)('../../lib/contabilidad.js');
 const { esc, todayISO } = await import('../../js/core/util.mjs');
 const { fmtNum, round2 } = await import('../../js/core/format.mjs');
+const { createTwoFactor } = await import('../../js/ui/twofactor.mjs');
 
 function makeElement(id) {
   const children = new Map();
@@ -22,7 +23,7 @@ function makeElement(id) {
     setAttribute(k, v) { this.attributes[k] = v; },
     removeAttribute(k) { delete this.attributes[k]; },
     getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }),
-    focus() {}, contains: () => false, click() { return this.handlers.click && this.handlers.click({ target: this }); },
+    focus() {}, select() {}, contains: () => false, click() { return this.handlers.click && this.handlers.click({ target: this }); },
     appendChild() {}, remove() {},
   };
 }
@@ -72,6 +73,7 @@ export function makeCtx(state, extra = {}) {
     save: () => { ctx.saves++; }, renderAll() {}, switchTab() {}, endSession() {},
     track: (e, p) => { ctx.tracked.push([e, p]); },
     views: {}, backup: { renderBackupReminder() {} },
+    get twofactor() { return (this.realTwoFactor ??= createTwoFactor(ctx)); },
     ...extra,
   };
   return ctx;

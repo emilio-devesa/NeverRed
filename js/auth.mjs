@@ -6,7 +6,7 @@ import { fingerprint, hasLedger, payloadOf, repairDocument, validateDocument } f
 import { currencyOptions, personName } from './core/format.mjs';
 import { bindShowPassword, esc, hidePasswords, readJson, setFieldError } from './core/util.mjs';
 import { loadBucket } from './core/telemetry.mjs';
-import { currentLang, t } from './i18n/i18n.mjs';
+import { currentLang, t, tn } from './i18n/i18n.mjs';
 import { selectTab, tabKeys } from './ui/nav.mjs';
 
 export function createAuth(ctx) {
@@ -14,11 +14,14 @@ export function createAuth(ctx) {
   const authNote = document.getElementById('authBackendNote');
   const authForms = document.getElementById('authForms');
   const authTabs = [document.getElementById('tabLogin'), document.getElementById('tabRegister')];
+  const codeForm = document.getElementById('codeForm');
+  const codeInput = document.getElementById('codeInput');
   const resetModal = document.getElementById('resetModal');
   const welcomeModal = document.getElementById('welcomeModal');
 
   let quickUser = null;
   let busy = false; // hay un formulario de acceso esperando respuesta
+  let second = null; // { ticket, remember, errEl, recovery }: falta el código para entrar (N-10)
   let firstEntry = false; // usuario sin nada guardado: solo entonces hay bienvenida (U-08)
   let repaired = []; // correcciones hechas al cargar, para avisar (D-63)
   let damaged = null; // detalle del 500 `data_unreadable` (D-37)
@@ -50,6 +53,8 @@ export function createAuth(ctx) {
   function showForms() {
     ctx.openModal(authOverlay);
     authOverlay.classList.remove('booting');
+    second = null;
+    codeForm.hidden = true;
     authForms.hidden = false;
     focusAuth();
   }
@@ -98,6 +103,7 @@ export function createAuth(ctx) {
     const demo = user && isDemoUser(user);
     document.getElementById('accountName').textContent = !user ? '' : demo ? t('Demo temporal') : (user.name ? personName(user.name) : user.email);
     document.getElementById('userEmail').textContent = !user ? '' : demo ? t('Cuenta temporal de demostración') : user.email;
+    document.getElementById('btnFactor').hidden = !!demo; // sin contraseña no hay nada que proteger
   }
 
   function rememberKnown(user) {
@@ -214,9 +220,13 @@ export function createAuth(ctx) {
     let data = {};
     try { data = await res.json(); } catch {}
     if (!res.ok) {
+      if (data.ticket) { askCode({ ticket: data.ticket, remember: payload.remember, errEl }); return; }
       // El enlace ha caducado mientras tanto: se pide otro para el mismo correo.
       if (data.code === 'link') endSignup();
+      // Se ha tardado demasiado en escribir el código: otra vez desde la contraseña.
+      if (data.code === 'ticket' && second) { ({ errEl } = second); showForms(); }
       setFieldError(errEl, t(data.error) || t('Error inesperado.'));
+      if (second) codeInput.select();
       return;
     }
     if (res.status === 202 && data.pending) {
@@ -227,7 +237,31 @@ export function createAuth(ctx) {
       return;
     }
     if (signup) endSignup();
-    startSession(data.user);
+    startSession(data.user, { password: payload.password, recoveryLeft: data.recovery_left });
+  }
+
+  /** La contraseña está bien y la cuenta usa la verificación en dos pasos (N-10). */
+  function askCode(step) {
+    second = step;
+    forgetPasswords();
+    authForms.hidden = true;
+    authNote.textContent = '';
+    codeForm.hidden = false;
+    askRecovery(false);
+  }
+
+  /** Qué código se pide: el de la aplicación o uno de recuperación. */
+  function askRecovery(on) {
+    second.recovery = on;
+    document.getElementById('codeHelp').textContent = on
+      ? t('Escribe uno de los códigos de recuperación que guardaste al activar la verificación. Si no te queda ninguno y NeverRed está en tu equipo, la guía explica cómo quitarla («Entrar sin el móvil ni los códigos»); si no, pídeselo a quien administra el servidor.')
+      : t('Escribe el código de 6 cifras que muestra ahora tu aplicación de códigos.');
+    document.getElementById('codeLabel').textContent = on ? t('Código de recuperación') : t('Código de 6 cifras');
+    document.getElementById('btnCodeKind').textContent = on ? t('Usar la aplicación de códigos') : t('Usar un código de recuperación');
+    codeInput.inputMode = on ? 'text' : 'numeric';
+    codeInput.value = '';
+    setFieldError(document.getElementById('codeError'), '');
+    codeInput.focus();
   }
 
   /** Vuelve al primer paso del registro, sin la contraseña escrita. */
@@ -271,7 +305,7 @@ export function createAuth(ctx) {
     for (const el of document.querySelectorAll('input[type="password"]')) el.value = '';
   }
 
-  function startSession(user) {
+  function startSession(user, extra) {
     // La cookie HttpOnly manda; el token nunca se guarda en JS. Se limpia el
     // resto de `neverred_session` que pudieran dejar versiones anteriores.
     ctx.currentUser = user;
@@ -283,7 +317,26 @@ export function createAuth(ctx) {
     ctx.views.journal.jumpToMonth(NR.currentMonth());
     ctx.views.reports.reset();
     ctx.views.ledger.reset();
-    loadWithRetry().then(entered => { if (entered) enterApp(); });
+    openLedger(extra);
+  }
+
+  /** Con la sesión abierta: la verificación en dos pasos, si hay que activarla u ofrecerla
+   *  (N-10), y después el libro. `password` es la que se acaba de escribir, si la hay. */
+  async function openLedger({ password, recoveryLeft, lastExport } = {}) {
+    if (ctx.currentUser.second_factor_ask) {
+      authForms.hidden = true;
+      authNote.textContent = '';
+      const go = await ctx.twofactor.enroll(password);
+      if (go === false) await closeSession(true);
+      if (!go) return;
+      authNote.textContent = t('Cargando…');
+    }
+    if (!await loadWithRetry()) return;
+    enterApp(lastExport);
+    if (recoveryLeft === undefined) return;
+    ctx.showAlert(t('Has entrado con un código de recuperación, que ya no vale.') + ' ' +
+      tn(recoveryLeft, 'Te queda {n} código de recuperación.', 'Te quedan {n} códigos de recuperación.') + '\n\n' +
+      t('Si has perdido el móvil, elige «Cambiar de móvil» en el menú de tu cuenta → Verificación en dos pasos.'), t('Verificación en dos pasos'));
   }
 
   /** Tres intentos de carga antes de rendirse (cortes breves de red). */
@@ -331,11 +384,13 @@ export function createAuth(ctx) {
       return false;
     }
     try {
-      const res = await fetch(ctx.api('/api/data/snapshots/' + snapshot.id + '/restore'), {
-        method: 'POST', headers: ctx.authHeaders({ 'If-Match': etag }),
-      });
-      if (res.status === 401) { endSession(true); return false; }
-      if (res.ok && await loadUserData() === 'ok') return true;
+      const answer = await ctx.twofactor.prove(t('Escribe un código para restaurar la versión:'),
+        { password: false, title: t('Datos dañados'), ok: t('Restaurar esa versión') },
+        proof => fetch(ctx.api('/api/data/snapshots/' + snapshot.id + '/restore'), {
+          method: 'POST', headers: ctx.authHeaders({ 'If-Match': etag }), body: JSON.stringify(proof),
+        }));
+      if (answer && answer.res.status === 401) { endSession(true); return false; }
+      if (answer && answer.res.ok && await loadUserData() === 'ok') return true;
     } catch {}
     showLoadFailure(t('No se pudo restaurar la versión. No se ha sobrescrito nada: pulsa Reintentar.'));
     return false;
@@ -369,6 +424,7 @@ export function createAuth(ctx) {
 
   function endSession(preserveLocal) {
     ctx.dialogs.closeAll();
+    ctx.twofactor.reset();
     forgetPasswords();
     // En un cierre explícito no queda rastro local. Ante una sesión caducada
     // (401) con cambios sin sincronizar se conserva la copia para recuperarla
@@ -424,13 +480,20 @@ export function createAuth(ctx) {
       ctx.backup.exportJson();
       note = t('Se ha descargado una copia. Comprueba que tienes el archivo antes de salir.\n\n');
     }
-    if (ctx.currentUser !== user) return;
+    if (ctx.currentUser === user) await closeSession(false);
+  }
+
+  /** Cierra la sesión en el servidor y aquí. Con `keep`, los cambios sin subir se quedan en
+   *  este navegador: aún no se ha abierto el libro y no se ha podido preguntar por ellos. */
+  async function closeSession(keep) {
+    const user = ctx.currentUser;
     let closed = false;
     try {
       closed = (await fetch(ctx.api('/api/logout'), { method: 'POST', headers: ctx.authHeaders() })).ok;
     } catch {}
     if (ctx.currentUser !== user) return;
-    endSession();
+    endSession(keep);
+    invite();
     if (!closed) ctx.store.leaving = true; // se cierra al volver la conexión (D-132)
   }
 
@@ -620,16 +683,12 @@ export function createAuth(ctx) {
   async function deleteAccount() {
     if (!await ctx.showConfirm(t('¿Eliminar tu cuenta y TODA tu contabilidad? Esta acción no se puede deshacer.'), { title: t('Eliminar cuenta'), ok: t('Eliminar') })) return;
     if (!await ctx.showConfirm(t('Última confirmación: se borrarán tu usuario y todos tus datos del servidor.'), { title: t('Última confirmación'), ok: t('Eliminar definitivamente') })) return;
-    const current = await ctx.showPrompt(
-      t('Escribe tu contraseña actual para confirmar el borrado:'),
-      { title: t('Eliminar cuenta'), ok: t('Eliminar'), okClass: 'btn danger' });
-    if (current === null) return;
     try {
-      const res = await fetch(ctx.api('/api/account'), {
-        method: 'DELETE',
-        headers: ctx.authHeaders(),
-        body: JSON.stringify({ current }),
-      });
+      const answer = await ctx.twofactor.prove(t('Escribe tu contraseña actual para confirmar el borrado:'),
+        { title: t('Eliminar cuenta'), ok: t('Eliminar'), okClass: 'btn danger' },
+        proof => fetch(ctx.api('/api/account'), { method: 'DELETE', headers: ctx.authHeaders(), body: JSON.stringify(proof) }));
+      if (!answer) return;
+      const { res } = answer;
       if (res.status === 401) {
         ctx.endSession(true);
         await ctx.showAlert(t('Tu sesión ha caducado y no se ha eliminado nada. Vuelve a entrar e inténtalo de nuevo.'), t('Eliminar cuenta'));
@@ -770,8 +829,7 @@ export function createAuth(ctx) {
       if (!me.ok) throw new Error(t('sin sesión'));
       const { user, last_export: lastExport } = await me.json();
       ctx.currentUser = user;
-      if (!(await loadWithRetry())) return;
-      enterApp(lastExport);
+      await openLedger({ lastExport });
     } catch {
       try { localStorage.removeItem('neverred_session'); } catch {}
       showForms();
@@ -798,6 +856,14 @@ export function createAuth(ctx) {
         if (u) openQuick(u);
       }
     });
+    document.getElementById('codeForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      if (!second) return;
+      sendForm(ev.target, '/api/login/code', { ticket: second.ticket, code: codeInput.value, remember: second.remember },
+        document.getElementById('codeError'));
+    });
+    document.getElementById('btnCodeKind').addEventListener('click', () => askRecovery(!second.recovery));
+    document.getElementById('btnCodeBack').addEventListener('click', () => { showForms(); invite(); });
     document.getElementById('linkOther').addEventListener('click', ev => { ev.preventDefault(); closeQuick(); });
     document.getElementById('formQuick').addEventListener('submit', ev => {
       ev.preventDefault();

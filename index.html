@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NeverRed — Contabilidad personal por partida doble</title>
   <meta name="description" content="NeverRed: empieza y mantén tu contabilidad personal con el sistema de doble partida. Sin números rojos." />
-  <link rel="stylesheet" href="styles.css?v=2026-12-25.2" />
+  <link rel="stylesheet" href="styles.css?v=2026-12-26.1" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#0e1116" />
@@ -42,6 +42,8 @@
   <link rel="modulepreload" href="js/data/history.mjs" />
   <link rel="modulepreload" href="js/data/welcome.mjs" />
   <link rel="modulepreload" href="js/ui/settings.mjs" />
+  <link rel="modulepreload" href="js/ui/twofactor.mjs" />
+  <link rel="modulepreload" href="js/ui/qr.mjs" />
   <link rel="modulepreload" href="js/auth.mjs" />
   <link rel="modulepreload" href="js/core/document.mjs" />
   <link rel="modulepreload" href="js/ui/charts.mjs" />
@@ -109,6 +111,15 @@
       </div>
       </div>
       </div>
+      <!-- Segundo paso del acceso (N-10): la contraseña ya está bien y falta el código. -->
+      <form id="codeForm" class="auth-form" hidden>
+        <p class="muted small" id="codeHelp"></p>
+        <label><span id="codeLabel">Código de 6 cifras</span><input type="text" id="codeInput" required autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-describedby="codeHelp codeError" /></label>
+        <p class="error" id="codeError" role="alert"></p>
+        <button class="btn primary" type="submit" id="btnCode">Entrar</button>
+        <button class="btn ghost" type="button" id="btnCodeKind">Usar un código de recuperación</button>
+        <button class="btn ghost" type="button" id="btnCodeBack">Volver</button>
+      </form>
       <!-- Condiciones nuevas o nunca aceptadas (S-49): se piden antes de entrar. -->
       <div id="termsBox" hidden>
         <p>Para seguir usando NeverRed, lee y acepta las <a href="condiciones.html" target="_blank" rel="noopener">condiciones de uso</a> y la <a href="privacidad.html" target="_blank" rel="noopener">política de privacidad</a>.</p>
@@ -157,6 +168,7 @@
             <p class="menu-label" id="menuAccountLabel" data-i18n-key="Cuenta (de usuario)">Cuenta</p>
             <button class="btn ghost" id="btnRename" type="button">Cambiar nombre</button>
             <button class="btn ghost" id="btnPassword" type="button">Cambiar contraseña</button>
+            <button class="btn ghost" id="btnFactor" type="button">Verificación en dos pasos</button>
             <button class="btn ghost" id="btnSessions" type="button">Sesiones</button>
             <button class="btn ghost" id="btnTelemetry" type="button">Telemetría</button>
             <label class="menu-lang">Idioma <select id="langSelect" data-lang-select></select></label>
@@ -656,6 +668,7 @@
         <label class="span2">Contraseña actual<input type="password" id="pwCurrent" autocomplete="current-password" aria-describedby="pwError" /></label>
         <label class="span2">Nueva contraseña (mín. 8 caracteres)<input type="password" id="pwNew" autocomplete="new-password" aria-describedby="pwError" /></label>
         <label class="check span2"><input type="checkbox" data-show-password="pwNew" /> Mostrar contraseña</label>
+        <label class="span2" id="pwCodeRow" hidden>Código de la aplicación o de recuperación<input type="text" id="pwCode" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-describedby="pwError" /></label>
       </div>
       <p id="pwError" class="error" role="alert"></p>
       <div class="modal-actions">
@@ -664,6 +677,68 @@
         <button class="btn primary" id="btnSavePw" type="submit">Cambiar</button>
       </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL VERIFICACIÓN EN DOS PASOS (N-10): al entrar y desde el menú de la cuenta, paso a paso -->
+  <div class="modal-backdrop" id="factorModal" hidden>
+    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="factorTitle" aria-describedby="factorHelp">
+      <h3 id="factorTitle" tabindex="-1">Verificación en dos pasos</h3>
+      <p class="muted small pre-line" id="factorHelp"></p>
+      <div id="factorStatus" hidden>
+        <p id="factorLeft" role="status"></p>
+        <div class="factor-options">
+          <button class="btn" type="button" id="btnFactorPhone">Cambiar de móvil</button>
+          <button class="btn" type="button" id="btnFactorCodes">Códigos de recuperación nuevos</button>
+          <button class="btn risky" type="button" id="btnFactorOff" hidden>Quitar la verificación</button>
+        </div>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" type="button" id="btnCloseFactor">Cerrar</button>
+        </div>
+      </div>
+      <form id="factorAsk" novalidate hidden>
+        <input type="email" id="factorUser" autocomplete="username" hidden />
+        <div class="form-grid">
+          <label class="span2">Contraseña actual<input type="password" id="factorPassword" autocomplete="current-password" aria-describedby="factorAskError" /></label>
+          <label class="span2" id="factorAskCodeRow">Código de la aplicación o de recuperación<input type="text" id="factorAskCode" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-describedby="factorAskError" /></label>
+        </div>
+        <p id="factorAskError" class="error" role="alert"></p>
+        <div class="modal-actions">
+          <button class="btn ghost" type="button" id="btnFactorBack">Cancelar</button>
+          <span class="spacer"></span>
+          <button class="btn primary" type="submit" id="btnFactorAsk">Continuar</button>
+        </div>
+      </form>
+      <form id="factorScan" novalidate hidden>
+        <div class="qr" id="factorQr"></div>
+        <details class="small" id="factorNoScan">
+          <summary>¿No puedes escanearlo?</summary>
+          <p><a id="factorLink">Abrir la aplicación de códigos de este dispositivo</a></p>
+          <p>O escribe esta clave en la aplicación:<br /><code id="factorKey" class="copyable"></code></p>
+          <button class="btn small" type="button" id="btnCopyKey">Copiar la clave</button>
+          <span id="factorKeyNote" role="status"></span>
+        </details>
+        <div class="form-grid">
+          <label class="span2">Código de 6 cifras<input type="text" id="factorCode" inputmode="numeric" autocomplete="one-time-code" aria-describedby="factorHelp factorError" /></label>
+        </div>
+        <p id="factorError" class="error" role="alert"></p>
+        <div class="modal-actions">
+          <button class="btn ghost" type="button" id="btnFactorStop">Cancelar</button>
+          <span class="spacer"></span>
+          <button class="btn primary" type="submit" id="btnFactorOn">Activar</button>
+        </div>
+      </form>
+      <div id="factorCodes" hidden>
+        <ul class="codes copyable" id="factorList" aria-label="Códigos de recuperación"></ul>
+        <p class="small" id="factorCodesNote" role="status"></p>
+        <div class="modal-actions">
+          <button class="btn ghost" type="button" id="btnCopyCodes">Copiar</button>
+          <button class="btn ghost" type="button" id="btnSaveCodes">Descargar</button>
+          <span class="spacer"></span>
+          <button class="btn primary" type="button" id="btnFactorDone">Ya los he guardado</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -823,6 +898,7 @@
       <p id="promptText" class="pre-line"></p>
       <div class="form-grid">
         <label class="span2"><span id="promptLabel">Contraseña actual</span><input type="password" id="promptInput" autocomplete="current-password" aria-describedby="promptError" /></label>
+        <label class="span2" id="promptCodeRow" hidden>Código de la aplicación o de recuperación<input type="text" id="promptCode" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-describedby="promptError" /></label>
       </div>
       <p id="promptError" class="error" role="alert"></p>
       <div class="modal-actions">

@@ -91,12 +91,16 @@ export function createHistory(ctx) {
       { title: t('Restaurar versión'), ok: t('Restaurar') });
     if (!ok) return;
     try {
-      const res = await fetch(ctx.api('/api/data/snapshots/' + snap.id + '/restore'), {
-        method: 'POST',
-        headers: ctx.authHeaders({ 'If-Match': ctx.sync.etag }),
-      });
+      const answer = await ctx.twofactor.prove(t('Escribe un código para restaurar la versión:'),
+        { password: false, title: t('Restaurar versión'), ok: t('Restaurar') },
+        proof => fetch(ctx.api('/api/data/snapshots/' + snap.id + '/restore'), {
+          method: 'POST',
+          headers: ctx.authHeaders({ 'If-Match': ctx.sync.etag }),
+          body: JSON.stringify(proof),
+        }));
+      if (!answer) return;
+      const { res, data: body } = answer;
       if (res.status === 401) { ctx.endSession(true); return; }
-      const body = await res.json().catch(() => ({}));
       if (res.status === 409) {
         await ctx.showAlert(t('Los datos cambiaron desde que abriste el historial. Recarga la página e inténtalo de nuevo.'), t('Restaurar versión'));
         return;
