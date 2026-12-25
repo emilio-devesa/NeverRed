@@ -21,9 +21,9 @@ const csvAmount = n => Number(n || 0).toFixed(2).replace('.', ',');
 export function trialBalanceCsv(accounts, totals) {
   const rows = [['codigo', 'cuenta', 'tipo', 'debe', 'haber', 'saldo'].map(csvText)];
   for (const a of accounts) {
-    const t = totals[a.id] || { debit: 0, credit: 0 };
+    const sums = totals[a.id] || { debit: 0, credit: 0 };
     rows.push([csvText(a.code), csvText(a.name), csvText(a.type),
-      csvAmount(t.debit), csvAmount(t.credit), csvAmount(NR.balanceOf(a, totals))]);
+      csvAmount(sums.debit), csvAmount(sums.credit), csvAmount(NR.balanceOf(a, totals))]);
   }
   return '﻿' + rows.map(r => r.join(';')).join('\r\n');
 }
