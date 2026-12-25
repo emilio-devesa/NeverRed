@@ -6,6 +6,7 @@ import { installDom, makeCtx, line, account } from './fake-dom.mjs';
 
 const { parseCsv, decodeCsv, planImport, createCsvImport } = await import('../../js/data/csv.mjs');
 const { MAX_AMOUNT } = await import('../../js/core/document.mjs');
+const { useTable } = await import('../../js/i18n/i18n.mjs');
 
 const amounts = (text, currency) => parseCsv(text, currency).rows.map(r => r.amount);
 const reasons = text => parseCsv(text).skipped.map(s => s.reason);
@@ -119,6 +120,73 @@ test('D-48: se detecta Windows-1252 además de UTF-8 y UTF-16', () => {
   assert.equal(decodeCsv(new TextEncoder().encode('Nómina').buffer), 'Nómina');
   assert.equal(decodeCsv(bytes(0xef, 0xbb, 0xbf, 0x41)), 'A');
   assert.equal(decodeCsv(bytes(0xff, 0xfe, 0x41, 0x00, 0xf3, 0x00)), 'Aó');
+});
+
+// ---- U-46: extractos de otros países ----
+const NOW = new Date(2026, 11, 25);
+const read = (text, currency) => {
+  const r = parseCsv(text, currency, NOW);
+  return r.error || r.rows.map(x => [x.date, x.desc, x.amount]);
+};
+
+test('U-46: cabeceras de bancos en los diez idiomas de la app', () => {
+  for (const [name, currency, text, expected] of [
+    ['gl', 'EUR', 'Data;Concepto;Importe;Saldo\n23/12/2026;Aluguer;-800,00;1,00', ['2026-12-23', 'Aluguer', -800]],
+    ['en', 'GBP', 'Date,Transaction Description,Amount (GBP),Balance\n23/12/2026,Rent,-800.00,1.00', ['2026-12-23', 'Rent', -800]],
+    ['pt', 'EUR', 'Data mov.;Data valor;Descrição;Montante;Saldo\n23-12-2026;24-12-2026;Renda;-800,00;10,00', ['2026-12-23', 'Renda', -800]],
+    ['pt, «Valor»', 'BRL', 'Data;Descrição;Valor\n23/12/2026;Renda;-800,00', ['2026-12-23', 'Renda', -800]],
+    ['de, Sparkasse', 'EUR', '"Auftragskonto";"Buchungstag";"Valutadatum";"Buchungstext";"Verwendungszweck";"Beguenstigter/Zahlungspflichtiger";"Betrag";"Waehrung"\n'
+      + '"DE1";"23.12.26";"24.12.26";"KARTENZAHLUNG";"Miete";"Haus";"-850,00";"EUR"', ['2026-12-23', 'Miete', -850]],
+    ['de, ING', 'EUR', 'Buchung;Wertstellungsdatum;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Betrag;Währung\n'
+      + '23.12.2026;24.12.2026;Rewe;Lastschrift;Einkauf;-12,30;EUR', ['2026-12-23', 'Einkauf', -12.3]],
+    ['fr', 'EUR', 'Date;Date de valeur;Libellé;Montant;Solde\n23/12/2026;24/12/2026;Courses;-12,30;100,00', ['2026-12-23', 'Courses', -12.3]],
+    ['it', 'EUR', 'Data valuta;Data contabile;Descrizione;Importo\n24/12/2026;23/12/2026;Affitto;-800,00', ['2026-12-23', 'Affitto', -800]],
+    ['it, «Valuta» es la divisa', 'EUR', 'Data;Operazione;Dettagli;Contabilizzazione;Valuta;Importo\n23/12/2026;Spesa;Esselunga;SI;EUR;-12,30', ['2026-12-23', 'Esselunga', -12.3]],
+    ['ja', 'JPY', '取引日,内容,入出金(円),取引後残高(円)\n2026年12月5日,家賃,"-80,000円","1,000円"', ['2026-12-05', '家賃', -80000]],
+    ['zh', 'CNY', '交易日期,交易说明,金额,余额\n2026-12-05,房租,-3000.00,100.00', ['2026-12-05', '房租', -3000]],
+    ['ru', 'RUB', 'Дата;Описание;Сумма;Остаток\n05.12.2026;Аренда;-30000,00;100,00', ['2026-12-05', 'Аренда', -30000]],
+  ]) assert.deepEqual(read(text, currency), [expected], name);
+});
+
+test('U-46: cargos y abonos en dos columnas, o dos importes, siguen sin adivinarse', () => {
+  for (const text of ['Date;Libellé;Débit;Crédit\n23/12/2026;Courses;12,30;', 'Date,Description,Paid in,Paid out\n23/12/2026,Rent,,800.00',
+    '日付,摘要,支払い金額,預かり金額,差引残高\n2026/12/5,家賃,80000,,1000', '交易日期,收入,支出,余额\n2026-12-05,,3000.00,100.00']) {
+    assert.match(read(text), /separa cargos y abonos/, text);
+  }
+  assert.match(read('Дата операции;Сумма операции;Сумма платежа;Описание\n05.12.2026;-30000,00;-30000,00;Аренда'), /varias columnas de importe/);
+});
+
+test('U-46: el año puede ir delante o con dos cifras, si no hay duda de cuál es', () => {
+  const dates = (...list) => { const r = read(list.map((d, i) => `${d};M${i};-1,20`).join('\n')); return typeof r === 'string' ? r : r.map(x => x[0]).join(' '); };
+  assert.equal(dates('2026/12/05', '2026.1.3', '2026-02-01'), '2026-12-05 2026-01-03 2026-02-01');
+  assert.equal(dates('05/12/26', '30/12/26'), '2026-12-05 2026-12-30');
+  assert.equal(dates('01/12/26', '15/12/26'), '2026-12-01 2026-12-15', 'del 2001 al 2015 no es un extracto');
+  assert.equal(dates('26/12/05', '26/12/30'), '2026-12-05 2026-12-30');
+  assert.equal(dates('24.12.26', '25.12.26'), '2026-12-24 2026-12-25', 'con puntos, el año va detrás');
+  assert.equal(dates('05/12/2026', '30/12/26'), '2026-12-05 2026-12-30');
+  // «24/12/26» puede ser de 2024 o de 2026; de 1999 no hay extractos con dos cifras.
+  for (const list of [['24/12/26', '25/12/26'], ['05/12/99', '30/12/99']]) assert.match(dates(...list), /dos cifras y no se sabe/, list[0]);
+  for (const list of [['12/24/26', '12/25/26'], ['12/01/26', '12/25/26']]) assert.match(dates(...list), /mes\/día\/año/, list[0]);
+  const r = parseCsv('2026/02/30;Pan;-1,20\n2026/2/3;Agua;-2,20', 'EUR', NOW);
+  assert.deepEqual([r.rows.length, r.skipped.map(s => s.line)], [1, [1]], 'el 30 de febrero no existe');
+});
+
+test('U-46: en una divisa sin decimales, «80,000» son ochenta mil', () => {
+  assert.deepEqual(amounts('2026/12/05;A;80,000\n2026/12/06;B;-1.500', 'JPY'), [80000, -1500]);
+  assert.deepEqual(amounts('2026/12/05;A;80,000', 'EUR'), [], 'en euros sigue siendo ambiguo');
+  assert.deepEqual(amounts('2026/12/05;A;-80,000円\n2026/12/05;B;¥500', 'JPY'), [-80000, 500]);
+});
+
+test('U-46: la codificación antigua de cada idioma no deja descripciones ilegibles', () => {
+  const bytes = hex => Uint8Array.from(hex.match(/../g), x => parseInt(x, 16));
+  const spanish = bytes('436166e920636f6e206c65f16120' + '80'); // «Café con leña €» en Windows-1252
+  try {
+    for (const [lang, hex, text] of [['ru', 'c4e0f2e03bd1f3ecece0', 'Дата;Сумма'], ['ja', '93fa95742c8be08a7a', '日付,金額'], ['zh', 'c8d5c6da2cbdf0b6ee', '日期,金额']]) {
+      useTable(lang, {});
+      assert.equal(decodeCsv(bytes(hex)), text);
+      assert.equal(decodeCsv(spanish), 'Café con leña €', `un extracto español con la app en ${lang}`);
+    }
+  } finally { useTable('es', null); }
 });
 
 const CSV = '01/02/2026;Tienda;-20,00\n01/02/2026;Tienda;20,00\n01/02/2026;Café;-2,00\n01/02/2026;Café;-2,00';

@@ -1137,6 +1137,7 @@
 "Frutería del barrio": "Овощная лавка у дома",
 "Inicio en el móvil": "Главная на телефоне",
 "Inicio: patrimonio, presupuestos e ingresos frente a gastos": "Главная: капитал, бюджеты, доходы и расходы",
+"Las fechas llevan el año con dos cifras y no se sabe cuál de las tres es. Escríbelo con cuatro: dd/mm/aaaa.": "Год в датах записан двумя цифрами, и непонятно, какое из трёх чисел — год. Запишите его четырьмя цифрами: дд/мм/гггг.",
 "Libro diario con debe y haber": "Журнал с дебетом и кредитом",
 "Los importes se quedan como están: no se convierten. Solo cambia la moneda con la que se muestran, en todos los meses.": "Суммы остаются как есть: они не пересчитываются. Меняется только валюта, в которой они показаны, за все месяцы.",
 "Mercadona semanal": "Продукты на неделю",

@@ -370,8 +370,9 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 - **Presupuestos**: pestaña propia con un límite mensual por cuenta de gasto; avisa al 80 % y al superarlo, y marca en cada barra la parte del mes ya pasada.
 - **Recurrentes**: plantillas mensuales (nómina, alquiler) con generación sin duplicados.
 - **Importar CSV** del banco como asientos cuadrados: reconoce separador,
-  codificación y columnas, y antes de guardar enseña los totales, las filas que
-  no entiende y los posibles duplicados (sin marcar).
+  codificación, fechas y columnas (también con cabeceras en los otros nueve
+  idiomas), y antes de guardar enseña los totales, las filas que no entiende y los
+  posibles duplicados (sin marcar).
 - **PWA**: instalable (iconos para Android e iOS, capturas en el manifiesto) y
   carcasa offline (la API necesita red). Si la red tarda más de 3 s, se abre con
   la carcasa guardada. Una versión nueva se aplica sola solo

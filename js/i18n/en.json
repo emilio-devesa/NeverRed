@@ -1022,6 +1022,7 @@
 "Frutería del barrio": "Local greengrocer",
 "Inicio en el móvil": "Home on a phone",
 "Inicio: patrimonio, presupuestos e ingresos frente a gastos": "Home: net worth, budgets and income vs expenses",
+"Las fechas llevan el año con dos cifras y no se sabe cuál de las tres es. Escríbelo con cuatro: dd/mm/aaaa.": "The dates have a two-digit year and it’s not clear which of the three numbers it is. Write it with four digits: dd/mm/yyyy.",
 "Libro diario con debe y haber": "Journal with debit and credit",
 "Los importes se quedan como están: no se convierten. Solo cambia la moneda con la que se muestran, en todos los meses.": "The amounts stay as they are: they are not converted. Only the currency they are shown in changes, in every month.",
 "Mercadona semanal": "Weekly groceries",
