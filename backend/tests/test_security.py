@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import schema  # noqa: E402
 import server  # noqa: E402
 import config  # noqa: E402
+import demo  # noqa: E402
 import mail  # noqa: E402
 import ratelimit  # noqa: E402
 
@@ -276,6 +277,27 @@ class CuerpoTest(Base):
                     ratelimit._rate.clear()
                     self.assertEqual(
                         self.call(method, path, body, token, If_Match='"x"')[0], 400)
+
+    def test_solo_el_libro_puede_ser_grande(self):
+        """S-69: leer 9 MB de JSON ocupa 130, y a /api/login los puede mandar
+        cualquiera: con ocho a la vez, el servidor pasaba de 25 MB a 1 GB."""
+        token = self.register("pesado")
+        form = {"email": "pesado@t.local", "password": "secreta123"}
+        self.assertEqual(self.call("POST", "/api/login", dict(form, z="x" * 60000))[0], 200)
+        self.assertEqual(self.call("POST", "/api/login", dict(form, z="x" * 66000))[0], 400)
+        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as s:
+            s.sendall(b"POST /api/register HTTP/1.1\r\nHost: x\r\n"
+                      b"Content-Type: application/json\r\nContent-Length: 9000000\r\n\r\n{")
+            self.assertIn(b" 400 ", s.recv(4096), "se espera al cuerpo entero")
+        base = demo.demo_data()
+        entries = [dict(base["entries"][0], id="g%d" % n, n=n, desc="Asiento %d" % n)
+                   for n in range(1, 1001)]
+        book = dict(base, entries=entries, seq=1001, recurring=[], budgets={})
+        self.assertGreater(len(json.dumps(book)), 150000)
+        st, headers, _ = self.call("GET", "/api/data", token=token)
+        st, _, data = self.call("PUT", "/api/data", book, token,
+                                If_Match=headers.get("ETag") or "*")
+        self.assertEqual(st, 200, data)
 
 
 class OrigenTest(Base):
