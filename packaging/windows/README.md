@@ -122,8 +122,8 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 `
   y para el portable: instala, guarda un asiento, actualiza y comprueba que sigue ahí;
   rechaza una firma ajena; vuelve a la versión anterior si la carpeta está en uso, y
   avisa si el puerto pedido está ocupado. También abre la ventana de actualización y
-  desinstala conservando los datos. **No la ejecutes en tu equipo**: instala y
-  desinstala NeverRed.
+  desinstala conservando los datos, y mira que el lanzador empaquetado sea el del
+  código. **No la ejecutes en tu equipo**: instala y desinstala NeverRed.
 
 Variables para probar:
 

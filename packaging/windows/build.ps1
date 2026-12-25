@@ -49,7 +49,8 @@ try {
     Copy-Item (Join-Path $PSScriptRoot "update_run.py") $Stage
     if ($SinkUrl -or $SinkToken) {
         $p = Join-Path $Stage "launcher.py"
-        $c = Get-Content $p -Raw
+        # Sin decirle que es UTF-8, Windows PowerShell estropea las tildes (D-138).
+        $c = Get-Content $p -Raw -Encoding UTF8
         $c = $c.Replace("__NEVERRED_BUILD_SINK__", $SinkUrl)
         $c = $c.Replace("__NEVERRED_BUILD_TOKEN__", $SinkToken)
         Set-Content -Path $p -Value $c -Encoding UTF8

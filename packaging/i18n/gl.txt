@@ -1,6 +1,6 @@
 python_title=NeverRed necesita Python 3
 python_macos=Instálao desde python.org ou escribe en Terminal: xcode-select --install. Despois volve abrir NeverRed.
-python_linux=Falta python3 no sistema: instálao co xestor de paquetes da túa distribución e volve abrir NeverRed.
+python_linux=Falta python3, ou os seus módulos sqlite3 e ssl: instálaos co xestor de paquetes da túa distribución e volve abrir NeverRed.
 start_title=NeverRed non puido arrancar
 start_text=Pode que outro programa estea a usar o porto {port}: péchao e volve abrir NeverRed.\n\nDetalles: {log}
 stopped=NeverRed detido.

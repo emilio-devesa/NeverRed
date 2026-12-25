@@ -83,6 +83,8 @@ class PackagingModulesTest(unittest.TestCase):
                              r'(?m)^cp -R packaging/i18n "\$(APP/Contents/MacOS|DIR)/i18n"$', name)
 
 
+
+
 class BuildSinkTest(unittest.TestCase):
     """S-21: compilar sin variables no lleva destino; la versión oficial, sí."""
 
@@ -105,6 +107,13 @@ class BuildSinkTest(unittest.TestCase):
                     ["sh", "-euc", line + '\nprintf %s "$NEVERRED_BUILD_SINK"'],
                     env=env, text=True, capture_output=True, check=True).stdout
                 self.assertEqual(out, value or "", name)
+
+    def test_windows_conserva_las_tildes_al_ponerlo(self):
+        """D-138: si no se le dice, Windows PowerShell no lee en UTF-8 y convierte cada
+        tilde en dos caracteres. El paquete de verdad lo mira e2e_update.py."""
+        read = re.findall(r"= Get-Content \$p .*", PS1.read_text(encoding="utf-8"))
+        self.assertEqual(len(read), 1)
+        self.assertIn("-Encoding UTF8", read[0])
 
     def test_los_workflows_pasan_el_destino(self):
         for name in ("linux", "macos", "windows"):
@@ -351,6 +360,20 @@ esac""")
             self.assertIn("Versión «v»", f.read())
         with open(os.path.join(self.data, "update.log"), encoding="utf-8") as f:
             self.assertIn("omitida por el usuario: v2.10.2", f.read())
+
+    def test_macos_el_diario_no_confunde_omitida_con_instalada(self):
+        """D-124: las dos dejan la misma marca, y el registro decía siempre «ya
+        instalada»."""
+        with open(os.path.join(self.data, "skipped_version"), "w", encoding="utf-8") as f:
+            f.write("v2.10.2\n")
+        for local, wanted in (("2.10.1", "omitida v2.10.2 (local=2.10.1)"),
+                              ("2.10.2", "ya instalada v2.10.2")):
+            with self.subTest(local):
+                self._script("defaults", "echo " + local)
+                shutil.rmtree(os.path.join(self.app, "i18n"), ignore_errors=True)
+                self.assertEqual(self._run("macos", "-macOS.dmg"), (0, []))
+                with open(os.path.join(self.data, "update.log"), encoding="utf-8") as f:
+                    self.assertIn(wanted, f.read().splitlines()[-1])
 
     def test_macos_respaldo_con_tildes(self):
         # Si el nativo falla, el diálogo simple recibe las notas como
@@ -655,10 +678,15 @@ class LauncherPortTest(unittest.TestCase):
                     self.assertIn("destino=[%s]" % sink, notes)
 
     def test_sin_python_se_explica(self):
-        self._script("python3", "exit 1")  # el de Apple sin herramientas
-        code, notes = self._launch("macos", 1)
-        self.assertEqual(code, 1)
-        self.assertIn("Python 3", notes)
+        """Falta, es el de Apple sin herramientas o viene sin sqlite3 o ssl: en Linux,
+        eso último se presentaba como un puerto ocupado (D-124)."""
+        self._script("python3", "exit 1")
+        for name, text in (("macos", "NeverRed necesita Python 3"), ("linux", "Falta python3")):
+            with self.subTest(name):
+                code, notes = self._launch(name, 1)
+                self.assertEqual(code, 1)
+                self.assertIn(text, notes)
+                self.assertNotIn("no ha podido arrancar", notes)
 
 
 if __name__ == "__main__":

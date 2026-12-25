@@ -25,7 +25,10 @@ NOTES="$(printf '%s' "$EVAL" | tail -n +4)"
 [ -z "$REMOTE" ] || [ -z "$ASSET" ] && exit 0
 
 mkdir -p "$DATA"
-if is_skipped "$REMOTE"; then ulog "ya instalada $REMOTE (local=$LOCAL)"; exit 0; fi
+if is_skipped "$REMOTE"; then # la marca la dejan «Omitir» y una instalación buena
+  if [ "${REMOTE#v}" = "$LOCAL" ]; then ulog "ya instalada $REMOTE"; else ulog "omitida $REMOTE (local=$LOCAL)"; fi
+  exit 0
+fi
 
 NEWER="$(version_newer "$REMOTE" "$LOCAL")"
 [ "$NEWER" = "1" ] || { ulog "al día ($LOCAL)"; exit 0; }
