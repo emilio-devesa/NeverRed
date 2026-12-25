@@ -1004,7 +1004,7 @@ sys.exit("no se creó el enlace")`, db]);
     assert(await js(`document.getElementById("regEmail").value === ${JSON.stringify(EMAIL)} && location.hash === ""
       && document.activeElement.id === "regName"`), 'correo, dirección o foco inesperados al abrir el enlace');
     await js(`(() => { const s = document.getElementById("authLang"); s.value = "en"; s.dispatchEvent(new Event("change")); })()`);
-    await cdp.waitFor('document.documentElement.lang === "en" && document.getElementById("regEmail").readOnly',
+    await cdp.waitFor('document.documentElement?.lang === "en" && document.getElementById("regEmail")?.readOnly',
       'el enlace sigue abierto en otro idioma');
     assert(await js('location.hash') === '', 'el enlace se quedó en la dirección al cambiar de idioma');
     await send({ regName: 'E2E', regPassword: PASSWORD });
