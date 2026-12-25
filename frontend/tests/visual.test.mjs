@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { installDom, makeCtx, account, line } from './fake-dom.mjs';
+import { installDom, makeCtx, account, line, submit } from './fake-dom.mjs';
 
 const { niceTicks, monthStarts } = await import('../../js/core/util.mjs');
 const { CURRENCIES } = await import('../../js/core/constants.mjs');
@@ -113,7 +113,7 @@ test('U-22: el asiento vacío no se abre con errores; al guardar sí avisa', () 
   createJournalView(ctx).bind();
   $('btnNewEntry').click();
   assert.equal($('entryError').textContent, '', 'el formulario recién abierto ya muestra un error');
-  $('btnSaveEntry').click();
+  submit($, 'entryForm');
   assert.match($('entryError').textContent, /descripción/);
 });
 

@@ -134,9 +134,45 @@ test('la trampa de foco cubre el acceso y los modales restauran el foco (U-07)',
   assert.match(JS, /setAttribute\('inert'/);
   // Al abrir el acceso se enfoca un campo real.
   assert.match(JS, /function focusAuth\(\)/);
-  for (const fn of ['showLoadFailure', 'endSession', 'boot', 'endSessionKeepOverlay']) {
+  for (const fn of ['showForms', 'showLoadFailure', 'noServer', 'askTerms', 'endSession', 'boot']) {
     assert.match(JS, new RegExp(`function ${fn}\\(`), `falta ${fn}`);
   }
+});
+
+test('U-35: los diálogos con datos son formularios: Intro hace lo mismo que su botón', () => {
+  for (const [form, button] of [['entryForm', 'btnSaveEntry'], ['accountForm', 'btnSaveAcc'], ['welcomeForm', 'btnStartWelcome'],
+    ['passwordForm', 'btnSavePw'], ['resetStepEmail', 'btnSendReset'], ['resetStepNew', 'btnConfirmReset'],
+    ['formRegister', 'btnRegister'], ['formLogin', 'btnLogin']]) {
+    const html = new RegExp(`<form id="${form}"[\\s\\S]*?</form>`).exec(HTML)[0];
+    const buttons = html.match(/<button[^>]*>/g);
+    assert.deepEqual(buttons.filter(b => b.includes('type="submit"')).map(b => /id="(\w+)"/.exec(b)[1]), [button], form);
+    for (const b of buttons) assert.match(b, /type="(submit|button)"/, `sin tipo, también envía: ${b}`);
+    assert.match(JS, new RegExp(`getElementById\\('${form}'\\)\\.addEventListener\\('submit'`), form);
+  }
+  // Los botones que se añaden al asiento van dentro de su formulario.
+  assert.match(JS, /<button class="btn ghost small" type="button" title="\$\{t\('Quitar línea'\)\}">/);
+});
+
+test('U-37: cada contraseña nueva se puede ver, y el gestor sabe de quién es', () => {
+  const fresh = [...HTML.matchAll(/<input type="password" id="(\w+)"[^>]*autocomplete="new-password"/g)].map(m => m[1]);
+  assert.deepEqual(fresh.sort(), ['pwNew', 'regPassword', 'resetNew']);
+  for (const id of fresh) assert.ok(HTML.includes(`<input type="checkbox" data-show-password="${id}" /> Mostrar contraseña</label>`), id);
+  assert.match(HTML, /<form id="passwordForm"[\s\S]{0,200}<input type="email" id="pwUser" autocomplete="username" hidden \/>/);
+});
+
+test('U-40: ninguna respuesta sobre la telemetría destaca ni recibe el foco', () => {
+  const [no, yes] = ['btnConsentNo', 'btnConsentYes'].map(id => new RegExp(`<button ([^>]*) id="${id}">`).exec(HTML)[1]);
+  assert.equal(yes, no);
+  assert.match(HTML, /<h3 id="consentTitle" tabindex="-1">/);
+  assert.match(JS, /openWhenFree\(ctx\.telemetry\.consentModal, 'consentTitle'\)/);
+  assert.doesNotMatch(JS, /btnConsentYes'\)\.focus/);
+});
+
+test('U-48: «Iniciar sesión» y «Registrarse» son pestañas, cada una con su panel', () => {
+  const list = /<div class="auth-tabs" id="authTabs" role="tablist" aria-label="[^"]+">([\s\S]*?)<\/div>/.exec(HTML)[1];
+  const tabs = [...list.matchAll(/<button [^>]*id="(\w+)"[^>]*role="tab" aria-selected="(true|false)" aria-controls="(\w+)" tabindex="(-?\d)"/g)];
+  assert.deepEqual(tabs.map(m => m.slice(1)), [['tabLogin', 'true', 'panelLogin', '0'], ['tabRegister', 'false', 'panelRegister', '-1']]);
+  for (const [, tab, , panel] of tabs) assert.ok(HTML.includes(`<div id="${panel}" role="tabpanel" aria-labelledby="${tab}"`), panel);
 });
 
 test('los gráficos tienen nombre accesible y los canvas no se anuncian dos veces', () => {

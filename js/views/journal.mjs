@@ -150,9 +150,9 @@ export function createJournalView(ctx) {
   function addLine(accountId, debit, credit) {
     const tr = document.createElement('tr');
     tr.innerHTML = `<td><select aria-label="${t('Cuenta')}" aria-describedby="entryError">${accountOptions(accountId)}</select></td>
-      <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${debit || ''}" aria-label="${t('Debe')}" aria-describedby="entryError" /></td>
-      <td><input type="number" min="0" step="0.01" placeholder="0,00" value="${credit || ''}" aria-label="${t('Haber')}" aria-describedby="entryError" /></td>
-      <td><button class="btn ghost small" title="${t('Quitar línea')}">✕</button></td>`;
+      <td><input type="number" min="0" step="0.01" placeholder="${ctx.fmtNum(0)}" value="${debit || ''}" aria-label="${t('Debe')}" aria-describedby="entryError" /></td>
+      <td><input type="number" min="0" step="0.01" placeholder="${ctx.fmtNum(0)}" value="${credit || ''}" aria-label="${t('Haber')}" aria-describedby="entryError" /></td>
+      <td><button class="btn ghost small" type="button" title="${t('Quitar línea')}">✕</button></td>`;
     tr.querySelector('button').addEventListener('click', () => {
       const next = tr.nextElementSibling || tr.previousElementSibling;
       tr.remove(); nameLines(); updateTotals();
@@ -322,9 +322,13 @@ export function createJournalView(ctx) {
       render();
     }));
 
-    document.getElementById('recurringList').addEventListener('click', ev => {
+    document.getElementById('recurringList').addEventListener('click', async ev => {
       const del = ev.target.dataset.recDel;
-      if (del) { ctx.state.recurring = ctx.state.recurring.filter(r => r.id !== del); ctx.save(); ctx.renderAll(); }
+      const tpl = del && ctx.state.recurring.find(r => r.id === del);
+      if (!tpl || !await ctx.showConfirm(t('¿Quitar la plantilla mensual «{desc}»? Los asientos que ya ha generado no se borran.', { desc: tpl.desc }),
+        { title: t('Quitar plantilla'), ok: t('Quitar') })) return;
+      ctx.state.recurring = ctx.state.recurring.filter(r => r.id !== del);
+      ctx.save(); ctx.renderAll();
     });
     document.getElementById('btnRunRecurring').addEventListener('click', runRecurring);
 
@@ -350,7 +354,8 @@ export function createJournalView(ctx) {
                 { accountId: bank, debit: 0, credit: 200 }],
       });
     });
-    document.getElementById('btnSaveEntry').addEventListener('click', () => {
+    document.getElementById('entryForm').addEventListener('submit', ev => {
+      ev.preventDefault();
       const date = document.getElementById('entryDate').value || ctx.todayISO();
       const desc = document.getElementById('entryDesc').value.trim();
       const rawLines = readLines();

@@ -221,6 +221,11 @@ def init_db():
     # sesiones existentes. Es idempotente y no afecta a filas ya migradas.
     con.execute("UPDATE sessions SET last_seen = created_at WHERE last_seen = 0")
     con.commit()
+    # Migración (2.18.0): navegador y sistema de cada sesión (U-48). Vacío en las
+    # que ya estaban abiertas: no se sabe.
+    if "device" not in [r[1] for r in con.execute("PRAGMA table_info(sessions)")]:
+        con.execute("ALTER TABLE sessions ADD COLUMN device TEXT NOT NULL DEFAULT ''")
+        con.commit()
     # Migración: ETag persistido para escrituras condicionales atómicas.
     cols = [r[1] for r in con.execute("PRAGMA table_info(user_data)")]
     if "etag" not in cols:

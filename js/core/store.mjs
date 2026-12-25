@@ -14,8 +14,9 @@ export function createStore({ baseAccounts, newId }) {
   };
 
   let currentUser = null;
-  let state = readLegacy() || {
-    user: { name: '', currency: 'EUR' }, accounts: [], entries: [], seq: 1,
+  // Completo también antes de entrar: la vista de debajo se puede repintar (D-134).
+  let state = {
+    user: { name: '', currency: 'EUR' }, accounts: [], entries: [], seq: 1, budgets: {}, recurring: [], ...readLegacy(),
   };
   if (!state.accounts.length && !state.entries.length && !localStorage.getItem(STORAGE_KEY)) {
     state.accounts = base().map(a => ({ id: newId(), ...a, archived: false }));

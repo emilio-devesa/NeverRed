@@ -1,7 +1,7 @@
 // Plantillas mensuales, presupuestos y cuentas archivadas (D-40, D-44 a D-46).
 import { test, mock, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom, makeCtx, line, account, NR } from './fake-dom.mjs';
+import { installDom, makeCtx, line, account, NR, submit } from './fake-dom.mjs';
 
 const { createDashboardView } = await import('../../js/views/dashboard.mjs');
 const { createJournalView } = await import('../../js/views/journal.mjs');
@@ -92,17 +92,83 @@ test('D-45: el límite no se redondea: con más de dos decimales se rechaza', ()
   assert.deepEqual(ctx.state.budgets, {});
 });
 
-test('D-45: al dejar de ser un gasto, la cuenta pierde su presupuesto', () => {
+test('D-45: al dejar de ser un gasto, la cuenta pierde su presupuesto', async () => {
   const { $, ctx } = open({ budgets: { casa: 50, comida: 20 } });
   const edit = (id, type) => {
     ctx.views.accounts.openAccountModal(id);
     $('accType').value = type;
-    $('btnSaveAcc').click();
+    return submit($, 'accountForm');
   };
-  edit('comida', 'Gasto');
+  await edit('comida', 'Gasto');
   assert.deepEqual(ctx.state.budgets, { casa: 50, comida: 20 });
-  edit('casa', 'Activo');
+  await edit('casa', 'Activo');
   assert.deepEqual(ctx.state.budgets, { comida: 20 });
+});
+
+test('D-107: cambiar el tipo de una cuenta con asientos avisa antes; sin ellos, no', async () => {
+  const { $, ctx } = open({ entries: [spend('e1', '2026-12-02', 700)], budgets: { casa: 50 } });
+  const edit = (id, type, name = id) => {
+    ctx.views.accounts.openAccountModal(id);
+    $('accName').value = name;
+    $('accType').value = type;
+    return submit($, 'accountForm');
+  };
+  const before = JSON.stringify(ctx.state);
+  ctx.answers.confirm = false;
+  await edit('casa', 'Activo');
+  assert.equal(JSON.stringify(ctx.state), before, 'cancelar no cambia nada');
+  assert.equal($('accountModal').hidden, false, 'se puede corregir lo escrito');
+  assert.match(ctx.confirms[0].message, /«casa» tiene 1 asiento\. Si pasa de Gasto a Activo, .*meses anteriores\. El asiento no se modifica\. También se quitará su presupuesto\./);
+  ctx.answers.confirm = true;
+  await edit('casa', 'Activo');
+  assert.deepEqual([ctx.accById('casa').type, ctx.state.budgets, ctx.saves], ['Activo', {}, 1]);
+  assert.deepEqual(ctx.state.entries, JSON.parse(before).entries, 'los asientos no se tocan');
+  assert.equal(ctx.isBooksBalanced(), true);
+  // Ni otro nombre ni una cuenta sin asientos necesitan pregunta.
+  await edit('banco', 'Activo', 'Banco nuevo');
+  await edit('comida', 'Ingreso');
+  assert.deepEqual([ctx.confirms.length, ctx.accById('banco').name, ctx.accById('comida').type], [2, 'Banco nuevo', 'Ingreso']);
+  // Con más de uno, en plural; y si no lleva presupuesto, no se menciona.
+  ctx.state.entries.push(spend('e2', '2026-12-03', 5));
+  await edit('banco', 'Pasivo');
+  assert.match(ctx.confirms[2].message, /tiene 2 asientos\..*Los asientos no se modifican\.$/);
+});
+
+test('D-107: si la cuenta se borra en otro equipo con la pregunta abierta, se dice', async () => {
+  const { $, ctx } = open({ entries: [spend('e1', '2026-12-02', 700)] });
+  ctx.views.accounts.openAccountModal('casa');
+  $('accType').value = 'Activo';
+  ctx.showConfirm = async () => { ctx.state.accounts = ctx.state.accounts.filter(a => a.id !== 'casa'); return true; };
+  await submit($, 'accountForm');
+  assert.match($('accError').textContent, /Esta cuenta ya no existe/);
+  assert.deepEqual([ctx.saves, ctx.state.accounts.length, $('accountModal').hidden], [0, 2, false]);
+});
+
+test('U-43: una cuenta sin código toma el siguiente libre de su tipo', async () => {
+  const { $, ctx } = open({ accounts: BASE_ACCOUNTS.map(a => ({ ...a, id: 'c' + a.code, archived: a.code === '604' })) });
+  const create = async (type, code = '') => {
+    ctx.views.accounts.openAccountModal();
+    for (const [id, value] of [['accName', 'Nueva'], ['accType', type], ['accCode', code]]) $(id).value = value;
+    await submit($, 'accountForm');
+    return ctx.state.accounts.at(-1).code;
+  };
+  const free = type => { // el primero que no está, contando desde el del plan base
+    const used = new Set(ctx.state.accounts.map(a => a.code));
+    let n = { Activo: 570, Pasivo: 520, Patrimonio: 101, Ingreso: 700, Gasto: 600 }[type];
+    while (used.has(String(n))) n++;
+    return String(n);
+  };
+  for (const type of ['Activo', 'Activo', 'Pasivo', 'Patrimonio', 'Ingreso', 'Gasto', 'Gasto']) {
+    const expected = free(type);
+    assert.equal(await create(type), expected, type);
+  }
+  assert.equal(new Set(ctx.state.accounts.map(a => a.code)).size, ctx.state.accounts.length, 'hay códigos repetidos');
+  assert.equal(await create('Gasto', '6290'), '6290', 'el que se escribe manda');
+  // Al editar sin tocarlo, la cuenta conserva el suyo; vacío, el primero libre: el suyo.
+  ctx.views.accounts.openAccountModal('c600');
+  $('accCode').value = '';
+  await submit($, 'accountForm');
+  assert.equal(ctx.accById('c600').code, '600');
 });
 
 test('D-46: archivar y restaurar devuelve la cuenta sin cambiar los totales', async () => {
@@ -144,11 +210,11 @@ test('D-106: un importe que el navegador no puede leer se señala y no se descar
   const rows = [row('casa', cell('10'), cell('')), row('banco', cell(''), cell('10')), row('comida', cell('', true), cell(''))];
   $('entryLines').querySelectorAll = sel => (sel === 'tr' ? rows : []);
   $('entryDesc').value = 'Compra';
-  $('btnSaveEntry').click();
+  submit($, 'entryForm');
   assert.equal(ctx.state.entries.length, 0, 'se ha guardado sin la línea ilegible');
   assert.match($('entryError').textContent, /Cada importe admite/);
   rows[2] = row('comida', cell(''), cell('')); // una línea vacía sí se descarta
-  $('btnSaveEntry').click();
+  submit($, 'entryForm');
   assert.deepEqual(ctx.state.entries[0].lines, [line('casa', 10, 0), line('banco', 0, 10)]);
 });
 
@@ -170,12 +236,12 @@ test('D-125: corregir un asiento no cuenta como crear otro', async () => {
     ctx.isDemo = isDemo;
     await press($, 'diarioList', { edit: 'e1' });
     fillEntry($, 'Alquiler corregido', ['casa', 710, 0], ['banco', 0, 710]);
-    $('btnSaveEntry').click();
+    submit($, 'entryForm');
     assert.deepEqual([ctx.state.entries.length, ctx.state.entries[0].desc, ctx.saves], [1, 'Alquiler corregido', 1]);
     assert.deepEqual(ctx.tracked, []);
     $('btnNewEntry').click();
     fillEntry($, 'Compra', ['comida', 5, 0], ['banco', 0, 5]);
-    $('btnSaveEntry').click();
+    submit($, 'entryForm');
     assert.equal(ctx.state.entries.length, 2);
     assert.deepEqual(ctx.tracked.map(([name]) => name), ['asiento_creado', extra]);
   }
@@ -188,12 +254,12 @@ test('D-105: si el asiento que se edita se ha borrado en otro equipo, se dice y 
   $('entryDate').value = '2026-12-02';
   fillEntry($, 'Alquiler', ['casa', 710, 0], ['banco', 0, 710]);
   ctx.state.entries = []; // el libro se ha recargado con el formulario abierto
-  $('btnSaveEntry').click();
+  submit($, 'entryForm');
   assert.equal(ctx.saves, 0);
   assert.equal($('entryModal').hidden, false, 'se ha cerrado sin guardar');
   assert.match($('entryError').textContent, /ya no existe: se ha borrado desde otro dispositivo/);
   assert.equal($('entryTitle').textContent, 'Nuevo asiento');
-  $('btnSaveEntry').click();
+  submit($, 'entryForm');
   assert.deepEqual(ctx.state.entries, [{ id: 'nuevo1', n: 5, date: '2026-12-02', desc: 'Alquiler', lines: [line('casa', 710, 0), line('banco', 0, 710)] }]);
 });
 
@@ -202,15 +268,15 @@ test('D-105: una cuenta borrada en otro equipo no se cambia por otra ni se desca
   $('btnNewEntry').click();
   const [first, second] = fillEntry($, 'Compra', ['casa', 10, 0], ['banco', 0, 10]);
   ctx.state.accounts = ctx.state.accounts.filter(a => a.id !== 'casa');
-  $('btnSaveEntry').click();
+  submit($, 'entryForm');
   assert.match($('entryError').textContent, /Elige una cuenta en cada línea con importe/);
   assert.match(first.innerHTML, /^<option value="">Cuenta eliminada<\/option>/);
   assert.equal(second.innerHTML, '', 'la que sigue existiendo no se toca');
   first.value = ''; // lo que elige el navegador
-  $('btnSaveEntry').click();
+  submit($, 'entryForm');
   assert.deepEqual([ctx.saves, ctx.state.entries.length], [0, 0]);
   first.value = 'comida';
-  $('btnSaveEntry').click();
+  submit($, 'entryForm');
   assert.deepEqual(ctx.state.entries[0].lines, [line('comida', 10, 0), line('banco', 0, 10)]);
 });
 
@@ -238,18 +304,18 @@ test('U-30: el asiento de apertura va a sus cuentas en cualquier idioma', () => 
   createWelcome(ctx).bind();
   for (const [id, value] of [['wCash', '100'], ['wBank', '1000'], ['wDebt', '50'], ['wCurrency', 'EUR']]) $(id).value = value;
   $('wBank').validity = { badInput: true };
-  $('btnStartWelcome').click();
+  submit($, 'welcomeForm');
   assert.equal(ctx.state.entries.length, 0, 'D-106: un importe ilegible no es un cero');
   assert.match(ctx.alerts.pop().message, /Cada importe admite/);
   $('wBank').validity = { badInput: false };
   for (const wrong of ['10.999', '-50', '99999999999999']) { // D-109: ni se redondea ni se da por cero
     $('wDebt').value = wrong;
-    $('btnStartWelcome').click();
+    submit($, 'welcomeForm');
     assert.equal(ctx.state.entries.length + ctx.saves, 0, wrong);
     assert.match(ctx.alerts.pop().message, /no puede ser negativo/);
   }
   $('wDebt').value = '50';
-  $('btnStartWelcome').click();
+  submit($, 'welcomeForm');
   assert.deepEqual(ctx.state.entries[0].lines,
     [line('c570', 100, 0), line('c572', 1000, 0), line('c520', 0, 50), line('c101', 0, 1050)]);
 });
@@ -259,6 +325,19 @@ const monthly = lastRun => ({ recurring: [
   { id: 'r1', desc: 'Alquiler', day: 28, lastRun, lines: spend('x', '2026-01-01', 700).lines },
   { id: 'r2', desc: 'Luz', day: 3, lastRun: '2026-11', lines: spend('x', '2026-01-01', 40).lines },
 ], seq: 10 });
+
+test('U-44: quitar una plantilla mensual se confirma y no borra lo que generó', async () => {
+  const { $, ctx } = open({ ...monthly('2026-12'), entries: [spend('e1', '2026-12-28', 700)] });
+  ctx.answers.confirm = false;
+  await press($, 'recurringList', { recDel: 'r1' });
+  assert.match(ctx.confirms[0].message, /«Alquiler»\? Los asientos que ya ha generado no se borran/);
+  assert.deepEqual([ctx.state.recurring.length, ctx.saves], [2, 0]);
+  ctx.answers.confirm = true;
+  await press($, 'recurringList', { recDel: 'r1' });
+  assert.deepEqual([ctx.state.recurring.map(r => r.id), ctx.state.entries.length, ctx.saves], [['r2'], 1, 1]);
+  await press($, 'recurringList', {}); // un clic fuera de los botones
+  assert.equal(ctx.confirms.length, 2);
+});
 
 for (const [answer, expected] of [
   [true, ['10 2026-10-28', '11 2026-11-28', '12 2026-12-28', '13 2026-12-03']],
@@ -322,6 +401,29 @@ test('D-76: el mayor pinta los últimos movimientos y conserva los saldos', () =
   assert.match($('mayorBalance').textContent, /1\.?000,00/);
   $('mayorTable').handlers.click({ target: { id: 'btnMayorMore' } });
   assert.equal(rows(), 401);
+});
+
+test('U-45: la tabla de la gráfica de Inicio dice cada mes con su nombre y su año', () => {
+  setDay('2027-02-10');
+  const { $, ctx } = open({ entries: [spend('e1', '2026-12-02', 700)] });
+  ctx.views.dashboard.render();
+  const rows = [...$('chartFlowData').innerHTML.matchAll(/<tr><td>([^<]*)<\/td><td class="num">([^<]*)<\/td><td class="num">([^<]*)<\/td>/g)];
+  assert.deepEqual(rows.map(r => r[1]), ['Septiembre de 2026', 'Octubre de 2026', 'Noviembre de 2026', 'Diciembre de 2026', 'Enero de 2027', 'Febrero de 2027']);
+  assert.equal(rows[3][3], '700,00 €');
+});
+
+test('D-134: Inicio se puede repintar antes de entrar, al cambiar el tema o el tamaño', async () => {
+  const { createStore } = await import('../../js/core/store.mjs');
+  // Sin nada guardado y con un libro anterior a los usuarios, que no tenía presupuestos.
+  for (const saved of [null, JSON.stringify({ user: { currency: 'EUR' }, accounts: accounts(), entries: [spend('e1', '2026-12-02', 700)], seq: 2 })]) {
+    globalThis.localStorage = { getItem: k => (k === 'neverred_v1' ? saved : null), removeItem() {} };
+    const { $, ctx } = open({});
+    ctx.state = createStore({ baseAccounts: BASE_ACCOUNTS, newId: ctx.uid }).state;
+    ctx.views.dashboard.render();
+    assert.equal($('budgetAlertsCard').hidden, true);
+    assert.equal(ctx.state.entries.length, saved ? 1 : 0);
+  }
+  delete globalThis.localStorage;
 });
 
 test('Inicio: el aviso de presupuesto dice con palabras si está superado o cerca del límite', () => {

@@ -1,9 +1,10 @@
 /* NeverRed — navegación entre vistas y repintado (A-04.1).
  * Solo se repinta la vista visible: las ocultas se actualizan al entrar. */
 
-/** Flechas, Inicio y Fin entre pestañas (patrón ARIA). */
-export function tabKeys(list, tabs) {
+/** Flechas, Inicio y Fin entre pestañas (patrón ARIA). Las ocultas no cuentan. */
+export function tabKeys(list, all) {
   list.addEventListener('keydown', ev => {
+    const tabs = all.filter(x => !x.hidden);
     const i = tabs.indexOf(document.activeElement);
     if (i < 0) return;
     let j = null;

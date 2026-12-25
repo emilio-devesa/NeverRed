@@ -1,6 +1,6 @@
 /* NeverRed — sesiones activas, cambio de contraseña y de nombre. */
 import { currencyOptions, personName } from '../core/format.mjs';
-import { setFieldError } from '../core/util.mjs';
+import { hidePasswords, setFieldError } from '../core/util.mjs';
 import { t } from '../i18n/i18n.mjs';
 
 export function createSettings(ctx) {
@@ -18,8 +18,10 @@ export function createSettings(ctx) {
       if (!res.ok) throw new Error();
       box.innerHTML = (data.sessions || []).map(s => {
         const until = ctx.format.fmtDate(new Date(s.expires_at * 1000));
+        // «Firefox · Windows» (U-48). Las sesiones anteriores a la 2.18.0 no lo dicen.
+        const device = s.device || t('Dispositivo sin identificar');
         return `<div class="acc-row"><span class="code">…${ctx.esc(s.id.slice(-4))}</span>
-          <span>${s.current ? t('Este dispositivo ✓') : t('Otro dispositivo')}</span>
+          <span>${ctx.esc(device)}<br /><small class="muted">${s.current ? t('Este dispositivo ✓') : ctx.esc(t('Abierta el {date}', { date: ctx.format.fmtDate(new Date(s.created_at * 1000)) }))}</small></span>
           <span class="bal muted small">${ctx.esc(t('hasta {date}', { date: until }))}</span></div>`;
       }).join('') || `<p class="muted">${t('Sin sesiones.')}</p>`;
     } catch {
@@ -49,6 +51,8 @@ export function createSettings(ctx) {
     });
 
     document.getElementById('btnPassword').addEventListener('click', () => {
+      hidePasswords();
+      document.getElementById('pwUser').value = ctx.currentUser.email;
       document.getElementById('pwCurrent').value = '';
       document.getElementById('pwNew').value = '';
       setFieldError(document.getElementById('pwError'), '');
@@ -56,7 +60,8 @@ export function createSettings(ctx) {
       document.getElementById('pwCurrent').focus();
     });
     document.getElementById('btnCancelPw').addEventListener('click', () => ctx.closeModal(passwordModal));
-    document.getElementById('btnSavePw').addEventListener('click', async () => {
+    document.getElementById('passwordForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
       const err = document.getElementById('pwError');
       setFieldError(err, '');
       try {

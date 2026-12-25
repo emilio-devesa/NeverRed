@@ -148,8 +148,8 @@ Opciones del servidor: `python3 backend/server.py --port 8001 --host 127.0.0.1`.
 El servidor escucha en localhost por defecto; para exponerlo en red, ponlo
 detrás de Caddy/TLS (ver [Despliegue](#despliegue)) en lugar de abrirlo en claro.
 
-Para verla con datos de ejemplo, entra como **Demo** (último en la lista
-de acceso) —o por terminal—:
+Para verla con datos de ejemplo, entra como **Demo** (al final de la lista
+de acceso) o crea un usuario de prueba desde el terminal:
 
 ```bash
 python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo desarrollo)
@@ -171,10 +171,10 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   El token nunca se expone al JavaScript del frontal.
 - **Recuperar contraseña**: enlace de un solo uso (1 h) por correo con SMTP
   estándar (`NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM`, `NEVERRED_APP_URL`).
-  Sin SMTP no se envía nada y el enlace **no** aparece en la consola. En un
-  equipo propio puedes mostrarlo arrancando el servidor desde un terminal con
-  `NEVERRED_DEBUG=1` y `NEVERRED_DB` apuntando a tu base de datos. Afecta
-  también a la app de escritorio, que no trae SMTP configurado.
+  Sin SMTP no se envía nada, la pantalla de acceso lo dice y el enlace **no**
+  aparece en la consola. En un equipo propio puedes obtenerlo con
+  `NEVERRED_DEBUG=1` ([cómo hacerlo](#recuperar-la-contraseña-sin-correo)). La app
+  de escritorio no trae SMTP configurado.
   El certificado del servidor de correo se comprueba siempre; si usa una
   autoridad propia, indícala con `NEVERRED_SMTP_CA` (fichero PEM).
 - **Demo y registro**: abiertos por defecto. En un servidor expuesto puedes
@@ -216,8 +216,9 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   servidores propios. Un guardado que supera la cuota y hace crecer el libro
   se rechaza con `413` y lo no guardado sigue en el navegador; si no lo hace
   crecer, se acepta, para que quien ya la supera pueda seguir corrigiendo.
-- **Sesiones**: listado propio y rotación (`GET /api/sessions`,
-  `POST /api/sessions/rotate`). Caducan a los `NEVERRED_SESSION_DAYS` días
+- **Sesiones**: listado propio, con el navegador y el sistema de cada una
+  («Firefox · Windows»: no se guarda nada más del `User-Agent`), y rotación
+  (`GET /api/sessions`, `POST /api/sessions/rotate`). Caducan a los `NEVERRED_SESSION_DAYS` días
   (30 por defecto) o, antes, tras `NEVERRED_SESSION_IDLE_DAYS` días sin uso
   (7 por defecto). Sin **Recuérdame** duran como mucho un día y se cierran con
   el navegador.
@@ -439,8 +440,9 @@ manuales:
 - **Movimiento**: `prefers-reduced-motion` desactiva animaciones y transiciones.
 - **Sin color exclusivo**: los estados llevan texto o símbolo además del color.
 
-Queda pendiente la validación manual con **VoiceOver + Safari** (macOS),
-**NVDA + Firefox/Chrome** (Windows), zoom al 200 % y la app empaquetada. Las
+VoiceOver en macOS se revisó a mano el 2026-12-24, sin problemas. Queda pendiente la
+validación manual con **NVDA + Firefox/Chrome** (Windows), VoiceOver en iPhone,
+TalkBack, zoom al 200 % y la app empaquetada. Las
 exclusiones AAA no aplicables (lengua de signos, alternativa sin CSS) se
 documentan en el informe de auditoría.
 
@@ -512,7 +514,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | GET | `/api/me` | Usuario de la sesión actual + `last_export` (última copia). `user.remember` es `false` si se entró sin «Recuérdame» (también en las respuestas que abren sesión) |
 | PUT | `/api/me` | `{name}` cambia el nombre de la cuenta; `{lang}` (2.15.0), el idioma de la app y de los correos (`es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` o `ru`; 400 con otro) |
 | POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
-| GET | `/api/sessions` | Sesiones propias (sin exponer tokens) |
+| GET | `/api/sessions` | Sesiones propias (sin exponer tokens). `device` (2.18.0) es su navegador y su sistema, por ejemplo `Firefox · Windows`, o `""` si no se sabe |
 | POST | `/api/sessions/rotate` | Cierra todas las sesiones salvo la actual |
 | GET | `/api/data` | Datos contables del usuario (importes en decimal) → `200 {data, etag}`, comprimido con gzip si se acepta. `etag` es la versión, igual que en la cabecera `ETag`; úsala del cuerpo si hay un proxy que comprime, porque cambia la cabecera. Con `If-None-Match`, `304` si no ha cambiado. Si lo guardado está dañado, `500` con `code: "data_unreadable"` |
 | PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes). Con `If-Match`, `409` si otro dispositivo ha guardado o borrado los datos entretanto. `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` y hace crecer el libro |
@@ -531,7 +533,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | DELETE | `/api/market/tickers?symbol=X` | Quita un ticker (la serie en caché se conserva) |
 | GET | `/api/market/history?symbol=X` | Serie diaria de cierre (~100 sesiones; sin ajustar, la ajustada es premium) + mín/máx/variación + dividendos/splits (`&refresh=1` fuerza descarga) |
 | POST | `/api/ping` | `{tab, hidden, closing}` latido de pestaña para el autoapagado (sin auth). `hidden` y `closing` son opcionales: `true` si está oculta o se está cerrando. Responde `{ok, quit_when_idle}`; con `false`, la app no envía más |
-| GET | `/api/health` | Salud del servicio → `200 {ok: true, disk, version, build, demo, registration, verify_email, terms}` (usado por Docker; `terms` es la versión de las condiciones que exige el registro, o `0`). `disk` es `"low"` con menos de 500 MB libres junto a la BD; en el servicio público (`NEVERRED_VERIFY_EMAIL=1`) responde entonces `503` con `ok: false`. Con `NEVERRED_BACKUP_DIR` añade `backup`: `"ok"`, `"failed"` o `"pending"` (aún sin hacer), según la última copia |
+| GET | `/api/health` | Salud del servicio → `200 {ok: true, disk, version, build, demo, registration, verify_email, mail, terms}` (usado por Docker; `mail` dice si hay SMTP y `terms` es la versión de las condiciones que exige el registro, o `0`). En la app de escritorio añade `updates`: si busca actualizaciones al abrirse. `disk` es `"low"` con menos de 500 MB libres junto a la BD; en el servicio público (`NEVERRED_VERIFY_EMAIL=1`) responde entonces `503` con `ok: false`. Con `NEVERRED_BACKUP_DIR` añade `backup`: `"ok"`, `"failed"` o `"pending"` (aún sin hacer), según la última copia |
 | POST | `/api/telemetry` | Telemetría opt-in (solo conteos; 403 sin consentimiento; 429 con más de 2000 eventos por cuenta y día o 600 lotes por IP cada 10 min) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |
 | PUT | `/api/telemetry-consent` | Activa o desactiva (desactivar borra lo acumulado) |

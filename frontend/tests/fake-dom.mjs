@@ -64,7 +64,8 @@ export function makeCtx(state, extra = {}) {
     typeTotals: () => NR.typeTotals(ctx.state.accounts, ctx.state.entries),
     isBooksBalanced: () => NR.isBooksBalanced(ctx.state.accounts, ctx.state.entries),
     openModal: m => { m.hidden = false; }, closeModal: m => { m.hidden = true; },
-    dialogs: { registerModal() {}, guardModal() {} },
+    dialogs: { registerModal() {}, guardModal() {}, openWhenFree() {} },
+    nav: { activeView: 'inicio' },
     showAlert: async (m, t) => { ctx.alerts.push({ message: m, title: t }); },
     showConfirm: async (m, o) => { ctx.confirms.push({ message: m, ...o }); return ctx.answers.confirm ?? true; },
     showPrompt: async () => ctx.answers.prompt ?? 'clave',
@@ -76,6 +77,8 @@ export function makeCtx(state, extra = {}) {
   return ctx;
 }
 
+/** Envía un formulario, como hacen su botón y la tecla Intro. */
+export const submit = ($, form) => $(form).handlers.submit({ preventDefault() {}, target: $(form) });
 export const line = (accountId, debit, credit) => ({ accountId, debit, credit });
 export const account = (id, type, more) => ({ id, code: id, name: id, type, archived: false, ...more });
 export { NR };

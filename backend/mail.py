@@ -15,6 +15,11 @@ def ttl_text(seconds, lang="es"):
     return mail_i18n.ttl_text(seconds, lang)
 
 
+def configured():
+    """¿Hay un servidor SMTP? La app lo dice al pedir una contraseña nueva (U-38)."""
+    return bool(os.environ.get("NEVERRED_SMTP_HOST"))
+
+
 def _send(to, subject, text, what):
     """Envía un correo (stdlib). Sin SMTP no envía nada y no escribe el enlace:
     acabaría en el registro en claro. Solo NEVERRED_DEBUG=1 lo muestra."""

@@ -450,7 +450,7 @@ async function savingScenarios(cdp, app, dataDir) {
   assert(await onTop(cdp, 'confirmModal'), 'la pregunta de los datos dañados queda tapada por el acceso');
   await js('document.getElementById("confirmOk").click()');
   await cdp.waitFor('document.getElementById("authOverlay").hidden', 'entrada tras restaurar');
-  await js('document.getElementById("btnSkipWelcome").click()');
+  assert(!await js(visible('welcomeModal')), 'la bienvenida sale sobre un libro restaurado');
   await hook();
   await synced();
   assert((await onServer()).accounts.length > 0, 'la restauración no recuperó datos');
@@ -480,14 +480,19 @@ async function savingScenarios(cdp, app, dataDir) {
     document.getElementById('formRegister').requestSubmit();
   })()`);
   await cdp.waitFor(`document.getElementById("authOverlay").hidden && ${visible('welcomeModal')}`, 'bienvenida');
-  await cdp.waitFor(visible('consentModal'), 'consentimiento');
+  // U-40: el consentimiento espera su turno; nunca dos diálogos uno sobre otro.
+  await cdp.waitFor('nrFetch("/api/telemetry-consent").then(() => true)', 'respuesta del consentimiento');
+  await sleep(300);
+  assert(!await js(visible('consentModal')), 'el consentimiento sale encima de la bienvenida');
   await js(`(() => {
-    document.getElementById('btnConsentNo').click();
     document.getElementById('wCash').value = '100';
     document.getElementById('wBank').value = '';
     document.getElementById('wDebt').value = '500';
     document.getElementById('btnStartWelcome').click();
   })()`);
+  await cdp.waitFor(visible('consentModal'), 'consentimiento');
+  assert(await js('document.activeElement.id') === 'consentTitle', 'el foco propone una respuesta al consentimiento');
+  await js('document.getElementById("btnConsentNo").click()');
   await synced();
   data = await onServer();
   assert(data.entries.length === 1 && data.entries[0].lines.length === 3, 'falta el asiento de apertura');
@@ -687,6 +692,12 @@ async function interfaceScenario(cdp) {
     assert(r.left >= 0 && r.right <= width, `el menú de la cuenta se sale en ${width} px: ${box}`);
     await js('document.getElementById("accountMenu").open = false');
   }
+  // Y en una ventana baja, con la cabecera fija, se llega a su última opción (U-50).
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 600, deviceScaleFactor: 1, mobile: false });
+  await js('document.getElementById("accountMenu").open = true; document.getElementById("btnLogout").scrollIntoView({ block: "nearest" })');
+  const last = await js('document.getElementById("btnLogout").getBoundingClientRect().bottom');
+  assert(last <= 600, `«Salir» queda fuera de una ventana de 600 px de alto: acaba en ${last}`);
+  await js('document.getElementById("accountMenu").open = false');
   await cdp.send('Emulation.clearDeviceMetricsOverride');
   await js('document.getElementById("tab-inicio").click()');
 }

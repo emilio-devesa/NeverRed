@@ -39,6 +39,10 @@ export const BASE_ACCOUNTS = [
   { code: '604', name: 'Salud', type: 'Gasto' },
 ];
 
+/** Primer código de cada tipo en el plan base: las cuentas nuevas sin código
+ *  toman el siguiente libre (U-43). */
+export const FIRST_CODE = { Activo: 570, Pasivo: 520, Patrimonio: 101, Ingreso: 700, Gasto: 600 };
+
 /** Cuentas del plan base que buscan el asistente y los accesos rápidos: código,
  *  tipo y palabra del nombre. Manda el código, porque el nombre cambia con el
  *  idioma (U-30, U-31); la palabra sirve a quien lleva sus propios códigos. */

@@ -184,6 +184,16 @@ class EstadoDeLaCopiaTest(Base):
                 self.assertEqual((st, data["ok"], data["backup"]), (200, True, state))
 
 
+class CorreoTest(Base):
+    def test_health_dice_si_puede_enviar_correos(self):
+        """U-38: sin SMTP, «Te hemos enviado un enlace» no era verdad."""
+        with mock.patch.dict(os.environ):
+            os.environ.pop("NEVERRED_SMTP_HOST", None)
+            self.assertIs(self.call("GET", "/api/health")[1]["mail"], False)
+            os.environ["NEVERRED_SMTP_HOST"] = "smtp.example"
+            self.assertIs(self.call("GET", "/api/health")[1]["mail"], True)
+
+
 class ActualizacionesTest(Base):
     """U-50: buscar versiones nuevas al abrir se apaga desde la app. El lanzador lee
     el fichero (test_packaging.py); aquí, quién y cómo lo cambia."""

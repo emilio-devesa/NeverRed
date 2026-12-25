@@ -2,9 +2,9 @@
 import { NR } from '../core/nr.mjs';
 import { isAmountText } from '../core/document.mjs';
 import { applyDynamicStyles, paintList, setFieldError } from '../core/util.mjs';
-import { BASE_ACCOUNTS } from '../core/constants.mjs';
+import { BASE_ACCOUNTS, FIRST_CODE } from '../core/constants.mjs';
 import { fmtPct } from '../core/format.mjs';
-import { t } from '../i18n/i18n.mjs';
+import { t, tn } from '../i18n/i18n.mjs';
 
 // Iconos de trazo (como el botón de tema): siguen el color del texto y del
 // tema, a diferencia de los emojis, y los lectores de pantalla no los leen.
@@ -25,6 +25,15 @@ export function createAccountsView(ctx) {
   function isUsed(id) {
     return [...ctx.state.entries, ...(ctx.state.recurring || [])]
       .some(x => x.lines.some(l => l.accountId === id));
+  }
+
+  /** Primer código libre del grupo del tipo, como en el plan base (U-43).
+   *  `own`: la cuenta que se edita, cuyo código también vale. */
+  function nextCode(type, own) {
+    const used = new Set(ctx.state.accounts.filter(a => a !== own).map(a => String(a.code)));
+    let code = FIRST_CODE[type];
+    while (used.has(String(code))) code++;
+    return String(code);
   }
 
   function renderAccounts() {
@@ -102,6 +111,22 @@ export function createAccountsView(ctx) {
     applyDynamicStyles(box);
   }
 
+  /** Cambiar el tipo mueve los asientos ya hechos a otra parte del balance y de
+   *  los informes, también en los meses anteriores: se avisa antes (D-107). */
+  async function confirmType(id, type) {
+    const acc = ctx.accById(id);
+    const n = acc && acc.type !== type
+      ? ctx.state.entries.filter(e => e.lines.some(l => l.accountId === id)).length : 0;
+    if (!n) return true;
+    const budget = type !== 'Gasto' && ctx.state.budgets && ctx.state.budgets[id]
+      ? ' ' + t('También se quitará su presupuesto.') : '';
+    return await ctx.showConfirm(tn(n,
+      '«{name}» tiene {n} asiento. Si pasa de {from} a {to}, el balance y los informes cambian también en los meses anteriores. El asiento no se modifica.',
+      '«{name}» tiene {n} asientos. Si pasa de {from} a {to}, el balance y los informes cambian también en los meses anteriores. Los asientos no se modifican.',
+      { name: acc.name, from: t(acc.type), to: t(type) }) + budget,
+    { title: t('Cambiar el tipo de la cuenta'), ok: t('Cambiar tipo') }) === true;
+  }
+
   function openAccountModal(editId) {
     editingAccountId = editId || null;
     const a = editId ? ctx.accById(editId) : null;
@@ -169,15 +194,20 @@ export function createAccountsView(ctx) {
 
     document.getElementById('btnNewAccount').addEventListener('click', () => openAccountModal());
     document.getElementById('btnCancelAcc').addEventListener('click', () => ctx.closeModal(accountModal));
-    document.getElementById('btnSaveAcc').addEventListener('click', () => {
+    document.getElementById('accountForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
       const name = document.getElementById('accName').value.trim();
       const type = document.getElementById('accType').value;
-      const code = document.getElementById('accCode').value.trim() || String(600 + ctx.state.accounts.length);
       const err = document.getElementById('accError');
       if (!name) { setFieldError(err, t('La cuenta necesita un nombre.')); return; }
-      if (editingAccountId) {
-        Object.assign(ctx.accById(editingAccountId), { name, type, code });
-        if (type !== 'Gasto' && ctx.state.budgets) delete ctx.state.budgets[editingAccountId];
+      const id = editingAccountId;
+      if (id && !await confirmType(id, type)) return;
+      const acc = id && ctx.accById(id);
+      if (id && !acc) { setFieldError(err, t('Esta cuenta ya no existe: se ha borrado desde otro dispositivo o pestaña.')); return; }
+      const code = document.getElementById('accCode').value.trim() || nextCode(type, acc);
+      if (acc) {
+        Object.assign(acc, { name, type, code });
+        if (type !== 'Gasto' && ctx.state.budgets) delete ctx.state.budgets[id];
       }
       else {
         ctx.state.accounts.push({ id: ctx.uid(), name, type, code, archived: false });

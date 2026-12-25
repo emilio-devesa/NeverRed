@@ -492,13 +492,14 @@ class AuthRoutes:
         mine = token_hash(self._current_token() or "")
         con = db()
         rows = con.execute(
-            "SELECT token_hash, created_at, expires_at FROM sessions WHERE user_id = ?"
+            "SELECT token_hash, created_at, expires_at, device FROM sessions WHERE user_id = ?"
             " AND expires_at > ? ORDER BY created_at",
             (user["id"], int(time.time()))).fetchall()
         con.close()
         self._send_json(200, {"sessions": [
-            {"id": t[:12], "current": t == mine, "created_at": c, "expires_at": e}
-            for t, c, e in rows]})
+            {"id": t[:12], "current": t == mine, "created_at": c, "expires_at": e,
+             "device": d}
+            for t, c, e, d in rows]})
 
     def _api_sessions_rotate(self):
         user = self._auth_user()

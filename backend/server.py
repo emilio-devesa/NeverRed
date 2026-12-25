@@ -37,7 +37,7 @@ import config
 import mail
 import secretbox
 from auditlog import AUDIT_DAYS, audit
-from auth import ServerBusy, token_hash
+from auth import ServerBusy, device_name, token_hash
 from config import BASE_DIR, DB_PATH, SHELL, VERSION  # BASE_DIR se re-exporta para tests
 from demo import DEMO_DOMAIN, DEMO_EMAIL, DEMO_NAME  # noqa: F401 - para tests
 from money import parse_json, parse_json_exact
@@ -739,9 +739,10 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         days = days or config.SESSION_DAYS
         con = db()
         con.execute(
-            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_seen)"
-            " VALUES (?,?,?,?,?)",
-            (token_hash(token), user_id, now, now + days * 86400, now),
+            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_seen, device)"
+            " VALUES (?,?,?,?,?,?)",
+            (token_hash(token), user_id, now, now + days * 86400, now,
+             device_name(self.headers.get("User-Agent"))),
         )
         con.execute("UPDATE users SET last_active = ? WHERE id = ?", (now, user_id))
         # Limpieza oportunista de sesiones caducadas
@@ -888,6 +889,7 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
                 "demo": config.DEMO_ENABLED,
                 "registration": config.REGISTRATION_ENABLED,
                 "verify_email": config.VERIFY_EMAIL,
+                "mail": mail.configured(),
                 "terms": config.TERMS_VERSION if config.TERMS_REQUIRED else 0}
         if config.DESKTOP_DIR and os.environ.get("NEVERRED_NO_UPDATE") != "1":
             body["updates"] = not os.path.exists(_no_updates())

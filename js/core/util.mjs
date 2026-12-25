@@ -96,6 +96,23 @@ export function setFieldError(errEl, message) {
   }
 }
 
+/** Casillas «Mostrar contraseña» (U-37). Al enviar se vuelve a ocultar: escrita en
+ *  un campo de texto, algunos navegadores la recordarían para autocompletar. */
+export function bindShowPassword() {
+  for (const box of document.querySelectorAll('[data-show-password]')) {
+    box.addEventListener('change', () => {
+      document.getElementById(box.dataset.showPassword).type = box.checked ? 'text' : 'password';
+    });
+    if (box.form) box.form.addEventListener('submit', hidePasswords);
+  }
+}
+export function hidePasswords() {
+  for (const box of document.querySelectorAll('[data-show-password]')) {
+    box.checked = false;
+    document.getElementById(box.dataset.showPassword).type = 'password';
+  }
+}
+
 /** Aplica por CSSOM el ancho (data-w) y la posición (data-l) de las barras
  *  dinámicas, en %, y la opacidad (data-o): la CSP (style-src 'self')
  *  prohíbe los atributos style inline. */

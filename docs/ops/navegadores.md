@@ -77,7 +77,7 @@
 
 ### Lectores de pantalla y teclado
 
-- [ ] VoiceOver en macOS (`U-13`): el acceso, el diálogo de asiento y los
+- [x] VoiceOver en macOS (`U-13`): el acceso, el diálogo de asiento y los
       avisos se anuncian; con un diálogo abierto no se lee lo de detrás.
 - [ ] VoiceOver en iPhone y TalkBack en Android: el mismo recorrido con gestos.
 - [ ] Solo teclado: Tab no sale de un diálogo abierto, Escape lo cierra y el foco
@@ -95,7 +95,7 @@
 | iPhone real (Safari) | — | Pendiente | |
 | Android real (Chrome) | — | Pendiente | |
 | Firefox de escritorio | — | Pendiente | |
-| VoiceOver macOS (`U-13`) | — | Pendiente | |
+| VoiceOver macOS (`U-13`) | 2026-12-24 | Correcto | Revisión manual, sin problemas |
 | VoiceOver iPhone / TalkBack | — | Pendiente | |
 
 El simulador no prueba la instalación, la persistencia real ni el teclado

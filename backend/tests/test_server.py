@@ -37,7 +37,7 @@ import static  # noqa: E402
 
 
 def call(port, path, method="GET", payload=None, token=None, origin=None,
-         cookie=None, if_match=None):
+         cookie=None, if_match=None, agent=None):
     req = urllib.request.Request(
         "http://127.0.0.1:%d%s" % (port, path), method=method,
         data=json.dumps(payload).encode() if payload is not None else None,
@@ -50,6 +50,8 @@ def call(port, path, method="GET", payload=None, token=None, origin=None,
         req.add_header("Origin", origin)
     if if_match:
         req.add_header("If-Match", if_match)
+    if agent:
+        req.add_header("User-Agent", agent)
     try:
         with urllib.request.urlopen(req) as r:
             return r.status, dict(r.headers), json.loads(r.read().decode() or "{}")
@@ -1014,6 +1016,39 @@ class ServerCase(unittest.TestCase):
             toks.append(d["token"])
         st, _, got = call(self.port, "/api/sessions", token=toks[-1])
         self.assertLessEqual(len(got["sessions"]), 10)
+
+    def test_cada_sesion_dice_su_navegador_y_su_sistema(self):
+        """U-48: cuatro letras y una fecha no bastaban para saber cuál cerrar."""
+        tok = mkuser(self.port, "aparatos")
+        mozilla = "Mozilla/5.0 (%s) "
+        webkit = mozilla + "AppleWebKit/605.1.15 (KHTML, like Gecko) "
+        windows, mac = "Windows NT 10.0; Win64; x64", "Macintosh; Intel Mac OS X 10_15_7"
+        cases = [
+            (mozilla % (windows + "; rv:146.0") + "Gecko/20100101 Firefox/146.0", "Firefox · Windows"),
+            (webkit % windows + "Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0", "Edge · Windows"),
+            (webkit % mac + "Chrome/143.0.0.0 Safari/537.36", "Chrome · macOS"),
+            (webkit % mac + "Chrome/143.0.0.0 Safari/537.36 OPR/127.0.0.0", "Opera · macOS"),
+            (webkit % mac + "Version/26.2 Safari/605.1.15", "Safari · macOS"),
+            (webkit % "iPhone; CPU iPhone OS 26_2 like Mac OS X" + "Version/26.2 Mobile/15E148 Safari/604.1", "Safari · iPhone"),
+            (webkit % "iPad; CPU OS 18_7 like Mac OS X" + "CriOS/143.0 Mobile/15E148 Safari/604.1", "Chrome · iPad"),
+            (webkit % "Linux; Android 16; K" + "SamsungBrowser/29.0 Chrome/136.0.0.0 Mobile Safari/537.36", "Samsung Internet · Android"),
+            (webkit % "X11; CrOS x86_64 14541.0.0" + "Chrome/143.0.0.0 Safari/537.36", "Chrome · ChromeOS"),
+            (mozilla % "X11; Linux x86_64; rv:146.0" + "Gecko/20100101 Firefox/146.0", "Firefox · Linux"),
+            ("curl/8.7.1", ""),
+        ]
+        body = {"email": "aparatos@t.local", "password": "secreta123"}
+        for agent, expected in cases:
+            ratelimit._rate.clear()
+            st, _, data = call(self.port, "/api/login", "POST", body, agent=agent)
+            self.assertEqual(st, 200)
+            _, _, got = call(self.port, "/api/sessions", token=data["token"])
+            current = [s for s in got["sessions"] if s["current"]]
+            self.assertEqual([s["device"] for s in current], [expected], agent)
+        # Solo queda ese nombre: la cabecera entera distinguiría un equipo de otro.
+        con = sqlite3.connect(server.DB_PATH)
+        stored = {r[0] for r in con.execute("SELECT device FROM sessions")}
+        con.close()
+        self.assertFalse([d for d in stored if re.search(r"\d|Mozilla|/", d)], stored)
 
     def test_la_demo_habla_el_idioma_del_visitante(self):
         """U-48: los nombres y las descripciones de la demo estaban solo en español."""

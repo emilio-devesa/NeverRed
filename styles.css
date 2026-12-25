@@ -452,6 +452,10 @@ html.served #authFileWarn { display: none; }
   background: var(--panel); border: 1px solid var(--line);
   border-radius: 16px; padding: 24px; margin: 0; flex-shrink: 0;
 }
+/* Al abrir la página aún no se sabe si hay sesión: a quien la tiene, la tarjeta le
+   parpadeaba en cada visita (U-48). Sale sola si la respuesta tarda, o si algo falla. */
+.auth-overlay.booting .auth-card { animation: auth-wait 0s .5s backwards; }
+@keyframes auth-wait { from { visibility: hidden; } }
 .auth-card .brand .theme-toggle, .legal-top .theme-toggle { margin-left: auto; }
 .auth-lang { flex-direction: row; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--muted); }
 .auth-lang select { width: auto; padding: 4px 8px; }
@@ -505,6 +509,11 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
   .recent-entry .entry-head .amount { grid-area: 2 / 2; margin-left: 0; }
   .hbar-row { grid-template-columns: 1fr auto; gap: 2px 10px; }
   .hbar-track { grid-column: 1 / -1; grid-row: 2; }
+}
+/* Con la cabecera fija, deslizar la página no mueve el menú: en una ventana baja se
+   desliza él, o «Salir» quedaría fuera. */
+@media (min-width: 721px) {
+  #accountMenu .menu-list { max-height: calc(100vh - 125px); max-height: calc(100dvh - 125px); overflow-y: auto; }
 }
 /* Con la cabecera en varias filas, fijarla taparía media pantalla (U-11). */
 @media (max-width: 720px) {

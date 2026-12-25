@@ -55,6 +55,25 @@ def hash_password(password, salt=None):
     return "pbkdf2${}${}${}".format(PBKDF2_ITERATIONS, salt.hex(), dk.hex())
 
 
+# Marcas de User-Agent, por orden: Edge y Opera también dicen «Chrome», y Chrome
+# dice «Safari»; un iPhone dice «Mac OS X», y Android, «Linux».
+_BROWSERS = (("Edg", "Edge"), ("OPR/", "Opera"), ("SamsungBrowser/", "Samsung Internet"),
+             ("Firefox/", "Firefox"), ("FxiOS/", "Firefox"), ("CriOS/", "Chrome"),
+             ("Chrome/", "Chrome"), ("Safari/", "Safari"))
+_SYSTEMS = (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"),
+            ("Windows", "Windows"), ("CrOS", "ChromeOS"), ("Mac OS X", "macOS"),
+            ("Linux", "Linux"))
+
+
+def device_name(agent):
+    """«Firefox · Windows», para reconocer cada sesión en la lista (U-48). Es lo único
+    que se guarda: la cabecera entera distinguiría un equipo mejor de lo necesario."""
+    agent = agent or ""
+    found = [next((name for mark, name in marks if mark in agent), "")
+             for marks in (_BROWSERS, _SYSTEMS)]
+    return " · ".join(name for name in found if name)
+
+
 def token_hash(token):
     """Hash del token de sesión. En la BD solo se guarda este valor (S-06)."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()

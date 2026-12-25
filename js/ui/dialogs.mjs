@@ -10,6 +10,7 @@ export function createDialogs() {
   const extraModals = new Map(); // modal → función que dice si hay algo sin guardar
   let current = null;            // diálogo abierto: {modal, prepare, resolve}
   const waiting = [];            // los que han llegado mientras tanto
+  let later = null;              // {modal, focus}: se abre cuando no quede ninguno
 
   function openModal(modal) {
     if (!modal) return;
@@ -21,10 +22,26 @@ export function createDialogs() {
     syncInert();
   }
 
+  /** Abre un diálogo que puede esperar cuando no haya ningún otro. Encima de lo que
+   *  se está escribiendo, un Intro lo contestaría sin haberlo leído (U-40). */
+  function openWhenFree(modal, focus) {
+    later = { modal, focus };
+    openLater();
+  }
+  function openLater() {
+    if (!later || openDialogs().length) return;
+    const { modal, focus } = later;
+    later = null;
+    openModal(modal);
+    document.getElementById(focus).focus();
+  }
+
   function closeModal(modal) {
     if (!modal || modal.hidden) return;
     modal.hidden = true;
     syncInert();
+    // Quien cierra puede abrir otro a continuación (un aviso, p. ej.): ese va antes.
+    if (later) setTimeout(openLater, 0);
     let back = modalReturnFocus.get(modal);
     modalReturnFocus.delete(modal);
     // Quien abrió el diálogo puede estar dentro de un menú ya cerrado (Tu cuenta):
@@ -99,6 +116,7 @@ export function createDialogs() {
   function closeAll() {
     const unanswered = current ? [current, ...waiting.splice(0)] : [];
     current = null;
+    later = null;
     for (const m of document.querySelectorAll('.modal-backdrop')) {
       m.hidden = true;
       modalReturnFocus.delete(m);
@@ -201,7 +219,7 @@ export function createDialogs() {
 
   return {
     authOverlay, msgModal, confirmModal, promptModal,
-    openModal, closeModal, closeAll, setBackgroundInert, registerModal, guardModal,
+    openModal, openWhenFree, closeModal, closeAll, setBackgroundInert, registerModal, guardModal,
     showAlert, showConfirm, showPrompt, closeDialog,
   };
 }
