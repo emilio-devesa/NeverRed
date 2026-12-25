@@ -1,5 +1,66 @@
 # NeverRed — Historial de cambios
 
+## v2.18.0 — Sin conexión, en tu moneda y en tu idioma
+No cambia la contabilidad, el formato de los datos ni la telemetría. La base de
+datos añade una columna: el navegador y el sistema de cada sesión.
+
+- **Dos cuentas en el mismo navegador:** si otra persona entraba en otra pestaña, la
+  primera tomaba el libro ajeno por una versión del suyo: lo enseñaba y, al elegir
+  «Mantener los míos», lo sustituía. Ahora esa pestaña deja de leer y de guardar, y
+  lo explica.
+- **Salir sin conexión:** la sesión seguía abierta en el servidor y, al volver la
+  conexión, se entraba sin contraseña. Ahora se cierra antes de nada.
+- **Trabajar sin conexión:** la aplicación se podía abrir, pero no llegar al libro. Si
+  entraste con «Recuérdame» y no has salido, ahora puedes seguir con la copia de ese
+  navegador, hasta 30 días después de la última vez con conexión. Al volver, los
+  cambios se suben solos; solo pregunta si también ha cambiado algo en el servidor.
+- **Moneda:** hay 147 en lugar de 4 y se puede cambiar en el menú de tu cuenta, sin
+  convertir los importes. En las que no usan decimales, como el yen, 1234,50 se veía
+  como 1235: ahora se ve lo que está apuntado.
+- **Idiomas:** se traduce lo que seguía en español: los tipos de cuenta en los
+  selectores, los mensajes del servidor, el botón del tema, los datos de la demo y el
+  nombre de la aplicación al instalarla. En ruso y en chino, tu nombre se pedía con la
+  palabra que se usa para las cosas. En el escritorio se traducen también las ventanas
+  de actualización y de error, y el instalador de Windows, que en un equipo en gallego
+  sale en español y en uno en chino, en inglés, porque Inno Setup no los trae.
+- **Teclado y contraseñas:** Intro guarda en los diálogos de asiento, cuenta,
+  bienvenida y contraseña, y los gestores de contraseñas reconocen el cambio. Al
+  elegir una contraseña se puede ver lo escrito con «Mostrar contraseña».
+- **Contraseña olvidada sin correo:** si la instalación no puede enviar correos, como
+  la app de escritorio, se dice al pedir el enlace, y la guía explica cómo
+  obtenerlo.
+- **Cambiar el tipo de una cuenta** con asientos cambia también los informes de los
+  meses anteriores: ahora avisa antes. Una cuenta nueva sin código toma el siguiente
+  libre de su tipo, no uno que podía repetirse.
+- **Plantillas mensuales:** «Quitar» pide confirmación.
+- **Importar CSV:** reconoce las cabeceras habituales en los diez idiomas, las fechas
+  con el año delante o con dos cifras y las codificaciones habituales de Rusia, China
+  y Japón. Si una fecha admite dos lecturas, no la adivina: lo explica.
+- **Pregunta de la telemetría:** las dos respuestas se ven igual, ninguna está
+  preseleccionada y no se abre encima de otro diálogo, donde un Intro la contestaba.
+- **Sesiones abiertas:** cada una dice su navegador y su sistema («Firefox ·
+  Windows»). No se guarda nada más del navegador.
+- **Pantalla de acceso:** ya no parpadea si tienes la sesión abierta, sus pestañas
+  funcionan con las flechas y pulsar dos veces no envía dos veces.
+- **App de escritorio:**
+  - Si otro programa usa el puerto 8000, prueba hasta el 8009 en vez de no arrancar.
+  - En un equipo compartido podía abrir el NeverRed de otra persona, si era el que
+    tenía ese puerto. Ahora solo abre el de tus datos.
+  - «Buscar actualizaciones al abrir», en el menú de tu cuenta, permite no preguntar a
+    GitHub en cada apertura. Con mala conexión, la espera baja de 15 a 6 segundos.
+  - `server.log` se escribe al momento: sus avisos podían perderse al cerrar.
+- **Detalles:** con una red lenta, la aplicación ya no te devuelve a Inicio si habías
+  cambiado de pestaña. En una ventana baja se llega a todas las opciones del menú de
+  la cuenta. La tabla del gráfico de Inicio dice el mes y el año, las fechas del
+  historial llevan el año, los nombres recortados de los gráficos se leen al pasar el
+  ratón y Mercado enlaza a Yahoo Finanzas en tu idioma.
+- **API:**
+  - Cabecera opcional `X-NeverRed-User`: si la sesión es de otra cuenta, `401`.
+  - `GET /api/sessions` añade `device`; `/api/health`, `mail` y, en el escritorio,
+    `updates`, que se cambia con `PUT /api/updates`. `POST /api/demo` admite `lang`.
+  - Los mensajes con datos dentro llevan además su plantilla en `i18n`, para
+    traducirlos.
+
 ## v2.17.0 — Más rápida, más resistente y más discreta en equipos compartidos
 No cambia la contabilidad, el formato de los datos ni la base de datos. **Si
 entras por HTTPS, tendrás que iniciar sesión otra vez al actualizar**; en la app

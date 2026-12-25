@@ -7,12 +7,12 @@ DB_PATH = os.environ.get(
     "NEVERRED_DB",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "neverred.db"),
 )
-VERSION = os.environ.get("NEVERRED_VERSION", "2.17.0")
+VERSION = os.environ.get("NEVERRED_VERSION", "2.18.0")
 # Identificador de la carcasa (assets del frontal), independiente de VERSION.
 # Debe coincidir con NEVERRED_BUILD en app.js, con styles.css?v= en index.html y
 # con CACHE en sw.js; /api/health lo publica para detectar carcasas mezcladas (RC-05).
 # Súbelo al cambiar cualquier asset de la carcasa (ver docs/ops/releases.md).
-SHELL = "2026-12-24.4"
+SHELL = "2026-12-25.1"
 
 # Ambas puertas están abiertas por defecto; en un servidor expuesto se pueden
 # cerrar. Cerrar el registro no afecta a las cuentas que ya existen.
