@@ -29,6 +29,7 @@ export function createWelcome(ctx) {
     });
     document.getElementById('btnSkipWelcome').addEventListener('click', () => {
       if (!ctx.state.user.name) ctx.state.user.name = 'contable';
+      ctx.state.user.currency = document.getElementById('wCurrency').value; // la que haya elegido (U-42)
       ctx.save(); ctx.closeModal(welcomeModal); ctx.renderAll();
     });
     document.getElementById('btnStartWelcome').addEventListener('click', async () => {

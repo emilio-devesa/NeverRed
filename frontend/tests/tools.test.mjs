@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { installDom, makeCtx } from './fake-dom.mjs';
 
 const { createToolsView } = await import('../../js/views/tools.mjs');
+const { useTable } = await import('../../js/i18n/i18n.mjs');
 
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 let $, ctx, view, calls, api, tickers;
@@ -103,6 +104,36 @@ test('D-58: si se sirven precios guardados, se dice por qué', async () => {
   const total = calls.length;
   mock.timers.tick(60000); await flush();
   assert.equal(calls.length, total, 'sin pausa pendiente no se insiste');
+});
+
+test('U-33: los avisos de Mercado con datos dentro también se traducen', async () => {
+  const limit = 'Has llegado al máximo de {max} valores: quita alguno para añadir otro.';
+  const none = 'Alpha Vantage no tiene precios válidos de {symbol}.';
+  useTable('en', { [limit]: 'At most {max} securities.', [none]: 'No valid prices for {symbol}.' });
+  try {
+    tickers = [ticker('A')];
+    api['/api/market/history'] = () => [200, history('A', 100, { stale: true, cached_at: 1000,
+      notice: none.replace('{symbol}', 'A'), i18n: { text: none, params: { symbol: 'A' } } })];
+    await enter();
+    assert.match(list(), /No valid prices for A\./);
+    api['/api/market/tickers'] = () => [409, { error: limit.replace('{max}', 20), i18n: { text: limit, params: { max: 20 } } }];
+    $('marketSymbol').value = 'B';
+    await $('btnMarketAdd').click(); await flush();
+    assert.equal($('marketError').textContent, 'At most 20 securities.');
+  } finally { useTable('es', null); }
+});
+
+test('U-49: el enlace a Yahoo lleva a la edición del idioma', async () => {
+  tickers = [ticker('BRK.B')];
+  api['/api/market/history'] = () => [200, history('BRK.B', 100)];
+  try {
+    for (const [lang, host] of [['es', 'es.finance'], ['gl', 'es.finance'], ['de', 'de.finance'], ['fr', 'fr.finance'], ['it', 'it.finance'], ['en', 'finance'], ['ja', 'finance']]) {
+      useTable(lang, {});
+      await enter();
+      view.render();
+      assert.ok(list().includes(`href="https://${host}.yahoo.com/quote/BRK.B/"`), lang);
+    }
+  } finally { useTable('es', null); }
 });
 
 test('D-61: con el servidor caído aparece el error y se puede reintentar', async () => {
@@ -235,7 +266,7 @@ describe('Simuladores en pantalla', () => {
     $('btnYieldWithdrawal').click();
     $('yieldForm').handlers.change({ target: { dataset: { i: '0', f: 'month' }, value: '60' } });
     $('yieldForm').handlers.change({ target: { dataset: { i: '0', f: 'amount' }, value: '1000' } });
-    for (const label of ['Total retirado', 'Comisiones de gestión', 'Impuesto estimado', 'Valor final tras impuestos', 'En euros de hoy', 'TAE']) {
+    for (const label of ['Total retirado', 'Comisiones de gestión', 'Impuesto estimado', 'Valor final tras impuestos', 'En dinero de hoy', 'TAE']) {
       assert.match(yld(), new RegExp(label));
     }
     assert.match($('yieldTable').innerHTML, /Retirado/);

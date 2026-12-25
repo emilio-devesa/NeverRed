@@ -4,12 +4,15 @@ import { chartWidth, monthStarts, niceTicks, paintList, prepareCanvas, setFieldE
 import { fmtTick } from '../core/format.mjs';
 import { selectTab, tabKeys } from '../ui/nav.mjs';
 import { EXPENSE_COLOR, GAIN_COLOR, INCOME_COLOR, SIM_DEFAULTS } from '../core/constants.mjs';
-import { N_, t, tn } from '../i18n/i18n.mjs';
+import { currentLang, N_, serverText, t, tn } from '../i18n/i18n.mjs';
 
 const TREND_COLOR = { up: 'var(--green-text)', down: 'var(--red-text)', flat: 'var(--muted)' };
 const TREND_CLASS = { up: 'trend-up', down: 'trend-down', flat: 'trend-flat' };
 const TREND_ARROW = { up: '▲', down: '▼', flat: '●' };
 const TREND_WORD = { up: N_('al alza'), down: N_('a la baja'), flat: N_('plana') };
+
+// Ediciones de Yahoo Finanzas en nuestros idiomas; en los demás, la general (U-49).
+const YAHOO = { es: 'es.', gl: 'es.', de: 'de.', fr: 'fr.', it: 'it.' };
 
 // Pausa mínima del servidor entre consultas (MARKET_MIN_GAP), con un margen.
 const GAP_SECONDS = 12;
@@ -86,7 +89,7 @@ export function createToolsView(ctx) {
     const res = await fetch(ctx.api(path), { headers: ctx.authHeaders(), ...(opts || {}) });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) { ctx.endSession(true); throw Object.assign(new Error('401'), { session: true }); }
-    if (!res.ok) throw Object.assign(new Error(t(data.error) || t('Error {code} del servidor.', { code: res.status })), { retryAfter: data.retry_after });
+    if (!res.ok) throw Object.assign(new Error(serverText(data) || t('Error {code} del servidor.', { code: res.status })), { retryAfter: data.retry_after });
     return data;
   }
 
@@ -156,7 +159,7 @@ export function createToolsView(ctx) {
         const pct = (tk.change_pct >= 0 ? '+' : '') + ctx.fmtNum(tk.change_pct) + ' %';
         const idx = marketTickers.findIndex(x => x.symbol === tk.symbol);
         return `<div class="card ticker-card" draggable="true" data-ticker="${ctx.esc(tk.symbol)}">
-          <div class="ticker-head"><span class="drag-handle" title="${t('Arrastrar para reordenar')}">⠿</span><strong><a href="https://es.finance.yahoo.com/quote/${encodeURIComponent(tk.symbol)}/" target="_blank" rel="noopener" title="${ctx.esc(t('Ver {symbol} en Yahoo Finanzas', { symbol: tk.symbol }))}">${ctx.esc(tk.symbol)} ↗</a></strong>
+          <div class="ticker-head"><span class="drag-handle" title="${t('Arrastrar para reordenar')}">⠿</span><strong><a href="https://${YAHOO[currentLang()] || ''}finance.yahoo.com/quote/${encodeURIComponent(tk.symbol)}/" target="_blank" rel="noopener" title="${ctx.esc(t('Ver {symbol} en Yahoo Finanzas', { symbol: tk.symbol }))}">${ctx.esc(tk.symbol)} ↗</a></strong>
             <span class="${tcls}">${TREND_ARROW[tk.trend] || ''} ${pct} (${t(TREND_WORD[tk.trend] || '')})</span>
             <span class="muted small">${ctx.esc(t('cierre: {value}', { value: ctx.fmtNum(tk.last) }))} · ${ctx.esc(marketWhen(tk.cached_at))}${tk.stale ? (isQueued(tk.symbol) ? t(' · se renueva en breve') : t(' · desactualizado')) : ''}</span>
             <span class="spacer"></span>
@@ -240,7 +243,7 @@ export function createToolsView(ctx) {
       if (mine !== marketSession) return;
       marketDrawn[symbol] = true;
       marketSeries[symbol] = h;
-      if (h.notice) marketNotes[symbol] = h.notice; else delete marketNotes[symbol];
+      if (h.notice) marketNotes[symbol] = serverText(h, 'notice'); else delete marketNotes[symbol];
       if (h.retry_after) queueRenewal(symbol, !!force, h.retry_after);
       // Cabecera y gráfico salen siempre de la misma respuesta.
       const i = marketTickers.findIndex(t => t.symbol === symbol);
@@ -402,7 +405,7 @@ export function createToolsView(ctx) {
       rows += row(t('Impuesto estimado'), ctx.fmt(g.tax), 'amount-neg');
       rows += row(t('Valor final tras impuestos'), `<strong>${ctx.fmt(g.net)}</strong>`);
     }
-    if (Number(val('yldInflation'))) rows += row(t('En euros de hoy (descontada la inflación)'), ctx.fmt(g.real));
+    if (Number(val('yldInflation'))) rows += row(t('En dinero de hoy (descontada la inflación)'), ctx.fmt(g.real));
     rows += row(t('TAE de la rentabilidad'), pct(g.tae));
     const notes = halfNote(wd.half, false) + (g.capped.length
       ? `<p class="muted small">${ctx.esc(g.capped.length === 1

@@ -136,7 +136,7 @@ export function createJournalView(ctx) {
     // Borrada en otro equipo (D-105): tampoco se cambia por la primera.
     const gone = selected && !ctx.accById(selected) ? `<option value="">${t('Cuenta eliminada')}</option>` : '';
     return gone + ctx.state.accounts.filter(a => !a.archived || a.id === selected).sort(byCode).map(a =>
-      `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${ctx.esc(a.code + ' · ' + a.name + ' (' + a.type + (a.archived ? t(', archivada') : '') + ')')}</option>`).join('');
+      `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${ctx.esc(a.code + ' · ' + a.name + ' (' + t(a.type) + (a.archived ? t(', archivada') : '') + ')')}</option>`).join('');
   }
 
   function firstOf(type) { return ctx.state.accounts.find(a => a.type === type && !a.archived)?.id || ''; }

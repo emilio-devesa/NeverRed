@@ -1,4 +1,5 @@
 /* NeverRed — sesiones activas, cambio de contraseña y de nombre. */
+import { currencyOptions, personName } from '../core/format.mjs';
 import { setFieldError } from '../core/util.mjs';
 import { t } from '../i18n/i18n.mjs';
 
@@ -76,11 +77,25 @@ export function createSettings(ctx) {
 
     document.getElementById('btnRename').addEventListener('click', async () => {
       const name = await ctx.showPrompt(t('¿Cómo quieres que te llame NeverRed?'), {
-        title: t('Cambiar nombre'), label: t('Nombre'), value: ctx.currentUser.name,
+        title: t('Cambiar nombre'), label: t('Tu nombre'), value: personName(ctx.currentUser.name),
         type: 'text', autocomplete: 'name', ok: t('Guardar'),
       });
       if (name === null) return;
-      if (await rename(name.trim())) await ctx.showAlert(t('Nombre cambiado.'), t('Nombre'));
+      if (await rename(name.trim())) await ctx.showAlert(t('Nombre cambiado.'), t('Tu nombre'));
+    });
+
+    // Las opciones se escriben al abrir el menú: son muchas y casi nunca hacen falta.
+    const currency = document.getElementById('currencySelect');
+    document.getElementById('accountMenu').addEventListener('toggle', paintCurrency);
+    currency.addEventListener('change', async () => {
+      const code = currency.value;
+      const sure = await ctx.showConfirm(t('Los importes se quedan como están: no se convierten. Solo cambia la moneda con la que se muestran, en todos los meses.'),
+        { title: t('Cambiar la moneda a {code}', { code }), ok: t('Cambiar moneda'), okClass: 'btn primary' });
+      if (sure && ctx.currentUser) {
+        ctx.state.user.currency = code;
+        ctx.save(); ctx.renderAll();
+      }
+      paintCurrency();
     });
 
     document.getElementById('updatesToggle').addEventListener('change', saveUpdates);
@@ -109,6 +124,11 @@ export function createSettings(ctx) {
     }
   }
 
+  /** Selector de moneda del menú, con la del libro elegida (U-42). */
+  function paintCurrency() {
+    document.getElementById('currencySelect').innerHTML = currencyOptions(ctx.state.user.currency || 'EUR');
+  }
+
   /** Guarda el nombre en la cuenta (N-9). true si el servidor lo confirma. */
   async function rename(name) {
     try {
@@ -118,7 +138,7 @@ export function createSettings(ctx) {
       if (res.status === 401) { ctx.endSession(true); return false; }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.user) {
-        await ctx.showAlert(t(data.error) || t('No se pudo cambiar el nombre.'), t('Nombre'));
+        await ctx.showAlert(t(data.error) || t('No se pudo cambiar el nombre.'), t('Tu nombre'));
         return false;
       }
       ctx.currentUser.name = data.user.name;
@@ -128,7 +148,7 @@ export function createSettings(ctx) {
       ctx.renderAll();
       return true;
     } catch {
-      await ctx.showAlert(t('Sin conexión con el servidor: el nombre no ha cambiado.'), t('Nombre'));
+      await ctx.showAlert(t('Sin conexión con el servidor: el nombre no ha cambiado.'), t('Tu nombre'));
       return false;
     }
   }

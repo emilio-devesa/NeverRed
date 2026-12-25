@@ -3,6 +3,15 @@
 /** Clave local histórica (datos de la versión anterior a las cuentas). */
 export const STORAGE_KEY = 'neverred_v1';
 
+/** Divisas en uso (ISO 4217) con dos decimales o ninguno, que es lo que guarda el
+ *  libro. Faltan las de tres: BHD, IQD, JOD, KWD, LYD, OMR y TND (U-42). */
+export const CURRENCIES = ('AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BIF BMD BND BOB BRL BSD BTN BWP BYN BZD '
+  + 'CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD '
+  + 'HKD HNL HTG HUF IDR ILS INR IRR ISK JMD JPY KES KGS KHR KMF KPW KRW KYD KZT LAK LBP LKR LRD LSL MAD MDL MGA MKD '
+  + 'MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF '
+  + 'SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH UGX USD UYU UZS '
+  + 'VES VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW ZWG').split(' ');
+
 /** Lo que se lee como mucho de un archivo que se importa (D-108). El servidor
  *  admite 10 MB, pero una copia exportada va con sangrías y ocupa el triple. */
 export const MAX_FILE_MB = 50;

@@ -83,7 +83,7 @@
       </div>
       <form id="formRegister" class="auth-form" hidden>
         <p class="muted small" id="regHint" hidden></p>
-        <label id="regNameRow">Nombre<input type="text" id="regName" placeholder="Ej. Emilio" maxlength="40" autocomplete="name" aria-describedby="regHint regError" /></label>
+        <label id="regNameRow">Tu nombre<input type="text" id="regName" placeholder="Ej. Emilio" maxlength="40" autocomplete="name" aria-describedby="regHint regError" /></label>
         <label>Correo electrónico<input type="email" id="regEmail" placeholder="tu@correo.com" required autocomplete="email" aria-describedby="regHint regError" /></label>
         <label id="regPasswordRow">Contraseña (mín. 8 caracteres)<input type="password" id="regPassword" placeholder="••••••••" required minlength="8" autocomplete="new-password" aria-describedby="regError" /></label>
         <label class="check" id="regTermsRow" hidden><input type="checkbox" id="regTerms" aria-describedby="regError" /> <span>He leído y acepto las <a href="condiciones.html" target="_blank" rel="noopener">condiciones de uso</a> y la <a href="privacidad.html" target="_blank" rel="noopener">política de privacidad</a></span></label>
@@ -157,6 +157,7 @@
             <button id="btnExport" class="btn ghost" type="button" title="Exportar datos JSON">Exportar</button>
             <button id="btnImport" class="btn ghost" type="button" title="Importar datos JSON">Importar</button>
             <button id="btnHistory" class="btn ghost" type="button" title="Historial de versiones guardadas">Historial</button>
+            <label class="menu-lang">Moneda <select id="currencySelect"></select></label>
           </div>
           <div class="menu-group menu-danger" role="group" aria-labelledby="menuDangerLabel">
             <p class="menu-label" id="menuDangerLabel">Acciones que borran datos</p>
@@ -614,7 +615,7 @@
       <div class="form-grid">
         <label class="span2">Tu nombre<input type="text" id="wName" placeholder="Ej. Emilio" maxlength="40" /></label>
         <label>Moneda
-          <select id="wCurrency"><option value="EUR">EUR €</option><option value="USD">USD $</option><option value="MXN">MXN $</option><option value="GBP">GBP £</option></select>
+          <select id="wCurrency"></select>
         </label>
         <label>Efectivo inicial<input type="number" id="wCash" placeholder="Ej. 500" min="0" step="0.01" /></label>
         <label class="span2">Saldo en banco<input type="number" id="wBank" placeholder="Ej. 2000" min="0" step="0.01" /></label>

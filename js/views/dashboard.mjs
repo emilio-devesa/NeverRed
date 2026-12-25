@@ -2,7 +2,7 @@
 import { NR } from '../core/nr.mjs';
 import { EXPENSE_COLOR, INCOME_COLOR } from '../core/constants.mjs';
 import { applyDynamicStyles, chartWidth, niceTicks, prepareCanvas, themeColor } from '../core/util.mjs';
-import { fmtPct, fmtTick } from '../core/format.mjs';
+import { fmtPct, fmtTick, personName } from '../core/format.mjs';
 import { hbarsHTML, topRows } from '../ui/charts.mjs';
 import { t } from '../i18n/i18n.mjs';
 
@@ -143,7 +143,7 @@ export function createDashboardView(ctx) {
   }
 
   function render() {
-    document.getElementById('userName').textContent = ctx.state.user.name || t('contable');
+    document.getElementById('userName').textContent = personName(ctx.state.user.name);
     const tt = ctx.typeTotals();
     const net = ctx.round2(tt.Activo - tt.Pasivo);
     const today = ctx.todayISO();

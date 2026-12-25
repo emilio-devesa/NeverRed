@@ -84,6 +84,22 @@ function walk(root, visit) {
   }
 }
 
+/** Nombre del botón del tema, que dice a cuál se cambia. `lib/theme.js` lo escribe en
+ *  español al cargar la página y en cada cambio: aquí se traduce justo después (U-33).
+ *  Devuelve la función que lo repite al cambiar de idioma. */
+export function createThemeLabel(doc, t) {
+  const label = () => {
+    const dark = doc.documentElement.getAttribute('data-theme') === 'dark';
+    const text = dark ? t('Cambiar a tema claro') : t('Cambiar a tema oscuro');
+    for (const el of doc.querySelectorAll('[data-theme-toggle]')) {
+      el.setAttribute('aria-label', text);
+      el.title = text;
+    }
+  };
+  for (const type of ['DOMContentLoaded', 'neverred-theme']) doc.addEventListener(type, label);
+  return label;
+}
+
 /** Todas las claves del árbol, para el catálogo y las pruebas. */
 export function extractKeys(root) {
   const keys = new Set();

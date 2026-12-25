@@ -1,12 +1,13 @@
 """Estáticos de la app: lista blanca, caché, ETag/gzip y respuestas HTTP."""
 import gzip
 import hashlib
+import json
 import os
 import threading
 from email.utils import formatdate, mktime_tz, parsedate_tz
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 
-from config import BASE_DIR
+from config import BASE_DIR, LANGS
 
 MIME = {
     ".html": "text/html; charset=utf-8",
@@ -85,6 +86,34 @@ def _static_asset(rel):
         return entry
 
 
+def lang_table(lang):
+    """Traducciones de la interfaz (js/i18n) en `lang`; vacía en español, que es la
+    clave de cada texto, o si no se puede leer."""
+    if lang not in LANGS[1:]:
+        return {}
+    try:
+        return json.loads(_static_asset("js/i18n/%s.json" % lang)["raw"].decode("utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _manifest_asset(rel, lang):
+    """El manifiesto en `lang` (U-33). Lo lee el navegador al instalar la aplicación,
+    así que sus textos no pasan por el traductor de la página."""
+    base = _static_asset(rel)
+    table = lang_table(lang)
+    if not table:
+        return base
+    data = json.loads(base["raw"].decode("utf-8"))
+    data["lang"] = lang
+    for item, key in [(data, "name"), (data, "description")] + [
+            (shot, "label") for shot in data.get("screenshots", ())]:
+        item[key] = table.get(item[key], item[key])
+    raw = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+    return dict(base, raw=raw, gzip=None,
+                etag='"' + hashlib.sha256(raw).hexdigest()[:32] + '"')
+
+
 class StaticMixin:
     """Métodos de servido de estáticos; se mezclan en el Handler HTTP."""
 
@@ -115,7 +144,11 @@ class StaticMixin:
         if not os.path.isfile(full):
             return self._send_json(404, {"error": "No encontrado."})
         try:
-            entry = _static_asset(rel)
+            if rel == "manifest.webmanifest":
+                lang = parse_qs(urlsplit(self.path).query).get("lang", [""])[0]
+                entry = _manifest_asset(rel, lang)
+            else:
+                entry = _static_asset(rel)
         except OSError:
             return self._send_json(404, {"error": "No encontrado."})
         ctype = entry["ctype"]

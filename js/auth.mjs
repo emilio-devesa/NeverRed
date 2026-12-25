@@ -3,6 +3,7 @@
 import { NR } from './core/nr.mjs';
 import { KNOWN_KEY, STORAGE_KEY, isDemoUser } from './core/constants.mjs';
 import { fingerprint, hasLedger, payloadOf, repairDocument, validateDocument } from './core/document.mjs';
+import { currencyOptions, personName } from './core/format.mjs';
 import { esc, readJson, setFieldError } from './core/util.mjs';
 import { loadBucket } from './core/telemetry.mjs';
 import { currentLang, t } from './i18n/i18n.mjs';
@@ -75,7 +76,7 @@ export function createAuth(ctx) {
    *  que no dice nada al visitante. */
   function paintAccount(user) {
     const demo = user && isDemoUser(user);
-    document.getElementById('accountName').textContent = !user ? '' : demo ? t('Demo temporal') : (user.name || user.email);
+    document.getElementById('accountName').textContent = !user ? '' : demo ? t('Demo temporal') : (user.name ? personName(user.name) : user.email);
     document.getElementById('userEmail').textContent = !user ? '' : demo ? t('Cuenta temporal de demostración') : user.email;
   }
 
@@ -108,7 +109,7 @@ export function createAuth(ctx) {
       </div>`;
   }
   function renderKnown() {
-    const list = knownUsers().filter(u => !isDemoUser(u));
+    const list = knownUsers().filter(u => !isDemoUser(u)).map(u => ({ ...u, name: personName(u.name) }));
     const rows = list.map(u => `
       <div class="acc-row">
         <img class="avatar" src="${avatarSrc(u.name)}" alt="${esc(t('Avatar de {name}', { name: u.name }))}" />
@@ -126,6 +127,7 @@ export function createAuth(ctx) {
     try {
       const res = await fetch(ctx.api('/api/demo'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lang: currentLang() }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.token) {
@@ -141,12 +143,13 @@ export function createAuth(ctx) {
 
   function openQuick(u) {
     quickUser = u;
+    const name = personName(u.name);
     document.getElementById('knownBox').hidden = true;
     document.getElementById('authTabsWrap').hidden = true;
     document.getElementById('quickLogin').hidden = false;
-    document.getElementById('quickAvatar').src = avatarSrc(u.name);
-    document.getElementById('quickAvatar').alt = t('Avatar de ') + u.name;
-    document.getElementById('quickName').textContent = u.name;
+    document.getElementById('quickAvatar').src = avatarSrc(name);
+    document.getElementById('quickAvatar').alt = t('Avatar de {name}', { name });
+    document.getElementById('quickName').textContent = name;
     document.getElementById('quickEmail').textContent = maskEmail(u.email);
     document.getElementById('quickPassword').value = '';
     setFieldError(document.getElementById('quickError'), '');
@@ -535,6 +538,7 @@ export function createAuth(ctx) {
     firstEntry = false;
     if (welcome) {
       document.getElementById('wName').value = ctx.currentUser.name === 'contable' ? '' : ctx.currentUser.name;
+      document.getElementById('wCurrency').innerHTML = currencyOptions(ctx.state.user.currency);
       ctx.openModal(welcomeModal);
       document.getElementById('wName').focus();
     }

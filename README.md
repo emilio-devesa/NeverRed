@@ -348,7 +348,9 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   italiano, japonés, chino y ruso, en la app, los textos legales y los correos.
   Por defecto el del navegador; la cuenta recuerda el que elijas. Tus datos no
   se traducen.
-- **Asistente de inicio**: crea tu asiento de apertura (efectivo + banco − deudas = capital inicial).
+- **Asistente de inicio**: eliges la moneda y crea tu asiento de apertura (efectivo + banco − deudas = capital inicial).
+- **Moneda**: una por libro, de una lista de 147. Se puede cambiar en el menú de tu
+  cuenta; los importes no se convierten.
 - **Libro diario**: asientos con N líneas, validación `Debe = Haber`, edición, borrado, filtros y búsqueda (paginado de 50 en 50).
 - **Libro mayor**: movimientos y saldo acumulado por cuenta, con naturaleza deudora/acreedora; abre la cuenta con más movimientos y muestra la evolución del saldo de activos y pasivos.
 - **Plan de cuentas**: 5 familias (Activo, Pasivo, Patrimonio, Ingreso, Gasto), crear/editar/archivar (archivar oculta la cuenta pero su saldo sigue contando; los asientos que la usan la conservan al editarlos).
@@ -504,7 +506,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/password` | `{current, new}` cambia la contraseña y cierra otras sesiones |
 | POST | `/api/reset-request` | `{email}` envía enlace de recuperación (1 h, sin filtrar usuarios); a una cuenta sin confirmar, el enlace para crearla |
 | POST | `/api/reset-confirm` | `{token, new}` completa la recuperación |
-| POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión; se borra a las 4 h. `503` si hay demasiadas a la vez |
+| POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión; se borra a las 4 h. `{lang}`, opcional (2.18.0), es el idioma de sus datos. `503` si hay demasiadas a la vez |
 | DELETE | `/api/account` | Elimina el usuario y todos sus datos |
 | GET | `/api/me` | Usuario de la sesión actual + `last_export` (última copia). `user.remember` es `false` si se entró sin «Recuérdame» (también en las respuestas que abren sesión) |
 | PUT | `/api/me` | `{name}` cambia el nombre de la cuenta; `{lang}` (2.15.0), el idioma de la app y de los correos (`es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` o `ru`; 400 con otro) |
@@ -524,7 +526,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | DELETE | `/api/market/key` | Olvida tu clave de Alpha Vantage |
 | GET | `/api/market/tickers` | Tus tickers con último cierre y tendencia (de caché, sin gastar cuota) |
 | POST | `/api/market/tickers` | `{symbol}` añade un ticker (valida y descarga su serie) |
-| POST | `/api/market/order` | `{order}` guarda tu orden personalizado de tickers (lista de tus símbolos) |
+| PUT | `/api/market/order` | `{order}` guarda tu orden personalizado de tickers (lista de tus símbolos) |
 | DELETE | `/api/market/tickers?symbol=X` | Quita un ticker (la serie en caché se conserva) |
 | GET | `/api/market/history?symbol=X` | Serie diaria de cierre (~100 sesiones; sin ajustar, la ajustada es premium) + mín/máx/variación + dividendos/splits (`&refresh=1` fuerza descarga) |
 | POST | `/api/ping` | `{tab, hidden, closing}` latido de pestaña para el autoapagado (sin auth). `hidden` y `closing` son opcionales: `true` si está oculta o se está cerrando. Responde `{ok, quit_when_idle}`; con `false`, la app no envía más |

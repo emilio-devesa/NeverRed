@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import { installDom, makeCtx, account, line } from './fake-dom.mjs';
 
 const { niceTicks, monthStarts } = await import('../../js/core/util.mjs');
-const { fmtNum, fmtTick, createFormat } = await import('../../js/core/format.mjs');
+const { CURRENCIES } = await import('../../js/core/constants.mjs');
+const { currencyOptions, fmtNum, fmtTick, createFormat, personName } = await import('../../js/core/format.mjs');
 const { createJournalView } = await import('../../js/views/journal.mjs');
 const { createAccountsView } = await import('../../js/views/accounts.mjs');
 const read = name => fs.readFileSync(new URL('../../' + name, import.meta.url), 'utf8');
@@ -59,6 +60,36 @@ test('U-21: los miles se separan también con cuatro cifras', () => {
   assert.equal(fmtNum(-4300), '-4.300,00');
   assert.equal(fmtNum(999.5), '999,50');
   assert.match(createFormat(() => 'EUR').fmt(4300), /^4\.300,00\s€$/);
+});
+
+test('U-42: ninguna divisa esconde céntimos que el libro sí guarda', () => {
+  const fmt = code => { const { fmt: f } = createFormat(() => code); return n => f(n).replace(/\s/g, ' '); };
+  assert.equal(fmt('JPY')(1234.5), '1.234,50 JPY');
+  assert.equal(fmt('JPY')(0.05), '0,05 JPY');
+  assert.equal(fmt('JPY')(1000), '1.000 JPY', 'sin céntimos, como se escribe el yen');
+  assert.equal(fmt('EUR')(1000), '1.000,00 €');
+  for (const code of CURRENCIES) assert.match(fmt(code)(1234.56), /^1\.234,56 /, code);
+  assert.equal(fmt('XXXX')(12), '12.00', 'un código imposible no rompe la página');
+});
+
+test('U-42: el selector tiene las divisas en uso y siempre la del libro', () => {
+  const codes = html => [...html.matchAll(/<option value="([^"]*)"( selected)?>/g)].map(m => m[1] + (m[2] ? '*' : ''));
+  const list = codes(currencyOptions('EUR'));
+  for (const code of ['EUR*', 'USD', 'GBP', 'MXN', 'JPY', 'CNY', 'RUB', 'BRL', 'CHF', 'ARS']) assert.ok(list.includes(code), code);
+  for (const code of ['BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND']) assert.ok(!list.includes(code), `${code} usa tres decimales y el libro guarda dos`);
+  assert.deepEqual(list, [...list].sort());
+  assert.equal(new Set(list).size, list.length);
+  assert.match(currencyOptions('MXN'), /<option value="MXN" selected>MXN · peso mexicano<\/option>/);
+  assert.ok(codes(currencyOptions('KWD')).includes('KWD*'), 'el selector elegiría otra');
+  assert.match(currencyOptions('"><b>'), /value="&quot;&gt;&lt;b&gt;" selected/);
+});
+
+test('U-49: las fechas con hora llevan el año', () => {
+  assert.match(createFormat(() => 'EUR').fmtDateTime(new Date(2024, 0, 5, 9, 3)), /^05\/01\/2024, 0?9:03$/);
+});
+
+test('U-33: «contable» es el nombre de quien no ha dado ninguno', () => {
+  assert.deepEqual(['', null, 'contable', 'Ana'].map(personName), ['contable', 'contable', 'contable', 'Ana']);
 });
 
 test('U-20: los importes de cada asiento van en columnas fijas con cabecera', () => {

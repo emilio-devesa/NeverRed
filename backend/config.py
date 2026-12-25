@@ -56,6 +56,13 @@ LANGS = ("es", "gl", "en", "pt", "de", "fr", "it", "ja", "zh", "ru")
 DESKTOP_DIR = os.environ.get("NEVERRED_DESKTOP_DIR", "")
 
 
+def text_with(template, field="error", **params):
+    """Texto con datos para una respuesta de la API (U-33): completo en `field`, como
+    siempre, y aparte la plantilla con sus valores. La app traduce la plantilla; el
+    texto ya relleno no está en ninguna tabla."""
+    return {field: template.format(**params), "i18n": {"text": template, "params": params}}
+
+
 TERMS_REQUIRED = VERIFY_EMAIL
 # Cuentas inactivas (D-94): tras estos días sin entrar se avisa por correo y,
 # si siguen sin entrar INACTIVE_GRACE días más, se borran. 0 = nunca (por

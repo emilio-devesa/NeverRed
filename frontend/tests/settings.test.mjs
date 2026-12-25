@@ -55,6 +55,7 @@ test('N-9: el botón pregunta con el nombre actual y lo guarda', async () => {
   await $('btnRename').click();
   assert.equal(asked.value, 'contable');
   assert.equal(asked.type, 'text');
+  assert.equal(asked.label, 'Tu nombre'); // «Nombre» es el de una cuenta contable (U-52)
   assert.deepEqual(JSON.parse(sent[0].body), { name: 'Ana' });
 });
 
@@ -88,6 +89,40 @@ test('U-27: Escape en la bienvenida equivale a «Empezar vacío»', async () => 
   $('welcomeModal').handlers.keydown({ key: 'Escape' });
   assert.equal(closed, 1);
   assert.equal(ctx.state.user.name, 'contable');
+});
+
+test('U-42: cambiar de moneda no toca ningún importe y se confirma', async () => {
+  const { $, ctx, settings } = open(() => answer(200, {}));
+  settings.bind();
+  const select = $('currencySelect');
+  const shown = () => /value="(\w+)" selected/.exec(select.innerHTML)[1];
+  $('accountMenu').handlers.toggle();
+  assert.equal(shown(), 'EUR');
+  const before = JSON.stringify({ ...ctx.state, user: null });
+  ctx.answers.confirm = false;
+  select.value = 'JPY';
+  await select.handlers.change();
+  assert.deepEqual([ctx.state.user.currency, shown(), ctx.saves], ['EUR', 'EUR', 0], 'cancelar no cambia nada');
+  assert.match(ctx.confirms[0].message, /no se convierten/);
+  ctx.answers.confirm = true;
+  select.value = 'JPY';
+  await select.handlers.change();
+  assert.deepEqual([ctx.state.user.currency, shown(), ctx.saves], ['JPY', 'JPY', 1]);
+  assert.equal(JSON.stringify({ ...ctx.state, user: null }), before);
+  // La sesión puede caducar con la pregunta abierta: ya no hay libro que cambiar.
+  ctx.showConfirm = async () => { ctx.currentUser = null; return true; };
+  select.value = 'GBP';
+  await select.handlers.change();
+  assert.deepEqual([ctx.state.user.currency, ctx.saves], ['JPY', 1]);
+});
+
+test('U-42: «Empezar vacío» respeta la moneda elegida', async () => {
+  const { createWelcome } = await import('../../js/data/welcome.mjs');
+  const { $, ctx } = open(() => answer(200, {}));
+  createWelcome(ctx).bind();
+  $('wCurrency').value = 'GBP';
+  $('btnSkipWelcome').click();
+  assert.deepEqual([ctx.state.user.currency, ctx.saves], ['GBP', 1]);
 });
 
 test('U-50: apagar la búsqueda de actualizaciones se explica; si no se guarda, la casilla no miente', async () => {

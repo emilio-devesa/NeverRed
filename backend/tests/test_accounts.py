@@ -503,6 +503,7 @@ class CuotaTest(Base):
             st, _, body = self.call("PUT", "/api/data", doc, token)
         self.assertEqual((st, body.get("code")), (413, "quota"))
         self.assertIn("No se ha guardado", body["error"])
+        self.assertEqual(body["i18n"]["text"].format(**body["i18n"]["params"]), body["error"])  # U-33
         # Lo anterior sigue intacto en el servidor.
         got = self.call("GET", "/api/data", token=token)[2]["data"]
         self.assertEqual(got["user"]["name"], "Ana")

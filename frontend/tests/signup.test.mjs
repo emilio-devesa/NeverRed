@@ -415,3 +415,13 @@ test('U-50: solo la app de escritorio ofrece buscar actualizaciones', async () =
     assert.deepEqual([!$('updatesOption').hidden, $('updatesToggle').checked], [shown, on], JSON.stringify(health));
   }
 });
+
+test('U-48: la demo se pide en el idioma de la interfaz', async () => {
+  const { $, auth } = setup();
+  auth.bind();
+  const net = server({}, { '/api/demo': () => [503, { error: 'La demo está muy solicitada. Prueba de nuevo en un rato.' }] });
+  $('knownList').handlers.click({ target: { closest: sel => sel === '[data-demo]' } });
+  await settle();
+  assert.deepEqual(net.to('/api/demo'), [{ lang: 'es' }]);
+  assert.match($('authBackendNote').textContent, /muy solicitada/);
+});

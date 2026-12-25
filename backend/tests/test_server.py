@@ -1015,6 +1015,54 @@ class ServerCase(unittest.TestCase):
         st, _, got = call(self.port, "/api/sessions", token=toks[-1])
         self.assertLessEqual(len(got["sessions"]), 10)
 
+    def test_la_demo_habla_el_idioma_del_visitante(self):
+        """U-48: los nombres y las descripciones de la demo estaban solo en español."""
+        def demo(body):
+            ratelimit._rate.clear()
+            st, _, data = call(self.port, "/api/demo", "POST", body)
+            self.assertEqual(st, 200, body)
+            got = call(self.port, "/api/data", token=data["token"])[2]["data"]
+            return ({a["name"] for a in got["accounts"]},
+                    {e["desc"] for e in got["entries"]} | {r["desc"] for r in got["recurring"]}, got)
+        spanish = [demo(body) for body in (None, {}, ["en"], {"lang": "es"}, {"lang": "xx"},
+                                              {"lang": ["en"]})]
+        names, descs, _ = spanish[0]
+        self.assertIn("Alquiler piso", descs)
+        for other, _, _ in spanish:
+            self.assertEqual(other, names)
+        same = {"Netflix + Spotify"}  # marcas
+        for lang in config.LANGS[1:]:
+            table = static.lang_table(lang)
+            got_names, got_descs, got = demo({"lang": lang})
+            self.assertEqual(got_names, {table[n] for n in names}, lang)
+            self.assertIn(table["Alquiler piso"], got_descs)
+            source = {v: k for k, v in table.items() if isinstance(v, str)}
+            self.assertFalse([d for d in got_descs - same if d not in source], lang)
+            # Los tipos son del formato de los datos: no se traducen.
+            self.assertLessEqual({a["type"] for a in got["accounts"]},
+                                 {"Activo", "Pasivo", "Patrimonio", "Ingreso", "Gasto"})
+
+    def test_el_manifiesto_sigue_el_idioma(self):
+        """U-33: el navegador enseña su nombre y su descripción al instalar la app."""
+        st, h, raw = get_raw(self.port, "/manifest.webmanifest")
+        original = json.loads(raw.decode("utf-8"))
+        self.assertEqual((st, original["lang"]), (200, "es"))
+        for lang in config.LANGS[1:]:
+            st, headers, raw = get_raw(self.port, "/manifest.webmanifest?lang=" + lang)
+            data, table = json.loads(raw.decode("utf-8")), static.lang_table(lang)
+            self.assertEqual((st, data["lang"], headers["Content-Type"]), (200, lang, h["Content-Type"]))
+            self.assertEqual(data["name"], table[original["name"]])
+            self.assertEqual(data["description"], table[original["description"]])
+            self.assertEqual([s["label"] for s in data["screenshots"]],
+                             [table[s["label"]] for s in original["screenshots"]])
+            # Lo que identifica a la aplicación instalada no cambia con el idioma.
+            for key in ("id", "start_url", "scope", "short_name", "icons"):
+                self.assertEqual(data.get(key), original.get(key), key)
+            self.assertNotEqual(headers["ETag"], h["ETag"])
+        for query in ("?lang=es", "?lang=xx", "?lang=../en", "?lang=", "?x=1"):
+            self.assertEqual(get_raw(self.port, "/manifest.webmanifest" + query)[2],
+                             get_raw(self.port, "/manifest.webmanifest")[2], query)
+
     def test_demo_sin_registro(self):
         st, _, d1 = call(self.port, "/api/demo", "POST")
         self.assertEqual(st, 200)

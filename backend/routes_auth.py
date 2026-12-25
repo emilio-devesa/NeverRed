@@ -30,6 +30,7 @@ from accounts import sweep_accounts
 from demo import DEMO_DOMAIN, DEMO_NAME, demo_data, is_demo_email, new_demo_email
 from money import api_data_to_blob, dump_blob
 from schema import db, erase_user, etag_of
+from static import lang_table
 
 
 def _lang(value):
@@ -520,6 +521,7 @@ class AuthRoutes:
             return self._send_json(403, {"error": "La demo está desactivada en este servidor."})
         if self._ip_limited("demo"):
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
+        texts = lang_table(_lang((self._read_json() or {}).get("lang")))
         now = int(time.time())
         con = db()
         try:
@@ -536,7 +538,7 @@ class AuthRoutes:
                 "INSERT INTO users (name, email, password_hash, created_at) VALUES (?,?,?,?)",
                 (DEMO_NAME, new_demo_email(), hash_password(secrets.token_urlsafe(24)), now))
             user_id = cur.lastrowid
-            blob = api_data_to_blob(demo_data())
+            blob = api_data_to_blob(demo_data(lambda text: texts.get(text, text)))
             con.execute("INSERT INTO user_data (user_id, data, updated_at, etag) VALUES (?,?,?,?)",
                         (user_id, dump_blob(blob), now, etag_of(blob)))
             con.commit()

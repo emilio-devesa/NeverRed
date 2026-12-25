@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LANGS, LOCALES, detectLang, loadLang, t, tn, useTable, currentLang } from '../../js/i18n/i18n.mjs';
-import { createDomTranslator } from '../../js/i18n/dom.mjs';
+import { LANGS, LOCALES, detectLang, loadLang, serverText, t, tn, useTable, currentLang } from '../../js/i18n/i18n.mjs';
+import { createDomTranslator, createThemeLabel } from '../../js/i18n/dom.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = p => readFileSync(join(ROOT, p), 'utf8');
@@ -18,8 +18,8 @@ const TAG = /<\/?\d+\/?>/g;
 const set = (s, re) => [...new Set(s.match(re) || [])].sort();
 const forms = v => (typeof v === 'string' ? [v] : Object.values(v));
 
-/** Claves literales de t('…'), N_('…') y tn(n, '…', '…') en el código del frontal. */
-function sourceKeys() {
+/** Los archivos del frontal que pintan textos. */
+function sourceFiles() {
   const files = ['app.js'];
   const walk = dir => {
     for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
@@ -28,15 +28,20 @@ function sourceKeys() {
     }
   };
   walk('js');
-  const STR = String.raw`'((?:[^'\\\n]|\\.)*)'`;
+  return files;
+}
+const STR = String.raw`'((?:[^'\\\n]|\\.)*)'`;
+const ONE = new RegExp(String.raw`\b(?:t|N_)\(\s*` + STR, 'g');
+const TWO = new RegExp(String.raw`\btn\([^,]+,\s*` + STR + String.raw`,\s*` + STR, 'g');
+
+/** Claves literales de t('…'), N_('…') y tn(n, '…', '…') en el código del frontal. */
+function sourceKeys() {
   const unq = s => s.replace(/\\(.)/g, (m, c) => ({ n: '\n', "'": "'", '\\': '\\' }[c] ?? c));
   const keys = new Set();
-  for (const f of files) {
+  for (const f of sourceFiles()) {
     const src = read(f);
-    for (const m of src.matchAll(new RegExp(String.raw`\b(?:t|N_)\(\s*` + STR, 'g'))) keys.add(unq(m[1]));
-    for (const m of src.matchAll(new RegExp(String.raw`\btn\([^,]+,\s*` + STR + String.raw`,\s*` + STR, 'g'))) {
-      keys.add(unq(m[1])); keys.add(unq(m[2]));
-    }
+    for (const m of src.matchAll(ONE)) keys.add(unq(m[1]));
+    for (const m of src.matchAll(TWO)) { keys.add(unq(m[1])); keys.add(unq(m[2])); }
   }
   return keys;
 }
@@ -77,6 +82,20 @@ describe('tablas de idioma', () => {
     }
   });
 
+  it('U-33: ningún texto en español se pinta sin pasar por t()', () => {
+    // Lo que queda del código sin comentarios ni llamadas a t(), tn() y N_(): ni letras
+    // del español, ni atributos visibles o etiquetas con el texto ya escrito.
+    const signs = [/^.*[áéíóúñü¿¡«»ÁÉÍÓÚÑ].*$/gm,
+      /\b(?:aria-label|title|placeholder|label|alt)="[^"$]*[a-zA-Z]{3}[^"]*"/g,
+      /<\w[^<>`]*>[^<>$`'{}();=]*[a-zA-Z]{3}[^<>$`'{}();=]*</g];
+    for (const f of sourceFiles()) {
+      if (f === 'js/core/constants.mjs') continue; // el plan base, que se traduce al usarlo
+      const src = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;{}(,])\/\/.*$/gm, '$1')
+        .replace(TWO, '').replace(ONE, '').replace('/[a-zñ]/', ''); // la letra del avatar
+      for (const sign of signs) assert.deepEqual(src.match(sign), null, f);
+    }
+  });
+
   it('cada data-i18n-key del HTML tiene traducción en todos los idiomas', () => {
     const keys = [...read('index.html').matchAll(/data-i18n-key="([^"]+)"/g)].map(m => m[1]);
     assert.ok(keys.includes('Cuenta (de usuario)'));
@@ -114,6 +133,39 @@ describe('t() y tn()', () => {
     assert.equal(t('Texto que no existe'), 'Texto que no existe');
     assert.equal(tn(1, '{n} cuenta', '{n} cuentas'), '1 account');
     assert.equal(tn(2, '{n} cuenta', '{n} cuentas'), '2 accounts');
+  });
+
+  it('U-33: un texto del servidor con datos dentro se traduce por su plantilla', () => {
+    const text = 'Cuota de la API: reintenta en {seconds} s.';
+    const data = { error: 'Cuota de la API: reintenta en 40 s.', i18n: { text, params: { seconds: 40 } } };
+    assert.equal(serverText(data), data.error);
+    useTable('en', TABLES.en);
+    assert.equal(serverText(data), 'API quota: try again in 40 s.');
+    assert.equal(serverText({ error: 'Sesión no válida.' }), TABLES.en['Sesión no válida.']);
+    assert.equal(serverText({ notice: data.error, i18n: data.i18n }, 'notice'), 'API quota: try again in 40 s.');
+    assert.equal(serverText({}), undefined, 'permite serverText(data) || t(…)');
+  });
+
+  it('U-52: el nombre de una persona no usa la palabra de las cuentas contables', () => {
+    assert.match(read('index.html'), /id="regNameRow">Tu nombre<input/);
+    assert.doesNotMatch(read('js/ui/settings.mjs'), /t\('Nombre'\)/);
+    for (const code of ['ru', 'zh']) assert.ok(!TABLES[code]['Tu nombre'].includes(TABLES[code].Nombre), code);
+  });
+
+  it('U-33: el botón del tema dice en cada idioma a cuál se cambia', () => {
+    const attrs = { 'data-theme': 'dark' }, handlers = {};
+    const button = { title: '', setAttribute(k, v) { this[k] = v; } };
+    const label = createThemeLabel({
+      documentElement: { getAttribute: k => attrs[k] }, querySelectorAll: () => [button],
+      addEventListener: (type, fn) => { handlers[type] = fn; },
+    }, t);
+    useTable('fr', TABLES.fr);
+    label();
+    assert.deepEqual([button['aria-label'], button.title], ['Passer au thème clair', 'Passer au thème clair']);
+    attrs['data-theme'] = 'light';
+    button['aria-label'] = 'Cambiar a tema oscuro'; // lo que escribe lib/theme.js en cada cambio
+    handlers['neverred-theme']();
+    assert.equal(button['aria-label'], 'Passer au thème sombre');
   });
 
   it('usa las categorías de plural de cada idioma', () => {

@@ -3,7 +3,7 @@
  * decidir explícitamente qué copia se conserva. */
 import { compareLedgers, fingerprint, hasLedger, payloadOf, repairDocument, validateDocument } from './document.mjs';
 import { saveBucket } from './telemetry.mjs';
-import { t, tn } from '../i18n/i18n.mjs';
+import { serverText, t, tn } from '../i18n/i18n.mjs';
 
 const DEFAULT_DELAYS = { debounce: 800, retry: 2000, retryMax: 60000, request: 60000 };
 
@@ -137,7 +137,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       if (res.status === 409 && data.server) return { kind: 'conflict', data };
       // Un fallo pasajero del servidor se reintenta; un rechazo, no.
       if ((res.status >= 500 && data.code !== 'data_unreadable') || res.status === 429) return { kind: 'network', status: res.status };
-      return { kind: 'rejected', status: res.status, error: data.error, unreadable: data.code === 'data_unreadable' };
+      return { kind: 'rejected', status: res.status, error: serverText(data), unreadable: data.code === 'data_unreadable' };
     } catch {
       return { kind: mySession === session ? 'network' : 'stale' };
     } finally {
@@ -188,7 +188,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   }
 
   function explainRejection(payload, res) {
-    const reason = validateDocument(payload) || t(res.error) || t('formato inválido');
+    const reason = validateDocument(payload) || res.error || t('formato inválido');
     setSync('conflict', t('Sin guardar en el servidor. ') + reason);
     if (quiet || reason === lastRejection) return reason;
     lastRejection = reason;
