@@ -157,19 +157,45 @@ Tout est calculé dans ton navigateur : rien n’est enregistré ni envoyé.
 
 ## Ton compte {#tu-cuenta}
 
-Le bouton à ton nom, en haut à droite, ouvre le menu de ton compte. Dans **Compte** : changer ton nom ou ton mot de passe, la langue, voir les sessions actives, avec le navigateur et le système de chacune (et fermer les autres), la télémétrie et, dans l’app de bureau, **Chercher les mises à jour à l’ouverture**. Dans **Données** : exporter, importer, l’historique et la devise. À part et en rouge, les **Actions qui effacent des données** : tout effacer ou supprimer ton compte avec toutes ses données. **Quitter** ferme la session. Le menu se ferme avec Échap ou en touchant à côté. Mot de passe oublié ? Le lien de récupération de l’écran de connexion arrive par e-mail, et seulement si le serveur a un SMTP configuré (`NEVERRED_SMTP_*`, voir [Déploiement]({{ '/fr/despliegue/' | relative_url }}#variables)). L’app de bureau ne peut pas l’envoyer : suis les étapes de la [section suivante](#recuperar-sin-correo).
+Le bouton à ton nom, en haut à droite, ouvre le menu de ton compte. Dans **Compte** : changer ton nom ou ton mot de passe, la [vérification en deux étapes](#dos-pasos), la langue, voir les sessions actives, avec le navigateur et le système de chacune (et fermer les autres), la télémétrie et, dans l’app de bureau, **Chercher les mises à jour à l’ouverture**. Dans **Données** : exporter, importer, l’historique et la devise. À part et en rouge, les **Actions qui effacent des données** : tout effacer ou supprimer ton compte avec toutes ses données. **Quitter** ferme la session. Le menu se ferme avec Échap ou en touchant à côté. Mot de passe oublié ? Le lien de récupération de l’écran de connexion arrive par e-mail, et seulement si le serveur a un SMTP configuré (`NEVERRED_SMTP_*`, voir [Déploiement]({{ '/fr/despliegue/' | relative_url }}#variables)). L’app de bureau ne peut pas l’envoyer : suis les étapes de la [section suivante](#recuperar-sin-correo).
 
 ## Récupérer le mot de passe sans e-mail {#recuperar-sin-correo}
 
 L’app de bureau ne peut pas envoyer d’e-mails, mais depuis la 2.18.0 elle peut écrire le lien dans un fichier de ton ordinateur :
 
-1. Quitte NeverRed et ouvre-la avec `NEVERRED_DEBUG=1` :
+1. Quitte NeverRed, attends une demi-minute, le temps qu’elle s’arrête, et ouvre-la avec `NEVERRED_DEBUG=1` :
    - macOS, dans le Terminal : `NEVERRED_DEBUG=1 /Applications/NeverRed.app/Contents/MacOS/NeverRed`
    - Linux : `NEVERRED_DEBUG=1 ./NeverRed-X.Y.Z.AppImage`
    - Windows, dans l’**Invite de commandes** : d’abord `set NEVERRED_DEBUG=1`, puis `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
 2. Sur l’écran de connexion, choisis **Mot de passe oublié ?**, saisis l’adresse de ton compte et appuie sur **Envoyer le lien**.
 3. Ouvre `server.log` et copie dans le navigateur le lien qui contient `#reset=`. Il est valable une heure et une seule fois. Le fichier se trouve dans `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) ou `%APPDATA%\NeverRed` (Windows).
 4. Saisis le nouveau mot de passe, quitte NeverRed et ouvre-la comme d’habitude.
+
+## Vérification en deux étapes {#dos-pasos}
+
+Depuis la 2.20.0, tu peux exiger, en plus du mot de passe, un code à 6 chiffres qui s’affiche sur ton téléphone et change toutes les 30 secondes : ainsi, personne n’entre avec ton seul mot de passe. Elle est proposée à la création du compte et, si tu en avais déjà un, à ta prochaine connexion. **Pas maintenant** la remet à plus tard ; tu l’actives quand tu veux dans le menu de ton compte → **Vérification en deux étapes**. Sur un serveur public, elle est obligatoire.
+
+1. Installe sur le téléphone une application d’authentification : Google Authenticator, Microsoft Authenticator, Aegis…
+2. Scanne le code QR avec elle. Si NeverRed est ouverte sur ce même téléphone, utilise **Tu ne peux pas le scanner ?**.
+3. Saisis les 6 chiffres et appuie sur **Activer**. Les autres sessions sont fermées.
+4. Garde les dix **codes de récupération** ailleurs que sur le téléphone. Chacun permet de se connecter une fois sans l’application, et ils ne seront plus affichés.
+
+Un code est aussi demandé pour tout effacer, supprimer le compte, changer le mot de passe ou restaurer une version. Chaque code ne sert qu’une fois : pour deux actions de suite, attends le suivant. Si un code correct est refusé, vérifie que le téléphone et l’ordinateur sont à l’heure.
+
+Au même endroit, tu peux **Changer de téléphone**, créer de **Nouveaux codes de récupération** ou **Désactiver la vérification**.
+
+## Se connecter sans le téléphone ni les codes {#sin-movil}
+
+Sans le téléphone, connecte-toi avec un code de récupération : quand le code t’est demandé, appuie sur **Utiliser un code de récupération**. Si tu ne les as pas non plus et que NeverRed est sur ton ordinateur :
+
+1. Quitte NeverRed, attends une demi-minute, le temps qu’elle s’arrête, et ouvre-la avec `NEVERRED_2FA_OFF` et l’e-mail de ton compte :
+   - macOS, dans le Terminal : `NEVERRED_2FA_OFF=toi@exemple.fr /Applications/NeverRed.app/Contents/MacOS/NeverRed`
+   - Linux : `NEVERRED_2FA_OFF=toi@exemple.fr ./NeverRed-X.Y.Z.AppImage`
+   - Windows, dans l’**Invite de commandes** : d’abord `set NEVERRED_2FA_OFF=toi@exemple.fr`, puis `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
+2. Connecte-toi avec ton mot de passe, qui ne change pas.
+3. Quitte NeverRed et ouvre-la comme d’habitude. Tu peux la réactiver dans le menu de ton compte.
+
+Si NeverRed est sur un serveur, demande à la personne qui l’administre. **Mot de passe oublié ?** ne la désactive pas.
 
 ## Synchronisation entre appareils {#sincronizacion-entre-dispositivos}
 

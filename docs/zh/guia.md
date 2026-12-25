@@ -145,19 +145,45 @@ description: 在 macOS、Windows 和 Linux 上安装、入门，以及 NeverRed 
 
 ## 你的账户 {#tu-cuenta}
 
-右上角带有你名字的按钮会打开账户菜单。在 **账户** 中：修改名称或密码、语言、查看活动会话及其浏览器和系统（并结束其他会话）、遥测，以及桌面应用中的 **打开时检查更新**。在 **数据** 中：导出、导入、历史和货币。单独以红色显示的是 **会删除数据的操作**：全部删除，或删除你的账户及其所有数据。**退出** 结束会话。按 Escape 或点按菜单外部即可关闭菜单。忘记密码？登录界面的找回链接会通过邮件发送，且仅在服务器配置了 SMTP 时可用（`NEVERRED_SMTP_*`，见 [部署]({{ '/zh/despliegue/' | relative_url }}#variables)）。桌面应用无法发送邮件：请按[下一节](#recuperar-sin-correo)的步骤操作。
+右上角带有你名字的按钮会打开账户菜单。在 **账户** 中：修改名称或密码、[两步验证](#dos-pasos)、语言、查看活动会话及其浏览器和系统（并结束其他会话）、遥测，以及桌面应用中的 **打开时检查更新**。在 **数据** 中：导出、导入、历史和货币。单独以红色显示的是 **会删除数据的操作**：全部删除，或删除你的账户及其所有数据。**退出** 结束会话。按 Escape 或点按菜单外部即可关闭菜单。忘记密码？登录界面的找回链接会通过邮件发送，且仅在服务器配置了 SMTP 时可用（`NEVERRED_SMTP_*`，见 [部署]({{ '/zh/despliegue/' | relative_url }}#variables)）。桌面应用无法发送邮件：请按[下一节](#recuperar-sin-correo)的步骤操作。
 
 ## 不用邮件重设密码 {#recuperar-sin-correo}
 
 桌面应用无法发送邮件，但从 2.18.0 起，它可以把链接写入你电脑上的一个文件：
 
-1. 退出 NeverRed，然后使用 `NEVERRED_DEBUG=1` 打开：
+1. 退出 NeverRed，等待约半分钟让它完全关闭，然后使用 `NEVERRED_DEBUG=1` 打开：
    - macOS（终端）：`NEVERRED_DEBUG=1 /Applications/NeverRed.app/Contents/MacOS/NeverRed`
    - Linux：`NEVERRED_DEBUG=1 ./NeverRed-X.Y.Z.AppImage`
    - Windows（**命令提示符**）：先输入 `set NEVERRED_DEBUG=1`，再输入 `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
 2. 在登录界面点 **忘记密码？**，输入你账户的邮箱，然后点 **发送链接**。
 3. 打开 `server.log`，把包含 `#reset=` 的链接复制到浏览器。链接一小时内有效，只能使用一次。文件位于 `~/Library/Application Support/NeverRed`（macOS）、`~/.local/share/NeverRed`（Linux）或 `%APPDATA%\NeverRed`（Windows）。
 4. 输入新密码，退出 NeverRed，然后照常打开。
+
+## 两步验证 {#dos-pasos}
+
+从 2.20.0 起，除密码外，你还可以要求输入一个显示在手机上、每 30 秒更换一次的 6 位验证码：这样，仅凭你的密码谁也无法登录。创建账户时会提供此功能；如果你已有账户，则在下次登录时提供。**暂不** 可以留到以后；随时可以在账户菜单 → **两步验证** 中启用。在公共服务器上必须启用。
+
+1. 在手机上安装一个身份验证器应用：Google Authenticator、Microsoft Authenticator、Aegis 等。
+2. 用它扫描二维码。如果 NeverRed 就在这部手机上打开，请使用 **无法扫描？**。
+3. 输入 6 位数字并点按 **启用**。其他会话会被结束。
+4. 把十个 **恢复码** 保存在手机以外的地方。每个恢复码可以在没有该应用时登录一次，而且不会再次显示。
+
+全部删除、删除账户、修改密码或恢复某个版本时，也会要求输入验证码。每个验证码只能使用一次：连续进行两项操作时，请等待下一个。如果正确的验证码未被接受，请检查手机和电脑的时间是否准确。
+
+在同一位置，你可以 **更换手机**、创建 **新的恢复码** 或 **关闭验证**。
+
+## 没有手机和恢复码时登录 {#sin-movil}
+
+没有手机时，请使用恢复码登录：在要求输入验证码时，点按 **使用恢复码**。如果恢复码也没有，而 NeverRed 就在你的电脑上：
+
+1. 退出 NeverRed，等待约半分钟让它完全关闭，然后使用 `NEVERRED_2FA_OFF` 和你账户的邮箱打开：
+   - macOS（终端）：`NEVERRED_2FA_OFF=you@example.com /Applications/NeverRed.app/Contents/MacOS/NeverRed`
+   - Linux：`NEVERRED_2FA_OFF=you@example.com ./NeverRed-X.Y.Z.AppImage`
+   - Windows（**命令提示符**）：先输入 `set NEVERRED_2FA_OFF=you@example.com`，再输入 `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
+2. 用你的密码登录，密码不会改变。
+3. 退出 NeverRed，再像平时一样打开。你可以在账户菜单中重新启用。
+
+如果 NeverRed 在服务器上，请联系服务器管理员。**忘记密码？** 不会关闭两步验证。
 
 ## 设备间同步 {#sincronizacion-entre-dispositivos}
 

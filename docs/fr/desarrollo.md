@@ -37,8 +37,8 @@ description: Structure du code, tests et processus de release de NeverRed.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>869 tests</h3>
-    <p>422 tests backend, 394 frontend et 53 dans le selftest Windows. CI à chaque push sur <code>main</code> et sur les branches de développement, et sur les pull requests.</p>
+    <h3>935 tests</h3>
+    <p>467 tests backend, 415 frontend et 53 dans le selftest Windows. CI à chaque push sur <code>main</code> et sur les branches de développement, et sur les pull requests.</p>
   </article>
 </div>
 
@@ -51,11 +51,12 @@ Sans dépendances tierces : stdlib Python côté backend et JS vanilla côté f
 - `index.html`, `styles.css`, `icon.svg`, PWA (`manifest.webmanifest`, `sw.js`)
 - `backend/` :
   - `server.py` — serveur HTTP (Handler, table des routes, sessions) et démarrage
-  - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — routes du compte, des données, du marché et de la télémétrie
+  - `routes_auth.py`, `routes_twofactor.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — routes du compte, de la vérification en deux étapes, des données, du marché et de la télémétrie
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — limites de tentatives, journal d’audit et e-mails du compte dans la langue de chaque utilisateur
-  - `config.py` — chemins, dossiers et la **version unique** (actuellement `2.19.0`)
+  - `config.py` — chemins, dossiers et la **version unique** (actuellement `2.20.0`)
   - `schema.py` — connexion SQLite (WAL, FK), schéma et migrations
   - `auth.py` — mots de passe (PBKDF2) et utilisateurs
+  - `twofactor.py` — vérification en deux étapes : codes TOTP et de récupération (depuis la 2.20.0)
   - `validation.py` — validation et réparation des données comptables (mêmes règles que le frontend)
   - `static.py` — liste blanche, ETag/gzip/304, CSP
   - `money.py`, `integrity.py` — montants exacts en centimes et diagnostic des données

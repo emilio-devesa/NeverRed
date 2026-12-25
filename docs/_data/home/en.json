@@ -1,5 +1,5 @@
 {
- "badge": "v2.19.0 · released and signed",
+ "badge": "v2.20.0 · released and signed",
  "h1a": "Double-entry personal accounting.",
  "h1b": "Never in the red.",
  "lead": "Every euro has two sides: where it comes from and where it goes. If <strong>debit = credit</strong>, you will never be in the red without knowing it. Simple to start, rigorous to keep up.",
@@ -50,7 +50,7 @@
   ],
   [
    "Private by design",
-   "Each user's books are isolated. Passwords with PBKDF2-HMAC-SHA256, HttpOnly sessions and complete account deletion. Telemetry stays off until you accept it."
+   "Each user's books are isolated. Passwords with PBKDF2-HMAC-SHA256, two-step verification with your phone, HttpOnly sessions and complete account deletion. Telemetry stays off until you accept it."
   ],
   [
    "Cross-platform",
@@ -158,9 +158,9 @@
  "n_title": "Latest versions.",
  "n_lead": "A quick look at what has changed. The full history is in the CHANGELOG.",
  "news": [
+  "Two-step verification: on top of the password, a code from your phone, which is also needed before deleting your data or your account. You turn it on by scanning a QR code. It is optional on your computer and mandatory on public servers. Your data does not change.",
   "The Docker image now also runs on ARM, such as a Raspberry Pi, and the container starts without extra permissions. The server rejects large requests from anyone who has not signed in. On Linux, if Python is missing something, the app says what to install. Your data does not change.",
-  "If the server does not respond, you carry on with the copy in your browser without typing your password, if you signed in with “Remember me”. There are 147 currencies, and your bank’s CSV is recognised in all ten languages. On the desktop, messages appear in your language and you choose whether it checks for updates. Your data does not change.",
-  "Faster on slow connections and with large books. Without “Remember me”, the browser no longer keeps your name or your book. If two devices change the book, the notice says how they differ, and the copy you discard stays in the history. Your data does not change."
+  "If the server does not respond, you carry on with the copy in your browser without typing your password, if you signed in with “Remember me”. There are 147 currencies, and your bank’s CSV is recognised in all ten languages. On the desktop, messages appear in your language and you choose whether it checks for updates. Your data does not change."
  ],
  "see_release": "See the release →",
  "all_title": "Everything new",

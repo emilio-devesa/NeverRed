@@ -156,19 +156,45 @@ Tutto si calcola nel tuo browser: non si salva né si invia nulla.
 
 ## Il tuo account {#tu-cuenta}
 
-Il pulsante con il tuo nome, in alto a destra, apre il menu del tuo account. In **Conto**: cambiare nome o password, la lingua, vedere le sessioni attive, con il browser e il sistema di ciascuna (e chiudere le altre), la telemetria e, nell’app desktop, **Cerca aggiornamenti all’apertura**. In **Dati**: esportare, importare, la cronologia e la valuta. A parte e in rosso, le **Azioni che cancellano dati**: cancellare tutto o eliminare il tuo account con tutti i suoi dati. **Esci** chiude la sessione. Il menu si chiude con Esc o toccando fuori. Password dimenticata? Il link di recupero della schermata di accesso arriva per email, e solo se il server ha SMTP configurato (`NEVERRED_SMTP_*`, vedi [Distribuzione]({{ '/it/despliegue/' | relative_url }}#variables)). L’app desktop non può inviarlo: segui i passaggi della [sezione seguente](#recuperar-sin-correo).
+Il pulsante con il tuo nome, in alto a destra, apre il menu del tuo account. In **Conto**: cambiare nome o password, la [verifica in due passaggi](#dos-pasos), la lingua, vedere le sessioni attive, con il browser e il sistema di ciascuna (e chiudere le altre), la telemetria e, nell’app desktop, **Cerca aggiornamenti all’apertura**. In **Dati**: esportare, importare, la cronologia e la valuta. A parte e in rosso, le **Azioni che cancellano dati**: cancellare tutto o eliminare il tuo account con tutti i suoi dati. **Esci** chiude la sessione. Il menu si chiude con Esc o toccando fuori. Password dimenticata? Il link di recupero della schermata di accesso arriva per email, e solo se il server ha SMTP configurato (`NEVERRED_SMTP_*`, vedi [Distribuzione]({{ '/it/despliegue/' | relative_url }}#variables)). L’app desktop non può inviarlo: segui i passaggi della [sezione seguente](#recuperar-sin-correo).
 
 ## Recuperare la password senza e-mail {#recuperar-sin-correo}
 
 L’app desktop non può inviare email, ma dalla 2.18.0 può scrivere il link in un file del tuo computer:
 
-1. Chiudi NeverRed e aprila con `NEVERRED_DEBUG=1`:
+1. Chiudi NeverRed, aspetta mezzo minuto che si spenga e aprila con `NEVERRED_DEBUG=1`:
    - macOS, nel Terminale: `NEVERRED_DEBUG=1 /Applications/NeverRed.app/Contents/MacOS/NeverRed`
    - Linux: `NEVERRED_DEBUG=1 ./NeverRed-X.Y.Z.AppImage`
    - Windows, nel **Prompt dei comandi**: prima `set NEVERRED_DEBUG=1` e poi `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
 2. Nella schermata di accesso, premi **Hai dimenticato la password?**, scrivi l’email del tuo account e premi **Invia link**.
 3. Apri `server.log` e copia nel browser il link che contiene `#reset=`. Vale un’ora e una sola volta. Il file si trova in `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) o `%APPDATA%\NeverRed` (Windows).
 4. Scrivi la nuova password, chiudi NeverRed e aprila come sempre.
+
+## Verifica in due passaggi {#dos-pasos}
+
+Dalla 2.20.0 puoi richiedere, oltre alla password, un codice di 6 cifre che appare sul tuo telefono e cambia ogni 30 secondi: così nessuno entra con la sola password. Viene proposta quando crei l’account e, se ne avevi già uno, al prossimo accesso. **Non ora** la rimanda; la attivi quando vuoi nel menu del tuo account → **Verifica in due passaggi**. Su un server pubblico è obbligatoria.
+
+1. Installa sul telefono un’app di autenticazione: Google Authenticator, Microsoft Authenticator, Aegis…
+2. Inquadra con quella il codice QR. Se NeverRed è aperta sullo stesso telefono, usa **Non riesci a inquadrarlo?**.
+3. Scrivi le 6 cifre e premi **Attiva**. Le altre sessioni vengono chiuse.
+4. Conserva i dieci **codici di recupero** lontano dal telefono. Ognuno permette di entrare una volta senza l’app, e non verranno più mostrati.
+
+Un codice viene chiesto anche per cancellare tutto, eliminare l’account, cambiare la password o ripristinare una versione. Ogni codice vale una sola volta: per due operazioni di seguito, aspetta il successivo. Se un codice giusto non viene accettato, controlla che telefono e computer abbiano l’ora esatta.
+
+Nello stesso posto puoi scegliere **Cambia telefono**, creare **Nuovi codici di recupero** o usare **Togli la verifica**.
+
+## Entrare senza telefono né codici {#sin-movil}
+
+Senza il telefono, entra con un codice di recupero: quando ti viene chiesto il codice, premi **Usa un codice di recupero**. Se non hai nemmeno quelli e NeverRed è sul tuo computer:
+
+1. Chiudi NeverRed, aspetta mezzo minuto che si spenga e aprila con `NEVERRED_2FA_OFF` e l’e-mail del tuo account:
+   - macOS, nel Terminale: `NEVERRED_2FA_OFF=tu@esempio.it /Applications/NeverRed.app/Contents/MacOS/NeverRed`
+   - Linux: `NEVERRED_2FA_OFF=tu@esempio.it ./NeverRed-X.Y.Z.AppImage`
+   - Windows, nel **Prompt dei comandi**: prima `set NEVERRED_2FA_OFF=tu@esempio.it` e poi `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
+2. Entra con la tua password, che non cambia.
+3. Chiudi NeverRed e aprila come sempre. Puoi riattivarla nel menu del tuo account.
+
+Se NeverRed è su un server, chiedi a chi lo amministra. **Hai dimenticato la password?** non la toglie.
 
 ## Sincronizzazione tra dispositivi {#sincronizacion-entre-dispositivos}
 

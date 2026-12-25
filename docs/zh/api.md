@@ -45,15 +45,24 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 | POST | `/api/register` | `{name, email, password}`（从 2.15.0 起还有可选的 `lang`）→ `201 {token, user}`（已存在则 409）。在 `NEVERRED_VERIFY_EMAIL=1` 时只使用 `{email, lang}`，始终返回 `202 {pending: true}` 且不建立会话：链接通过邮件发送 |
 | POST | `/api/verify` | 确认链接中的 `{token}` → `200 {pending: true, email}`，不做任何更改。提交 `{token, name, password, terms}`（以及可选的 `lang`）则用这些数据创建账户 → `200 {token, user}` 并建立会话。`terms` 是 `/api/health` 中的版本。链接无效时返回带 `code: "link"` 的 400，缺少条款时返回带 `code: "terms"` 的 400 |
 | POST | `/api/terms` | `{version}` 接受现行条款；当 `user.terms_required` 带有其版本时需要接受（如果已不是现行版本则返回 409） |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}`（失败返回 401，限流时返回 429；如果是 2.16.0 之前尚未确认的账户，返回带 `code: "unverified"` 的 403，并重新发送链接） |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}`（失败返回 401，限流时返回 429；如果是 2.16.0 之前尚未确认的账户，返回带 `code: "unverified"` 的 403，并重新发送链接）。启用两步验证（2.20.0）时，返回带 `code: "second_factor"` 和 5 分钟有效的 `ticket` 的 `401`：还需要输入验证码 |
+| POST | `/api/login/code` | `{ticket, code}`（2.20.0）→ `200 {token, user}`。`code` 是应用的验证码或恢复码；使用恢复码时，`recovery_left` 表示剩余数量。如果许可已过期，返回带 `code: "ticket"` 的 `403` |
 | POST | `/api/logout` | 结束当前会话 |
-| POST | `/api/password` | `{current, new}` 修改密码并结束其他会话 |
+| POST | `/api/password` | `{current, new, code}` 修改密码并结束其他会话 |
+| GET | `/api/second-factor` | 两步验证的状态（2.20.0）→ `200 {on, required, recovery_left}` |
+| POST | `/api/second-factor/setup` | `{current}`，已启用时还需 `code` → `200 {secret, ticket}`：供应用使用的新密钥。在下一步之前不会有任何改变 |
+| POST | `/api/second-factor/enable` | `{ticket, code}`：用应用的验证码启用，或更换密钥 → `200 {user, recovery_codes}`，并结束其他会话 |
+| POST | `/api/second-factor/recovery` | `{current, code}` → `200 {recovery_codes}`：十个新的恢复码；之前的不再有效 |
+| POST | `/api/second-factor/disable` | `{current, code}` 将其关闭（公共服务器返回 403） |
+| POST | `/api/second-factor/later` | 登录时不再提示启用 |
 | POST | `/api/reset-request` | `{email}` 发送找回链接（1 小时）；对尚未确认的账户，发送用于创建账户的链接 |
 | POST | `/api/reset-confirm` | `{token, new}` 完成找回 |
 | POST | `/api/demo` | 无需注册，创建一个属于自己的临时演示（`user.demo: true`）并建立会话；4 小时后删除。同时存在过多时返回 `503`。`{lang}`（可选，2.18.0）为其数据的语言 |
-| DELETE | `/api/account` | 删除用户及其所有数据（内部事件日志中也不留痕迹） |
+| DELETE | `/api/account` | `{current, code}`：删除用户及其所有数据（内部事件日志中也不留痕迹） |
 | GET | `/api/me` | 当前用户 + `last_export`（最近一次手动备份）。`user.remember`（2.17.0）：登录时未勾选“下次记住我”则为 `false` |
 | PUT | `/api/me` | `{name}` 修改账户名称（1 到 40 个字符）；`{lang}`（2.15.0）修改界面和邮件的语言：`es`、`gl`、`en`、`pt`、`de`、`fr`、`it`、`ja`、`zh` 或 `ru`（其他值返回 400） |
+
+只有当账户使用两步验证（2.20.0）时才需要 `code`：它是应用的验证码或恢复码，只能使用一次。如果缺少或不正确，返回带 `code: "second_factor"` 的 `403`（失败次数过多时返回 `429`）；如果是密码错误，返回不带 `code` 的 `403`。在公共服务器上，启用之前几乎所有请求都返回带 `code: "second_factor_required"` 的 `403`。
 
 ## 会话 {#sesiones}
 
@@ -68,10 +77,10 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 |---|---|---|
 | GET | `/api/data` | 用户的账目，金额为十进制，带 `ETag`。如果保存的数据已损坏，返回带 `code: "data_unreadable"` 的 `500`。从 2.17.0 起返回 `{data, etag}`（客户端接受时会压缩），`If-None-Match` 匹配时返回 `304`。请使用正文中的 `etag`：会压缩的代理会改动响应头 |
 | PUT | `/api/data` | 完整保存 `{accounts, entries, seq, currency, budgets, recurring}`，否则什么也不保存（有任何无效内容则 400）。带 `If-Match` 时，如果另一台设备先保存了，或（从 2.16.1 起）删除了数据，返回 409。如果超过 `NEVERRED_USER_MAX_BYTES` 并使账簿变大，返回带 `code: "quota"` 的 `413` |
-| DELETE | `/api/data` | `{current}`：凭你的密码删除你的账目数据和历史；会保留一个可以恢复的“全部删除之前”版本（密码错误则 403） |
+| DELETE | `/api/data` | `{current, code}`：凭你的密码删除你的账目数据和历史；会保留一个可以恢复的“全部删除之前”版本（密码错误则 403） |
 | GET | `/api/data/snapshots` | 版本历史：日期、原因和大小 |
 | POST | `/api/data/snapshots` | `{reason: "import"}` 在导入前保存一份副本；从 2.16.1 起，`{reason: "conflict"}` 在解决冲突前保存。带 `data`（2.17.0）时保存所提交的数据，而不是服务器上的数据 |
-| POST | `/api/data/snapshots/<id>/restore` | 恢复该版本；需要 `If-Match`，并先保存当前版本 |
+| POST | `/api/data/snapshots/<id>/restore` | `{code}`：恢复该版本；需要 `If-Match`，并先保存当前版本 |
 | GET | `/api/data/snapshots/<id>/download` | 以 JSON 下载该版本 |
 | GET | `/api/diagnose` | 诊断你的数据，只读 |
 | POST | `/api/export-log` | 记录一次手动导出（用于备份提醒） |

@@ -1,5 +1,5 @@
 {
- "badge": "v2.19.0 · publiée et signée",
+ "badge": "v2.20.0 · publiée et signée",
  "h1a": "Comptabilité personnelle en partie double.",
  "h1b": "Jamais dans le rouge.",
  "lead": "Chaque euro a deux faces : d’où il vient et où il va. Si <strong>débit = crédit</strong>, tu ne seras jamais dans le rouge sans le savoir. Simple pour commencer, rigoureuse pour durer.",
@@ -50,7 +50,7 @@
   ],
   [
    "Confidentialité dès la conception",
-   "La comptabilité de chaque utilisateur est isolée. Mots de passe en PBKDF2-HMAC-SHA256, sessions HttpOnly et suppression complète du compte. La télémétrie reste désactivée tant que tu ne l’acceptes pas."
+   "La comptabilité de chaque utilisateur est isolée. Mots de passe en PBKDF2-HMAC-SHA256, vérification en deux étapes avec ton téléphone, sessions HttpOnly et suppression complète du compte. La télémétrie reste désactivée tant que tu ne l’acceptes pas."
   ],
   [
    "Multiplateforme",
@@ -158,9 +158,9 @@
  "n_title": "Dernières versions.",
  "n_lead": "Un rapide tour de ce qui a changé. L’historique complet est dans le CHANGELOG.",
  "news": [
+  "Vérification en deux étapes : en plus du mot de passe, un code de ton téléphone, demandé aussi avant d’effacer les données ou le compte. Elle s’active en scannant un code QR. Elle est facultative sur ton ordinateur et obligatoire sur les serveurs publics. Tes données ne changent pas.",
   "L’image Docker fonctionne aussi sur ARM, comme un Raspberry Pi, et le conteneur démarre sans droits superflus. Le serveur refuse les requêtes volumineuses de qui n’est pas connecté. Sous Linux, s’il manque quelque chose à Python, l’app dit quoi installer. Tes données ne changent pas.",
-  "Si le serveur ne répond pas, tu continues avec la copie de ton navigateur sans saisir le mot de passe, si « Se souvenir de moi » était coché. Il y a 147 devises et le CSV de ta banque est reconnu dans les dix langues. Sur ordinateur, les messages s’affichent dans ta langue et tu choisis si l’app cherche les mises à jour. Tes données ne changent pas.",
-  "Plus rapide avec une connexion lente et avec de gros livres. Sans « Se souvenir de moi », le navigateur ne garde plus ton nom ni ton livre. Si deux appareils modifient le livre, l’avis dit en quoi ils diffèrent et la copie que tu écartes reste dans l’historique. Tes données ne changent pas."
+  "Si le serveur ne répond pas, tu continues avec la copie de ton navigateur sans saisir le mot de passe, si « Se souvenir de moi » était coché. Il y a 147 devises et le CSV de ta banque est reconnu dans les dix langues. Sur ordinateur, les messages s’affichent dans ta langue et tu choisis si l’app cherche les mises à jour. Tes données ne changent pas."
  ],
  "see_release": "Voir la release →",
  "all_title": "Toutes les nouveautés",

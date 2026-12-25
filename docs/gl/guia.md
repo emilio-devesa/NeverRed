@@ -154,19 +154,45 @@ Todo se calcula no teu navegador: non se garda nin se envía nada.
 
 ## A túa conta {#tu-cuenta}
 
-O botón co teu nome, arriba á dereita, abre o menú da túa conta. En **Conta**: cambiar o nome ou o contrasinal, o idioma, ver as sesións activas, co navegador e o sistema de cada unha (e pechar as outras), a telemetría e, na app de escritorio, **Buscar actualizacións ao abrir**. En **Datos**: exportar, importar, o historial e a moeda. Á parte e en vermello, as **Accións que borran datos**: borrar todo ou eliminar a túa conta con todos os seus datos. **Saír** pecha a sesión. O menú péchase con Escape ou tocando fóra. Esqueciches o contrasinal? A ligazón de recuperación da pantalla de entrada chega por correo, e só se o servidor ten SMTP configurado (`NEVERRED_SMTP_*`, ver [Despregamento]({{ '/gl/despliegue/' | relative_url }}#variables)). A app de escritorio non pode enviala: sigue os pasos do [apartado seguinte](#recuperar-sin-correo).
+O botón co teu nome, arriba á dereita, abre o menú da túa conta. En **Conta**: cambiar o nome ou o contrasinal, a [verificación en dous pasos](#dos-pasos), o idioma, ver as sesións activas, co navegador e o sistema de cada unha (e pechar as outras), a telemetría e, na app de escritorio, **Buscar actualizacións ao abrir**. En **Datos**: exportar, importar, o historial e a moeda. Á parte e en vermello, as **Accións que borran datos**: borrar todo ou eliminar a túa conta con todos os seus datos. **Saír** pecha a sesión. O menú péchase con Escape ou tocando fóra. Esqueciches o contrasinal? A ligazón de recuperación da pantalla de entrada chega por correo, e só se o servidor ten SMTP configurado (`NEVERRED_SMTP_*`, ver [Despregamento]({{ '/gl/despliegue/' | relative_url }}#variables)). A app de escritorio non pode enviala: sigue os pasos do [apartado seguinte](#recuperar-sin-correo).
 
 ## Recuperar o contrasinal sen correo {#recuperar-sin-correo}
 
 A app de escritorio non pode enviar correos, pero desde a 2.18.0 pode escribir a ligazón nun ficheiro do teu equipo:
 
-1. Pecha NeverRed e ábrea con `NEVERRED_DEBUG=1`:
+1. Pecha NeverRed, agarda medio minuto a que se apague e ábrea con `NEVERRED_DEBUG=1`:
    - macOS, no Terminal: `NEVERRED_DEBUG=1 /Applications/NeverRed.app/Contents/MacOS/NeverRed`
    - Linux: `NEVERRED_DEBUG=1 ./NeverRed-X.Y.Z.AppImage`
    - Windows, no **Símbolo do sistema**: primeiro `set NEVERRED_DEBUG=1` e despois `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
 2. Na pantalla de entrada, preme **Esqueciches o contrasinal?**, escribe o correo da túa conta e preme **Enviar ligazón**.
 3. Abre `server.log` e copia no navegador a ligazón que contén `#reset=`. Vale unha hora e unha soa vez. O ficheiro está en `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) ou `%APPDATA%\NeverRed` (Windows).
 4. Escribe o contrasinal novo, pecha NeverRed e ábrea como sempre.
+
+## Verificación en dous pasos {#dos-pasos}
+
+Desde a 2.20.0 podes pedir, ademais do contrasinal, un código de 6 cifras que sae no teu móbil e cambia cada 30 segundos: así ninguén entra só co teu contrasinal. Ofrécese ao crear a conta e, se xa tiñas unha, a próxima vez que entres. **Agora non** déixaa para despois; actívala cando queiras no menú da túa conta → **Verificación en dous pasos**. Nun servidor público é obrigatoria.
+
+1. Instala no móbil unha aplicación de códigos: Google Authenticator, Microsoft Authenticator, Aegis…
+2. Escanea con ela o código QR. Se NeverRed está aberta nese mesmo móbil, usa **Non podes escanealo?**.
+3. Escribe as 6 cifras e preme **Activar**. As demais sesións péchanse.
+4. Garda os dez **códigos de recuperación** fóra do móbil. Cada un serve para entrar unha vez sen a aplicación, e non se volven amosar.
+
+Tamén se pide un código para borrar todo, eliminar a conta, cambiar o contrasinal ou restaurar unha versión. Cada código vale unha soa vez: para dúas cousas seguidas, agarda polo seguinte. Se non acepta un código correcto, comproba que o móbil e o equipo están en hora.
+
+No mesmo sitio podes **Cambiar de móbil**, crear **Códigos de recuperación novos** ou **Quitar a verificación**.
+
+## Entrar sen o móbil nin os códigos {#sin-movil}
+
+Sen o móbil, entra cun código de recuperación: cando se che pida o código, preme **Usar un código de recuperación**. Se tampouco os tes e NeverRed está no teu equipo:
+
+1. Pecha NeverRed, agarda medio minuto a que se apague e ábrea con `NEVERRED_2FA_OFF` e o correo da túa conta:
+   - macOS, no Terminal: `NEVERRED_2FA_OFF=ti@correo.com /Applications/NeverRed.app/Contents/MacOS/NeverRed`
+   - Linux: `NEVERRED_2FA_OFF=ti@correo.com ./NeverRed-X.Y.Z.AppImage`
+   - Windows, no **Símbolo do sistema**: primeiro `set NEVERRED_2FA_OFF=ti@correo.com` e despois `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
+2. Entra co teu contrasinal, que non cambia.
+3. Pecha NeverRed e ábrea coma sempre. Podes activala outra vez no menú da túa conta.
+
+Se NeverRed está nun servidor, pídello a quen o administra. **Esqueciches o contrasinal?** non a quita.
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 

@@ -45,15 +45,24 @@ Sesión en cookie `HttpOnly`; para scripts tamén se acepta `Authorization: Bear
 | POST | `/api/register` | `{name, email, password}` (e, desde a 2.15.0, `lang` opcional) → `201 {token, user}` (409 se existe). Con `NEVERRED_VERIFY_EMAIL=1` só contan `{email, lang}` e a resposta é sempre `202 {pending: true}`, sen sesión: a ligazón chega por correo |
 | POST | `/api/verify` | `{token}` da ligazón de confirmación → `200 {pending: true, email}`, sen cambiar nada. Con `{token, name, password, terms}` (e `lang` opcional) crea a conta con eses datos → `200 {token, user}` e abre sesión. `terms` é a versión de `/api/health`. 400 con `code: "link"` se a ligazón non vale e con `code: "terms"` se faltan as condicións |
 | POST | `/api/terms` | `{version}` acepta as condicións vixentes; pídense cando `user.terms_required` trae a súa versión (409 se xa non é a vixente) |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 se falla, 429 con límite; 403 con `code: "unverified"` nunha conta sen confirmar anterior á 2.16.0, e reenvíase a ligazón) |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 se falla, 429 con límite; 403 con `code: "unverified"` nunha conta sen confirmar anterior á 2.16.0, e reenvíase a ligazón). Coa verificación en dous pasos (2.20.0), `401` con `code: "second_factor"` e un `ticket` de 5 minutos: falta o código |
+| POST | `/api/login/code` | `{ticket, code}` (2.20.0) → `200 {token, user}`. `code` é o da aplicación ou un de recuperación; con este, `recovery_left` di cantos quedan. `403` con `code: "ticket"` se o permiso caducou |
 | POST | `/api/logout` | Pecha a sesión actual |
-| POST | `/api/password` | `{current, new}` cambia o contrasinal e pecha as demais sesións |
+| POST | `/api/password` | `{current, new, code}` cambia o contrasinal e pecha as demais sesións |
+| GET | `/api/second-factor` | Estado da verificación en dous pasos (2.20.0) → `200 {on, required, recovery_left}` |
+| POST | `/api/second-factor/setup` | `{current}`, e `code` se xa está activada → `200 {secret, ticket}`: unha chave nova para a aplicación. Non cambia nada ata o paso seguinte |
+| POST | `/api/second-factor/enable` | `{ticket, code}` actívaa, ou cambia a chave, cun código da aplicación → `200 {user, recovery_codes}`, e pecha as demais sesións |
+| POST | `/api/second-factor/recovery` | `{current, code}` → `200 {recovery_codes}`: dez códigos novos; os anteriores deixan de valer |
+| POST | `/api/second-factor/disable` | `{current, code}` quítaa (403 nun servidor público) |
+| POST | `/api/second-factor/later` | Deixa de ofrecela ao entrar |
 | POST | `/api/reset-request` | `{email}` envía unha ligazón de recuperación (1 h); a unha conta sen confirmar, a ligazón para creala |
 | POST | `/api/reset-confirm` | `{token, new}` completa a recuperación |
 | POST | `/api/demo` | Crea unha demo propia e temporal (`user.demo: true`) e abre sesión, sen rexistro; bórrase ás 4 h. `503` se hai demasiadas á vez. `{lang}`, opcional (2.18.0), é o idioma dos seus datos |
-| DELETE | `/api/account` | Borra o usuario e todos os seus datos (tamén sen rastro no rexistro interno de eventos) |
+| DELETE | `/api/account` | `{current, code}`: borra o usuario e todos os seus datos (tamén sen rastro no rexistro interno de eventos) |
 | GET | `/api/me` | Usuario actual + `last_export` (última copia manual). `user.remember` (2.17.0) é `false` se se entrou sen «Lémbrame» |
 | PUT | `/api/me` | `{name}` cambia o nome da conta (de 1 a 40 caracteres); `{lang}` (2.15.0), o idioma da interface e dos correos: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` ou `ru` (400 con outro) |
+
+`code` só fai falta se a conta usa a verificación en dous pasos (2.20.0): é un código da aplicación ou un de recuperación, e vale unha soa vez. Se falta ou non vale, a resposta é `403` con `code: "second_factor"` (`429` tras demasiados fallos); se o que falla é o contrasinal, `403` sen `code`. Nun servidor público, ata que se activa, case todo responde `403` con `code: "second_factor_required"`.
 
 ## Sesións {#sesiones}
 
@@ -68,10 +77,10 @@ Sesión en cookie `HttpOnly`; para scripts tamén se acepta `Authorization: Bear
 |---|---|---|
 | GET | `/api/data` | A contabilidade do usuario, con importes decimais e `ETag`. Se os datos gardados están danados, `500` con `code: "data_unreadable"`. Desde a 2.17.0 responde `{data, etag}`, comprimido se o admites, e `304` con `If-None-Match`. Usa o `etag` do corpo: un proxy que comprime cambia a cabeceira |
 | PUT | `/api/data` | Garda `{accounts, entries, seq, currency, budgets, recurring}` enteiro ou nada (400 se algo non é válido). Con `If-Match`, 409 se outro dispositivo gardou antes ou, desde a 2.16.1, se borrou os datos. `413` con `code: "quota"` se supera `NEVERRED_USER_MAX_BYTES` e fai medrar o libro |
-| DELETE | `/api/data` | `{current}`: co teu contrasinal, borra os teus datos contables e o teu historial; queda unha versión “Antes de borrar todo” que podes restaurar (403 se o contrasinal non é correcto) |
+| DELETE | `/api/data` | `{current, code}`: co teu contrasinal, borra os teus datos contables e o teu historial; queda unha versión “Antes de borrar todo” que podes restaurar (403 se o contrasinal non é correcto) |
 | GET | `/api/data/snapshots` | Historial de versións: data, motivo e tamaño |
 | POST | `/api/data/snapshots` | `{reason: "import"}` garda unha copia antes de importar; desde a 2.16.1, `{reason: "conflict"}`, antes de resolver un conflito. Con `data` (2.17.0) garda eses datos en vez dos do servidor |
-| POST | `/api/data/snapshots/<id>/restore` | Restaura esa versión; esixe `If-Match` e garda antes a actual |
+| POST | `/api/data/snapshots/<id>/restore` | `{code}`: restaura esa versión; esixe `If-Match` e garda antes a actual |
 | GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en JSON |
 | GET | `/api/diagnose` | Diagnóstico dos teus datos, só de lectura |
 | POST | `/api/export-log` | Anota unha exportación manual (para o recordatorio de copia) |

@@ -45,15 +45,24 @@ Session in an `HttpOnly` cookie; scripts can also use `Authorization: Bearer`. C
 | POST | `/api/register` | `{name, email, password}` (and, since 2.15.0, an optional `lang`) → `201 {token, user}` (409 if it exists). With `NEVERRED_VERIFY_EMAIL=1` only `{email, lang}` count and the answer is always `202 {pending: true}`, with no session: the link arrives by email |
 | POST | `/api/verify` | `{token}` from the confirmation link → `200 {pending: true, email}`, without changing anything. With `{token, name, password, terms}` (and an optional `lang`) it creates the account with that data → `200 {token, user}` and opens a session. `terms` is the version from `/api/health`. 400 with `code: "link"` if the link is not valid and with `code: "terms"` if the terms are missing |
 | POST | `/api/terms` | `{version}` accepts the current terms; they are requested when `user.terms_required` carries their version (409 if it is no longer current) |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 on failure, 429 when rate limited; 403 with `code: "unverified"` for an unconfirmed account from before 2.16.0, and the link is sent again) |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 on failure, 429 when rate limited; 403 with `code: "unverified"` for an unconfirmed account from before 2.16.0, and the link is sent again). With two-step verification (2.20.0), `401` with `code: "second_factor"` and a 5-minute `ticket`: the code is still missing |
+| POST | `/api/login/code` | `{ticket, code}` (2.20.0) → `200 {token, user}`. `code` is the one from the app or a recovery code; with the latter, `recovery_left` says how many remain. `403` with `code: "ticket"` if the ticket has expired |
 | POST | `/api/logout` | Ends the current session |
-| POST | `/api/password` | `{current, new}` changes the password and ends the other sessions |
+| POST | `/api/password` | `{current, new, code}` changes the password and ends the other sessions |
+| GET | `/api/second-factor` | Two-step verification status (2.20.0) → `200 {on, required, recovery_left}` |
+| POST | `/api/second-factor/setup` | `{current}`, plus `code` if it is already on → `200 {secret, ticket}`: a new key for the app. Nothing changes until the next step |
+| POST | `/api/second-factor/enable` | `{ticket, code}` turns it on, or replaces the key, with a code from the app → `200 {user, recovery_codes}`, and ends the other sessions |
+| POST | `/api/second-factor/recovery` | `{current, code}` → `200 {recovery_codes}`: ten new codes; the previous ones stop working |
+| POST | `/api/second-factor/disable` | `{current, code}` turns it off (403 on a public server) |
+| POST | `/api/second-factor/later` | Stops offering it when signing in |
 | POST | `/api/reset-request` | `{email}` sends a recovery link (1 h); for an unconfirmed account, the link to create it |
 | POST | `/api/reset-confirm` | `{token, new}` completes the recovery |
 | POST | `/api/demo` | Creates your own temporary demo (`user.demo: true`) and opens a session, without signing up; it is deleted after 4 h. `503` if there are too many at once. `{lang}`, optional (2.18.0), is the language of its data |
-| DELETE | `/api/account` | Deletes the user and all their data (also without a trace in the internal event log) |
+| DELETE | `/api/account` | `{current, code}`: deletes the user and all their data (also without a trace in the internal event log) |
 | GET | `/api/me` | Current user + `last_export` (last manual backup). `user.remember` (2.17.0) is `false` if you signed in without “Remember me” |
 | PUT | `/api/me` | `{name}` changes the account name (1 to 40 characters); `{lang}` (2.15.0), the language of the interface and emails: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` or `ru` (400 with any other) |
+
+`code` is only needed if the account uses two-step verification (2.20.0): it is a code from the app or a recovery code, and it works once. If it is missing or wrong, the response is `403` with `code: "second_factor"` (`429` after too many failures); if the password is wrong, `403` without `code`. On a public server, until it is turned on, almost everything responds `403` with `code: "second_factor_required"`.
 
 ## Sessions {#sesiones}
 
@@ -68,10 +77,10 @@ Session in an `HttpOnly` cookie; scripts can also use `Authorization: Bearer`. C
 |---|---|---|
 | GET | `/api/data` | The user's books, with decimal amounts and an `ETag`. If the stored data is damaged, `500` with `code: "data_unreadable"`. Since 2.17.0 it answers `{data, etag}`, compressed if you accept it, and `304` with `If-None-Match`. Use the `etag` from the body: a compressing proxy changes the header |
 | PUT | `/api/data` | Saves `{accounts, entries, seq, currency, budgets, recurring}` in full or not at all (400 if anything is invalid). With `If-Match`, 409 if another device saved first or, since 2.16.1, deleted the data. `413` with `code: "quota"` if it exceeds `NEVERRED_USER_MAX_BYTES` and makes the book grow |
-| DELETE | `/api/data` | `{current}`: with your password, deletes your bookkeeping data and your history; a "Before deleting everything" version remains that you can restore (403 if the password is wrong) |
+| DELETE | `/api/data` | `{current, code}`: with your password, deletes your bookkeeping data and your history; a "Before deleting everything" version remains that you can restore (403 if the password is wrong) |
 | GET | `/api/data/snapshots` | Version history: date, reason and size |
 | POST | `/api/data/snapshots` | `{reason: "import"}` saves a copy before importing; since 2.16.1, `{reason: "conflict"}`, before resolving a conflict. With `data` (2.17.0) it saves that data instead of the server's |
-| POST | `/api/data/snapshots/<id>/restore` | Restores that version; requires `If-Match` and saves the current one first |
+| POST | `/api/data/snapshots/<id>/restore` | `{code}`: restores that version; requires `If-Match` and saves the current one first |
 | GET | `/api/data/snapshots/<id>/download` | Downloads that version as JSON |
 | GET | `/api/diagnose` | Diagnosis of your data, read-only |
 | POST | `/api/export-log` | Records a manual export (for the backup reminder) |

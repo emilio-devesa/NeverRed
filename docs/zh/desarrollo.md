@@ -37,8 +37,8 @@ description: NeverRed 的代码结构、测试和发布流程。
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>869 项测试</h3>
-    <p>422 项后端测试、394 项前端测试和 53 项 Windows 自检。每次推送到 <code>main</code> 和开发分支以及拉取请求时运行 CI。</p>
+    <h3>935 项测试</h3>
+    <p>467 项后端测试、415 项前端测试和 53 项 Windows 自检。每次推送到 <code>main</code> 和开发分支以及拉取请求时运行 CI。</p>
   </article>
 </div>
 
@@ -51,11 +51,12 @@ description: NeverRed 的代码结构、测试和发布流程。
 - `index.html`、`styles.css`、`icon.svg`、PWA（`manifest.webmanifest`、`sw.js`）
 - `backend/`：
   - `server.py` — HTTP 服务器（Handler、路由表、会话）和启动
-  - `routes_auth.py`、`routes_data.py`、`routes_market.py`、`routes_telemetry.py` — 账户、数据、行情和遥测的路由
+  - `routes_auth.py`、`routes_twofactor.py`、`routes_data.py`、`routes_market.py`、`routes_telemetry.py` — 账户、两步验证、数据、行情和遥测的路由
   - `ratelimit.py`、`auditlog.py`、`mail.py`、`mail_i18n.py` — 尝试次数限制、审计日志，以及以每位用户的语言发送的账户邮件
-  - `config.py` — 路径、目录和 **唯一的版本号**（目前为 `2.19.0`）
+  - `config.py` — 路径、目录和 **唯一的版本号**（目前为 `2.20.0`）
   - `schema.py` — SQLite 连接（WAL、外键）、模式和迁移
   - `auth.py` — 密码（PBKDF2）和用户
+  - `twofactor.py` — 两步验证：TOTP 验证码和恢复码（从 2.20.0 起）
   - `validation.py` — 账目数据的验证和修复（与前端规则相同）
   - `static.py` — 白名单、ETag/gzip/304、CSP
   - `money.py`、`integrity.py` — 以分为单位的精确金额和数据诊断

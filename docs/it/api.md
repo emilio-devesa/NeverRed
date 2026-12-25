@@ -45,15 +45,24 @@ Sessione in un cookie `HttpOnly`; per gli script si accetta anche `Authorization
 | POST | `/api/register` | `{name, email, password}` (e, dalla 2.15.0, `lang` facoltativo) → `201 {token, user}` (409 se esiste). Con `NEVERRED_VERIFY_EMAIL=1` contano solo `{email, lang}` e la risposta è sempre `202 {pending: true}`, senza sessione: il link arriva per email |
 | POST | `/api/verify` | `{token}` del link di conferma → `200 {pending: true, email}`, senza cambiare nulla. Con `{token, name, password, terms}` (e `lang` facoltativo) crea l’account con quei dati → `200 {token, user}` e apre una sessione. `terms` è la versione di `/api/health`. 400 con `code: "link"` se il link non è valido e con `code: "terms"` se mancano le condizioni |
 | POST | `/api/terms` | `{version}` accetta le condizioni in vigore; vengono richieste quando `user.terms_required` porta la loro versione (409 se non è più in vigore) |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 se fallisce, 429 con il limite; 403 con `code: "unverified"` per un account non confermato precedente alla 2.16.0, e il link viene reinviato) |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 se fallisce, 429 con il limite; 403 con `code: "unverified"` per un account non confermato precedente alla 2.16.0, e il link viene reinviato). Con la verifica in due passaggi (2.20.0), `401` con `code: "second_factor"` e un `ticket` di 5 minuti: manca il codice |
+| POST | `/api/login/code` | `{ticket, code}` (2.20.0) → `200 {token, user}`. `code` è quello dell’app o uno di recupero; con quest’ultimo, `recovery_left` dice quanti ne restano. `403` con `code: "ticket"` se l’autorizzazione è scaduta |
 | POST | `/api/logout` | Chiude la sessione corrente |
-| POST | `/api/password` | `{current, new}` cambia la password e chiude le altre sessioni |
+| POST | `/api/password` | `{current, new, code}` cambia la password e chiude le altre sessioni |
+| GET | `/api/second-factor` | Stato della verifica in due passaggi (2.20.0) → `200 {on, required, recovery_left}` |
+| POST | `/api/second-factor/setup` | `{current}`, e `code` se è già attiva → `200 {secret, ticket}`: una nuova chiave per l’app. Non cambia nulla fino al passaggio seguente |
+| POST | `/api/second-factor/enable` | `{ticket, code}` la attiva, o cambia la chiave, con un codice dell’app → `200 {user, recovery_codes}`, e chiude le altre sessioni |
+| POST | `/api/second-factor/recovery` | `{current, code}` → `200 {recovery_codes}`: dieci codici nuovi; i precedenti non valgono più |
+| POST | `/api/second-factor/disable` | `{current, code}` la toglie (403 su un server pubblico) |
+| POST | `/api/second-factor/later` | Smette di proporla all’accesso |
 | POST | `/api/reset-request` | `{email}` invia un link di recupero (1 h); a un account non confermato, il link per crearlo |
 | POST | `/api/reset-confirm` | `{token, new}` completa il recupero |
 | POST | `/api/demo` | Crea una demo propria e temporanea (`user.demo: true`) e apre una sessione, senza registrazione; viene cancellata dopo 4 h. `503` se ce ne sono troppe contemporaneamente. `{lang}`, facoltativo (2.18.0), è la lingua dei suoi dati |
-| DELETE | `/api/account` | Elimina l’utente e tutti i suoi dati (anche senza traccia nel registro interno degli eventi) |
+| DELETE | `/api/account` | `{current, code}`: elimina l’utente e tutti i suoi dati (anche senza traccia nel registro interno degli eventi) |
 | GET | `/api/me` | Utente corrente + `last_export` (ultimo backup manuale). `user.remember` (2.17.0) vale `false` se si è entrati senza «Ricordami» |
 | PUT | `/api/me` | `{name}` cambia il nome dell’account (da 1 a 40 caratteri); `{lang}` (2.15.0), la lingua dell’interfaccia e delle email: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` o `ru` (400 con un’altra) |
+
+`code` serve solo se l’account usa la verifica in due passaggi (2.20.0): è un codice dell’app o uno di recupero, e vale una sola volta. Se manca o non è valido, la risposta è `403` con `code: "second_factor"` (`429` dopo troppi errori); se è sbagliata la password, `403` senza `code`. Su un server pubblico, finché non viene attivata, quasi tutto risponde `403` con `code: "second_factor_required"`.
 
 ## Sessioni {#sesiones}
 
@@ -68,10 +77,10 @@ Sessione in un cookie `HttpOnly`; per gli script si accetta anche `Authorization
 |---|---|---|
 | GET | `/api/data` | La contabilità dell’utente, con importi decimali ed `ETag`. Se i dati salvati sono danneggiati, `500` con `code: "data_unreadable"`. Dalla 2.17.0 risponde `{data, etag}`, compresso se lo accetti, e `304` con `If-None-Match`. Usa l’`etag` del corpo: un proxy che comprime cambia l’intestazione |
 | PUT | `/api/data` | Salva `{accounts, entries, seq, currency, budgets, recurring}` per intero o niente (400 se qualcosa non è valido). Con `If-Match`, 409 se un altro dispositivo ha salvato prima o, dalla 2.16.1, ha cancellato i dati. `413` con `code: "quota"` se supera `NEVERRED_USER_MAX_BYTES` e fa crescere il libro |
-| DELETE | `/api/data` | `{current}`: con la tua password, cancella i tuoi dati contabili e la tua cronologia; resta una versione “Prima di cancellare tutto” che puoi ripristinare (403 se la password è sbagliata) |
+| DELETE | `/api/data` | `{current, code}`: con la tua password, cancella i tuoi dati contabili e la tua cronologia; resta una versione “Prima di cancellare tutto” che puoi ripristinare (403 se la password è sbagliata) |
 | GET | `/api/data/snapshots` | Cronologia delle versioni: data, motivo e dimensione |
 | POST | `/api/data/snapshots` | `{reason: "import"}` salva una copia prima di importare; dalla 2.16.1, `{reason: "conflict"}`, prima di risolvere un conflitto. Con `data` (2.17.0) salva quei dati al posto di quelli del server |
-| POST | `/api/data/snapshots/<id>/restore` | Ripristina quella versione; richiede `If-Match` e salva prima quella attuale |
+| POST | `/api/data/snapshots/<id>/restore` | `{code}`: ripristina quella versione; richiede `If-Match` e salva prima quella attuale |
 | GET | `/api/data/snapshots/<id>/download` | Scarica quella versione in JSON |
 | GET | `/api/diagnose` | Diagnosi dei tuoi dati, in sola lettura |
 | POST | `/api/export-log` | Annota un’esportazione manuale (per il promemoria del backup) |

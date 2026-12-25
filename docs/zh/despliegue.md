@@ -32,7 +32,7 @@ description: Docker、使用 Python 的 VPS、环境变量和备份。
 
 ## Docker {#docker}
 
-镜像由 Release 工作流在每个标签上构建并发布（`ghcr.io/emilio-devesa/neverred:2.19.0`，也有 `:2.19` 和 `:latest`）。也可以使用附带的 `compose.yaml`：`docker compose up -d --build`。数据库保存在卷中。
+镜像由 Release 工作流在每个标签上构建并发布（`ghcr.io/emilio-devesa/neverred:2.20.0`，也有 `:2.20` 和 `:latest`）。也可以使用附带的 `compose.yaml`：`docker compose up -d --build`。数据库保存在卷中。
 
 从 2.19.0 起，镜像也支持 `arm64`（安装 64 位系统的 Raspberry Pi 和 ARM 服务器）。此外，使用 `compose.yaml` 时，容器只能写入 `/data` 和 `/tmp`，最多占用 512 MB 内存（`mem_limit`）：如果把备份或密钥放在其他文件夹，请将其挂载为卷。
 
@@ -62,12 +62,13 @@ description: Docker、使用 Python 的 VPS、环境变量和备份。
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | 找回密码的邮件。没有 SMTP 就不会发送任何链接 |
 | `NEVERRED_DEBUG` | — | `1` = 没有 SMTP 时，在控制台显示找回链接。仅限本地使用 |
 | `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | 邮件中的链接 |
-| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = 公共服务：创建账户前确认邮箱、接受条款，并对每个账簿设置配额。启动需要 SMTP 和 `NEVERRED_APP_URL` |
+| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = 公共服务：创建账户前确认邮箱、接受条款、强制两步验证（2.20.0），并对每个账簿设置配额。启动需要 SMTP 和 `NEVERRED_APP_URL` |
 | `NEVERRED_REGISTER_PER_IP_DAY` | `5` | `NEVERRED_VERIFY_EMAIL=1` 时每个 IP 每天可创建的新账户数（`0` = 不限）。如果许多用户共用同一个 IP，请调高 |
 | `NEVERRED_USER_MAX_BYTES` | `0`（`NEVERRED_VERIFY_EMAIL=1` 时为 5 MB） | 每位用户账簿的最大大小。超出时，只有让账簿变大的保存才会被拒绝 |
 | `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | 从 2.17.0 起：整个服务器的版本历史可占用的 MB 数（`0` = 不限）。超出时，先删除占用最多的用户的最旧版本，绝不删除任何人的最新版本 |
 | `NEVERRED_INACTIVE_DAYS` | `0`（从不） | 多少天未登录后发送邮件提醒；如果 30 天后仍无人登录，账户将被删除 |
-| `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | 数据库旁的 `secret.key` | 用于加密数据库中 Alpha Vantage 密钥的密钥。请将其保存在备份卷之外 |
+| `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | 数据库旁的 `secret.key` | 用于加密数据库中 Alpha Vantage 密钥的密钥；从 2.20.0 起，也加密两步验证的密钥。请将其保存在备份卷之外，并单独备份：没有它，只能用恢复码登录 |
+| `NEVERRED_2FA_OFF` | — | 从 2.20.0 起：启动时要关闭两步验证的账户邮箱。用完后请移除该变量。[何时使用]({{ '/zh/guia/' | relative_url }}#sin-movil) |
 | `NEVERRED_VERSION` | （来自 `backend/config.py`） | 覆盖 `/api/health` 报告的版本；最好不要改动 |
 
 从 2.15.0 起，账户邮件以每位用户的语言发送（未选择时为西班牙语）。

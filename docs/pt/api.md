@@ -45,15 +45,24 @@ Sessão em cookie `HttpOnly`; para scripts também se aceita `Authorization: Bea
 | POST | `/api/register` | `{name, email, password}` (e, desde a 2.15.0, `lang` opcional) → `201 {token, user}` (409 se existir). Com `NEVERRED_VERIFY_EMAIL=1` só contam `{email, lang}` e a resposta é sempre `202 {pending: true}`, sem sessão: a ligação chega por email |
 | POST | `/api/verify` | `{token}` da ligação de confirmação → `200 {pending: true, email}`, sem alterar nada. Com `{token, name, password, terms}` (e `lang` opcional) cria a conta com esses dados → `200 {token, user}` e abre sessão. `terms` é a versão de `/api/health`. 400 com `code: "link"` se a ligação não for válida e com `code: "terms"` se faltarem as condições |
 | POST | `/api/terms` | `{version}` aceita as condições em vigor; são pedidas quando `user.terms_required` traz a sua versão (409 se já não estiver em vigor) |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 se falhar, 429 com o limite; 403 com `code: "unverified"` numa conta por confirmar anterior à 2.16.0, e a ligação é reenviada) |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 se falhar, 429 com o limite; 403 com `code: "unverified"` numa conta por confirmar anterior à 2.16.0, e a ligação é reenviada). Com a verificação em dois passos (2.20.0), `401` com `code: "second_factor"` e um `ticket` de 5 minutos: falta o código |
+| POST | `/api/login/code` | `{ticket, code}` (2.20.0) → `200 {token, user}`. `code` é o da aplicação ou um de recuperação; com este, `recovery_left` diz quantos restam. `403` com `code: "ticket"` se a autorização expirou |
 | POST | `/api/logout` | Termina a sessão atual |
-| POST | `/api/password` | `{current, new}` muda a palavra-passe e termina as outras sessões |
+| POST | `/api/password` | `{current, new, code}` muda a palavra-passe e termina as outras sessões |
+| GET | `/api/second-factor` | Estado da verificação em dois passos (2.20.0) → `200 {on, required, recovery_left}` |
+| POST | `/api/second-factor/setup` | `{current}`, e `code` se já estiver ativada → `200 {secret, ticket}`: uma chave nova para a aplicação. Nada muda até ao passo seguinte |
+| POST | `/api/second-factor/enable` | `{ticket, code}` ativa-a, ou muda a chave, com um código da aplicação → `200 {user, recovery_codes}`, e termina as outras sessões |
+| POST | `/api/second-factor/recovery` | `{current, code}` → `200 {recovery_codes}`: dez códigos novos; os anteriores deixam de servir |
+| POST | `/api/second-factor/disable` | `{current, code}` desativa-a (403 num servidor público) |
+| POST | `/api/second-factor/later` | Deixa de a propor ao entrar |
 | POST | `/api/reset-request` | `{email}` envia uma ligação de recuperação (1 h); a uma conta por confirmar, a ligação para a criar |
 | POST | `/api/reset-confirm` | `{token, new}` conclui a recuperação |
 | POST | `/api/demo` | Cria uma demo própria e temporária (`user.demo: true`) e abre sessão, sem registo; é apagada ao fim de 4 h. `503` se houver demasiadas ao mesmo tempo. `{lang}`, opcional (2.18.0), é o idioma dos seus dados |
-| DELETE | `/api/account` | Elimina o utilizador e todos os seus dados (também sem rasto no registo interno de eventos) |
+| DELETE | `/api/account` | `{current, code}`: elimina o utilizador e todos os seus dados (também sem rasto no registo interno de eventos) |
 | GET | `/api/me` | Utilizador atual + `last_export` (última cópia manual). `user.remember` (2.17.0) é `false` se se entrou sem «Lembrar-me» |
 | PUT | `/api/me` | `{name}` muda o nome da conta (de 1 a 40 caracteres); `{lang}` (2.15.0), o idioma da interface e dos emails: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` ou `ru` (400 com outro) |
+
+`code` só é preciso se a conta usa a verificação em dois passos (2.20.0): é um código da aplicação ou um de recuperação, e só serve uma vez. Se faltar ou não servir, a resposta é `403` com `code: "second_factor"` (`429` após demasiadas falhas); se o que falha é a palavra-passe, `403` sem `code`. Num servidor público, até ser ativada, quase tudo responde `403` com `code: "second_factor_required"`.
 
 ## Sessões {#sesiones}
 
@@ -68,10 +77,10 @@ Sessão em cookie `HttpOnly`; para scripts também se aceita `Authorization: Bea
 |---|---|---|
 | GET | `/api/data` | A contabilidade do utilizador, com montantes decimais e `ETag`. Se os dados guardados estiverem danificados, `500` com `code: "data_unreadable"`. Desde a 2.17.0 responde `{data, etag}`, comprimido se o aceitares, e `304` com `If-None-Match`. Usa o `etag` do corpo: um proxy que comprime altera o cabeçalho |
 | PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` inteiro ou nada (400 se algo for inválido). Com `If-Match`, 409 se outro dispositivo guardou antes ou, desde a 2.16.1, se apagou os dados. `413` com `code: "quota"` se ultrapassar `NEVERRED_USER_MAX_BYTES` e fizer crescer o livro |
-| DELETE | `/api/data` | `{current}`: com a tua palavra-passe, apaga os teus dados contabilísticos e o teu histórico; fica uma versão “Antes de apagar tudo” que podes restaurar (403 se a palavra-passe estiver errada) |
+| DELETE | `/api/data` | `{current, code}`: com a tua palavra-passe, apaga os teus dados contabilísticos e o teu histórico; fica uma versão “Antes de apagar tudo” que podes restaurar (403 se a palavra-passe estiver errada) |
 | GET | `/api/data/snapshots` | Histórico de versões: data, motivo e tamanho |
 | POST | `/api/data/snapshots` | `{reason: "import"}` guarda uma cópia antes de importar; desde a 2.16.1, `{reason: "conflict"}`, antes de resolver um conflito. Com `data` (2.17.0) guarda esses dados em vez dos do servidor |
-| POST | `/api/data/snapshots/<id>/restore` | Restaura essa versão; exige `If-Match` e guarda antes a atual |
+| POST | `/api/data/snapshots/<id>/restore` | `{code}`: restaura essa versão; exige `If-Match` e guarda antes a atual |
 | GET | `/api/data/snapshots/<id>/download` | Descarrega essa versão em JSON |
 | GET | `/api/diagnose` | Diagnóstico dos teus dados, só de leitura |
 | POST | `/api/export-log` | Regista uma exportação manual (para o lembrete de cópia) |

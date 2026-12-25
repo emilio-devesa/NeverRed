@@ -32,7 +32,7 @@ description: Docker, VPS con Python, variables de contorno e copias de seguridad
 
 ## Docker {#docker}
 
-A imaxe constrúea e publícaa o workflow de Release en cada tag (`ghcr.io/emilio-devesa/neverred:2.19.0`, tamén como `:2.19` e `:latest`). Tamén podes usar o `compose.yaml` incluído: `docker compose up -d --build`. A base de datos persiste no volume.
+A imaxe constrúea e publícaa o workflow de Release en cada tag (`ghcr.io/emilio-devesa/neverred:2.20.0`, tamén como `:2.20` e `:latest`). Tamén podes usar o `compose.yaml` incluído: `docker compose up -d --build`. A base de datos persiste no volume.
 
 Desde a 2.19.0, a imaxe vale tamén para `arm64` (Raspberry Pi e servidores ARM, cun sistema de 64 bits). Ademais, con `compose.yaml` o contedor só pode escribir en `/data` e en `/tmp` e ocupa como moito 512 MB de memoria (`mem_limit`): se gardas as copias ou a clave noutro cartafol, móntao como volume.
 
@@ -62,12 +62,13 @@ Serve sempre por **HTTPS**: detrás de Caddy con TLS automático (exemplo en `Ca
 | `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | Correos de recuperación. Sen SMTP non se envía ningunha ligazón |
 | `NEVERRED_DEBUG` | — | `1` = sen SMTP, amosa a ligazón de recuperación na consola. Só para uso local |
 | `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | Ligazóns nos correos |
-| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = servizo público: confirmar o correo antes de crear a conta, aceptar as condicións e cota por libro. Esixe SMTP e `NEVERRED_APP_URL` para arrincar |
+| `NEVERRED_VERIFY_EMAIL` | `0` | `1` = servizo público: confirmar o correo antes de crear a conta, aceptar as condicións, verificación en dous pasos obrigatoria (2.20.0) e cota por libro. Esixe SMTP e `NEVERRED_APP_URL` para arrincar |
 | `NEVERRED_REGISTER_PER_IP_DAY` | `5` | Contas novas por IP e día con `NEVERRED_VERIFY_EMAIL=1` (`0` = sen tope). Súbeo se moitos usuarios saen pola mesma IP |
 | `NEVERRED_USER_MAX_BYTES` | `0` (5 MB con `NEVERRED_VERIFY_EMAIL=1`) | Tamaño máximo do libro de cada usuario. Un gardado que o supere só se rexeita se fai medrar o libro |
 | `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | Desde a 2.17.0, MB que pode ocupar o historial de versións de todo o servidor (`0` = sen tope). Ao superalos quítanse as versións máis antigas de quen máis ocupa, nunca a última de ninguén |
 | `NEVERRED_INACTIVE_DAYS` | `0` (nunca) | Días sen entrar tras os que se avisa por correo; a conta bórrase 30 días despois se ninguén entra |
-| `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` xunto á BD | Chave que cifra as claves de Alpha Vantage na BD. Gárdaa fóra do volume das copias |
+| `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` xunto á BD | Chave que cifra na BD as claves de Alpha Vantage e, desde a 2.20.0, as da verificación en dous pasos. Gárdaa fóra do volume das copias e fai unha copia á parte: sen ela só se entra cun código de recuperación |
+| `NEVERRED_2FA_OFF` | — | Desde a 2.20.0, correo da conta á que se quita a verificación en dous pasos ao arrincar. Quita a variable despois. [Cando usala]({{ '/gl/guia/' | relative_url }}#sin-movil) |
 | `NEVERRED_VERSION` | (de `backend/config.py`) | Anula a versión que informa `/api/health`; mellor non tocala |
 
 Desde a 2.15.0 os correos da conta saen no idioma de cada usuario (en español se non escolleu ningún).

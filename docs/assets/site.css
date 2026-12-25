@@ -235,6 +235,13 @@ main th {
   font-weight: 700;
 }
 
+/* Con sitio, las rutas y los métodos de las tablas no se parten a media palabra. */
+@media (min-width: 921px) {
+  main th, main td, main td code {
+    overflow-wrap: break-word;
+  }
+}
+
 main hr {
   border: 0;
   border-top: 1px solid var(--border);

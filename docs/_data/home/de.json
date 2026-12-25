@@ -1,5 +1,5 @@
 {
- "badge": "v2.19.0 · veröffentlicht und signiert",
+ "badge": "v2.20.0 · veröffentlicht und signiert",
  "h1a": "Private Buchhaltung mit doppelter Buchführung.",
  "h1b": "Nie im Minus.",
  "lead": "Jeder Euro hat zwei Seiten: woher er kommt und wohin er geht. Wenn <strong>Soll = Haben</strong>, rutschst du nie ins Minus, ohne es zu merken. Einfach für den Anfang, gründlich auf Dauer.",
@@ -50,7 +50,7 @@
   ],
   [
    "Datenschutz von Grund auf",
-   "Die Buchhaltung jedes Nutzers ist abgeschottet. Passwörter mit PBKDF2-HMAC-SHA256, HttpOnly-Sitzungen und vollständiges Löschen des Kontos. Die Telemetrie bleibt aus, bis du zustimmst."
+   "Die Buchhaltung jedes Nutzers ist abgeschottet. Passwörter mit PBKDF2-HMAC-SHA256, Bestätigung in zwei Schritten mit deinem Handy, HttpOnly-Sitzungen und vollständiges Löschen des Kontos. Die Telemetrie bleibt aus, bis du zustimmst."
   ],
   [
    "Plattformübergreifend",
@@ -158,9 +158,9 @@
  "n_title": "Neueste Versionen.",
  "n_lead": "Ein kurzer Überblick über die Änderungen. Der vollständige Verlauf steht im CHANGELOG.",
  "news": [
+  "Bestätigung in zwei Schritten: zusätzlich zum Passwort ein Code von deinem Handy, der auch vor dem Löschen der Daten oder des Kontos verlangt wird. Zum Einschalten scannst du einen QR-Code. Auf deinem Computer ist sie freiwillig, auf öffentlichen Servern Pflicht. Deine Daten ändern sich nicht.",
   "Das Docker-Image läuft jetzt auch auf ARM, etwa auf einem Raspberry Pi, und der Container startet ohne unnötige Rechte. Große Anfragen ohne Anmeldung lehnt der Server ab. Fehlt Python unter Linux etwas, sagt die App, was zu installieren ist. Deine Daten ändern sich nicht.",
-  "Antwortet der Server nicht, arbeitest du mit der Kopie in deinem Browser weiter, ohne das Passwort einzugeben, wenn du dich mit „Beim nächsten Mal an mich erinnern“ angemeldet hast. Es gibt 147 Währungen, und die CSV deiner Bank wird in allen zehn Sprachen erkannt. Auf dem Desktop erscheinen die Hinweise in deiner Sprache, und du wählst, ob nach Updates gesucht wird. Deine Daten ändern sich nicht.",
-  "Schneller bei langsamer Verbindung und bei großen Büchern. Ohne „Beim nächsten Mal an mich erinnern“ behält der Browser weder deinen Namen noch dein Buch. Ändern zwei Geräte das Buch, sagt der Hinweis, worin sie sich unterscheiden, und die verworfene Kopie bleibt im Verlauf. Deine Daten ändern sich nicht."
+  "Antwortet der Server nicht, arbeitest du mit der Kopie in deinem Browser weiter, ohne das Passwort einzugeben, wenn du dich mit „Beim nächsten Mal an mich erinnern“ angemeldet hast. Es gibt 147 Währungen, und die CSV deiner Bank wird in allen zehn Sprachen erkannt. Auf dem Desktop erscheinen die Hinweise in deiner Sprache, und du wählst, ob nach Updates gesucht wird. Deine Daten ändern sich nicht."
  ],
  "see_release": "Release ansehen →",
  "all_title": "Alle Neuigkeiten",

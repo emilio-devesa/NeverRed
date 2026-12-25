@@ -156,19 +156,45 @@ Everything is calculated in your browser: nothing is saved or sent.
 
 ## Your account {#tu-cuenta}
 
-The button with your name, at the top right, opens your account menu. Under **Account**: change your name or password, the language, see active sessions, with the browser and system of each one (and sign out the others), telemetry and, in the desktop app, **Check for updates when opening**. Under **Data**: export, import, history and the currency. Separately and in red, **Actions that delete data**: delete everything or delete your account with all its data. **Sign out** ends the session. The menu closes with Escape or by tapping outside it. Forgot your password? The recovery link from the sign-in screen arrives by email, and only if the server has SMTP configured (`NEVERRED_SMTP_*`, see [Deployment]({{ '/en/despliegue/' | relative_url }}#variables)). The desktop app cannot send it: follow the steps in the [next section](#recuperar-sin-correo).
+The button with your name, at the top right, opens your account menu. Under **Account**: change your name or password, [two-step verification](#dos-pasos), the language, see active sessions, with the browser and system of each one (and sign out the others), telemetry and, in the desktop app, **Check for updates when opening**. Under **Data**: export, import, history and the currency. Separately and in red, **Actions that delete data**: delete everything or delete your account with all its data. **Sign out** ends the session. The menu closes with Escape or by tapping outside it. Forgot your password? The recovery link from the sign-in screen arrives by email, and only if the server has SMTP configured (`NEVERRED_SMTP_*`, see [Deployment]({{ '/en/despliegue/' | relative_url }}#variables)). The desktop app cannot send it: follow the steps in the [next section](#recuperar-sin-correo).
 
 ## Recover your password without email {#recuperar-sin-correo}
 
 The desktop app cannot send emails, but since 2.18.0 it can write the link to a file on your computer:
 
-1. Quit NeverRed and open it with `NEVERRED_DEBUG=1`:
+1. Quit NeverRed, wait half a minute for it to shut down and open it with `NEVERRED_DEBUG=1`:
    - macOS, in Terminal: `NEVERRED_DEBUG=1 /Applications/NeverRed.app/Contents/MacOS/NeverRed`
    - Linux: `NEVERRED_DEBUG=1 ./NeverRed-X.Y.Z.AppImage`
    - Windows, in the **Command Prompt**: first `set NEVERRED_DEBUG=1`, then `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
 2. On the sign-in screen, choose **Forgot your password?**, type your account’s email and press **Send link**.
 3. Open `server.log` and copy the link that contains `#reset=` into your browser. It works for one hour and only once. The file is in `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) or `%APPDATA%\NeverRed` (Windows).
 4. Type the new password, quit NeverRed and open it as usual.
+
+## Two-step verification {#dos-pasos}
+
+Since 2.20.0 you can ask, on top of the password, for a 6-digit code that appears on your phone and changes every 30 seconds, so nobody gets in with your password alone. It is offered when you create the account and, if you already had one, the next time you sign in. **Not now** leaves it for later; turn it on whenever you like in your account menu → **Two-step verification**. On a public server it is mandatory.
+
+1. Install an authenticator app on your phone: Google Authenticator, Microsoft Authenticator, Aegis…
+2. Scan the QR code with it. If NeverRed is open on that same phone, use **Can't scan it?**.
+3. Type the 6 digits and press **Turn on**. Your other sessions are signed out.
+4. Keep the ten **recovery codes** somewhere other than your phone. Each one lets you sign in once without the app, and they are not shown again.
+
+A code is also needed to delete everything, delete the account, change the password or restore a version. Each code works only once: for two things in a row, wait for the next one. If a correct code is not accepted, check that the clocks of the phone and the computer are right.
+
+In the same place you can **Change phone**, create **New recovery codes** or **Turn off verification**.
+
+## Signing in without your phone or codes {#sin-movil}
+
+Without your phone, sign in with a recovery code: when you are asked for the code, press **Use a recovery code**. If you do not have those either and NeverRed is on your computer:
+
+1. Quit NeverRed, wait half a minute for it to shut down and open it with `NEVERRED_2FA_OFF` and your account’s email:
+   - macOS, in Terminal: `NEVERRED_2FA_OFF=you@example.com /Applications/NeverRed.app/Contents/MacOS/NeverRed`
+   - Linux: `NEVERRED_2FA_OFF=you@example.com ./NeverRed-X.Y.Z.AppImage`
+   - Windows, in the **Command Prompt**: first `set NEVERRED_2FA_OFF=you@example.com`, then `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
+2. Sign in with your password, which does not change.
+3. Quit NeverRed and open it as usual. You can turn it on again in your account menu.
+
+If NeverRed is on a server, ask whoever runs it. **Forgot your password?** does not turn it off.
 
 ## Sync across devices {#sincronizacion-entre-dispositivos}
 

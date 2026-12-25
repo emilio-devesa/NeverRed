@@ -1,5 +1,5 @@
 {
- "badge": "v2.19.0 · pubblicata e firmata",
+ "badge": "v2.20.0 · pubblicata e firmata",
  "h1a": "Contabilità personale in partita doppia.",
  "h1b": "Mai in rosso.",
  "lead": "Ogni euro ha due facce: da dove viene e dove va. Se <strong>dare = avere</strong>, non andrai mai in rosso senza saperlo. Semplice per iniziare, rigorosa nel tempo.",
@@ -50,7 +50,7 @@
   ],
   [
    "Privacy fin dalla progettazione",
-   "La contabilità di ogni utente è isolata. Password con PBKDF2-HMAC-SHA256, sessioni HttpOnly ed eliminazione completa dell’account. La telemetria resta spenta finché non la accetti."
+   "La contabilità di ogni utente è isolata. Password con PBKDF2-HMAC-SHA256, verifica in due passaggi con il tuo telefono, sessioni HttpOnly ed eliminazione completa dell’account. La telemetria resta spenta finché non la accetti."
   ],
   [
    "Multipiattaforma",
@@ -158,9 +158,9 @@
  "n_title": "Ultime versioni.",
  "n_lead": "Un rapido riepilogo di ciò che è cambiato. La cronologia completa è nel CHANGELOG.",
  "news": [
+  "Verifica in due passaggi: oltre alla password, un codice del tuo telefono, chiesto anche prima di cancellare i dati o l’account. Si attiva inquadrando un codice QR. È facoltativa sul tuo computer e obbligatoria sui server pubblici. I tuoi dati non cambiano.",
   "L’immagine Docker funziona anche su ARM, come un Raspberry Pi, e il container si avvia senza permessi superflui. Il server rifiuta le richieste grandi di chi non ha fatto l’accesso. Su Linux, se a Python manca qualcosa, l’app dice cosa installare. I tuoi dati non cambiano.",
-  "Se il server non risponde, continui con la copia del tuo browser senza scrivere la password, se hai fatto l’accesso con «Ricordami». Ci sono 147 valute e il CSV della banca viene riconosciuto nelle dieci lingue. Sul desktop, i messaggi appaiono nella tua lingua e scegli tu se cercare aggiornamenti. I tuoi dati non cambiano.",
-  "Più veloce con una connessione lenta e con libri grandi. Senza «Ricordami», il browser non conserva più il tuo nome né il tuo libro. Se due dispositivi modificano il libro, l’avviso dice in che cosa differiscono e la copia che scarti resta nella cronologia. I tuoi dati non cambiano."
+  "Se il server non risponde, continui con la copia del tuo browser senza scrivere la password, se hai fatto l’accesso con «Ricordami». Ci sono 147 valute e il CSV della banca viene riconosciuto nelle dieci lingue. Sul desktop, i messaggi appaiono nella tua lingua e scegli tu se cercare aggiornamenti. I tuoi dati non cambiano."
  ],
  "see_release": "Vedi la release →",
  "all_title": "Tutte le novità",

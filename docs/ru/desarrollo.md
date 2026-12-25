@@ -37,8 +37,8 @@ description: Структура кода, тесты и процесс выпу�
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>869 тестов</h3>
-    <p>422 теста бэкенда, 394 — фронтенда и 53 в самопроверке Windows. CI при каждом push в <code>main</code> и ветки разработки, а также в pull request.</p>
+    <h3>935 тестов</h3>
+    <p>467 тестов бэкенда, 415 — фронтенда и 53 в самопроверке Windows. CI при каждом push в <code>main</code> и ветки разработки, а также в pull request.</p>
   </article>
 </div>
 
@@ -51,11 +51,12 @@ description: Структура кода, тесты и процесс выпу�
 - `index.html`, `styles.css`, `icon.svg`, PWA (`manifest.webmanifest`, `sw.js`)
 - `backend/`:
   - `server.py` — HTTP-сервер (Handler, таблица маршрутов, сеансы) и запуск
-  - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — маршруты учётной записи, данных, рынка и телеметрии
+  - `routes_auth.py`, `routes_twofactor.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — маршруты учётной записи, двухэтапной проверки, данных, рынка и телеметрии
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — ограничение попыток, журнал аудита и письма учётной записи на языке каждого пользователя
-  - `config.py` — пути, каталоги и **единая версия** (сейчас `2.19.0`)
+  - `config.py` — пути, каталоги и **единая версия** (сейчас `2.20.0`)
   - `schema.py` — подключение к SQLite (WAL, FK), схема и миграции
   - `auth.py` — пароли (PBKDF2) и пользователи
+  - `twofactor.py` — двухэтапная проверка: коды TOTP и коды восстановления (с версии 2.20.0)
   - `validation.py` — проверка и исправление бухгалтерских данных (те же правила, что во фронтенде)
   - `static.py` — белый список, ETag/gzip/304, CSP
   - `money.py`, `integrity.py` — точные суммы в центах и диагностика данных

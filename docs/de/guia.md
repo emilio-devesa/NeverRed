@@ -157,19 +157,45 @@ Alles wird in deinem Browser berechnet: Nichts wird gespeichert oder gesendet.
 
 ## Dein Konto {#tu-cuenta}
 
-Die Taste mit deinem Namen oben rechts öffnet das Menü deines Kontos. Unter **Konto**: Namen oder Passwort ändern, die Sprache, aktive Sitzungen mit Browser und System ansehen (und die anderen beenden), die Telemetrie und in der Desktop-App **Beim Öffnen nach Updates suchen**. Unter **Daten**: Exportieren, Importieren, Verlauf und Währung. Abgesetzt und in Rot die **Aktionen, die Daten löschen**: alles löschen oder dein Konto mit allen Daten entfernen. **Abmelden** beendet die Sitzung. Das Menü schließt sich mit Escape oder einem Tipp daneben. Passwort vergessen? Der Wiederherstellungslink von der Anmeldeseite kommt per E-Mail, und nur, wenn der Server SMTP eingerichtet hat (`NEVERRED_SMTP_*`, siehe [Betrieb]({{ '/de/despliegue/' | relative_url }}#variables)). Die Desktop-App kann ihn nicht senden: Folge den Schritten im [nächsten Abschnitt](#recuperar-sin-correo).
+Die Taste mit deinem Namen oben rechts öffnet das Menü deines Kontos. Unter **Konto**: Namen oder Passwort ändern, die [Bestätigung in zwei Schritten](#dos-pasos), die Sprache, aktive Sitzungen mit Browser und System ansehen (und die anderen beenden), die Telemetrie und in der Desktop-App **Beim Öffnen nach Updates suchen**. Unter **Daten**: Exportieren, Importieren, Verlauf und Währung. Abgesetzt und in Rot die **Aktionen, die Daten löschen**: alles löschen oder dein Konto mit allen Daten entfernen. **Abmelden** beendet die Sitzung. Das Menü schließt sich mit Escape oder einem Tipp daneben. Passwort vergessen? Der Wiederherstellungslink von der Anmeldeseite kommt per E-Mail, und nur, wenn der Server SMTP eingerichtet hat (`NEVERRED_SMTP_*`, siehe [Betrieb]({{ '/de/despliegue/' | relative_url }}#variables)). Die Desktop-App kann ihn nicht senden: Folge den Schritten im [nächsten Abschnitt](#recuperar-sin-correo).
 
 ## Passwort ohne E-Mail zurücksetzen {#recuperar-sin-correo}
 
 Die Desktop-App kann keine E-Mails senden, aber seit 2.18.0 kann sie den Link in eine Datei auf deinem Computer schreiben:
 
-1. Beende NeverRed und öffne es mit `NEVERRED_DEBUG=1`:
+1. Beende NeverRed, warte eine halbe Minute, bis es ganz beendet ist, und öffne es mit `NEVERRED_DEBUG=1`:
    - macOS, im Terminal: `NEVERRED_DEBUG=1 /Applications/NeverRed.app/Contents/MacOS/NeverRed`
    - Linux: `NEVERRED_DEBUG=1 ./NeverRed-X.Y.Z.AppImage`
    - Windows, in der **Eingabeaufforderung**: zuerst `set NEVERRED_DEBUG=1`, dann `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
 2. Wähle auf der Anmeldeseite **Passwort vergessen?**, gib die E-Mail-Adresse deines Kontos ein und drücke **Link senden**.
 3. Öffne `server.log` und kopiere den Link mit `#reset=` in den Browser. Er gilt eine Stunde und nur einmal. Die Datei liegt in `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) oder `%APPDATA%\NeverRed` (Windows).
 4. Gib das neue Passwort ein, beende NeverRed und öffne es wie gewohnt.
+
+## Bestätigung in zwei Schritten {#dos-pasos}
+
+Seit 2.20.0 kannst du zusätzlich zum Passwort einen 6-stelligen Code verlangen, der auf deinem Handy erscheint und alle 30 Sekunden wechselt: So kommt niemand allein mit deinem Passwort hinein. Sie wird beim Erstellen des Kontos angeboten und, wenn du schon eines hattest, bei der nächsten Anmeldung. **Jetzt nicht** verschiebt sie auf später; einschalten kannst du sie jederzeit im Menü deines Kontos → **Bestätigung in zwei Schritten**. Auf einem öffentlichen Server ist sie Pflicht.
+
+1. Installiere auf dem Handy eine Authenticator-App: Google Authenticator, Microsoft Authenticator, Aegis…
+2. Scanne damit den QR-Code. Ist NeverRed auf demselben Handy geöffnet, nutze **Kannst du ihn nicht scannen?**.
+3. Gib die 6 Ziffern ein und drücke **Aktivieren**. Die anderen Sitzungen werden beendet.
+4. Bewahre die zehn **Wiederherstellungscodes** außerhalb des Handys auf. Mit jedem kannst du dich einmal ohne die App anmelden, und sie werden nicht noch einmal angezeigt.
+
+Ein Code wird auch verlangt, um alles zu löschen, das Konto zu löschen, das Passwort zu ändern oder eine Version wiederherzustellen. Jeder Code gilt nur einmal: Für zwei Dinge nacheinander warte auf den nächsten. Wird ein richtiger Code nicht angenommen, prüfe, ob die Uhren von Handy und Computer stimmen.
+
+An derselben Stelle kannst du das **Handy wechseln**, **Neue Wiederherstellungscodes** erstellen oder die **Bestätigung ausschalten**.
+
+## Ohne Handy und Codes anmelden {#sin-movil}
+
+Ohne Handy meldest du dich mit einem Wiederherstellungscode an: Wenn der Code verlangt wird, drücke **Wiederherstellungscode verwenden**. Hast du auch die nicht und NeverRed läuft auf deinem Computer:
+
+1. Beende NeverRed, warte eine halbe Minute, bis es ganz beendet ist, und öffne es mit `NEVERRED_2FA_OFF` und der E-Mail-Adresse deines Kontos:
+   - macOS, im Terminal: `NEVERRED_2FA_OFF=du@beispiel.de /Applications/NeverRed.app/Contents/MacOS/NeverRed`
+   - Linux: `NEVERRED_2FA_OFF=du@beispiel.de ./NeverRed-X.Y.Z.AppImage`
+   - Windows, in der **Eingabeaufforderung**: zuerst `set NEVERRED_2FA_OFF=du@beispiel.de`, dann `"%LOCALAPPDATA%\NeverRed\NeverRed.exe"`
+2. Melde dich mit deinem Passwort an, das sich nicht ändert.
+3. Beende NeverRed und öffne es wie gewohnt. Im Menü deines Kontos kannst du sie wieder einschalten.
+
+Läuft NeverRed auf einem Server, wende dich an die Person, die ihn verwaltet. **Passwort vergessen?** schaltet sie nicht aus.
 
 ## Synchronisierung zwischen Geräten {#sincronizacion-entre-dispositivos}
 

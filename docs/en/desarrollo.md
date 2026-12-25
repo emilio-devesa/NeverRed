@@ -37,8 +37,8 @@ description: NeverRed's code structure, tests and release process.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>869 tests</h3>
-    <p>422 backend tests, 394 frontend tests and 53 in the Windows selftest. CI on pushes to <code>main</code> and the development branches, and on pull requests.</p>
+    <h3>935 tests</h3>
+    <p>467 backend tests, 415 frontend tests and 53 in the Windows selftest. CI on pushes to <code>main</code> and the development branches, and on pull requests.</p>
   </article>
 </div>
 
@@ -51,11 +51,12 @@ No third-party dependencies: Python stdlib on the backend and vanilla JS on the 
 - `index.html`, `styles.css`, `icon.svg`, PWA (`manifest.webmanifest`, `sw.js`)
 - `backend/`:
   - `server.py` — HTTP server (Handler, route table, sessions) and start-up
-  - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — account, data, market and telemetry routes
+  - `routes_auth.py`, `routes_twofactor.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — account, two-step verification, data, market and telemetry routes
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — attempt limits, audit log and account emails in each user's language
-  - `config.py` — paths, directories and the **single version** (now `2.19.0`)
+  - `config.py` — paths, directories and the **single version** (now `2.20.0`)
   - `schema.py` — SQLite connection (WAL, FKs), schema and migrations
   - `auth.py` — passwords (PBKDF2) and users
+  - `twofactor.py` — two-step verification: TOTP and recovery codes (since 2.20.0)
   - `validation.py` — validation and repair of the bookkeeping data (same rules as the frontend)
   - `static.py` — allow-list, ETag/gzip/304, CSP
   - `money.py`, `integrity.py` — exact amounts in cents and data diagnosis

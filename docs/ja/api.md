@@ -45,15 +45,24 @@ description: HTTP エンドポイント、セッションによる認証、マ�
 | POST | `/api/register` | `{name, email, password}`（2.15.0 から任意の `lang` も）→ `201 {token, user}`（既に存在すれば 409）。`NEVERRED_VERIFY_EMAIL=1` では `{email, lang}` だけが使われ、応答は常に `202 {pending: true}` でセッションなし：リンクはメールで届きます |
 | POST | `/api/verify` | 確認リンクの `{token}` → `200 {pending: true, email}`。何も変更しません。`{token, name, password, terms}`（任意の `lang` も）を送ると、そのデータでアカウントを作成 → `200 {token, user}` でセッションを開始。`terms` は `/api/health` のバージョンです。リンクが無効なら `code: "link"`、利用条件がなければ `code: "terms"` 付きの 400 |
 | POST | `/api/terms` | `{version}` で現行の利用条件に同意。`user.terms_required` にそのバージョンが入っているときに求められます（現行でなくなっていれば 409） |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}`（失敗時は 401、制限時は 429。2.16.0 より前の未確認アカウントなら `code: "unverified"` 付きの 403 で、リンクを再送します） |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}`（失敗時は 401、制限時は 429。2.16.0 より前の未確認アカウントなら `code: "unverified"` 付きの 403 で、リンクを再送します）。2段階認証（2.20.0）が有効なら、`code: "second_factor"` と 5 分間有効な `ticket` 付きの `401` で、コードの入力が必要です |
+| POST | `/api/login/code` | `{ticket, code}`（2.20.0）→ `200 {token, user}`。`code` は認証アプリのコードかリカバリーコードで、後者なら `recovery_left` が残りの数を示します。許可の期限が切れていれば `code: "ticket"` 付きの `403` |
 | POST | `/api/logout` | 現在のセッションを終了 |
-| POST | `/api/password` | `{current, new}` でパスワードを変更し、ほかのセッションを終了 |
+| POST | `/api/password` | `{current, new, code}` でパスワードを変更し、ほかのセッションを終了 |
+| GET | `/api/second-factor` | 2段階認証の状態（2.20.0）→ `200 {on, required, recovery_left}` |
+| POST | `/api/second-factor/setup` | `{current}`、すでに有効なら `code` も → `200 {secret, ticket}`：アプリ用の新しい鍵。次の手順までは何も変わりません |
+| POST | `/api/second-factor/enable` | `{ticket, code}`：アプリのコードで有効にするか、鍵を取り替える → `200 {user, recovery_codes}`。ほかのセッションを終了します |
+| POST | `/api/second-factor/recovery` | `{current, code}` → `200 {recovery_codes}`：新しいコード 10 個。以前のものは使えなくなります |
+| POST | `/api/second-factor/disable` | `{current, code}` で解除（公開サーバーでは 403） |
+| POST | `/api/second-factor/later` | ログイン時の案内を止める |
 | POST | `/api/reset-request` | `{email}` に再設定リンク（1 時間）を送信。未確認のアカウントには作成用のリンクを送信 |
 | POST | `/api/reset-confirm` | `{token, new}` で再設定を完了 |
 | POST | `/api/demo` | 登録なしで自分専用の一時的なデモ（`user.demo: true`）を作成し、セッションを開始。4 時間後に削除されます。同時に多すぎる場合は `503`。`{lang}`（任意、2.18.0）はデータの言語です |
-| DELETE | `/api/account` | ユーザーとそのすべてのデータを削除（内部のイベントログにも痕跡を残しません） |
+| DELETE | `/api/account` | `{current, code}`：ユーザーとそのすべてのデータを削除（内部のイベントログにも痕跡を残しません） |
 | GET | `/api/me` | 現在のユーザー + `last_export`（最後の手動バックアップ）。`user.remember`（2.17.0）は「次回もログイン状態を保持」なしでログインした場合に `false` |
 | PUT | `/api/me` | `{name}` でアカウント名を変更（1〜40 文字）。`{lang}`（2.15.0）でインターフェースとメールの言語：`es`、`gl`、`en`、`pt`、`de`、`fr`、`it`、`ja`、`zh`、`ru`（それ以外は 400） |
+
+`code` は、アカウントが2段階認証（2.20.0）を使っている場合にだけ必要です。認証アプリのコードかリカバリーコードで、1 回だけ使えます。ない場合や正しくない場合は `code: "second_factor"` 付きの `403`（失敗が多すぎると `429`）、パスワードが違う場合は `code` なしの `403` を返します。公開サーバーでは、有効にするまでほとんどの操作が `code: "second_factor_required"` 付きの `403` になります。
 
 ## セッション {#sesiones}
 
@@ -68,10 +77,10 @@ description: HTTP エンドポイント、セッションによる認証、マ�
 |---|---|---|
 | GET | `/api/data` | ユーザーの帳簿。金額は 10 進数で、`ETag` 付き。保存データが壊れている場合は `code: "data_unreadable"` 付きの `500`。2.17.0 からは `{data, etag}` を返します（受け付ける場合は圧縮）。`If-None-Match` が一致すれば `304`。圧縮するプロキシはヘッダーを変えるので、本文の `etag` を使ってください |
 | PUT | `/api/data` | `{accounts, entries, seq, currency, budgets, recurring}` をすべて保存するか、何も保存しないか（どこかが無効なら 400）。`If-Match` 付きで、別のデバイスが先に保存していれば 409（2.16.1 からはデータを削除していた場合も）。`NEVERRED_USER_MAX_BYTES` を超えて帳簿が大きくなる場合は `code: "quota"` 付きの `413` |
-| DELETE | `/api/data` | `{current}`：パスワードを使って帳簿データと履歴を削除。復元できる「すべて削除する前」のバージョンが 1 件残ります（パスワードが違えば 403） |
+| DELETE | `/api/data` | `{current, code}`：パスワードを使って帳簿データと履歴を削除。復元できる「すべて削除する前」のバージョンが 1 件残ります（パスワードが違えば 403） |
 | GET | `/api/data/snapshots` | バージョン履歴：日付、理由、サイズ |
 | POST | `/api/data/snapshots` | `{reason: "import"}` でインポート前にコピーを保存。2.16.1 からは `{reason: "conflict"}` で競合の解決前にも保存。`data`（2.17.0）を付けると、サーバーのデータの代わりにそのデータを保存 |
-| POST | `/api/data/snapshots/<id>/restore` | そのバージョンを復元。`If-Match` が必要で、先に現在のものを保存します |
+| POST | `/api/data/snapshots/<id>/restore` | `{code}`：そのバージョンを復元。`If-Match` が必要で、先に現在のものを保存します |
 | GET | `/api/data/snapshots/<id>/download` | そのバージョンを JSON でダウンロード |
 | GET | `/api/diagnose` | データの診断（読み取り専用） |
 | POST | `/api/export-log` | 手動エクスポートを記録（バックアップのリマインダー用） |

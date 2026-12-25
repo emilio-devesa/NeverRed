@@ -45,15 +45,24 @@ Sitzung im `HttpOnly`-Cookie; für Skripte wird auch `Authorization: Bearer` akz
 | POST | `/api/register` | `{name, email, password}` (und seit 2.15.0 optional `lang`) → `201 {token, user}` (409, wenn es existiert). Mit `NEVERRED_VERIFY_EMAIL=1` zählen nur `{email, lang}`, und die Antwort ist immer `202 {pending: true}` ohne Sitzung: Der Link kommt per E-Mail |
 | POST | `/api/verify` | `{token}` aus dem Bestätigungslink → `200 {pending: true, email}`, ohne etwas zu ändern. Mit `{token, name, password, terms}` (und optional `lang`) wird das Konto mit diesen Daten erstellt → `200 {token, user}` und eine Sitzung geöffnet. `terms` ist die Version aus `/api/health`. 400 mit `code: "link"`, wenn der Link ungültig ist, und mit `code: "terms"`, wenn die Bedingungen fehlen |
 | POST | `/api/terms` | `{version}` nimmt die geltenden Bedingungen an; sie werden verlangt, wenn `user.terms_required` ihre Version enthält (409, wenn sie nicht mehr gilt) |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 bei Fehler, 429 beim Rate-Limit; 403 mit `code: "unverified"` bei einem unbestätigten Konto von vor 2.16.0, und der Link wird erneut gesendet) |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 bei Fehler, 429 beim Rate-Limit; 403 mit `code: "unverified"` bei einem unbestätigten Konto von vor 2.16.0, und der Link wird erneut gesendet). Mit der Bestätigung in zwei Schritten (2.20.0) `401` mit `code: "second_factor"` und einem `ticket` für 5 Minuten: Der Code fehlt noch |
+| POST | `/api/login/code` | `{ticket, code}` (2.20.0) → `200 {token, user}`. `code` ist der aus der App oder ein Wiederherstellungscode; bei diesem sagt `recovery_left`, wie viele übrig sind. `403` mit `code: "ticket"`, wenn die Freigabe abgelaufen ist |
 | POST | `/api/logout` | Beendet die aktuelle Sitzung |
-| POST | `/api/password` | `{current, new}` ändert das Passwort und beendet die anderen Sitzungen |
+| POST | `/api/password` | `{current, new, code}` ändert das Passwort und beendet die anderen Sitzungen |
+| GET | `/api/second-factor` | Stand der Bestätigung in zwei Schritten (2.20.0) → `200 {on, required, recovery_left}` |
+| POST | `/api/second-factor/setup` | `{current}` und, wenn sie schon eingeschaltet ist, `code` → `200 {secret, ticket}`: ein neuer Schlüssel für die App. Bis zum nächsten Schritt ändert sich nichts |
+| POST | `/api/second-factor/enable` | `{ticket, code}` schaltet sie mit einem Code aus der App ein oder tauscht den Schlüssel → `200 {user, recovery_codes}` und beendet die anderen Sitzungen |
+| POST | `/api/second-factor/recovery` | `{current, code}` → `200 {recovery_codes}`: zehn neue Codes; die vorherigen gelten nicht mehr |
+| POST | `/api/second-factor/disable` | `{current, code}` schaltet sie aus (403 auf einem öffentlichen Server) |
+| POST | `/api/second-factor/later` | Bietet sie beim Anmelden nicht mehr an |
 | POST | `/api/reset-request` | `{email}` sendet einen Wiederherstellungslink (1 h); an ein unbestätigtes Konto den Link zum Erstellen |
 | POST | `/api/reset-confirm` | `{token, new}` schließt die Wiederherstellung ab |
 | POST | `/api/demo` | Legt eine eigene, vorübergehende Demo an (`user.demo: true`) und öffnet eine Sitzung, ohne Registrierung; sie wird nach 4 h gelöscht. `503`, wenn es zu viele gleichzeitig gibt. `{lang}`, optional (2.18.0), ist die Sprache ihrer Daten |
-| DELETE | `/api/account` | Löscht den Nutzer und alle seine Daten (auch spurlos im internen Ereignisprotokoll) |
+| DELETE | `/api/account` | `{current, code}`: löscht den Nutzer und alle seine Daten (auch spurlos im internen Ereignisprotokoll) |
 | GET | `/api/me` | Aktueller Nutzer + `last_export` (letzte manuelle Sicherung). `user.remember` (2.17.0) ist `false`, wenn die Anmeldung ohne „Beim nächsten Mal an mich erinnern“ erfolgte |
 | PUT | `/api/me` | `{name}` ändert den Namen des Kontos (1 bis 40 Zeichen); `{lang}` (2.15.0) die Sprache der Oberfläche und der E-Mails: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` oder `ru` (400 bei anderen) |
+
+`code` ist nur nötig, wenn das Konto die Bestätigung in zwei Schritten nutzt (2.20.0): ein Code aus der App oder ein Wiederherstellungscode, der einmal gilt. Fehlt er oder ist er falsch, lautet die Antwort `403` mit `code: "second_factor"` (`429` nach zu vielen Fehlversuchen); ist das Passwort falsch, `403` ohne `code`. Auf einem öffentlichen Server antwortet fast alles mit `403` und `code: "second_factor_required"`, bis sie eingeschaltet ist.
 
 ## Sitzungen {#sesiones}
 
@@ -68,10 +77,10 @@ Sitzung im `HttpOnly`-Cookie; für Skripte wird auch `Authorization: Bearer` akz
 |---|---|---|
 | GET | `/api/data` | Buchhaltung des Nutzers, mit Dezimalbeträgen und `ETag`. Sind die gespeicherten Daten beschädigt, `500` mit `code: "data_unreadable"`. Seit 2.17.0 lautet die Antwort `{data, etag}`, auf Wunsch komprimiert, und `304` mit `If-None-Match`. Nimm das `etag` aus dem Body: Ein komprimierender Proxy ändert den Header |
 | PUT | `/api/data` | Speichert `{accounts, entries, seq, currency, budgets, recurring}` vollständig oder gar nicht (400, wenn etwas ungültig ist). Mit `If-Match` 409, wenn ein anderes Gerät vorher gespeichert oder (seit 2.16.1) die Daten gelöscht hat. `413` mit `code: "quota"`, wenn es `NEVERRED_USER_MAX_BYTES` überschreitet und das Buch wachsen lässt |
-| DELETE | `/api/data` | `{current}`: Mit deinem Passwort löscht es deine Buchhaltungsdaten und deinen Verlauf; es bleibt eine Version „Vor dem Löschen“, die du wiederherstellen kannst (403, wenn das Passwort falsch ist) |
+| DELETE | `/api/data` | `{current, code}`: Mit deinem Passwort löscht es deine Buchhaltungsdaten und deinen Verlauf; es bleibt eine Version „Vor dem Löschen“, die du wiederherstellen kannst (403, wenn das Passwort falsch ist) |
 | GET | `/api/data/snapshots` | Versionsverlauf: Datum, Anlass und Größe |
 | POST | `/api/data/snapshots` | `{reason: "import"}` speichert vor dem Importieren eine Kopie; seit 2.16.1 `{reason: "conflict"}` vor dem Lösen eines Konflikts. Mit `data` (2.17.0) werden diese Daten statt der vom Server gespeichert |
-| POST | `/api/data/snapshots/<id>/restore` | Stellt diese Version wieder her; verlangt `If-Match` und speichert vorher die aktuelle |
+| POST | `/api/data/snapshots/<id>/restore` | `{code}`: stellt diese Version wieder her; verlangt `If-Match` und speichert vorher die aktuelle |
 | GET | `/api/data/snapshots/<id>/download` | Lädt diese Version als JSON herunter |
 | GET | `/api/diagnose` | Diagnose deiner Daten, nur lesend |
 | POST | `/api/export-log` | Vermerkt einen manuellen Export (für die Erinnerung an die Sicherung) |

@@ -1,5 +1,5 @@
 {
- "badge": "v2.19.0 · publicada y firmada",
+ "badge": "v2.20.0 · publicada y firmada",
  "h1a": "Contabilidad personal por partida doble.",
  "h1b": "Nunca en rojo.",
  "lead": "Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.",
@@ -50,7 +50,7 @@
   ],
   [
    "Privacidad por diseño",
-   "Cada usuario tiene su contabilidad aislada. Contraseñas con PBKDF2-HMAC-SHA256, sesiones HttpOnly y borrado completo de la cuenta. La telemetría está apagada hasta que tú la aceptas."
+   "Cada usuario tiene su contabilidad aislada. Contraseñas con PBKDF2-HMAC-SHA256, verificación en dos pasos con tu móvil, sesiones HttpOnly y borrado completo de la cuenta. La telemetría está apagada hasta que tú la aceptas."
   ],
   [
    "Multiplataforma",
@@ -158,9 +158,9 @@
  "n_title": "Últimas versiones.",
  "n_lead": "Un repaso rápido a lo que ha cambiado. El historial completo está en el CHANGELOG.",
  "news": [
+  "Verificación en dos pasos: además de la contraseña, un código de tu móvil, que también se pide antes de borrar los datos o la cuenta. Se activa escaneando un código QR. Es opcional en tu equipo y obligatoria en los servidores públicos. Tus datos no cambian.",
   "La imagen de Docker vale también para ARM, como una Raspberry Pi, y el contenedor arranca sin permisos de más. El servidor rechaza las peticiones grandes de quien no ha entrado. En Linux, si a Python le falta algo, la app dice qué instalar. Tus datos no cambian.",
-  "Si el servidor no responde, sigues con la copia de tu navegador sin escribir la contraseña, si entraste con «Recuérdame». Hay 147 monedas y el CSV del banco se reconoce en los diez idiomas. En el escritorio, los avisos salen en tu idioma y puedes elegir si busca actualizaciones. Tus datos no cambian.",
-  "Más rápida con mala conexión y con libros grandes. Sin «Recuérdame», el navegador ya no guarda tu nombre ni tu libro. Si dos dispositivos cambian el libro, el aviso dice en qué se diferencian y la copia que descartas queda en el historial. Tus datos no cambian."
+  "Si el servidor no responde, sigues con la copia de tu navegador sin escribir la contraseña, si entraste con «Recuérdame». Hay 147 monedas y el CSV del banco se reconoce en los diez idiomas. En el escritorio, los avisos salen en tu idioma y puedes elegir si busca actualizaciones. Tus datos no cambian."
  ],
  "see_release": "Ver la release →",
  "all_title": "Todas las novedades",

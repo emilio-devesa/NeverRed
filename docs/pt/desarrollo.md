@@ -37,8 +37,8 @@ description: Estrutura do código, testes e processo de release do NeverRed.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>869 testes</h3>
-    <p>422 testes de backend, 394 de frontend e 53 no selftest de Windows. CI em cada push para <code>main</code> e para os ramos de desenvolvimento, e nos pull requests.</p>
+    <h3>935 testes</h3>
+    <p>467 testes de backend, 415 de frontend e 53 no selftest de Windows. CI em cada push para <code>main</code> e para os ramos de desenvolvimento, e nos pull requests.</p>
   </article>
 </div>
 
@@ -51,11 +51,12 @@ Sem dependências de terceiros: stdlib de Python no backend e JS vanilla no fron
 - `index.html`, `styles.css`, `icon.svg`, PWA (`manifest.webmanifest`, `sw.js`)
 - `backend/`:
   - `server.py` — servidor HTTP (Handler, tabela de rotas, sessões) e arranque
-  - `routes_auth.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — rotas de conta, dados, mercado e telemetria
+  - `routes_auth.py`, `routes_twofactor.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — rotas de conta, verificação em dois passos, dados, mercado e telemetria
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — limites de tentativas, registo de auditoria e emails da conta no idioma de cada utilizador
-  - `config.py` — caminhos, pastas e a **versão única** (agora `2.19.0`)
+  - `config.py` — caminhos, pastas e a **versão única** (agora `2.20.0`)
   - `schema.py` — ligação SQLite (WAL, FKs), esquema e migrações
   - `auth.py` — palavras-passe (PBKDF2) e utilizadores
+  - `twofactor.py` — verificação em dois passos: códigos TOTP e de recuperação (desde a 2.20.0)
   - `validation.py` — validação e reparação dos dados contabilísticos (as mesmas regras que o frontend)
   - `static.py` — lista de permitidos, ETag/gzip/304, CSP
   - `money.py`, `integrity.py` — montantes exatos em cêntimos e diagnóstico dos dados
