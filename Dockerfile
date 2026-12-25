@@ -1,6 +1,7 @@
 # NeverRed en Docker. Solo biblioteca estándar de Python, imagen mínima.
 # Pinneada por digest (multi-arch): actualízala a propósito, no por sorpresa.
-FROM python:3.12-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
+# Lleva también el parche (3.12.x) para que Dependabot avise de cada uno.
+FROM python:3.12.16-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 WORKDIR /app
 

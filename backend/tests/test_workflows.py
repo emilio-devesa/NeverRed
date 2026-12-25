@@ -23,6 +23,12 @@ def _jobs(text):
     return dict(zip(parts[1::2], parts[2::2]))
 
 
+def server_limit():
+    """Conexiones a la vez del servidor: cada una es un hilo, que cuenta como proceso."""
+    text = (ROOT / "backend" / "server.py").read_text(encoding="utf-8")
+    return int(re.search(r"(?m)^    MAX_CONNECTIONS = (\d+)$", text).group(1))
+
+
 def _code(text):
     """Sin líneas de comentario."""
     return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
@@ -84,6 +90,34 @@ class ReleaseTest(unittest.TestCase):
         for text in jobs + [_flow("packaging-windows.yml")]:
             line = next(x for x in text.splitlines() if check in x)
             self.assertNotRegex(line, r">(?!&)", line)
+
+
+class DockerImageTest(unittest.TestCase):
+    def test_dos_arquitecturas(self):
+        """D-118: en un servidor ARM (Raspberry Pi, VPS) la imagen no arrancaba."""
+        self.assertRegex(_flow("release.yml"), r"(?m)^          platforms: linux/amd64,linux/arm64$")
+        # Cada una se construye y arranca en una máquina suya, no emulada.
+        docker = _jobs(_flow("ci.yml"))["docker"]
+        self.assertRegex(docker, r"runner: \[ubuntu-latest, ubuntu-24\.04-arm\]")
+        self.assertIn("runs-on: ${{ matrix.runner }}", docker)
+
+    def test_compose_sin_permisos_de_mas(self):
+        """D-123: solo escribe en /data y /tmp, sin capacidades y con límites. Que
+        así funcione lo prueba el CI, con Docker."""
+        text = _code((ROOT / "compose.yaml").read_text(encoding="utf-8"))
+        for line in ("    read_only: true\n", "    tmpfs:\n      - /tmp\n", "    cap_drop:\n      - ALL\n",
+                     "    security_opt:\n      - no-new-privileges:true\n"):
+            self.assertIn(line, text)
+        self.assertRegex(text, r"(?m)^    mem_limit: \d+m$")
+        self.assertGreater(int(re.search(r"pids_limit: (\d+)", text).group(1)), server_limit())
+        self.assertIn("docker compose up", _jobs(_flow("ci.yml"))["docker"])
+
+    def test_imagen_base_y_emulador_por_digest(self):
+        base = re.search(r"(?m)^FROM (\S+)$", (ROOT / "Dockerfile").read_text(encoding="utf-8")).group(1)
+        # Con el parche en el nombre, Dependabot avisa de cada versión de Python.
+        self.assertRegex(base, r"^python:3\.12\.\d+-slim@sha256:[0-9a-f]{64}$")
+        emulator = re.search(r"(?m)^          image: (\S+)$", _flow("release.yml")).group(1)
+        self.assertRegex(emulator, r"^tonistiigi/binfmt:\S+@sha256:[0-9a-f]{64}$")
 
 
 class PyInstallerTest(unittest.TestCase):

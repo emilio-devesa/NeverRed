@@ -103,7 +103,12 @@ jobs:
         run: NEVERRED_CHROME="$(command -v google-chrome)" node e2e/e2e.mjs
 
   docker:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Las dos arquitecturas de la imagen publicada, cada una en su máquina.
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -128,6 +133,26 @@ jobs:
           for c in http puerto tls; do
             docker exec "$c" python3 backend/healthcheck.py || { docker logs "$c"; exit 1; }
           done
+      - name: Con compose.yaml guarda y hace copias, sin permisos de más
+        run: |
+          set -e
+          post() { curl -fsS -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:8000$1" >/dev/null; }
+          docker compose up -d --build --wait --wait-timeout 90
+          post /api/register '{"name":"CI","email":"ci@example.com","password":"prueba-del-ci"}'
+          docker compose exec -T neverred python3 backend/backup.py --db /data/neverred.db --dest /data/backups
+          docker compose exec -T neverred sh -c '
+            set -e
+            test "$(id -u)" = 1000   # el dueño que piden las carpetas de produccion.md
+            touch /data/x /tmp/x
+            for d in /app /home/app /etc; do if touch $d/x 2>/dev/null; then echo "se escribe en $d"; exit 1; fi; done
+            grep -E "^CapBnd:.0+$" /proc/1/status
+            grep -E "^NoNewPrivs:.1$" /proc/1/status'
+          # En un contenedor nuevo, la cuenta sigue ahí.
+          docker compose up -d --force-recreate --wait --wait-timeout 90
+          post /api/login '{"email":"ci@example.com","password":"prueba-del-ci"}'
+      - name: Registro del contenedor, si algo falla
+        if: failure()
+        run: docker compose logs
 
   # Paquetes de verdad: instalar, actualizar, fallar y volver atrás.
   update-linux:

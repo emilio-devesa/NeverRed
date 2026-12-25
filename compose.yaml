@@ -11,6 +11,20 @@ services:
     volumes:
       - neverred-data:/data   # la BD sobrevive a rebuilds y reinicios
     restart: unless-stopped
+    # Sin permisos de más: el servidor solo escribe en /data y en /tmp. Lo que
+    # guardes en otro sitio (NEVERRED_BACKUP_DIR…) necesita su propio volumen.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Con 20 personas guardando y 64 entrando a la vez ocupa unos 130 MB. Si lo
+    # supera, Docker lo reinicia en vez de dejar sin memoria a todo el equipo.
+    # Súbelo si el servicio crece (docs/ops/produccion.md, «Capacidad»).
+    mem_limit: 512m
+    pids_limit: 512   # hasta 256 conexiones, una por hilo
 
 volumes:
   neverred-data:
