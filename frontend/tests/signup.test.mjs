@@ -1,14 +1,14 @@
 // Pantalla de acceso: registro con confirmación del correo (S-44, S-45, S-51), demo
-// temporal (S-48) y sesión (U-48).
+// temporal (S-48) y sesión, también sin conexión (U-39, U-48, D-131 y D-132).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { installDom, makeCtx, submit as send } from './fake-dom.mjs';
 
 const { createAuth } = await import('../../js/auth.mjs');
 const { createStore } = await import('../../js/core/store.mjs');
 const { createLanguage } = await import('../../js/ui/language.mjs');
-const { isDemoUser, KNOWN_KEY } = await import('../../js/core/constants.mjs');
+const { isDemoUser, KNOWN_KEY, LAST_KEY } = await import('../../js/core/constants.mjs');
 const read = name => readFileSync(new URL('../../' + name, import.meta.url), 'utf8');
 
 const disk = new Map();
@@ -238,7 +238,7 @@ test('D-111: al abrir con sesión, cada dato se pide una vez y sin hacer cola', 
   Object.assign(ctx, {
     build: 'x', views: { tools: { resetMarket() {}, resetSimulators() {} } },
     backup: { refreshBackupBanner: known => { banner.push(known); } }, language: { onEnter() {} },
-    store: { hasOfflinePending: () => false, cachedState: () => null, persist() {} },
+    store: { hasOfflinePending: () => false, cachedState: () => null, persist() {}, rememberSession() {} },
     sync: { refreshBadge() {}, hasUnsaved: () => false, pendingConflict: null },
     telemetry: { loadConsent: () => new Promise(() => {}), asked: true },
   });
@@ -394,7 +394,7 @@ test('S-67: ninguna contraseña se queda escrita al entrar ni al cerrar la sesi�
   const view = new Proxy({}, { get: () => nothing });
   Object.assign(ctx, { views: new Proxy({}, { get: () => view }), sync: { reset: nothing }, telemetry: { reset: nothing },
     history: { reset: nothing }, csv: { reset: nothing },
-    store: { userKey: () => 'k', hasOfflinePending: () => false, clearOfflinePending: nothing, freshState: () => ({}) } });
+    store: { userKey: () => 'k', hasOfflinePending: () => false, clearOfflinePending: nothing, freshState: () => ({}), forgetSession: nothing } });
   ctx.dialogs.closeAll = nothing;
   server({});
   const fields = ['loginPassword', 'quickPassword', 'regPassword', 'resetNew'].map($);
@@ -408,7 +408,7 @@ test('S-67: ninguna contraseña se queda escrita al entrar ni al cerrar la sesi�
   await settle();
 });
 
-// ---- La sesión ----
+// ---- La sesión: sin conexión, cierre pendiente y dos cuentas en un navegador ----
 const ANA = { id: 7, name: 'Ana', email: 'ana@t.local', remember: true };
 /** Lo que hace falta alrededor para poder entrar y salir. El usuario y el libro son los
  *  del almacén, como en `app.js`. */
@@ -428,7 +428,107 @@ function inside(ctx, extra = {}) {
   ctx.dialogs.closeAll = nothing;
   return ctx;
 }
+const noNetwork = async () => { throw new TypeError('sin red'); };
 const BOOK = JSON.stringify({ accounts: [{ id: 'a', name: 'Caja', type: 'Activo', code: '570' }], entries: [], seq: 1, user: { currency: 'USD' } });
+
+test('U-39: sin servidor se puede abrir la copia de quien tenía la sesión, y nada más', async () => {
+  const start = async (...marks) => {
+    disk.clear();
+    for (const [k, v] of marks) disk.set(k, v);
+    const all = setup();
+    inside(all.ctx);
+    globalThis.fetch = noNetwork;
+    all.auth.bind();
+    await all.auth.boot();
+    return all;
+  };
+  const last = [LAST_KEY, JSON.stringify({ ...ANA, at: Date.now() })];
+  const { $, ctx } = await start(last, ['neverred_v1:7', BOOK]);
+  assert.deepEqual([$('btnWorkOffline').hidden, $('btnRetryBackend').hidden, $('authForms').hidden], [false, false, true]);
+  assert.match($('authBackendNote').textContent, /Puedes trabajar con la copia .*se subirá cuando vuelva la conexión/);
+  await $('btnWorkOffline').handlers.click();
+  assert.deepEqual([ctx.currentUser.id, ctx.state.user, ctx.sync.started], [7, { name: 'Ana', currency: 'USD' }, 'Caja']);
+  assert.deepEqual([ctx.confirms.length, $('authOverlay').hidden], [0, true], 'la pantalla ya lo había explicado');
+  // Sin copia, sin sesión recordada o tras salir, solo queda reintentar.
+  for (const marks of [[last], [['neverred_v1:7', BOOK]], []]) {
+    const other = await start(...marks);
+    assert.deepEqual([other.$('btnWorkOffline').hidden, other.$('btnRetryBackend').hidden], [true, false]);
+    await other.$('btnWorkOffline').handlers.click();
+    assert.equal(other.ctx.currentUser, null);
+  }
+  disk.clear();
+});
+
+test('U-39: la sesión se anota al entrar con el servidor y se olvida al salir', async () => {
+  disk.clear();
+  const { $, ctx, auth } = setup();
+  inside(ctx, { currentUser: { ...ANA } });
+  auth.bind();
+  auth.enterApp();
+  assert.match(disk.get(LAST_KEY), /"email":"ana@t\.local"/);
+  disk.delete(LAST_KEY);
+  ctx.sync.offline = true; // sin servidor no se ha confirmado nada: no se renueva
+  auth.enterApp();
+  assert.equal(disk.has(LAST_KEY), false);
+  disk.set(LAST_KEY, '{}');
+  server({}, { '/api/logout': () => [200, {}] });
+  await $('btnLogout').handlers.click({ currentTarget: $('btnLogout') });
+  assert.equal(disk.has(LAST_KEY), false);
+});
+
+test('D-132: al salir sin conexión, la sesión del servidor se cierra en cuanto vuelve', async () => {
+  disk.clear();
+  const { $, ctx, auth } = setup();
+  inside(ctx, { currentUser: { ...ANA } });
+  auth.bind();
+  globalThis.fetch = noNetwork;
+  await $('btnLogout').handlers.click({ currentTarget: $('btnLogout') });
+  assert.equal(ctx.currentUser, null);
+  assert.equal(ctx.store.leaving, true);
+  const paths = net => net.calls.map(c => c[0]).filter(path => path !== '/api/health');
+  // Si aún no se puede cerrar, no se pregunta quién es: entraría sin contraseña.
+  let net = server({ build: 'x' }, { '/api/logout': () => [503, {}], '/api/me': () => [200, { user: ANA }] });
+  await auth.boot();
+  assert.deepEqual([paths(net), ctx.currentUser, ctx.store.leaving], [['/api/logout'], null, true]);
+  net = server({ build: 'x' }, { '/api/logout': () => [200, {}] });
+  await auth.boot();
+  assert.deepEqual([paths(net), ctx.store.leaving], [['/api/logout', '/api/me'], false]);
+  net = server({ build: 'x' });
+  await auth.boot();
+  assert.deepEqual(paths(net), ['/api/me'], 'una sola vez');
+  // Quien entra de nuevo antes de eso no puede perder su sesión nueva.
+  ctx.store.leaving = true;
+  auth.startSession({ ...ANA });
+  assert.equal(ctx.store.leaving, false);
+  await settle();
+});
+
+test('D-131: todo lo que se pide con la sesión abierta dice de quién es la página', async () => {
+  const { createApi } = await import('../../js/core/api.mjs');
+  let user = null;
+  const { authHeaders } = createApi(() => user);
+  assert.deepEqual(authHeaders(), { 'Content-Type': 'application/json' });
+  user = ANA;
+  assert.deepEqual(authHeaders({ 'If-Match': 'v1' }), { 'Content-Type': 'application/json', 'X-NeverRed-User': '7', 'If-Match': 'v1' });
+  // Una petición nueva sin esa cabecera volvería a mezclar dos cuentas. Quedan fuera
+  // las de antes de entrar y el latido, que solo dice que hay una página abierta.
+  const before = /^\((?:ctx\.)?api\((?:endpoint|'\/api\/(?:demo|verify|health|reset-request|reset-confirm|ping)')\)/;
+  let checked = 0;
+  const files = readdirSync(new URL('../../js', import.meta.url), { recursive: true }).filter(f => f.endsWith('.mjs')).map(f => 'js/' + f);
+  for (const file of ['app.js', ...files]) {
+    const src = read(file);
+    for (const { index } of src.matchAll(/\bfetch(?=\((?:ctx\.)?api\()/g)) {
+      let end = index + 5, depth = 0;
+      do { depth += { '(': 1, ')': -1 }[src[end]] || 0; end++; } while (depth);
+      let call = src.slice(index + 5, end);
+      if (before.test(call)) continue;
+      if (/\bheaders,/.test(call)) call = /const headers = .*/.exec(src.slice(0, index).split('\n').slice(-12).join('\n'))[0];
+      assert.match(call, /authHeaders\(/, `${file}: ${call.slice(0, 60)}`);
+      checked++;
+    }
+  }
+  assert.ok(checked > 20, `solo ${checked} peticiones: ¿ha cambiado la forma de pedir?`);
+});
 
 test('U-48: quien ya tiene la sesión abierta no ve pasar los formularios', async () => {
   assert.match(read('index.html'), /class="auth-overlay booting"[\s\S]*<div id="authForms" hidden>/);

@@ -773,6 +773,79 @@ async function focusScenario(cdp) {
   await js(`window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }`); // lo borró la recarga
 }
 
+/** Dos cuentas en el mismo navegador (D-131), abrir la app sin servidor (U-39) y salir
+ *  sin conexión (D-132). Empieza y acaba en la pantalla de acceso. */
+async function offlineScenario(cdp, stopServer, startServerAgain) {
+  const js = expr => cdp.evaluate(expr);
+  const email = `sinred-${Date.now()}@neverred.test`;
+  const other = `otra-${Date.now()}@neverred.test`;
+  const inApp = label => cdp.waitFor('document.getElementById("authOverlay").hidden', label);
+  const badge = (text, label) => cdp.waitFor(`document.getElementById("syncBadge").textContent.includes(${JSON.stringify(text)})`, label, 20000);
+  const entries = () => js('fetch("/api/data").then(r => r.json()).then(d => (d.data.entries || []).map(e => e.desc).join())');
+  const submit = (form, values) => js(`(() => {
+    for (const [id, value] of Object.entries(${JSON.stringify(values)})) document.getElementById(id).value = value;
+    document.getElementById('${form}').requestSubmit();
+  })()`);
+  const addEntry = desc => js(`(() => {
+    document.getElementById('btnNewEntry').click();
+    document.getElementById('entryDesc').value = ${JSON.stringify(desc)};
+    const rows = document.querySelectorAll('#entryLines tr');
+    rows[0].querySelectorAll('input')[0].value = '25';
+    rows[1].querySelectorAll('input')[1].value = '25';
+    document.getElementById('btnSaveEntry').click();
+  })()`);
+  const reload = async (ready, label) => {
+    await js('window.antes = true');
+    await cdp.send('Page.reload');
+    await cdp.waitFor(`!window.antes && document.readyState === "complete" && ${ready}`, label);
+  };
+
+  await js('document.getElementById("tabRegister").click()');
+  await submit('formRegister', { regName: 'Sin red', regEmail: email, regPassword: PASSWORD });
+  await cdp.waitFor('!document.getElementById("welcomeModal").hidden', 'bienvenida de la cuenta nueva');
+  await js('document.getElementById("btnSkipWelcome").click()');
+  await cdp.waitFor('!document.getElementById("consentModal").hidden', 'consentimiento');
+  await js('document.getElementById("btnConsentNo").click()');
+  await addEntry('Con conexión');
+  await badge('sincronizado', 'primer guardado');
+
+  // D-131: en otra pestaña se entra con otra cuenta. La cookie es una para las dos.
+  await js(`fetch('/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Otra', email: '${other}', password: ${JSON.stringify(PASSWORD)} }) }).then(r => r.status)`);
+  await addEntry('Escrito en la primera');
+  await cdp.waitFor('!document.getElementById("authOverlay").hidden', 'acceso al dejar de ser su sesión');
+  assert(await entries() === '', `el libro de una cuenta acabó en la otra: ${await entries()}`);
+  assert(await js('document.getElementById("authBackendNote").textContent.includes("Tu sesión ha terminado")'),
+    'no se explica por qué se vuelve a pedir la contraseña');
+  await submit('formLogin', { loginEmail: email, loginPassword: PASSWORD });
+  await inApp('vuelta a la primera cuenta');
+  await badge('sincronizado', 'subida de lo que quedó pendiente');
+  assert(await entries() === 'Con conexión,Escrito en la primera', `se perdió lo escrito: ${await entries()}`);
+
+  // U-39: sin servidor se abre la copia; al volver, sube sin preguntar nada.
+  await stopServer();
+  await reload('document.getElementById("btnWorkOffline")?.hidden === false', 'copia ofrecida sin servidor');
+  assert(await js('document.getElementById("authForms").hidden && document.activeElement.id === "btnWorkOffline"'),
+    'sin servidor se sigue pidiendo la contraseña');
+  await js('document.getElementById("btnWorkOffline").click()');
+  await inApp('entrada sin conexión');
+  await addEntry('Sin conexión');
+  await startServerAgain();
+  await js('window.dispatchEvent(new Event("online"))');
+  await badge('sincronizado', 'subida al volver la conexión');
+  assert(await js('document.getElementById("conflictBar").hidden'), 'pregunta sin que haya nada que elegir');
+  assert(await entries() === 'Con conexión,Escrito en la primera,Sin conexión', `faltan asientos: ${await entries()}`);
+
+  // D-132: salir sin conexión también cierra la sesión del servidor, al volver.
+  await stopServer();
+  await js('document.getElementById("btnLogout").click()');
+  await cdp.waitFor('!document.getElementById("authOverlay").hidden', 'salida sin conexión');
+  await startServerAgain();
+  assert(await js('fetch("/api/me").then(r => r.status)') === 200, 'el caso no se reproduce: la sesión ya estaba cerrada');
+  await reload('document.getElementById("authForms")?.hidden === false', 'acceso tras salir sin conexión');
+  assert(await js('fetch("/api/me").then(r => r.status)') === 401, 'la sesión sigue abierta en el servidor');
+}
+
 /** D-75: cerrar la sesión no impide abrir la app sin conexión. */
 async function offlineAfterLogout(cdp, stopServer) {
   const js = expr => cdp.evaluate(expr);
@@ -1194,6 +1267,11 @@ async function run() {
     const errors = consoleErrors(cdp);
     assert(errors.length === 0, `errores de consola:\n${errors.join('\n')}`);
 
+    const restart = async () => {
+      server = startServer(serverPort, dataDir);
+      await waitHttp(`${app}api/health`);
+    };
+    await offlineScenario(cdp, () => stop(server), restart);
     await offlineAfterLogout(cdp, () => stop(server)); // el último: apaga el servidor
     await signupScenario(cdp, dataDir); // con el suyo
 

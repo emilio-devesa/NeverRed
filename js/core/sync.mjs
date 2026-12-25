@@ -17,6 +17,8 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   // Trabajo sin conexión: no se sube nada hasta conciliar explícitamente con el
   // servidor (al reconectar se pide confirmación antes de reemplazar sus datos).
   let offlineMode = false;
+  let offlineBase = null; // versión del servidor de la que parte la copia local, si se sabe
+  let untouched = null;   // huella de esa copia si al empezar no tenía nada sin subir (U-39)
   let pendingConflict = null;
   let lastReconnectTry = 0;
   let lastRejection = ''; // evita repetir el mismo aviso de datos rechazados
@@ -58,8 +60,8 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     if (!persisted) { store.clearOfflinePending(); return; }
     // Con un conflicto sin decidir, `serverEtag` puede ser la versión del otro
     // equipo: anotarla haría que al recargar se pisara sin preguntar (D-81).
-    const undecided = offlineMode || conflictData || pendingConflict;
-    store.markOfflinePending({ base: undecided ? null : serverEtag, sent });
+    const base = conflictData || pendingConflict ? null : offlineMode ? offlineBase : serverEtag;
+    store.markOfflinePending({ base, sent });
   }
 
   /** Copia en el navegador; si no cabe se dice, una sola vez por usuario. */
@@ -375,7 +377,37 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   function leaveOffline() {
     // La marca de pendiente se conserva hasta que el servidor confirme.
     offlineMode = false;
+    offlineBase = untouched = null;
     hideOfflineBar();
+  }
+
+  /** Empieza a trabajar con la copia de este navegador, ya puesta en el estado. Se
+   *  recuerda de qué versión parte: si al volver el servidor sigue en ella, lo que
+   *  se haya cambiado aquí se sube sin preguntar (U-39). */
+  function startOffline() {
+    const detail = store.hasOfflinePending() ? store.notedCopy() || {} : null;
+    offlineMode = true;
+    serverEtag = null;
+    offlineBase = (detail && detail.base) || null;
+    untouched = detail ? null : fingerprint(payloadOf(store.state));
+    sent = detail ? detail.sent || [] : [untouched];
+  }
+
+  /** Pone en el estado la contabilidad del servidor en lugar de la de aquí. */
+  function takeServer(server, etag) {
+    const s = hasLedger(server) ? repairDocument(server) : store.freshState('');
+    const state = store.state;
+    state.accounts = s.accounts || [];
+    state.entries = s.entries || [];
+    state.seq = s.seq || state.entries.length + 1;
+    state.budgets = s.budgets || {};
+    state.recurring = s.recurring || [];
+    if (s.currency) state.user.currency = s.currency; // si no, se guardaría la de aquí (D-50)
+    serverEtag = etag || null;
+    conflictData = null;
+    document.getElementById('conflictBar').hidden = true;
+    leaveOffline();
+    save(); renderAll();
   }
 
   /** Lee la copia del servidor; null si no hay conexión (401 cierra sesión). */
@@ -397,9 +429,26 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     lastReconnectTry = now;
     const info = await fetchServerData();
     if (!info || !offlineMode) return; // sigue sin conexión (o ya no hace falta)
+    // Solo se pregunta si hay algo que elegir (U-39). Si el servidor no tiene nada,
+    // siempre: puede haberse borrado desde otro equipo, y subir esta copia
+    // desharía el borrado (D-97).
+    if (hasLedger(info.data)) {
+      const mine = fingerprint(payloadOf(store.state)), theirs = fingerprint(info.data);
+      if (mine === theirs) { serverEtag = info.etag; leaveOffline(); markSynced(); return; }
+      if ((offlineBase && offlineBase === info.etag) || (mine !== untouched && sent.includes(theirs))) {
+        serverEtag = info.etag;
+        leaveOffline();
+        resume({ sent });
+        return;
+      }
+      // Aquí no se ha cambiado nada: vale lo del servidor. Con un diálogo abierto
+      // no se cambia el libro por debajo.
+      if (mine === untouched && !document.querySelector('.modal-backdrop:not([hidden])')) {
+        takeServer(info.data, info.etag);
+        return;
+      }
+    }
     serverEtag = info.etag;
-    // También se pregunta si el servidor no tiene nada: puede haberse borrado
-    // desde otro equipo, y subir esta copia desharía el borrado (D-97).
     markPending();
     conflictData = { server: info.data, etag: info.etag };
     showConflict(t('Hay conexión, pero tu copia local se hizo sin conexión. Elige qué copia conservar.'));
@@ -431,19 +480,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
           title: t('Recargar esos datos'), ok: t('Recargar y perderlos'),
         }) || conflictData !== chosen)) return;
       }
-      const s = empty ? store.freshState('') : repairDocument(chosen.server);
-      const state = store.state;
-      state.accounts = s.accounts || [];
-      state.entries = s.entries || [];
-      state.seq = s.seq || state.entries.length + 1;
-      state.budgets = s.budgets || {};
-      state.recurring = s.recurring || [];
-      if (s.currency) state.user.currency = s.currency; // si no, se guardaría la de aquí (D-50)
-      serverEtag = conflictData.etag || null;
-      conflictData = null;
-      document.getElementById('conflictBar').hidden = true;
-      leaveOffline();
-      save(); renderAll();
+      takeServer(chosen.server, chosen.etag);
     });
     document.getElementById('btnConflictKeep').addEventListener('click', async () => {
       const chosen = conflictData;
@@ -491,7 +528,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
 
   return {
     save, queueSync, syncToServer, showConflict, showOfflineBar, hideOfflineBar,
-    leaveOffline, fetchServerData, maybeReconnect, setSync, bind,
+    startOffline, leaveOffline, fetchServerData, maybeReconnect, setSync, bind,
     flush, settle, replace, markSynced, resume, hasUnsaved,
     /** Pinta el indicador según lo que de verdad está confirmado. */
     refreshBadge() { setSync(offlineMode ? 'offline' : (hasUnsaved() ? 'dirty' : 'ok')); },
@@ -517,6 +554,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       serverEtag = null;
       conflictData = null;
       offlineMode = false;
+      offlineBase = untouched = null;
       pendingConflict = null;
       lastReconnectTry = 0;
       lastRejection = '';

@@ -275,6 +275,7 @@ export function createAuth(ctx) {
     // La cookie HttpOnly manda; el token nunca se guarda en JS. Se limpia el
     // resto de `neverred_session` que pudieran dejar versiones anteriores.
     ctx.currentUser = user;
+    ctx.store.leaving = false; // la sesión que quedaba por cerrar ya no es la de aquí
     forgetPasswords();
     rememberKnown(user);
     try { localStorage.removeItem('neverred_session'); } catch {}
@@ -341,24 +342,25 @@ export function createAuth(ctx) {
   }
 
   async function workOffline() {
+    // Sin servidor no se sabe de quién es la sesión: vale la última que confirmó,
+    // si aquí queda su copia (U-39). La pantalla ya ha explicado lo que supone.
+    const known = !ctx.currentUser && ctx.store.offlineUser();
+    if (known) ctx.currentUser = known;
     if (!ctx.currentUser) {
       authNote.textContent = t('Vuelve a iniciar sesión para continuar.');
       return;
     }
     const cached = ctx.store.cachedState();
-    const ok = await ctx.showConfirm(t('Vas a trabajar sin conexión.\n\n') +
+    if (!known && !await ctx.showConfirm(t('Vas a trabajar sin conexión.\n\n') +
       (cached ? '' : t('En este navegador no hay ninguna copia de tu contabilidad: verás un libro vacío, no tus datos. ')) +
-      t('Lo que cambies se guardará solo en este navegador. Cuando vuelva la conexión se te preguntará si quieres subir esta copia o conservar la del servidor.\n\n¿Continuar?'), {
+      t('Lo que cambies se guardará solo en este navegador y se subirá cuando vuelva la conexión. Si entretanto cambia algo en el servidor, se te preguntará qué copia conservar.\n\n¿Continuar?'), {
       title: t('Trabajar sin conexión'), ok: t('Continuar'), okClass: 'btn primary',
-    });
-    if (!ok) return;
+    })) return;
     ctx.state = repairDocument(cached) || ctx.store.freshState(ctx.currentUser.name);
     if (!ctx.state.budgets || typeof ctx.state.budgets !== 'object') ctx.state.budgets = {};
     if (!Array.isArray(ctx.state.recurring)) ctx.state.recurring = [];
     ctx.state.user = { name: ctx.currentUser.name, currency: (ctx.state.user && ctx.state.user.currency) || 'EUR' };
-    ctx.sync.offline = true;
-    ctx.sync.etag = null;
-    ctx.store.markOfflinePending();
+    ctx.sync.startOffline();
     document.getElementById('btnWorkOffline').hidden = true;
     enterApp();
     ctx.sync.showOfflineBar();
@@ -377,6 +379,7 @@ export function createAuth(ctx) {
     ctx.sync.reset();
     ctx.telemetry.reset(); // los eventos sin enviar de esta sesión se descartan
     ctx.history.reset(); // metadatos de versiones del usuario anterior
+    ctx.store.forgetSession();
     ctx.currentUser = null;
     ctx.state = ctx.store.freshState(''); // que el siguiente usuario no vea ni herede nada
     clearViews();
@@ -422,10 +425,23 @@ export function createAuth(ctx) {
       note = t('Se ha descargado una copia. Comprueba que tienes el archivo antes de salir.\n\n');
     }
     if (ctx.currentUser !== user) return;
+    let closed = false;
     try {
-      await fetch(ctx.api('/api/logout'), { method: 'POST', headers: ctx.authHeaders() });
+      closed = (await fetch(ctx.api('/api/logout'), { method: 'POST', headers: ctx.authHeaders() })).ok;
     } catch {}
-    if (ctx.currentUser === user) endSession();
+    if (ctx.currentUser !== user) return;
+    endSession();
+    if (!closed) ctx.store.leaving = true; // se cierra al volver la conexión (D-132)
+  }
+
+  /** Se salió sin conexión y en el servidor la sesión sigue abierta: se cierra antes
+   *  de preguntar quién es, o se volvería a entrar sin contraseña (D-132). */
+  async function whoAmI() {
+    if (ctx.store.leaving) {
+      if (!(await fetch(ctx.api('/api/logout'), { method: 'POST', headers: ctx.authHeaders() })).ok) return null;
+      ctx.store.leaving = false;
+    }
+    return fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() });
   }
 
   /**
@@ -542,6 +558,7 @@ export function createAuth(ctx) {
     if (!ctx.currentUser) return;
     // Sin conexión no se pueden aceptar: se piden al volver a entrar con servidor.
     if (ctx.currentUser.terms_required && !ctx.sync.offline) { askTerms(); return; }
+    if (!ctx.sync.offline) ctx.store.rememberSession();
     ctx.views.tools.resetMarket(); // la pestaña recargará los tickers de ESTE usuario al abrirse
     ctx.views.tools.resetSimulators(); // los simuladores no persisten: empiezan limpios
     ctx.backup.refreshBackupBanner(lastExport); // aviso de copia según tu última exportación
@@ -683,11 +700,19 @@ export function createAuth(ctx) {
     } catch {}
   }
 
-  /** El servidor no responde: solo queda reintentar. */
+  /** El servidor no responde. Si aquí queda la copia de quien tenía la sesión abierta,
+   *  se puede seguir con ella (U-39); si no, solo queda reintentar. */
   function noServer() {
+    const known = ctx.store.offlineUser();
     showForms();
-    authNote.textContent = t('Sin conexión con el servidor. Arráncalo con: python3 backend/server.py y pulsa Reintentar.');
+    authNote.textContent = known
+      ? t('Sin conexión con el servidor. Puedes trabajar con la copia de tu contabilidad que hay en este navegador: lo que cambies se subirá cuando vuelva la conexión.')
+      : t('Sin conexión con el servidor. Arráncalo con: python3 backend/server.py y pulsa Reintentar.');
     document.getElementById('btnRetryBackend').hidden = false;
+    document.getElementById('btnWorkOffline').hidden = !known;
+    if (!known) return;
+    authForms.hidden = true; // sin servidor no se puede entrar
+    document.getElementById('btnWorkOffline').focus();
   }
 
   async function boot() {
@@ -701,7 +726,7 @@ export function createAuth(ctx) {
     // entrar, y con una conexión lenta cada viaje se nota (D-111).
     const [h, me] = await Promise.all([
       fetch(ctx.api('/api/health')).then(r => r.json().catch(() => ({}))).catch(() => null),
-      fetch(ctx.api('/api/me'), { headers: ctx.authHeaders() }).catch(() => null),
+      whoAmI().catch(() => null),
     ]);
     if (h) {
       if (h.version) document.getElementById('appVersion').textContent = 'v' + h.version;
@@ -719,7 +744,8 @@ export function createAuth(ctx) {
       for (const el of document.querySelectorAll('.legal-links')) el.hidden = !termsVersion;
       renderKnown();
     }
-    if (!me) { noServer(); return; } // cualquier respuesta, también un 401, es que el servidor está vivo
+    // Un 401 es que el servidor está vivo; un 5xx puede ser del proxy que hay delante.
+    if (!me || me.status >= 500) { noServer(); return; }
     if (me.status === 401) ctx.store.dropSyncedCopies();
     await ensureFreshShell(h || {});
     if (resetToken) {

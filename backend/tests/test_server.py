@@ -37,7 +37,7 @@ import static  # noqa: E402
 
 
 def call(port, path, method="GET", payload=None, token=None, origin=None,
-         cookie=None, if_match=None, agent=None):
+         cookie=None, if_match=None, page=None, agent=None):
     req = urllib.request.Request(
         "http://127.0.0.1:%d%s" % (port, path), method=method,
         data=json.dumps(payload).encode() if payload is not None else None,
@@ -50,6 +50,8 @@ def call(port, path, method="GET", payload=None, token=None, origin=None,
         req.add_header("Origin", origin)
     if if_match:
         req.add_header("If-Match", if_match)
+    if page is not None:  # de quién es la página que pide (D-131)
+        req.add_header("X-NeverRed-User", str(page))
     if agent:
         req.add_header("User-Agent", agent)
     try:
@@ -1049,6 +1051,30 @@ class ServerCase(unittest.TestCase):
         stored = {r[0] for r in con.execute("SELECT device FROM sessions")}
         con.close()
         self.assertFalse([d for d in stored if re.search(r"\d|Mozilla|/", d)], stored)
+
+    def test_una_pagina_no_lee_ni_guarda_en_la_cuenta_de_otra(self):
+        """D-131: la cookie es una para todas las pestañas. Al entrar en otra con otra
+        cuenta, la primera guardaba su libro encima del de la segunda."""
+        ana, luis = mkuser(self.port, "pagana"), mkuser(self.port, "pagluis")
+        ids = [call(self.port, "/api/me", token=t)[2]["user"]["id"] for t in (ana, luis)]
+        self.assertEqual(call(self.port, "/api/data", "PUT", VALID_DATA, token=luis, page=ids[1])[0], 200)
+        # La página de Ana, con la cookie de Luis.
+        other = dict(VALID_DATA, accounts=[dict(VALID_DATA["accounts"][0], name="De Ana")])
+        self.assertEqual(call(self.port, "/api/data", "PUT", other, token=luis, page=ids[0])[0], 401)
+        for path in ("/api/data", "/api/me", "/api/sessions", "/api/data/snapshots"):
+            self.assertEqual(call(self.port, path, token=luis, page=ids[0])[0], 401, path)
+        st, _, _ = call(self.port, "/api/account", "DELETE", {"current": "secreta123"}, token=luis, page=ids[0])
+        self.assertEqual(st, 401)
+        # Al salir, esa página no cierra la sesión de la otra.
+        self.assertEqual(call(self.port, "/api/logout", "POST", token=luis, page=ids[0])[0], 200)
+        st, _, got = call(self.port, "/api/data", token=luis, page=ids[1])
+        self.assertEqual((st, got["data"]["accounts"][0]["name"]), (200, "Banco"))
+        # Sin la cabecera (una página anterior a la 2.18.0, un script) todo sigue igual.
+        self.assertEqual(call(self.port, "/api/me", token=luis)[0], 200)
+        for wrong in ("", "x", "%d " % ids[1] + "1"):
+            self.assertEqual(call(self.port, "/api/me", token=luis, page=wrong)[0], 401, repr(wrong))
+        self.assertEqual(call(self.port, "/api/logout", "POST", token=luis, page=ids[1])[0], 200)
+        self.assertEqual(call(self.port, "/api/me", token=luis)[0], 401)
 
     def test_la_demo_habla_el_idioma_del_visitante(self):
         """U-48: los nombres y las descripciones de la demo estaban solo en español."""

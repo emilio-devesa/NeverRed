@@ -701,6 +701,13 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         except Exception:
             return None
 
+    def _other_page(self, user_id):
+        """La página que pide es de otra cuenta. La cookie es una para todas las
+        pestañas: si en otra se ha entrado con esta cuenta, aquella ya no puede leer
+        ni guardar, o mezclaría los dos libros (D-131)."""
+        page = self.headers.get("X-NeverRed-User")
+        return page is not None and page != str(user_id)
+
     def _auth_user(self):
         token = self._current_token()
         if not token:
@@ -714,6 +721,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
             "WHERE s.token_hash = ? AND s.expires_at > ? AND s.last_seen > ?",
             (token_hash(token), now, now - SESSION_IDLE_DAYS * 86400),
         ).fetchone()
+        if row is not None and self._other_page(row["id"]):
+            row = None  # para ella es como si su sesión se hubiera cerrado
         if row is not None:
             self._user_id = row["id"]
             changed = False

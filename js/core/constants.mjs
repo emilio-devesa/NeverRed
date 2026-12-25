@@ -3,6 +3,14 @@
 /** Clave local histórica (datos de la versión anterior a las cuentas). */
 export const STORAGE_KEY = 'neverred_v1';
 
+/** Quién tiene la sesión abierta en este navegador y cuándo lo confirmó el
+ *  servidor. Solo con «Recuérdame»: con ella se puede abrir su copia sin
+ *  conexión durante OFFLINE_DAYS, lo que dura una sesión (U-39). */
+export const LAST_KEY = STORAGE_KEY + ':last';
+export const OFFLINE_DAYS = 30;
+/** Se salió sin conexión: la sesión se cierra en cuanto vuelva (D-132). */
+export const LEAVING_KEY = STORAGE_KEY + ':leaving';
+
 /** Divisas en uso (ISO 4217) con dos decimales o ninguno, que es lo que guarda el
  *  libro. Faltan las de tres: BHD, IQD, JOD, KWD, LYD, OMR y TND (U-42). */
 export const CURRENCIES = ('AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BIF BMD BND BOB BRL BSD BTN BWP BYN BZD '

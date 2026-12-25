@@ -59,7 +59,7 @@ await loadLang(startLang);
 applyLanguage();
 
 const store = createStore({ baseAccounts: () => BASE_ACCOUNTS.map(a => ({ ...a, name: t(a.name) })), newId: uid });
-const api = createApi();
+const api = createApi(() => store.currentUser);
 const format = createFormat(() => (store.state.user && store.state.user.currency) || 'EUR');
 const dialogs = createDialogs();
 

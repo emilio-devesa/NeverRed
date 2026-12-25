@@ -365,6 +365,12 @@ class AuthRoutes:
         token = self._current_token()
         if token:
             con = db()
+            row = con.execute("SELECT user_id FROM sessions WHERE token_hash = ?",
+                              (token_hash(token),)).fetchone()
+            if row is not None and self._other_page(row["user_id"]):
+                # La sesión es de otra cuenta, abierta en otra pestaña (D-131): sigue.
+                con.close()
+                return self._send_json(200, {"ok": True})
             con.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash(token),))
             con.commit()
             con.close()

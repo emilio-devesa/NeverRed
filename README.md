@@ -144,6 +144,10 @@ navegador: avatar, nombre y correo enmascarado; un clic y solo pide la
 contraseña, al estilo macOS). En un equipo compartido, desmárcala: el navegador no
 guarda tu nombre ni tu correo, y tampoco una copia de tu libro salvo los cambios
 que aún no han llegado al servidor.
+Si el servidor no responde, puedes trabajar con la copia de ese navegador sin escribir
+la contraseña, siempre que entraras con **Recuérdame**, no hayas cerrado la sesión y la
+hayas abierto con conexión en los últimos 30 días. Los cambios se suben al volver la
+conexión.
 Opciones del servidor: `python3 backend/server.py --port 8001 --host 127.0.0.1`.
 El servidor escucha en localhost por defecto; para exponerlo en red, ponlo
 detrás de Caddy/TLS (ver [Despliegue](#despliegue)) en lugar de abrirlo en claro.
@@ -293,8 +297,11 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   que el contador que ve cada usuario incluye el consumo de los demás.
 - **Cada usuario tiene su propia contabilidad aislada**: al registrar una cuenta nueva se parte del plan base vacío; al cerrar sesión se borran el estado en memoria y su copia local (si hay cambios sin sincronizar, antes pregunta), y nadie hereda los datos de otro usuario. Si la sesión caduca (401) con cambios aún sin sincronizar, la copia local se conserva para recuperarla tras volver a entrar. Los tickers de Mercado y la clave de Alpha Vantage también son por usuario.
 - **Tu cuenta es tuya**: puedes cambiar la contraseña (cierra las demás sesiones) o eliminar tu cuenta y todos tus datos desde el menú con tu nombre, arriba a la derecha.
-- **Demo**: siempre la última en la lista de acceso; entrar crea o restablece
-  sus 6 meses de datos sin pedir contraseña ni tocar a otros usuarios.
+- **Dos cuentas en el mismo navegador**: la sesión es una para todas las pestañas.
+  Si en otra se entra con una cuenta distinta, la primera deja de leer y de guardar
+  y lo explica; lo que tuviera sin subir espera a que esa cuenta vuelva a entrar.
+- **Demo**: siempre la última en la lista de acceso; crea una cuenta temporal con
+  6 meses de movimientos de muestra en el idioma de la app, sin pedir contraseña.
 
 > Sin el servidor en marcha (p. ej. abriendo `index.html` directamente), la pantalla de acceso avisará de que no hay conexión.
 
@@ -375,7 +382,8 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   idiomas), y antes de guardar enseña los totales, las filas que no entiende y los
   posibles duplicados (sin marcar).
 - **PWA**: instalable (iconos para Android e iOS, capturas en el manifiesto) y
-  carcasa offline (la API necesita red). Si la red tarda más de 3 s, se abre con
+  utilizable sin conexión con la copia de ese navegador, si entraste con
+  **Recuérdame**. Si la red tarda más de 3 s, se abre con
   la carcasa guardada. Una versión nueva se aplica sola solo
   si no hay nada abierto ni sin guardar; si no, avisa para recargar. Instalada,
   pide al navegador que no borre la copia local.
@@ -541,6 +549,11 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | GET | `/api/telemetry-forward-status` | Estado de los envíos al receptor: si hay destino, el último correcto, los fallos y el próximo intento |
 | POST | `/api/telemetry-forward` | Envía ahora lo pendiente → `200 {configured, pending, sent}` (403 en la demo; 429 si se ha enviado hace menos de un minuto) |
 | PUT | `/api/updates` | `{enabled}` (2.18.0): si la app de escritorio busca actualizaciones al abrirse. Vale para toda la instalación. `404` fuera del escritorio |
+
+Una petición puede llevar `X-NeverRed-User` con el `id` de la cuenta cuyos datos
+tiene el cliente (2.18.0; la app lo envía siempre). Si la sesión es de otra cuenta,
+la respuesta es `401`, y `POST /api/logout` no cierra esa sesión. Sin la cabecera
+todo funciona como antes.
 
 ### Carcasa, caché y versiones
 
