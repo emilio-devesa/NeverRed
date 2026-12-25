@@ -36,6 +36,7 @@ import backup
 import config
 import mail
 import secretbox
+import twofactor
 from auditlog import AUDIT_DAYS, audit
 from auth import ServerBusy, device_name, token_hash
 from config import BASE_DIR, DB_PATH, SHELL, VERSION  # BASE_DIR se re-exporta para tests
@@ -50,6 +51,7 @@ from routes_data import (  # SNAPSHOT_INTERVAL y _last_valid_snapshot: para test
 )
 from routes_market import MarketRoutes
 from routes_telemetry import TelemetryRoutes
+from routes_twofactor import TwoFactorRoutes
 from schema import db, etag_of, init_db  # etag_of se re-exporta para tests
 from static import GZIP_MIN_BYTES, MIME, StaticMixin  # MIME se re-exporta para tests
 from telemetry import TELEMETRY_SINK, forward_loop
@@ -306,8 +308,8 @@ class _HeaderLines:
         return line
 
 
-class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin,
-              BaseHTTPRequestHandler):
+class Handler(AuthRoutes, TwoFactorRoutes, DataRoutes, MarketRoutes, TelemetryRoutes,
+              StaticMixin, BaseHTTPRequestHandler):
     server_version = "NeverRed/" + VERSION
     # Sin «Python/x.y» en Server: no aporta y sí revela el entorno
     # (mismo criterio que el relay y el sink; B-12). Se redefine
@@ -526,12 +528,6 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
     def _audit(self, action, user_id=None, detail=""):
         audit(action, user_id, detail)
 
-    def _rate_limited(self, key):
-        return rate_limited(key)
-
-    def _rate_refund(self, key):
-        rate_refund(key)
-
     def _ip_limited(self, action, limit=None, window=None):
         """Anota un intento de `action` desde esta IP y dice si supera su tope.
         Cada acción lleva su cuenta: en una oficina o tras un CGNAT, agotar una
@@ -711,7 +707,9 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         page = self.headers.get("X-NeverRed-User")
         return page is not None and page != str(user_id)
 
-    def _auth_user(self):
+    def _auth_user(self, pending=False):
+        """El usuario de la sesión, o None. Donde la verificación en dos pasos es
+        obligatoria, sin activarla solo pasa lo que hace falta antes de entrar: `pending`."""
         token = self._current_token()
         if not token:
             return None
@@ -743,6 +741,8 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
             if changed:
                 con.commit()
         con.close()
+        if row is not None and not pending and not row["totp_secret"] and twofactor.required(row):
+            raise twofactor.NotEnrolled()
         return row
 
     def _new_session(self, user_id, days=None):
@@ -824,6 +824,7 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         ("GET", "/api/health"): "_api_health",
         ("GET", "/api/sessions"): "_api_sessions",
         ("GET", "/api/me"): "_api_me",
+        ("GET", "/api/second-factor"): "_api_second_factor",
         ("GET", "/api/data"): "_api_get_data",
         ("GET", "/api/data/snapshots"): "_api_snapshots",
         ("GET", "/api/diagnose"): "_api_diagnose",
@@ -835,6 +836,12 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
         ("GET", "/api/telemetry-forward-status"): "_api_forward_status",
         ("POST", "/api/register"): "_api_register",
         ("POST", "/api/login"): "_api_login",
+        ("POST", "/api/login/code"): "_api_login_code",
+        ("POST", "/api/second-factor/setup"): "_api_second_factor_setup",
+        ("POST", "/api/second-factor/enable"): "_api_second_factor_enable",
+        ("POST", "/api/second-factor/disable"): "_api_second_factor_disable",
+        ("POST", "/api/second-factor/recovery"): "_api_second_factor_recovery",
+        ("POST", "/api/second-factor/later"): "_api_second_factor_later",
         ("POST", "/api/logout"): "_api_logout",
         ("POST", "/api/password"): "_api_password",
         ("POST", "/api/reset-request"): "_api_reset_request",
@@ -875,6 +882,11 @@ class Handler(AuthRoutes, DataRoutes, MarketRoutes, TelemetryRoutes, StaticMixin
             self._discard_body()
             return self._send_json(503, {"error": "El servidor está ocupado. "
                                                   "Inténtalo de nuevo en unos segundos."})
+        except twofactor.NotEnrolled:
+            self._discard_body()
+            return self._send_json(403, {
+                "error": "Este servidor exige la verificación en dos pasos. Recarga la página "
+                         "para activarla.", "code": "second_factor_required"})
 
     def _route(self, method):
         path = urlparse(self.path).path
@@ -1104,8 +1116,9 @@ def main():
         except (OSError, ValueError) as e:
             raise SystemExit("[neverred] TLS: certificado o clave no válidos (%s)." % e)
     config.check_public_setup()
-    secretbox.check()
+    secretbox.check(config.SECOND_FACTOR_REQUIRED)
     init_db()
+    twofactor.check_start()
     for p in (DB_PATH, DB_PATH + "-wal", DB_PATH + "-shm", DB_PATH + "-journal"):
         try:
             if os.path.isfile(p):

@@ -83,15 +83,15 @@ export function esc(s) {
 }
 
 /** Muestra u oculta el error de un formulario y sincroniza `aria-invalid` en
- *  los campos que lo describen (`aria-describedby`). Los avisos que no son
- *  errores (p. ej. «correo enviado») deben seguir usando `textContent`. */
-export function setFieldError(errEl, message) {
+ *  los campos que lo describen (`aria-describedby`), o solo en `only` si se sabe cuál falla.
+ *  Los avisos que no son errores (p. ej. «correo enviado») deben seguir usando `textContent`. */
+export function setFieldError(errEl, message, only) {
   if (!errEl) return;
   errEl.textContent = message || '';
   if (!errEl.id) return;
   const fields = document.querySelectorAll(`[aria-describedby~="${errEl.id}"]`);
   for (const field of fields) {
-    if (message) field.setAttribute('aria-invalid', 'true');
+    if (message && (!only || field === only)) field.setAttribute('aria-invalid', 'true');
     else field.removeAttribute('aria-invalid');
   }
 }

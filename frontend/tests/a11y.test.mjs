@@ -142,7 +142,8 @@ test('la trampa de foco cubre el acceso y los modales restauran el foco (U-07)',
 test('U-35: los diálogos con datos son formularios: Intro hace lo mismo que su botón', () => {
   for (const [form, button] of [['entryForm', 'btnSaveEntry'], ['accountForm', 'btnSaveAcc'], ['welcomeForm', 'btnStartWelcome'],
     ['passwordForm', 'btnSavePw'], ['resetStepEmail', 'btnSendReset'], ['resetStepNew', 'btnConfirmReset'],
-    ['formRegister', 'btnRegister'], ['formLogin', 'btnLogin']]) {
+    ['formRegister', 'btnRegister'], ['formLogin', 'btnLogin'], ['codeForm', 'btnCode'],
+    ['factorAsk', 'btnFactorAsk'], ['factorScan', 'btnFactorOn']]) {
     const html = new RegExp(`<form id="${form}"[\\s\\S]*?</form>`).exec(HTML)[0];
     const buttons = html.match(/<button[^>]*>/g);
     assert.deepEqual(buttons.filter(b => b.includes('type="submit"')).map(b => /id="(\w+)"/.exec(b)[1]), [button], form);
@@ -207,7 +208,7 @@ test('las tablas tienen nombre accesible y cabeceras con scope', () => {
 test('los formularios asocian sus errores y no hay tabindex positivo', () => {
   const ERRORS = ['quickError', 'regError', 'loginError', 'entryError', 'accError',
     'pwError', 'resetError', 'resetError2', 'marketError', 'marketKeyError',
-    'loanError', 'yieldError', 'csvError', 'promptError'];
+    'loanError', 'yieldError', 'csvError', 'promptError', 'codeError', 'factorAskError', 'factorError'];
   for (const id of ERRORS) {
     assert.match(HTML + JS, new RegExp(`aria-describedby="[^"]*\\b${id}\\b`),
       `ningún campo describe ${id}`);

@@ -20,7 +20,7 @@ CONSENT_NOTICE = 3
 # quede fuera (S-36: la demo heredaba el consentimiento de telemetría).
 # test_security falla si aparece una tabla con user_id sin clasificar.
 USER_TABLES = ("user_data", "data_snapshots", "sessions", "password_resets",
-               "email_verifications", "user_flags", "market_tickers", "market_keys",
+               "email_verifications", "recovery_codes", "user_flags", "market_tickers", "market_keys",
                "telemetry_consent", "telemetry_events", "telemetry_milestones")
 # audit_log no se borra: se anonimiza y conserva el recuento de hechos.
 USER_TABLES_KEPT = ("audit_log",)
@@ -117,6 +117,13 @@ def init_db():
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             created_at INTEGER NOT NULL,
             expires_at INTEGER NOT NULL
+        );
+        -- Códigos de recuperación de la verificación en dos pasos (N-10): solo su
+        -- huella. Al usar uno se borra su fila.
+        CREATE TABLE IF NOT EXISTS recovery_codes (
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            code_hash TEXT NOT NULL,
+            PRIMARY KEY (user_id, code_hash)
         );
         CREATE TABLE IF NOT EXISTS audit_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -309,6 +316,15 @@ def init_db():
     if "lang" not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
         con.execute("ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT ''")
         con.commit()
+    # Migración (2.20.0): verificación en dos pasos (N-10). La clave cifrada (vacía =
+    # desactivada), el periodo del último código usado y si ya se le ofreció. Cada
+    # ALTER es su propio paso, como los de la 2.14.0.
+    for col, ddl in (("totp_secret", "TEXT NOT NULL DEFAULT ''"),
+                     ("totp_step", "INTEGER NOT NULL DEFAULT 0"),
+                     ("totp_asked", "INTEGER NOT NULL DEFAULT 0")):
+        if col not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
+            con.execute("ALTER TABLE users ADD COLUMN %s %s" % (col, ddl))
+            con.commit()
     # Sin actividad conocida (cuentas anteriores a 2.14.0, o una migración
     # interrumpida) cuenta desde ahora: nadie recibe el aviso de inactividad
     # por haber actualizado. Las cuentas sin confirmar tienen su propia limpieza.

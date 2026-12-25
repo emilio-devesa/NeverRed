@@ -11,6 +11,7 @@
 // shell headless de Playwright. NEVERRED_CHROME permite indicar el binario.
 
 import { execFileSync, spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -32,6 +33,22 @@ function assert(ok, message) {
 
 function exists(file) {
   try { return fs.statSync(file).isFile(); } catch { return false; }
+}
+
+/** Código de la verificación en dos pasos (RFC 6238), como lo da la aplicación del móvil.
+ *  Cada uno vale una vez, así que `shift` (-1, 0 o 1) da tres distintos sin esperar. */
+function totp(secret, shift) {
+  const bits = [...secret].map(c => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const step = Buffer.alloc(8);
+  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + shift));
+  const mac = createHmac('sha1', Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2)))).update(step).digest();
+  return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
+}
+
+/** N-10: al crear una cuenta se ofrece la verificación en dos pasos. Aquí se deja para luego. */
+async function skipSecondFactor(cdp) {
+  await cdp.waitFor('!!document.querySelector("#factorQr svg") && !document.getElementById("factorScan").hidden', 'QR de la verificación en dos pasos');
+  await cdp.evaluate('document.getElementById("btnFactorStop").click()');
 }
 
 /** Binario de navegador: entorno, rutas habituales y caché de Playwright. */
@@ -479,6 +496,7 @@ async function savingScenarios(cdp, app, dataDir) {
     document.getElementById('regPassword').value = ${JSON.stringify(PASSWORD)};
     document.getElementById('formRegister').requestSubmit();
   })()`);
+  await skipSecondFactor(cdp);
   await cdp.waitFor(`document.getElementById("authOverlay").hidden && ${visible('welcomeModal')}`, 'bienvenida');
   // U-40: el consentimiento espera su turno; nunca dos diálogos uno sobre otro.
   await cdp.waitFor('nrFetch("/api/telemetry-consent").then(() => true)', 'respuesta del consentimiento');
@@ -802,6 +820,7 @@ async function offlineScenario(cdp, stopServer, startServerAgain) {
 
   await js('document.getElementById("tabRegister").click()');
   await submit('formRegister', { regName: 'Sin red', regEmail: email, regPassword: PASSWORD });
+  await skipSecondFactor(cdp);
   await cdp.waitFor('!document.getElementById("welcomeModal").hidden', 'bienvenida de la cuenta nueva');
   await js('document.getElementById("btnSkipWelcome").click()');
   await cdp.waitFor('!document.getElementById("consentModal").hidden', 'consentimiento');
@@ -954,6 +973,66 @@ c.commit()`, path.join(dataDir, 'neverred.db')]);
   await js('window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }');
 }
 
+/** N-10: el servicio público no deja entrar sin la verificación en dos pasos. Se activa, se
+ *  vuelve a entrar con la contraseña y un código, y se borra el libro con otro. */
+async function secondFactorScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  const shown = id => `document.getElementById("${id}").checkVisibility()`;
+  const inApp = 'document.getElementById("authOverlay").hidden';
+  /** Escribe como una persona, en el campo que tenga el foco, y pulsa Intro. */
+  const type = async (id, text) => {
+    assert(await js('document.activeElement.id') === id, `el foco no está en ${id}: ${await js('document.activeElement.id')}`);
+    await cdp.send('Input.insertText', { text });
+    for (const event of ['keyDown', 'keyUp']) {
+      await cdp.send('Input.dispatchKeyEvent', { type: event, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(event === 'keyDown' && { text: '\r' }) });
+    }
+  };
+  while (Date.now() % 30000 > 20000) await sleep(500); // que ningún código caduque a medias
+  await cdp.waitFor(shown('factorScan'), 'activación obligatoria');
+  assert(await onTop(cdp, 'factorModal'), 'la activación queda tapada por el acceso');
+  assert(await js('fetch("/api/data").then(r => r.status)') === 403, 'se puede leer el libro sin activarla');
+  assert(await js('document.querySelector("#factorQr svg").getBoundingClientRect().width') > 150, 'el QR no se ve');
+  await js('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))');
+  assert(await js(shown('factorScan')), 'Escape se salta la activación');
+  const secret = await js('document.getElementById("factorKey").textContent.replaceAll(" ", "")');
+  await type('factorCode', totp(secret, -1));
+  await cdp.waitFor(shown('factorCodes'), 'códigos de recuperación');
+  assert(await js('document.querySelectorAll("#factorList li").length') === 10, 'faltan códigos de recuperación');
+  assert(!await js(inApp), 'entró antes de enseñar los códigos');
+  await js('document.getElementById("btnFactorDone").click()');
+  await cdp.waitFor(inApp, 'entrada con la cuenta nueva');
+  assert(await js('document.getElementById("accountName").textContent') === 'E2E', 'no entró con el nombre elegido');
+
+  await cdp.waitFor(shown('btnSkipWelcome'), 'bienvenida');
+  await js('document.getElementById("btnSkipWelcome").click()');
+  await cdp.waitFor('document.getElementById("syncBadge").classList.contains("ok")', 'primer guardado');
+  await js('document.getElementById("btnLogout").click()');
+  await cdp.waitFor(shown('authForms'), 'salida');
+  await js(`(() => {
+    document.getElementById('loginEmail').value = ${JSON.stringify(EMAIL)};
+    document.getElementById('loginPassword').value = ${JSON.stringify(PASSWORD)};
+    document.getElementById('formLogin').requestSubmit();
+  })()`);
+  await cdp.waitFor(shown('codeForm'), 'segundo paso del acceso');
+  assert(await js('fetch("/api/me").then(r => r.status)') === 401, 'hay sesión antes del código');
+  await type('codeInput', totp(secret, 0));
+  await cdp.waitFor(inApp, 'entrada con la contraseña y el código');
+
+  await js('document.getElementById("btnWipe").click()');
+  await cdp.waitFor(shown('confirmModal'), 'confirmación de borrar todo');
+  await js('document.getElementById("confirmOk").click()');
+  await cdp.waitFor(shown('promptCode'), 'contraseña y código para borrar');
+  await type('promptInput', PASSWORD);
+  await type('promptCode', totp(secret, 1));
+  await cdp.waitFor(shown('msgModal'), 'libro borrado');
+  assert(await js('fetch("/api/data/snapshots").then(r => r.json()).then(d => d.snapshots[0].reason)') === 'wipe', 'no se ha borrado el libro');
+  await js('document.getElementById("msgOk").click()');
+  // El único 403 es el de pedir aquí el libro sin haberla activado.
+  const denied = /status of 403/;
+  assert(cdp.errors.filter(text => denied.test(text)).length === 1, 'el servidor ha rechazado algo más');
+  cdp.errors = cdp.errors.filter(text => !denied.test(text));
+}
+
 /**
  * Registro del servicio público (S-51): primero solo el correo y, al abrir el
  * enlace, el nombre, la contraseña y las condiciones. Usa su propio servidor.
@@ -1012,8 +1091,7 @@ sys.exit("no se creó el enlace")`, db]);
       'se pudo crear la cuenta sin aceptar las condiciones');
     await js('document.getElementById("regTerms").click()');
     await send({});
-    await cdp.waitFor('document.getElementById("authOverlay").hidden', 'entrada con la cuenta nueva');
-    assert(await js('document.getElementById("accountName").textContent') === 'E2E', 'no entró con el nombre elegido');
+    await secondFactorScenario(cdp);
     const errors = consoleErrors(cdp);
     assert(errors.length === 0, `errores de consola al registrarse:\n${errors.join('\n')}`);
   } catch (error) {
@@ -1086,6 +1164,7 @@ async function run() {
       set('regPassword', ${JSON.stringify(PASSWORD)});
       document.getElementById('formRegister').requestSubmit();
     })()`);
+    await skipSecondFactor(cdp);
 
     await cdp.waitFor('document.getElementById("authOverlay").hidden', 'entrada en la app');
     cdp.errors = []; // el 401 del sondeo inicial ya no interesa

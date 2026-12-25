@@ -59,6 +59,7 @@ import ssl  # noqa: F401
 import tempfile  # noqa: F401
 import threading  # noqa: F401
 import traceback  # noqa: F401
+import unicodedata  # noqa: F401
 import urllib.error  # noqa: F401
 import urllib.parse  # noqa: F401
 

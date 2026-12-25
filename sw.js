@@ -3,7 +3,7 @@
 // Lleva el identificador de la carcasa (SHELL en backend/config.py): si no cambiaran
 // a la vez, quien tiene mala conexión se quedaría con la versión guardada (D-117).
 const CACHE = 'neverred-2026-12-25.2';
-// Cabe la carcasa (52 archivos con las tablas de idioma) y algo más.
+// Cabe la carcasa (53 archivos con las tablas de idioma) y algo más.
 const MAX_ENTRIES = 64;
 const ASSETS = [
   './', 'index.html', 'styles.css', 'app.js', 'js/auth.mjs',
@@ -14,7 +14,7 @@ const ASSETS = [
   'js/i18n/dom.mjs', 'js/i18n/i18n.mjs', 'js/i18n/legal.mjs',
   'js/i18n/gl.json', 'js/i18n/en.json', 'js/i18n/pt.json', 'js/i18n/de.json', 'js/i18n/fr.json', 'js/i18n/it.json', 'js/i18n/ja.json', 'js/i18n/zh.json', 'js/i18n/ru.json',
   'js/main.mjs',
-  'js/ui/charts.mjs', 'js/ui/dialogs.mjs', 'js/ui/language.mjs', 'js/ui/nav.mjs', 'js/ui/pwa.mjs', 'js/ui/qr.mjs', 'js/ui/settings.mjs',
+  'js/ui/charts.mjs', 'js/ui/dialogs.mjs', 'js/ui/language.mjs', 'js/ui/nav.mjs', 'js/ui/pwa.mjs', 'js/ui/qr.mjs', 'js/ui/settings.mjs', 'js/ui/twofactor.mjs',
   'js/views/accounts.mjs', 'js/views/dashboard.mjs', 'js/views/journal.mjs',
   'js/views/ledger.mjs', 'js/views/reports.mjs', 'js/views/tools.mjs',
   'lib/contabilidad.js', 'lib/served.js', 'lib/theme.js', 'icon.svg', 'manifest.webmanifest',
@@ -28,7 +28,7 @@ const SHELL = new Set([
   '/js/i18n/dom.mjs', '/js/i18n/i18n.mjs', '/js/i18n/legal.mjs',
   '/js/i18n/gl.json', '/js/i18n/en.json', '/js/i18n/pt.json', '/js/i18n/de.json', '/js/i18n/fr.json', '/js/i18n/it.json', '/js/i18n/ja.json', '/js/i18n/zh.json', '/js/i18n/ru.json',
   '/js/main.mjs',
-  '/js/ui/charts.mjs', '/js/ui/dialogs.mjs', '/js/ui/language.mjs', '/js/ui/nav.mjs', '/js/ui/pwa.mjs', '/js/ui/qr.mjs', '/js/ui/settings.mjs',
+  '/js/ui/charts.mjs', '/js/ui/dialogs.mjs', '/js/ui/language.mjs', '/js/ui/nav.mjs', '/js/ui/pwa.mjs', '/js/ui/qr.mjs', '/js/ui/settings.mjs', '/js/ui/twofactor.mjs',
   '/js/views/accounts.mjs', '/js/views/dashboard.mjs',
   '/js/views/journal.mjs', '/js/views/ledger.mjs', '/js/views/reports.mjs',
   '/js/views/tools.mjs', '/lib/contabilidad.js', '/lib/served.js', '/lib/theme.js',

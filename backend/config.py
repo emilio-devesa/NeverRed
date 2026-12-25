@@ -64,6 +64,9 @@ def text_with(template, field="error", **params):
 
 
 TERMS_REQUIRED = VERIFY_EMAIL
+# Verificación en dos pasos (N-10): se ofrece a todas las cuentas, y en el servicio público
+# es obligatoria. Sin activarla, la sesión solo sirve para activarla (Handler._auth_user).
+SECOND_FACTOR_REQUIRED = VERIFY_EMAIL
 # Cuentas inactivas (D-94): tras estos días sin entrar se avisa por correo y,
 # si siguen sin entrar INACTIVE_GRACE días más, se borran. 0 = nunca (por
 # defecto: la app de escritorio y los servidores propios no borran nada).

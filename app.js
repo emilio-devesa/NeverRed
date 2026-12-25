@@ -30,6 +30,7 @@ import { createBackup } from './js/data/backup.mjs';
 import { createHistory } from './js/data/history.mjs';
 import { createWelcome } from './js/data/welcome.mjs';
 import { createSettings } from './js/ui/settings.mjs';
+import { createTwoFactor } from './js/ui/twofactor.mjs';
 import { createAuth } from './js/auth.mjs';
 
 // Identificador de esta carcasa (assets del frontal), independiente de la
@@ -136,6 +137,7 @@ ctx.backup = createBackup(ctx);
 ctx.csv = createCsvImport(ctx);
 ctx.welcome = createWelcome(ctx);
 ctx.settings = createSettings(ctx);
+ctx.twofactor = createTwoFactor(ctx);
 ctx.auth = createAuth(ctx);
 ctx.history = createHistory(ctx);
 ctx.language = createLanguage(ctx, { applyLanguage });
@@ -160,6 +162,7 @@ ctx.views.accounts.bind();
 ctx.views.reports.bind();
 ctx.views.tools.bind();
 ctx.settings.bind();
+ctx.twofactor.bind();
 ctx.csv.bind();
 ctx.backup.bind();
 ctx.history.bind();

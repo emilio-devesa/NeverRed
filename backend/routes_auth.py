@@ -4,7 +4,8 @@ nombre, condiciones aceptadas, sesiones abiertas, demo y borrado de la cuenta.
 Mixin del `Handler` de server.py, como los demás `routes_*.py`. Usa del
 Handler: `_auth_user`, `_new_session`, `_set_session_cookie`,
 `_clear_session_cookie`, `_current_token`, `_read_json`, `_send_json`,
-`client_ip` y `_foreign_write` (este último lo aplica el despacho).
+`client_ip` y `_foreign_write` (este último lo aplica el despacho). De
+routes_twofactor.py, `_password_ok` y `_second_factor`.
 """
 import hashlib
 import secrets
@@ -15,6 +16,7 @@ import time
 import config
 import mail
 import ratelimit
+import twofactor
 from auditlog import audit
 from auth import (
     PBKDF2_ITERATIONS,
@@ -137,14 +139,14 @@ def send_verification(con, user, now):
 
 
 class AuthRoutes:
-    def _open_session(self, code, row, remember=True):
-        """Abre la sesión y responde con ella. Sin «Recuérdame» dura como mucho un
-        día y la cookie se va al cerrar el navegador, que tampoco guarda quién
+    def _open_session(self, code, row, remember=True, **extra):
+        """Abre la sesión y responde con ella (y con `extra`). Sin «Recuérdame» dura como
+        mucho un día y la cookie se va al cerrar el navegador, que tampoco guarda quién
         entró ni su libro (S-61)."""
         days = config.SESSION_DAYS if remember else 1
         token = self._new_session(row["id"], days)
         self._set_session_cookie(token, days if remember else 0)
-        self._send_json(code, {"token": token, "user": dict(public_user(row), remember=days > 1)})
+        self._send_json(code, {"token": token, "user": dict(public_user(row), remember=days > 1), **extra})
 
     def _api_register(self):
         if not config.REGISTRATION_ENABLED:
@@ -294,6 +296,7 @@ class AuthRoutes:
             con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                         (hash_password(password), user["id"]))
             con.commit()
+            user = con.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
             con.close()
         if not user["email_verified"]:
             # Cuenta anterior a la 2.16.0, con contraseña pero sin confirmar: se
@@ -306,9 +309,15 @@ class AuthRoutes:
             return self._send_json(403, {
                 "error": "Confirma tu correo para entrar: te hemos enviado el enlace otra vez.",
                 "code": "unverified"})
-        audit("login", user["id"])
         self._ip_refund("entrar")
         ratelimit.rate_refund(ratelimit.account_key(email))
+        if user["totp_secret"]:
+            # La contraseña vale, pero aún no hay sesión: falta el código (_api_login_code).
+            return self._send_json(401, {
+                "error": "Falta el código de la verificación en dos pasos.",
+                "code": "second_factor",
+                "ticket": twofactor.ticket("login", user, twofactor.LOGIN_TTL)})
+        audit("login", user["id"])
         self._open_session(200, user, body.get("remember", True) is not False)
 
     def _api_password(self):
@@ -330,6 +339,8 @@ class AuthRoutes:
             return self._send_json(
                 400, {"error": "La nueva contraseña debe tener entre 8 y 256 caracteres."}
             )
+        if not self._second_factor(user, body.get("code")):
+            return None
         mine = token_hash(self._current_token() or "")
         con = db()
         con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
@@ -345,7 +356,7 @@ class AuthRoutes:
     def _api_terms(self):
         """Acepta la versión vigente de las condiciones y la privacidad (S-49).
         Se guarda la versión y cuándo; el frontal la pide si cambia."""
-        user = self._auth_user()
+        user = self._auth_user(pending=True)
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
         body = self._read_json() or {}
@@ -378,7 +389,7 @@ class AuthRoutes:
         self._send_json(200, {"ok": True})
 
     def _api_me(self):
-        user = self._auth_user()
+        user = self._auth_user(pending=True)
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
         con = db()
@@ -392,7 +403,7 @@ class AuthRoutes:
     def _api_rename(self):
         """Cambia el nombre de la cuenta (N-9) o su idioma (2.15.0). El correo
         no se cambia aquí. Sin `name`, solo cambia el idioma."""
-        user = self._auth_user()
+        user = self._auth_user(pending=True)
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
         body = self._read_json()
@@ -467,20 +478,17 @@ class AuthRoutes:
         self._send_json(200, {"ok": True})
 
     def _api_delete_account(self):
-        user = self._auth_user()
+        user = self._auth_user(pending=True)
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
-        # Borrarlo todo es irreversible: exige la contraseña actual aunque la
-        # sesión sea válida (frena el daño si roban el token).
+        # Borrarlo todo es irreversible: exige la contraseña actual, y el código si la
+        # cuenta lo usa, aunque la sesión sea válida.
         body = self._read_json()
         if not body:
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        if ratelimit.rate_limited("clave:%d" % user["id"]):
-            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
-        if not verify_password(str(body.get("current") or ""), user["password_hash"]):
-            audit("account_delete_denied", user["id"])
-            return self._send_json(403, {"error": "La contraseña no es correcta."})
-        ratelimit.rate_refund("clave:%d" % user["id"])
+        if not self._password_ok(user, body, "account_delete_denied") \
+                or not self._second_factor(user, body.get("code")):
+            return None
         con = db()
         # "Eliminar mi cuenta" debe borrar su estela también del registro de
         # auditoría (dura 90 días): se anonimiza conservando el contador de
