@@ -1,5 +1,51 @@
 # NeverRed — Historial de cambios
 
+## v2.22.0 — Administradores y accesos rápidos
+No cambia lo que ya tengas apuntado, el formato de los datos ni la telemetría. La base de
+datos añade una columna, el rol de cada cuenta; si vuelves a la 2.21.1, esa versión la
+ignora. En los servidores públicos hay que aceptar otra vez la política de privacidad, que
+ahora dice qué ve quien administra.
+
+- **Administrar cuentas:** la primera cuenta de cada instalación es administradora. En el
+  menú con su nombre tiene **Administrar cuentas**, la lista de todas con su nombre, su
+  correo, el espacio que ocupan y si usan la verificación en dos pasos. De la contabilidad
+  de los demás no se ve nada más.
+  - Puede hacer administradora a otra cuenta, crear un enlace para que alguien elija otra
+    contraseña y quitar la verificación en dos pasos a quien se ha quedado sin el móvil y
+    sin los códigos. Cada cambio pide su contraseña, y su código si usa la verificación.
+  - Si el servidor envía correos, el enlace y los avisos le llegan a esa persona. Si no,
+    como en la app de escritorio, el enlace se enseña para que se lo des tú.
+  - Si ya había varias cuentas, la administradora es la más antigua. En un servidor
+    compartido en el que no sea la tuya, `NEVERRED_ADMIN=<correo>` le da el rol también a
+    la tuya al arrancar.
+  - La única administradora no se puede eliminar mientras haya otras cuentas, y ninguna
+    administradora se borra por inactividad.
+- **Accesos rápidos:** «+ Nuevo asiento», «Cobrar sueldo», «Pagar gasto» y «Transferencia»
+  proponen las cuentas de número más pequeño (570 y 700, 600 y 570…), sin un importe ya
+  puesto. Al guardar, cada botón recuerda las dos cuentas que has usado para la próxima vez.
+  Se recuerdan solo en ese navegador y, si entras sin «Recuérdame», mientras no cierres ni
+  recargues la página.
+- **Gallego:** en los navegadores basados en Chrome, los meses y los días salían en el
+  idioma del navegador («Diciembre de 2026» o «December 2026») y, con el navegador en
+  inglés, también las fechas y los importes tenían otro formato.
+- **Meses en las frases:** en ruso no se declinaban, en francés faltaba el apóstrofo
+  («d’octobre») y en italiano, la preposición («ad agosto»). Las plantillas recurrentes
+  dicen el mes con su nombre y no como «2026-12».
+- **Fechas del diario y del mayor:** se veían como 2026-12-05 en todos los idiomas. Ahora,
+  como en el resto de la app. En el mayor se puede buscar de las dos formas.
+- **Tablas de los gráficos:** la que tenías abierta en Inicio, en Informes o en Mercado se
+  cerraba al cambiar el tema, el ancho de la ventana o el mes.
+- **Cuentas eliminadas:** al eliminar tu cuenta, tu nombre y parte de tu correo seguían en
+  la pantalla de acceso de ese navegador. Si el servidor no permite eliminarla, ahora se
+  dice por qué; antes, solo que había fallado.
+- **Cambiar de idioma sin recargar:** al entrar con una cuenta en otro idioma que el del
+  navegador, o al cambiarlo con algo sin guardar, el saludo de Inicio, el indicador de
+  sincronización y algún aviso seguían en el idioma anterior hasta recargar la página.
+- **Historial de versiones:** en francés y en ruso los tamaños salían en KB y MB, y no en Ko
+  y Mo o КБ y МБ.
+- **API:** pedir una versión del historial con un número enorme respondía `500` en vez de
+  `404`.
+
 ## v2.21.1 — El primer clic cuenta
 Corrige un fallo de la interfaz. No cambia lo que ya tengas apuntado, el formato de los
 datos, la base de datos ni la telemetría.

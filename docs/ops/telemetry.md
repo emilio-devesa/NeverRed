@@ -117,11 +117,15 @@ El país no es un evento ni viaja en el lote firmado:
 
 - El relay público (`telemetry_relay.py`) lo deduce de la IP de cada envío de
   `ingest` (la de `X-Forwarded-For` del funnel, solo si el cliente directo es
-  loopback) con una tabla de rangos en CSV `inicio,fin,país`, el formato de
-  «IP to Country Lite» de DB-IP (licencia CC BY 4.0: cítala si publicas las
-  cifras). La ruta va en `NEVERRED_RELAY_GEOIP`; el fichero no se descarga
-  solo. Se vuelve a leer si cambia (como mucho cada 5 minutos). Sin él, o con
-  una IP que no está, el envío sigue igual, sin país.
+  loopback) con una tabla de rangos en CSV `inicio,fin,país`: «IP to Country
+  Lite» de DB-IP (licencia CC BY 4.0: cítala si publicas las cifras). Desde
+  `monitor-v1.4.0` la baja y la renueva cada mes el actualizador del monitor,
+  en `ip-country.csv`, junto a los módulos; `NEVERRED_RELAY_GEOIP` apunta a
+  otro fichero. Se vuelve a leer si cambia (como mucho cada 5 minutos). Sin
+  ella, o con una IP que no está, el envío sigue igual, sin país.
+- Una dirección privada (la red de casa, Tailscale) no es de ningún país, y es
+  la que tiene el propio Mac del monitor cuando envía. Con
+  `NEVERRED_RELAY_LOCAL_COUNTRY` en el relay (`ES`), cuenta como de ese.
 - El relay pasa al monitor solo el código ISO de dos letras, en la cabecera
   `X-NeverRed-Country` (`COUNTRY_HEADER` y `COUNTRY_RE` en
   `telemetry_common.py`; `relay_ingest(..., country=)` en
