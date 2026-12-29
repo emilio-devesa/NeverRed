@@ -26,6 +26,9 @@ function makeElement(id) {
     getBoundingClientRect() { return { left: 0, top: 0, width: String(this.textContent).length * 9.6 }; },
     focus() {}, select() {}, contains: () => false, click() { return this.handlers.click && this.handlers.click({ target: this }); },
     append() {}, appendChild() {}, remove() {},
+    // `paintBox` compara lo que hay con una plantilla: aquí no coinciden nunca y se queda con ella entera.
+    children: [], replaceChildren(...nodes) { this.innerHTML = nodes.map(n => n.innerHTML).join(''); },
+    get content() { return { children: [{ tagName: 'TODO' }], childNodes: [this] }; },
   };
 }
 
@@ -74,7 +77,8 @@ export function makeCtx(state, extra = {}) {
     showPrompt: async () => ctx.answers.prompt ?? 'clave',
     save: () => { ctx.saves++; }, renderAll() {}, switchTab() {}, endSession() {},
     track: (e, p) => { ctx.tracked.push([e, p]); },
-    views: {}, backup: { renderBackupReminder() {} }, tour: { enter() {}, end() {} },
+    store: { quickAccounts: () => [], rememberQuick() {}, forgetQuick() {} },
+    views: {}, backup: { renderBackupReminder() {} }, tour: { enter() {}, end() {} }, admin: { reset() {} },
     get twofactor() { return (this.realTwoFactor ??= createTwoFactor(ctx)); },
     ...extra,
   };

@@ -3,6 +3,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 globalThis.NR = createRequire(import.meta.url)('../../lib/contabilidad.js');
 const elements = new Map();
@@ -589,6 +590,46 @@ test('D-66: si el libro deja de caber, no queda una copia atrasada que subir', a
     assert.ok(stopped, 'cerrar perdería el cambio y no se pregunta');
     tab.sync.reset();
   } finally { restore(); }
+});
+
+test('U-83: al cambiar de idioma con cambios sin guardar, el indicador y los avisos dicen lo mismo en el nuevo', async () => {
+  const { createLanguage } = await import('../../js/ui/language.mjs');
+  const { useTable } = await import('../../js/i18n/i18n.mjs');
+  const en = JSON.parse(readFileSync(new URL('../../js/i18n/en.json', import.meta.url), 'utf8'));
+  const tab = makeTab(server);
+  globalThis.fetch = async (url, opts) => (String(url).endsWith('/en.json') ? { ok: true, json: async () => en } : server.fetch(url, opts));
+  document.querySelectorAll = () => [];
+  const painted = [];
+  const ctx = {
+    currentUser: tab.store.currentUser, api: p => p, authHeaders: () => ({}), sync: tab.sync, auth: { paintAccount: u => painted.push(u.name) },
+    nav: { renderView: name => painted.push(name) }, renderAll: () => painted.push('la vista abierta'),
+  };
+  const said = id => document.getElementById(id).textContent;
+  const change = code => createLanguage(ctx, { applyLanguage() {} }).change(code);
+  try {
+    server.mode = 'down';
+    tab.edit('a');
+    await until(() => /reintentando/.test(badge()), 'reintento');
+    await change('en');
+    assert.deepEqual(painted, ['Prueba', 'inicio', 'la vista abierta']);
+    assert.equal(badge(), en['⚠︎ sin guardar · reintentando']);
+    assert.equal(document.getElementById('syncBadge').title, en['El servidor no responde: los cambios están en este navegador y se reintenta solo']);
+    assert.equal(document.getElementById('offlineBar').hidden, true, 'no trabaja sin conexión');
+    assert.ok(!conflictVisible());
+    // Sin conexión y, al volver, con otra versión en el servidor.
+    tab.sync.startOffline(); tab.sync.showOfflineBar(); tab.sync.setSync('offline');
+    await change('es');
+    assert.match(said('offlineText'), /^⚠︎ Sin conexión con el servidor/);
+    await change('en');
+    assert.equal(said('offlineText'), en['⚠︎ Sin conexión con el servidor: los cambios se guardan solo en este navegador.']);
+    server.mode = 'ok';
+    server.commit({ accounts: [{ id: 'b', name: 'b', type: 'Activo', code: '1' }], entries: [], seq: 1 });
+    await tab.sync.maybeReconnect();
+    assert.ok(conflictVisible());
+    await change('es');
+    assert.match(said('conflictText'), /^Hay conexión, pero tu copia local se hizo sin conexión\. Elige qué copia conservar\. Cambian las cuentas/);
+    assert.equal(badge(), '⚠︎ revisa sincronización');
+  } finally { useTable('es', null); tab.sync.reset(); }
 });
 
 test('D-66: solo se sube sin preguntar la copia que se anotó', async () => {

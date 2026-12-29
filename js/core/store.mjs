@@ -1,7 +1,8 @@
 /* NeverRed — estado de la sesión y persistencia local (A-04.1).
  * La fuente de verdad es la base de datos; la copia local solo cubre el
  * trabajo sin conexión. Los módulos reciben este objeto explícitamente. */
-import { LAST_KEY, LEAVING_KEY, OFFLINE_DAYS, STORAGE_KEY } from './constants.mjs';
+import { LAST_KEY, LEAVING_KEY, OFFLINE_DAYS, STORAGE_KEY, isDemoUser } from './constants.mjs';
+import { readJson } from './util.mjs';
 
 export function createStore({ baseAccounts, newId }) {
   // Una función da el plan base en el idioma del momento (2.15.0).
@@ -44,6 +45,28 @@ export function createStore({ baseAccounts, newId }) {
   function dropCopy() {
     copySize = 0;
     try { localStorage.removeItem(userKey()); } catch {}
+  }
+
+  // Las dos cuentas de la última vez en cada acceso rápido (U-77). Solo en este navegador y, sin
+  // «Recuérdame» o en la demo, solo mientras la página siga abierta (S-61).
+  let quick = null;
+  const quickKey = (id = currentUser.id) => STORAGE_KEY + ':quick:' + id;
+  const quickStays = () => !forgets() && !isDemoUser(currentUser);
+  function quickAccounts(kind) {
+    if (!quick) {
+      const saved = quickStays() ? readJson(quickKey(), null) : null;
+      quick = saved && typeof saved === 'object' ? saved : {};
+    }
+    return Array.isArray(quick[kind]) ? quick[kind] : [];
+  }
+  function rememberQuick(kind, ids) {
+    quickAccounts(kind);
+    quick[kind] = ids;
+    if (quickStays()) { try { localStorage.setItem(quickKey(), JSON.stringify(quick)); } catch {} }
+  }
+  function forgetQuick(id) {
+    quick = null;
+    try { localStorage.removeItem(quickKey(id)); } catch {}
   }
 
   // La 2.9.1 podía dejar una copia sin dueño al caducar la sesión (S-18).
@@ -115,9 +138,9 @@ export function createStore({ baseAccounts, newId }) {
    *  le recuerde no se anota y, como la cookie es una sola, borra la de antes. */
   function rememberSession() {
     if (!currentUser) return;
-    if (forgets()) { forgetSession(); return; }
-    const { id, name, email } = currentUser;
-    try { localStorage.setItem(LAST_KEY, JSON.stringify({ id, name, email, at: Date.now() })); } catch {}
+    if (forgets()) { forgetSession(); forgetQuick(); return; }
+    const { id, name, email, admin } = currentUser;
+    try { localStorage.setItem(LAST_KEY, JSON.stringify({ id, name, email, admin, at: Date.now() })); } catch {}
   }
   function forgetSession() { try { localStorage.removeItem(LAST_KEY); } catch {} }
   /** Quién puede abrir su copia sin servidor (U-39): quien entró aquí con
@@ -127,7 +150,7 @@ export function createStore({ baseAccounts, newId }) {
       const last = JSON.parse(localStorage.getItem(LAST_KEY) || 'null');
       if (!last || !(Math.abs(Date.now() - last.at) < OFFLINE_DAYS * 86400000)) return null;
       if (!localStorage.getItem(STORAGE_KEY + ':' + last.id)) return null;
-      return { id: last.id, name: last.name, email: last.email, remember: true };
+      return { id: last.id, name: last.name, email: last.email, ...(last.admin && { admin: true }), remember: true };
     } catch { return null; }
   }
 
@@ -157,7 +180,10 @@ export function createStore({ baseAccounts, newId }) {
     get state() { return state; },
     set state(next) { state = next; },
     get currentUser() { return currentUser; },
-    set currentUser(user) { currentUser = user; },
+    set currentUser(user) {
+      if (user?.id !== currentUser?.id) quick = null; // lo recordado es de cada usuario
+      currentUser = user;
+    },
     readLegacy,
     freshState,
     userKey,
@@ -172,6 +198,9 @@ export function createStore({ baseAccounts, newId }) {
     canResume,
     firstMisfit,
     persist,
+    quickAccounts,
+    rememberQuick,
+    forgetQuick,
     dropSyncedCopies,
     rememberSession,
     forgetSession,

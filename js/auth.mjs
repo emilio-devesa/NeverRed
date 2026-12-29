@@ -104,6 +104,7 @@ export function createAuth(ctx) {
     document.getElementById('accountName').textContent = !user ? '' : demo ? t('Demo temporal') : (user.name ? personName(user.name) : user.email);
     document.getElementById('userEmail').textContent = !user ? '' : demo ? t('Cuenta temporal de demostración') : user.email;
     document.getElementById('btnFactor').hidden = !!demo; // sin contraseña no hay nada que proteger
+    document.getElementById('btnAdmin').hidden = !(user && user.admin);
   }
 
   function rememberKnown(user) {
@@ -114,6 +115,11 @@ export function createAuth(ctx) {
       if (ctx.currentUser.remember !== false) list.unshift({ id: user.id, name: user.name, email: user.email });
       localStorage.setItem(KNOWN_KEY, JSON.stringify(list.slice(0, 8)));
     } catch {}
+  }
+  /** Olvida a alguien en este navegador: su acceso rápido y las cuentas que usó la última vez. */
+  function forgetUser({ id, email }) {
+    ctx.store.forgetQuick(id);
+    try { localStorage.setItem(KNOWN_KEY, JSON.stringify(knownUsers().filter(u => u.email !== email))); } catch {}
   }
   function avatarSrc(name) {
     const ch = String(name || '?').trim().toLowerCase().normalize('NFC')[0] || '?';
@@ -323,6 +329,8 @@ export function createAuth(ctx) {
   /** Con la sesión abierta: la verificación en dos pasos, si hay que activarla u ofrecerla
    *  (N-10), y después el libro. `password` es la que se acaba de escribir, si la hay. */
   async function openLedger({ password, recoveryLeft, lastExport } = {}) {
+    await ctx.language.onEnter(ctx.currentUser); // después, lo ya pintado se quedaría en el otro idioma (U-83)
+    if (!ctx.currentUser) return;
     if (ctx.currentUser.second_factor_ask) {
       authForms.hidden = true;
       authNote.textContent = '';
@@ -436,6 +444,7 @@ export function createAuth(ctx) {
     ctx.tour.end(preserveLocal === true);
     ctx.telemetry.reset(); // los eventos sin enviar de esta sesión se descartan
     ctx.history.reset(); // metadatos de versiones del usuario anterior
+    ctx.admin.reset(); // ni las cuentas de los demás
     ctx.store.forgetSession();
     ctx.currentUser = null;
     ctx.state = ctx.store.freshState(''); // que el siguiente usuario no vea ni herede nada
@@ -448,6 +457,7 @@ export function createAuth(ctx) {
     document.getElementById('authTabsWrap').hidden = false;
     setAuthTab('login');
     renderKnown();
+    paintSignup(); // el idioma puede no ser ya el de cuando se pintó (U-83)
     showForms();
     // Quien no lo ha pedido tiene que saber por qué está otra vez aquí. Antes se
     // quedaba el último texto de la carga: «Recuperando tu sesión…».
@@ -627,7 +637,6 @@ export function createAuth(ctx) {
     ctx.views.tools.resetSimulators(); // los simuladores no persisten: empiezan limpios
     ctx.backup.refreshBackupBanner(lastExport); // aviso de copia según tu última exportación
     ctx.closeModal(authOverlay);
-    ctx.language.onEnter(ctx.currentUser);
     paintAccount(ctx.currentUser);
     ctx.state.user.name = ctx.currentUser.name;
     document.getElementById('conflictBar').hidden = true;
@@ -676,7 +685,7 @@ export function createAuth(ctx) {
     if (ctx.sync.pendingConflict) {
       ctx.sync.conflict = ctx.sync.pendingConflict;
       ctx.sync.pendingConflict = null;
-      ctx.sync.showConflict(t('Tienes cambios guardados sin conexión. Elige qué copia conservar.'));
+      ctx.sync.showConflict(() => t('Tienes cambios guardados sin conexión. Elige qué copia conservar.'));
       ctx.sync.setSync('conflict');
     }
     ctx.tour.enter(welcome); // detrás de todo lo anterior: espera a que se cierre
@@ -690,7 +699,7 @@ export function createAuth(ctx) {
         { title: t('Eliminar cuenta'), ok: t('Eliminar'), okClass: 'btn danger' },
         proof => fetch(ctx.api('/api/account'), { method: 'DELETE', headers: ctx.authHeaders(), body: JSON.stringify(proof) }));
       if (!answer) return;
-      const { res } = answer;
+      const { res, data } = answer;
       if (res.status === 401) {
         ctx.endSession(true);
         await ctx.showAlert(t('Tu sesión ha caducado y no se ha eliminado nada. Vuelve a entrar e inténtalo de nuevo.'), t('Eliminar cuenta'));
@@ -698,7 +707,8 @@ export function createAuth(ctx) {
       }
       if (!res.ok) {
         await ctx.showAlert(res.status === 403 ? t('No se pudo eliminar: la contraseña no es correcta.')
-          : t('El servidor ha fallado (error {code}) y no consta que la cuenta se haya eliminado. Inténtalo de nuevo.', { code: res.status }), t('Eliminar cuenta'));
+          : (res.status < 500 && t(data.error))
+          || t('El servidor ha fallado (error {code}) y no consta que la cuenta se haya eliminado. Inténtalo de nuevo.', { code: res.status }), t('Eliminar cuenta'));
         return;
       }
     } catch {
@@ -706,6 +716,7 @@ export function createAuth(ctx) {
       return;
     }
     try { localStorage.removeItem(ctx.store.userKey()); } catch {}
+    forgetUser(ctx.currentUser); // ni su nombre en la pantalla de acceso (U-80)
     endSession();
     await ctx.showAlert(t('Tu cuenta ha sido eliminada.'), t('Eliminar cuenta'));
   }
@@ -847,7 +858,8 @@ export function createAuth(ctx) {
     document.getElementById('knownList').addEventListener('click', ev => {
       const f = ev.target.closest('[data-forget]');
       if (f) {
-        try { localStorage.setItem(KNOWN_KEY, JSON.stringify(knownUsers().filter(u => u.email !== f.dataset.forget))); } catch {}
+        const u = knownUsers().find(x => x.email === f.dataset.forget);
+        if (u) forgetUser(u);
         renderKnown();
         return;
       }

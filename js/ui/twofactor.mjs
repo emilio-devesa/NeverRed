@@ -284,5 +284,5 @@ export function createTwoFactor(ctx) {
     });
   }
 
-  return { bind, open, enroll, prove, reset };
+  return { bind, open, enroll, prove, copy, reset };
 }

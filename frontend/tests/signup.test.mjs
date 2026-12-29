@@ -27,6 +27,7 @@ function setup(location = { search: '', hash: '', pathname: '/' }) {
   const { $ } = installDom();
   const ctx = makeCtx();
   ctx.dialogs = { registerModal() {}, openWhenFree() {}, authOverlay: $('authOverlay') };
+  ctx.language = { onEnter() {} };
   ctx.store = createStore({ baseAccounts: [], newId: ctx.uid });
   const auth = createAuth(ctx);
   return { $, ctx, auth };
@@ -333,6 +334,41 @@ test('S-61: sin «Recuérdame» no quedan el nombre ni el correo en el navegador
   assert.deepEqual(known(), []);
 });
 
+test('U-80: ni la cuenta eliminada ni la olvidada siguen en la pantalla de acceso', async () => {
+  const people = [{ id: 7, name: 'Ana', email: 'ana@t.local' }, { id: 8, name: 'Eva', email: 'eva@t.local' }];
+  const quick = JSON.stringify({ expense: ['a', 'b'] });
+  const page = () => {
+    disk.clear();
+    disk.set(KNOWN_KEY, JSON.stringify(people));
+    for (const u of people) disk.set('neverred_v1:quick:' + u.id, quick);
+    const { $, ctx, auth } = setup();
+    const quiet = new Proxy({}, { get: () => () => {} });
+    Object.assign(ctx, { dialogs: { ...ctx.dialogs, closeAll() {} }, sync: quiet, telemetry: quiet, history: quiet, csv: quiet,
+      views: new Proxy({}, { get: () => quiet }) });
+    ctx.store.currentUser = ctx.currentUser = { ...people[0], remember: true };
+    auth.bind();
+    return { $, ctx, left: () => [JSON.parse(disk.get(KNOWN_KEY)).map(u => u.name).join(), [...disk.keys()].filter(k => k.includes(':quick:')).join()] };
+  };
+  // Eliminada: no queda ni su nombre ni las cuentas que usaba.
+  const gone = page();
+  server({}, { '/api/account': () => [200, { ok: true }] });
+  await gone.$('btnDeleteAccount').handlers.click();
+  assert.match(gone.ctx.alerts.at(-1).message, /ha sido eliminada/);
+  assert.deepEqual(gone.left(), ['Eva', 'neverred_v1:quick:8']);
+  assert.doesNotMatch(gone.$('knownList').innerHTML, /Ana/);
+  // Si el servidor no la elimina, todo sigue igual.
+  const kept = page();
+  server({}, { '/api/account': () => [403, { error: 'La contraseña no es correcta.' }] });
+  await kept.$('btnDeleteAccount').handlers.click();
+  assert.deepEqual(kept.left(), ['Ana,Eva', 'neverred_v1:quick:7,neverred_v1:quick:8']);
+  // Olvidada con su ✕, sin haber entrado nadie.
+  const forgotten = page();
+  forgotten.ctx.store.currentUser = null;
+  forgotten.$('knownList').handlers.click({ target: { closest: sel => (sel === '[data-forget]' ? { dataset: { forget: 'eva@t.local' } } : null) } });
+  assert.deepEqual(forgotten.left(), ['Ana', 'neverred_v1:quick:7']);
+  disk.clear();
+});
+
 test('S-61: al caducar la sesión se borran las copias ya subidas, y solo esas', async () => {
   const copies = {
     'neverred_v1:7': '{"entries":[1]}', 'neverred_v1:nofit:7': '1',
@@ -474,6 +510,28 @@ test('U-39: la sesión se anota al entrar con el servidor y se olvida al salir',
   server({}, { '/api/logout': () => [200, {}] });
   await $('btnLogout').handlers.click({ currentTarget: $('btnLogout') });
   assert.equal(disk.has(LAST_KEY), false);
+});
+
+test('U-83: el idioma de la cuenta se carga antes que el libro, y al salir todo sigue en él', async () => {
+  disk.clear();
+  const { $, ctx, auth } = setup();
+  const steps = [];
+  inside(ctx, { switchTab() { steps.push('vista'); }, language: { async onEnter(user) {
+    steps.push('idioma de ' + user.name);
+    await settle();
+    steps.push('cargado');
+  } } });
+  auth.bind();
+  server({ build: 'x' }, { '/api/me': () => [200, { user: { ...ANA }, last_export: 1 }],
+    '/api/data': () => { steps.push('libro'); return [200, { data: JSON.parse(BOOK), etag: 'v1' }]; } });
+  await auth.boot();
+  assert.deepEqual(steps, ['idioma de Ana', 'cargado', 'libro', 'vista']);
+  const { useTable } = await import('../../js/i18n/i18n.mjs');
+  useTable('en', JSON.parse(read('js/i18n/en.json')));
+  try {
+    auth.endSession();
+    assert.equal($('btnRegister').textContent, 'Create account and sign in');
+  } finally { useTable('es', null); }
 });
 
 test('D-132: al salir sin conexión, la sesión del servidor se cierra en cuanto vuelve', async () => {

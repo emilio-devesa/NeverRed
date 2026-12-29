@@ -266,11 +266,13 @@ class InactivasTest(Base):
         self.addCleanup(p.stop)
         self.warned = []
         self.now = int(time.time())
-        # Cada prueba parte sin cuentas: los recuentos no dependen de las demás.
+        # Cada prueba parte sin cuentas: los recuentos no dependen de las demás. La primera
+        # es administradora y esas no se borran (N-21), así que va una aparte.
         con = schema.db()
         con.execute("DELETE FROM users")
         con.commit()
         con.close()
+        self.make_user("quien-administra@t.local")
 
     def send(self, to, link, delete_at):
         self.warned.append((to, link, delete_at))

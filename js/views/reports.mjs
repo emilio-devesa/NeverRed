@@ -1,7 +1,7 @@
 /* NeverRed — informes: evolución de patrimonio, resultados y balance. */
 import { NR } from '../core/nr.mjs';
 import { axisWidth, fmtPct, fmtTick } from '../core/format.mjs';
-import { applyDynamicStyles, chartWidth, monthStarts, niceTicks, todayISO } from '../core/util.mjs';
+import { applyDynamicStyles, chartWidth, monthStarts, niceTicks, paintBox, todayISO } from '../core/util.mjs';
 import { EXPENSE_COLOR, INCOME_COLOR, SERIES_COLORS } from '../core/constants.mjs';
 import { columnsSVG, heatmapSVG, topRows, waterfallHTML, weekTotals } from '../ui/charts.mjs';
 import { t, tn } from '../i18n/i18n.mjs';
@@ -111,12 +111,12 @@ export function createReportsView(ctx) {
         full.series.map(se => `<td class="num">${ctx.fmtNum(b.per[se.accountId] || 0)}</td>`).join('') +
         `<td class="num"><strong>${ctx.fmtNum(type === 'Pasivo' ? b.liabilities : ctx.round2(b.assets - b.liabilities))}</strong></td></tr>`
     ).join('');
-    box.innerHTML = `<div class="legend">${chips}</div>` + assetsSVG(data, 140, totalName, chartWidth(box)) +
+    paintBox(box, `<div class="legend">${chips}</div>` + assetsSVG(data, 140, totalName, chartWidth(box)) +
       `<div id="${readId}" class="muted small assets-readout"></div>` +
       `<details class="small muted"><summary>${t('Ver saldos a fin de mes')}</summary>` +
       `<table class="table" aria-label="${t('Saldos a fin de mes')}"><thead><tr><th scope="col">${t('Mes')}</th>` +
       full.series.map(se => `<th scope="col" class="num">${ctx.esc(se.name)}</th>`).join('') +
-      `<th scope="col" class="num">${ctx.esc(colName)}</th></tr></thead><tbody>${tabRows}</tbody></table></details>`;
+      `<th scope="col" class="num">${ctx.esc(colName)}</th></tr></thead><tbody>${tabRows}</tbody></table></details>`);
     bindReadout(box, document.getElementById(readId), data, totalName, full.total[last]);
   }
 
@@ -194,11 +194,11 @@ export function createReportsView(ctx) {
       ? t('Este mes gastas {amount} más de lo que ingresas.', { amount: ctx.fmt(-flow.result) })
       : (rate === null ? t('Te quedan {amount}.', { amount: ctx.fmt(flow.result) })
         : t('Te quedan {amount} ({pct} de los ingresos).', { amount: ctx.fmt(flow.result), pct: fmtPct(rate) }));
-    box.innerHTML = `<div role="img" aria-label="${ctx.esc(t('Cascada del mes. ') + sentence)}">${waterfallHTML(steps, { esc: ctx.esc, fmt: ctx.fmt })}</div>` +
+    paintBox(box, `<div role="img" aria-label="${ctx.esc(t('Cascada del mes. ') + sentence)}">${waterfallHTML(steps, { esc: ctx.esc, fmt: ctx.fmt })}</div>` +
       `<p class="small">${ctx.esc(sentence)}</p>` +
       `<details class="small muted"><summary>${t('Ver datos en tabla')}</summary><table class="table" aria-label="${t('Del ingreso al ahorro')}"><thead><tr><th scope="col">${t('Concepto')}</th><th scope="col" class="num">${t('Importe')}</th><th scope="col" class="num">${t('Queda')}</th></tr></thead><tbody>` +
       steps.map(st => `<tr><td class="txt">${ctx.esc(st.name)}</td><td class="num">${ctx.fmtNum(st.kind === 'out' ? -ctx.round2(st.from - st.to) : st.to)}</td><td class="num">${ctx.fmtNum(st.to)}</td></tr>`).join('') +
-      `</tbody></table></details>`;
+      `</tbody></table></details>`);
     applyDynamicStyles(box);
   }
 
@@ -215,11 +215,11 @@ export function createReportsView(ctx) {
     }
     if (rows.every(r => r.value === null)) { box.innerHTML = `<p class="muted">${t('Sin ingresos en los últimos 12 meses.')}</p>`; return; }
     const pctFmt = v => (v === null ? t('sin ingresos') : fmtPct(v));
-    box.innerHTML = columnsSVG(rows, { width: chartWidth(box), color: INCOME_COLOR, esc: ctx.esc, fmt: pctFmt,
+    paintBox(box, columnsSVG(rows, { width: chartWidth(box), color: INCOME_COLOR, esc: ctx.esc, fmt: pctFmt,
       label: t('Tasa de ahorro de los últimos 12 meses'), unit: ' %' }) +
       `<details class="small muted"><summary>${t('Ver datos en tabla')}</summary><table class="table" aria-label="${t('Tasa de ahorro mensual')}"><thead><tr><th scope="col">${t('Mes')}</th><th scope="col" class="num">${t('Ingresos')}</th><th scope="col" class="num">${t('Gastos')}</th><th scope="col" class="num">${t('Tasa')}</th></tr></thead><tbody>` +
       rows.map(r => `<tr><td>${ctx.esc(r.label)}</td><td class="num">${ctx.fmtNum(r.income)}</td><td class="num">${ctx.fmtNum(r.expense)}</td><td class="num">${r.value === null ? '—' : fmtPct(r.value)}</td></tr>`).join('') +
-      `</tbody></table></details>`;
+      `</tbody></table></details>`);
   }
 
   /** B6: calendario del gasto diario (un solo tono, de claro a intenso). */
@@ -238,7 +238,7 @@ export function createReportsView(ctx) {
     const scale = opacity.slice(1).map(o => `<i class="heat-swatch" data-o="${o}"></i>`).join('');
     const weeks = weekTotals(spend, end, 26).filter(w => w.days);
     const dayText = iso => `${NR.fmtDateES(iso)} · ${spend[iso] ? ctx.fmt(spend[iso]) : t('sin gasto')}`;
-    box.innerHTML = `<div class="heat-wrap">${svg}</div>` +
+    paintBox(box, `<div class="heat-wrap">${svg}</div>` +
       `<div class="legend small muted" aria-hidden="true"><span>${t('Menos')}</span><span class="heat-scale"><i class="heat-swatch empty"></i>${scale}</span><span>${t('Más')}</span></div>` +
       `<p class="muted small assets-readout" id="heatReadout">${t('Toca o señala un día para ver su gasto.')}</p>` +
       `<p class="small">${ctx.esc(tn(days.length, '{n} día con gasto; {avg} de media en cada uno.', '{n} días con gasto; {avg} de media en cada uno.', { avg: ctx.fmt(NR.fromCents(Math.round(totalC / days.length))) }))}</p>` +
@@ -247,7 +247,7 @@ export function createReportsView(ctx) {
       `</tbody></table></details>` +
       `<details class="small muted"><summary>${t('Ver el gasto por semanas')}</summary><table class="table" aria-label="${t('Gasto por semanas')}"><thead><tr><th scope="col">${t('Semana del')}</th><th scope="col" class="num">${t('Días con gasto')}</th><th scope="col" class="num">${t('Gasto')}</th></tr></thead><tbody>` +
       weeks.map(w => `<tr><td>${ctx.esc(NR.fmtDateES(w.monday))}</td><td class="num">${w.days}</td><td class="num">${ctx.fmtNum(w.total)}</td></tr>`).join('') +
-      `</tbody></table></details>`;
+      `</tbody></table></details>`);
     applyDynamicStyles(box);
     const readout = document.getElementById('heatReadout');
     const say = ev => { if (ev.target.matches('rect.day')) readout.textContent = dayText(ev.target.dataset.d); };

@@ -35,7 +35,9 @@ export function createLedgerView(ctx) {
     if (mayorMonthly && r.inicial !== 0) {
       head = `<tr><td>—</td><td colspan="2">${t('Saldo inicial')}</td><td class="num"></td><td class="num"></td><td class="num"><strong>${ctx.fmt(r.inicial)}</strong></td></tr>`;
     }
-    const movs = q ? r.movs.filter(m => String(m.desc ?? '').toLowerCase().includes(q) || m.date.includes(q)) : r.movs;
+    // La fecha, como se ve o como 2026-12-31; sin cifras, no hace falta ni mirarla (U-79).
+    const onDate = /\d/.test(q) ? m => m.date.includes(q) || NR.fmtDateES(m.date).includes(q) : () => false;
+    const movs = q ? r.movs.filter(m => String(m.desc ?? '').toLowerCase().includes(q) || onDate(m)) : r.movs;
     const now = [acc.id, mayorMonthly ? mayorMonth : '', q].join('|');
     if (now !== sig) { sig = now; shown = PAGE; }
     const older = Math.max(0, movs.length - shown);
@@ -43,7 +45,7 @@ export function createLedgerView(ctx) {
       head += `<tr><td colspan="6"><button class="btn ghost small" id="btnMayorMore" type="button">${t('Mostrar anteriores ({n} más)', { n: older })}</button></td></tr>`;
     }
     const rows = movs.slice(older).map(m =>
-      `<tr><td>${ctx.esc(m.date)}</td><td>${ctx.esc(m.entry.n ?? '—')}</td><td class="txt">${ctx.esc(m.desc)}<br /><span class="muted small">${ctx.esc(counterpart(m.entry, acc.id))}</span></td>
+      `<tr><td>${ctx.esc(NR.fmtDateES(m.date))}</td><td>${ctx.esc(m.entry.n ?? '—')}</td><td class="txt">${ctx.esc(m.desc)}<br /><span class="muted small">${ctx.esc(counterpart(m.entry, acc.id))}</span></td>
         <td class="num">${m.d ? ctx.fmtNum(m.d) : ''}</td><td class="num">${m.h ? ctx.fmtNum(m.h) : ''}</td><td class="num"><strong>${ctx.fmt(m.run)}</strong></td></tr>`);
     document.getElementById('mayorName').textContent = `${acc.code} · ${acc.name}`;
     document.getElementById('mayorBalance').textContent = ctx.fmt(r.final);

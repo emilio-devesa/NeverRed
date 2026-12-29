@@ -16,19 +16,21 @@ export function reasonLabel(reason) {
 
 export function snapshotSize(bytes) {
   const n = Number(bytes) || 0;
-  if (n < 1024) return n + ' B';
-  if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
-  return new Intl.NumberFormat(currentLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(n / (1024 * 1024)) + ' MB';
+  if (n < 1024) return t('{n} B', { n });
+  if (n < 1024 * 1024) return t('{n} KB', { n: Math.round(n / 1024) });
+  const mb = new Intl.NumberFormat(currentLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return t('{n} MB', { n: mb.format(n / (1024 * 1024)) });
+}
+
+/** Día y hora de un instante del servidor, en segundos. */
+export function fmtWhen(ts) {
+  return new Date(ts * 1000).toLocaleString(currentLocale(),
+    { dateStyle: 'short', timeStyle: 'short' });
 }
 
 export function createHistory(ctx) {
   let snapshots = [];
   const modal = document.getElementById('historyModal');
-
-  function fmtWhen(ts) {
-    return new Date(ts * 1000).toLocaleString(currentLocale(),
-      { dateStyle: 'short', timeStyle: 'short' });
-  }
 
   async function load() {
     const res = await fetch(ctx.api('/api/data/snapshots'), { headers: ctx.authHeaders() });

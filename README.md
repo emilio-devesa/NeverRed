@@ -103,8 +103,9 @@ Igual en macOS, Linux y Windows:
 
 ### Recuperar la contraseña sin correo
 
-La app de escritorio no puede enviar correos, pero puede escribir el enlace en un
-fichero de tu equipo:
+Si en esa instalación hay otra cuenta administradora, puede darte un enlace desde
+**Administrar cuentas** ([qué es](#administrar-cuentas)). Si no, la app de escritorio no
+puede enviar correos, pero puede escribir el enlace en un fichero de tu equipo:
 
 1. Cierra NeverRed, espera medio minuto a que se apague y ábrela con
    `NEVERRED_DEBUG=1`:
@@ -135,8 +136,9 @@ Con `python3 backend/server.py` es igual, pero el enlace sale en el terminal.
 
 Si usas la verificación en dos pasos y no tienes a mano la aplicación de códigos, entra con
 uno de tus **códigos de recuperación** (**Usar un código de recuperación**, debajo de
-**Entrar**). Si tampoco los tienes, se puede quitar desde el equipo donde está instalada
-NeverRed:
+**Entrar**). Si tampoco los tienes, te la puede quitar otra cuenta administradora
+([cómo](#administrar-cuentas)). Si no hay ninguna, se quita desde el equipo donde está
+instalada NeverRed:
 
 1. Cierra NeverRed, espera medio minuto a que se apague y ábrela con `NEVERRED_2FA_OFF` y
    el correo de tu cuenta:
@@ -163,6 +165,31 @@ En un servidor o en Docker lo hace quien lo administra: arranca una vez con la v
 mira el registro y la quita. **¿Olvidaste tu contraseña?** no sirve para esto: cambia la
 contraseña, pero al entrar se sigue pidiendo el código.
 
+### Administrar cuentas
+
+La primera cuenta de cada instalación es **administradora** (2.22.0; si ya había varias, la
+más antigua). En el menú de su cuenta tiene **Administrar cuentas**: la lista de todas, de
+20 en 20, con su nombre, su correo, lo que ocupan su libro y su historial y si usan la
+verificación en dos pasos. De la contabilidad de los demás no puede ver nada más. En cada
+cuenta puede:
+
+- **Hacer administradora** o **Hacer normal**. A la primera no se le puede quitar el rol.
+- **Restablecer contraseña**: crea un enlace para elegir otra, que vale una hora y una sola
+  vez; hasta que se use, sigue valiendo la de ahora. Si el servidor envía correos, le llega
+  a esa persona. Si no, como en la app de escritorio, se enseña para que se lo des tú.
+- **Quitar la verificación** en dos pasos a quien se ha quedado sin móvil y sin códigos. En
+  un servidor público tendrá que activarla otra vez al entrar.
+
+Cada cambio pide la contraseña de quien lo hace, y su código si usa la verificación. Se
+apunta en el registro de actividad y, si hay correo, se avisa a la otra persona. La única
+cuenta administradora no se puede eliminar mientras haya otras: antes hay que dar el rol a
+alguna.
+
+En un servidor nuevo, **crea tú la primera cuenta** antes de dar la dirección a nadie. Si en
+uno que ya tenías la más antigua no es la tuya, arráncalo una vez con
+`NEVERRED_ADMIN=tu@correo.com` y quita después la variable: hace administradora también a tu
+cuenta, pero la primera lo sigue siendo.
+
 ## Puesta en marcha (con usuarios y base de datos)
 
 La app requiere registrarse con correo y contraseña antes de usarla. Los usuarios y sus datos contables se guardan en una base de datos SQLite a través del servidor incluido (solo biblioteca estándar de Python, sin dependencias):
@@ -175,8 +202,8 @@ Abre entonces **http://127.0.0.1:8000** y entra: lo primero es el inicio
 de sesión (con casilla **Recuérdame** y lista de usuarios de ese
 navegador: avatar, nombre y correo enmascarado; un clic y solo pide la
 contraseña, al estilo macOS). En un equipo compartido, desmárcala: el navegador no
-guarda tu nombre ni tu correo, y tampoco una copia de tu libro salvo los cambios
-que aún no han llegado al servidor.
+guarda tu nombre ni tu correo, ni las cuentas que usas en los accesos rápidos, y tampoco
+una copia de tu libro salvo los cambios que aún no han llegado al servidor.
 Si el servidor no responde, puedes trabajar con la copia de ese navegador sin escribir
 la contraseña, siempre que entraras con **Recuérdame**, no hayas cerrado la sesión y la
 hayas abierto con conexión en los últimos 30 días. Los cambios se suben al volver la
@@ -225,6 +252,9 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   mucho 30 segundos. En un servidor público (`NEVERRED_VERIFY_EMAIL=1`) es
   **obligatoria**: nadie llega a su libro sin activarla. La demo no la usa. El servidor y el
   móvil tienen que estar en hora, con medio minuto de margen.
+- **Administradores** (2.22.0): la primera cuenta que se crea puede ver las demás, elegir
+  quién más administra, restablecer contraseñas y quitar la verificación en dos pasos
+  ([qué puede hacer](#administrar-cuentas)). El permiso se comprueba en cada petición.
 - **Demo y registro**: abiertos por defecto. En un servidor expuesto puedes
   desactivar la demo con `NEVERRED_DEMO=0` y, cuando ya hayas creado las cuentas
   que necesitas, cerrar el registro con `NEVERRED_REGISTRATION=0`. Cada visitante
@@ -257,7 +287,8 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   días siguientes, la cuenta se borra. Sin aviso enviado no se borra nada. Para
   el servicio público se recomiendan 730 días (24 meses, como dice
   `privacidad.html`). Exige SMTP y `NEVERRED_APP_URL`. Las cuentas que ya
-  existían cuentan desde que se actualiza el servidor.
+  existían cuentan desde que se actualiza el servidor. Las administradoras no se
+  borran nunca por esto.
 - **Cuota por usuario** (`NEVERRED_USER_MAX_BYTES`, en bytes; `0` = sin
   cuota): por defecto, 5 MB (unos 22 000 asientos) en el servicio público
   (`NEVERRED_VERIFY_EMAIL=1`) y sin cuota en la app de escritorio y en los
@@ -277,7 +308,7 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   navegador ha fallado o la ha congelado), el servidor se apaga a los 2 minutos,
   o a la hora si estaba oculta.
 - **Auditoría**: `audit_log` registra accesos, cambios de clave y de la verificación en
-  dos pasos, resets y borrados.
+  dos pasos, resets, borrados y lo que hace cada administrador en las demás cuentas.
 - **Rate-limit**: máx. 10 intentos por IP cada 10 min (`NEVERRED_RATE_MAX/WINDOW`)
   y 50 por cuenta, vengan de donde vengan. Entrar, escribir el código, registrarse,
   confirmar el correo, recuperar la contraseña y abrir la demo llevan cada uno su
@@ -348,7 +379,7 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   esa clave es compartida y la cuota diaria (25 peticiones/día) también, así
   que el contador que ve cada usuario incluye el consumo de los demás.
 - **Cada usuario tiene su propia contabilidad aislada**: al registrar una cuenta nueva se parte del plan base vacío; al cerrar sesión se borran el estado en memoria y su copia local (si hay cambios sin sincronizar, antes pregunta), y nadie hereda los datos de otro usuario. Si la sesión caduca (401) con cambios aún sin sincronizar, la copia local se conserva para recuperarla tras volver a entrar. Los tickers de Mercado y la clave de Alpha Vantage también son por usuario.
-- **Tu cuenta es tuya**: puedes cambiar la contraseña (cierra las demás sesiones), activar la verificación en dos pasos o eliminar tu cuenta y todos tus datos desde el menú con tu nombre, arriba a la derecha.
+- **Tu cuenta es tuya**: puedes cambiar la contraseña (cierra las demás sesiones), activar la verificación en dos pasos o eliminar tu cuenta y todos tus datos desde el menú con tu nombre, arriba a la derecha. Quien administra la instalación puede ayudarte a entrar, pero en la app no ve tu contabilidad, solo cuánto ocupa.
 - **Dos cuentas en el mismo navegador**: la sesión es una para todas las pestañas.
   Si en otra se entra con una cuenta distinta, la primera deja de leer y de guardar
   y lo explica; lo que tuviera sin subir espera a que esa cuenta vuelva a entrar.
@@ -403,7 +434,8 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   Cuentas e Informes; vuelve a la última que usaste), Presupuestos y
   Herramientas. El menú con tu nombre reúne los primeros pasos, la cuenta (nombre,
   contraseña, verificación en dos pasos, sesiones, telemetría), los datos (exportar,
-  importar, historial), aparte y en rojo lo que borra datos, y Salir.
+  importar, historial), aparte y en rojo lo que borra datos, y Salir. Si tu cuenta es
+  administradora, también **Administrar cuentas** (2.22.0).
 - **Idiomas** (2.15.0): español, galego, inglés, portugués, alemán, francés,
   italiano, japonés, chino y ruso, en la app, los textos legales y los correos.
   Por defecto el del navegador; la cuenta recuerda el que elijas. Tus datos no
@@ -432,7 +464,7 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   rendimientos (capitalización, frecuencia y momento de las aportaciones,
   subida anual, retiradas, comisión, impuesto e inflación); se recalculan al
   cambiar cualquier dato.
-- **Panel**: accesos rápidos (sueldo, gasto, transferencia) e indicadores con su cambio frente al mes anterior, con los avisos de copia y de presupuesto al lado; gráfico ingresos vs gastos 6 meses con la tasa de ahorro, gasto del mes por categoría, últimos asientos en filas y la ecuación fundamental en vivo junto a la explicación de la doble partida.
+- **Panel**: accesos rápidos (sueldo, gasto, transferencia), que proponen las cuentas de número más pequeño y luego las últimas que usaste en ese navegador, e indicadores con su cambio frente al mes anterior, con los avisos de copia y de presupuesto al lado; gráfico ingresos vs gastos 6 meses con la tasa de ahorro, gasto del mes por categoría, últimos asientos en filas y la ecuación fundamental en vivo junto a la explicación de la doble partida.
 - **Presupuestos**: pestaña propia con un límite mensual por cuenta de gasto; avisa al 80 % y al superarlo, y marca en cada barra la parte del mes ya pasada.
 - **Recurrentes**: plantillas mensuales (nómina, alquiler) con generación sin duplicados.
 - **Importar CSV** del banco como asientos cuadrados: reconoce separador,
@@ -526,7 +558,7 @@ app.js                    — composición: contexto compartido, cableado y arra
 js/core/                  — estado, API, sincronización, telemetría y formatos
 js/views/                 — inicio, diario, mayor, cuentas y presupuestos, informes y herramientas
 js/data/                  — CSV, historial, copias de seguridad y bienvenida
-js/ui/                    — modales y foco, navegación, gráficos, sesiones, contraseña, verificación en dos pasos, código QR y primeros pasos
+js/ui/                    — modales y foco, navegación, gráficos, sesiones, contraseña, verificación en dos pasos, código QR, administración de cuentas y primeros pasos
 js/auth.mjs               — acceso, usuarios conocidos y ciclo de sesión
 js/i18n/                  — idiomas: t()/tn(), traducción del HTML y una tabla JSON por idioma
 lib/contabilidad.js       — lógica contable pura (navegador y tests node)
@@ -535,13 +567,13 @@ lib/theme.js              — tema claro u oscuro: el del sistema o el elegido
 icon.svg                  — icono pixelado estilo panel de bolsa
 manifest.webmanifest, sw.js — PWA instalable con carcasa offline
 backend/server.py         — arranque, conexiones, sesión y tabla de rutas (solo stdlib)
-backend/routes_*.py       — rutas de cuenta, verificación en dos pasos, datos e historial, mercado y telemetría
+backend/routes_*.py       — rutas de cuenta, verificación en dos pasos, administración, datos e historial, mercado y telemetría
 backend/ratelimit.py      — límites de intentos por IP, por cuenta y del latido
 backend/auditlog.py       — registro de auditoría
-backend/accounts.py       — limpieza de cuentas temporales e inactivas y del historial
+backend/accounts.py       — limpieza de cuentas temporales e inactivas y del historial, y reglas de los administradores
 backend/secretbox.py      — cifrado de las claves de Alpha Vantage y de la verificación guardadas en la BD
 backend/twofactor.py      — verificación en dos pasos: códigos TOTP y de recuperación
-backend/mail.py           — correos de la cuenta (recuperación, confirmación, inactividad)
+backend/mail.py           — correos de la cuenta (recuperación, confirmación, inactividad, cambios de un administrador)
 backend/mail_i18n.py      — textos de esos correos en cada idioma
 backend/demo.py           — usuario y datos de la demo de la pantalla de acceso
 backend/healthcheck.py    — comprobación de salud de la imagen Docker
@@ -592,8 +624,8 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/reset-request` | `{email}` envía enlace de recuperación (1 h, sin filtrar usuarios); a una cuenta sin confirmar, el enlace para crearla |
 | POST | `/api/reset-confirm` | `{token, new}` completa la recuperación |
 | POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión; se borra a las 4 h. `{lang}`, opcional (2.18.0), es el idioma de sus datos. `503` si hay demasiadas a la vez |
-| DELETE | `/api/account` | `{current, code}` elimina el usuario y todos sus datos |
-| GET | `/api/me` | Usuario de la sesión actual + `last_export` (última copia). `user.remember` es `false` si se entró sin «Recuérdame»; `user.tour` (2.21.0) es el paso de los primeros pasos: `0` sin empezar, `-1` terminado o dejado (los dos, también en las respuestas que abren sesión) |
+| DELETE | `/api/account` | `{current, code}` elimina el usuario y todos sus datos. `409` si es la única cuenta administradora y hay otras (2.22.0) |
+| GET | `/api/me` | Usuario de la sesión actual + `last_export` (última copia). `user.remember` es `false` si se entró sin «Recuérdame»; `user.tour` (2.21.0) es el paso de los primeros pasos: `0` sin empezar, `-1` terminado o dejado; `user.admin` (2.22.0) es `true` si la cuenta es administradora y no aparece si no lo es (los tres, también en las respuestas que abren sesión) |
 | PUT | `/api/me` | `{name}` cambia el nombre de la cuenta; `{lang}` (2.15.0), el idioma de la app y de los correos (`es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` o `ru`; 400 con otro); `{tour}` (2.21.0), el paso de los primeros pasos, un entero de -1 a 99 |
 | POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
 | GET | `/api/sessions` | Sesiones propias (sin exponer tokens). `device` (2.18.0) es su navegador y su sistema, por ejemplo `Firefox · Windows`, o `""` si no se sabe |
@@ -606,6 +638,10 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/data/snapshots/<id>/restore` | `{code}` restaura esa versión; exige `If-Match` con el ETag vigente y guarda antes la actual |
 | GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en el mismo JSON decimal que el export |
 | GET | `/api/diagnose` | Diagnóstico de integridad de tus datos (solo lectura) |
+| GET | `/api/admin/accounts?after=<id>` | Cuentas de la instalación (2.22.0), de la más antigua a la más nueva y de 20 en 20 → `200 {accounts: [{id, name, email, admin, first, second_factor, book_bytes, history_bytes}], next, book_max}`. `next` es el `after` de la página siguiente, o `null`; `book_max`, la cuota (`0` = sin cuota). No salen las demos ni los registros sin confirmar |
+| POST | `/api/admin/accounts/<id>/role` | `{admin, current, code}` da (`true`) o quita (`false`) el rol. `409` si es la primera cuenta o la única administradora |
+| POST | `/api/admin/accounts/<id>/reset` | `{current, code}` crea un enlace de un solo uso para elegir contraseña → `200 {sent: true}` si se ha enviado por correo (`502` si falla) o `200 {link, expires_at}` si el servidor no tiene correo |
+| POST | `/api/admin/accounts/<id>/second-factor-off` | `{current, code}` quita a esa cuenta la verificación en dos pasos (`409` si no la usa) |
 | GET | `/api/market/status` | ¿Hay clave propia? + nº de tickers + cuota diaria restante |
 | POST | `/api/market/key` | `{key}` guarda tu clave personal de Alpha Vantage (solo servidor) |
 | DELETE | `/api/market/key` | Olvida tu clave de Alpha Vantage |
@@ -636,6 +672,9 @@ lo que falla es la contraseña, `403` sin `code`. En un servidor público, una s
 verificación activada solo sirve para activarla, aceptar las condiciones, cambiar el nombre
 o el idioma y eliminar la cuenta: lo demás responde `403` con
 `code: "second_factor_required"`.
+
+Las rutas de `/api/admin/` son solo para cuentas administradoras: a las demás les responden
+`403` con `code: "admin"`. En ellas, `current` y `code` son los de quien administra.
 
 ### Carcasa, caché y versiones
 
@@ -706,6 +745,7 @@ docker compose up -d --build
 | `NEVERRED_SECRET_KEY` | — | Clave para cifrar en la BD las claves de Alpha Vantage y las de la verificación en dos pasos (32 caracteres o más). Sin ella se usa el fichero de `NEVERRED_SECRET_KEY_FILE` |
 | `NEVERRED_SECRET_KEY_FILE` | `secret.key` junto a la BD | Fichero de esa clave (se crea con `0600` si no existe; su carpeta debe existir). Úsalo para guardarla fuera del repositorio o del volumen de las copias |
 | `NEVERRED_2FA_OFF` | — | Correo de la cuenta a la que se quita la verificación en dos pasos al arrancar ([cuándo usarla](#entrar-sin-el-móvil-ni-los-códigos)). Quítala después |
+| `NEVERRED_ADMIN` | — | Correo de la cuenta que se hace administradora al arrancar, si la primera de la instalación no es la tuya ([administrar cuentas](#administrar-cuentas)). Quítala después |
 | `NEVERRED_BACKUP_DIR` | — | Carpeta donde el servidor hace una copia de la BD al día y conserva las 14 últimas. Mejor fuera del volumen o el disco de la BD |
 | `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | MB que puede ocupar el historial de versiones de todo el servidor (`0` = sin tope). Aparte, cada usuario conserva 20 versiones y 5 MB |
 | `NEVERRED_RATE_WINDOW` | `600` | Segundos de la ventana de `NEVERRED_RATE_MAX` |

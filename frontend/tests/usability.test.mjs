@@ -132,14 +132,16 @@ test('U-10: el límite usa la divisa de la contabilidad', () => {
 
 test('U-10: eliminar la cuenta solo culpa a la contraseña con un 403', async () => {
   globalThis.location ??= { search: '' };
-  for (const [status, expected] of [[403, /contraseña no es correcta/], [500, /servidor ha fallado.*500/], [429, /servidor ha fallado.*429/],
-    [401, /sesión ha caducado/], [0, /Sin conexión/]]) {
+  // U-82: con otro motivo, el que da el servidor; un fallo suyo no dice si la cuenta sigue ahí.
+  for (const [status, expected, error] of [[403, /contraseña no es correcta/], [500, /servidor ha fallado.*500/, 'Error interno.'],
+    [429, /^Demasiados intentos/, 'Demasiados intentos. Espera unos minutos.'], [409, /^Tu cuenta es la única administradora/, 'Tu cuenta es la única administradora.'],
+    [413, /servidor ha fallado.*413/], [401, /sesión ha caducado/], [0, /Sin conexión/]]) {
     const { $ } = installDom();
     const ctx = makeCtx();
     let ended = 0;
     ctx.dialogs = { registerModal() {}, authOverlay: $('authOverlay') };
     ctx.store = { userKey: () => 'x' };
-    globalThis.fetch = async () => { if (!status) throw new TypeError('corte'); return { ok: false, status, json: async () => ({}) }; };
+    globalThis.fetch = async () => { if (!status) throw new TypeError('corte'); return { ok: false, status, json: async () => ({ error }) }; };
     const auth = createAuth(ctx);
     ctx.endSession = () => { ended++; };
     auth.bind();
@@ -149,4 +151,37 @@ test('U-10: eliminar la cuenta solo culpa a la contraseña con un 403', async ()
     assert.equal(/contraseña/.test(ctx.alerts[0].message), status === 403);
     assert.equal(ended, status === 401 ? 1 : 0);
   }
+});
+
+test('U-76: al repintar un gráfico, su tabla abierta sigue siendo la misma', async () => {
+  const { paintBox } = await import('../../js/core/util.mjs');
+  // Nodos con lo justo: etiqueta, contenido, hijos y sustitución.
+  class Node {
+    constructor(tagName, text = '', kids = []) { Object.assign(this, { tagName, text }); this.replaceChildren(...kids); }
+    get children() { return this.kids; }
+    get childNodes() { return this.kids; }
+    get outerHTML() { return `<${this.tagName}>${this.text}${this.kids.map(k => k.outerHTML).join('')}`; }
+    replaceChildren(...kids) { this.kids = kids; for (const k of kids) k.parent = this; }
+    replaceWith(el) { this.parent.replaceChildren(...this.parent.kids.map(k => (k === this ? el : k))); }
+  }
+  const box = new Node('DIV', '', [new Node('P', 'Sin datos')]);
+  const paint = (...kids) => {
+    globalThis.document = { createElement: () => ({ content: new Node('', '', kids) }) };
+    paintBox(box, '');
+  };
+  const chart = (drawing, rows) => [new Node('DIV', drawing), new Node('DETAILS', '', [new Node('SUMMARY', 'Ver datos en tabla'), new Node('TABLE', rows)])];
+  paint(...chart('mayo', '1'));
+  assert.deepEqual(box.children.map(k => k.tagName), ['DIV', 'DETAILS']);
+  const [drawing, details] = box.children, [summary, table] = details.children;
+  paint(...chart('mayo, más ancho', '1')); // otro tamaño o tema: los mismos datos
+  assert.equal(box.children[0].text, 'mayo, más ancho');
+  assert.notEqual(box.children[0], drawing);
+  assert.equal(box.children[1], details, 'la tabla se ha rehecho: se cerraría');
+  assert.deepEqual(details.children, [summary, table]);
+  paint(...chart('junio', '2')); // otro mes: la tabla cambia por dentro
+  assert.equal(box.children[1], details);
+  assert.equal(details.children[0], summary, 'se perdería un clic a medio dar');
+  assert.equal(details.children[1].text, '2');
+  paint(new Node('P', 'Sin datos'));
+  assert.deepEqual(box.children.map(k => k.text), ['Sin datos']);
 });

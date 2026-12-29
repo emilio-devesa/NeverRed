@@ -204,11 +204,11 @@ test('D-63: buscar no falla con un asiento sin descripción', async () => {
   $('searchDiario').value = 'caja';
   $('filterFrom').value = '2026-01-01';
   createJournalView(ctx).render();
-  assert.match($('diarioList').innerHTML, /2026-01-15/);
+  assert.match($('diarioList').innerHTML, /<time datetime="2026-01-15">15\/01\/2026<\/time>/);
   $('mayorSearch').value = '2026';
   $('mayorAccount').value = 'a1';
   createLedgerView(ctx).render();
-  assert.match($('mayorTable tbody') ? $('mayorTable').querySelector('tbody').innerHTML : '', /2026-01-15/);
+  assert.match($('mayorTable tbody') ? $('mayorTable').querySelector('tbody').innerHTML : '', /<td>15\/01\/2026<\/td>/);
 });
 
 test('el motivo nombra el elemento culpable', () => {

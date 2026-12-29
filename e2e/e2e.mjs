@@ -756,13 +756,12 @@ async function interfaceScenario(cdp) {
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 740, deviceScaleFactor: 1, mobile: false });
   await sleep(100); // abierto en el mismo fotograma, Chromium no le pone su alto máximo
   await js('document.getElementById("accountMenu").open = true');
-  const rest = await js('(() => { const list = document.querySelector("#accountMenu .menu-list"); return list.scrollHeight - list.clientHeight; })()');
-  assert(rest <= 0, `en una ventana de 740 px de alto, al menú de la cuenta le faltan ${rest} px`);
+  await cdp.waitFor('(() => { const list = document.querySelector("#accountMenu .menu-list"); return list.scrollHeight <= list.clientHeight; })()',
+    'el menú de la cuenta, entero en una ventana de 740 px de alto');
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 600, deviceScaleFactor: 1, mobile: false });
-  await sleep(100);
-  await js('document.getElementById("btnLogout").scrollIntoView({ block: "nearest" })');
-  const last = await js('document.getElementById("btnLogout").getBoundingClientRect().bottom');
-  assert(last <= 600, `«Salir» queda fuera de una ventana de 600 px de alto: acaba en ${last}`);
+  // El alto máximo del menú llega un poco después que el de la ventana (W-27).
+  await cdp.waitFor('(() => { const el = document.getElementById("btnLogout"); el.scrollIntoView({ block: "nearest" }); return el.getBoundingClientRect().bottom <= 600; })()',
+    '«Salir» a la vista en una ventana de 600 px de alto');
   await js('document.getElementById("accountMenu").open = false');
   await cdp.send('Emulation.clearDeviceMetricsOverride');
   await js('document.getElementById("tab-inicio").click()');
@@ -1215,6 +1214,82 @@ async function openingScenario(cdp) {
   assert((await js('document.getElementById("accountsList").textContent')).includes('90.000,50'), 'la cuenta no enseña su saldo inicial');
 }
 
+/** Accesos rápidos (U-77), fechas (U-79), tablas abiertas (U-76) y gallego, que Chromium no trae (D-142). */
+async function quickScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  const click = id => js(`document.getElementById('${id}').click()`);
+  const synced = () => cdp.waitFor('document.getElementById("syncBadge").textContent === "✓ sincronizado"', 'sincronizado', 20000);
+  /** Con la cuenta en un idioma y, si se dice, este navegador en otro. */
+  const reload = async (lang, browser = lang) => {
+    await js(`fetch('/api/me', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"lang":"${lang}"}' }).then(r => r.status)`);
+    await js(`localStorage.setItem('neverred_lang', '${browser}'); window.antes = true`);
+    await cdp.send('Page.reload');
+    await cdp.waitFor(`!window.antes && document.readyState === 'complete' && document.documentElement.lang === '${lang}' && document.getElementById('authOverlay')?.hidden === true`, 'recarga en ' + lang);
+  };
+  /** Código de la cuenta de cada línea y campos con el 0,00 de ejemplo. */
+  const form = async id => {
+    await click('tab-inicio');
+    await click(id);
+    return js(`(() => {
+      const rows = [...document.querySelectorAll('#entryLines tr')];
+      return { codes: rows.map(tr => tr.querySelector('select').selectedOptions[0]?.textContent.split(' · ')[0]).join(),
+        hints: rows.map(tr => [...tr.querySelectorAll('input')].map(el => (el.placeholder ? '0' : '-')).join('')).join(), desc: document.getElementById('entryDesc').value };
+    })()`);
+  };
+  const same = (got, want, what) => assert(JSON.stringify(got) === JSON.stringify(want), `${what}: ${JSON.stringify(got)}`);
+  /** Guarda el asiento abierto con estas cuentas e importe. */
+  const enter = (amount, ...codes) => js(`(() => {
+    const [debit, credit] = document.querySelectorAll('#entryLines tr');
+    [debit, credit].forEach((tr, i) => { const select = tr.querySelector('select'); select.value = [...select.options].find(o => o.textContent.startsWith(${JSON.stringify(codes)}[i] + ' · ')).value; });
+    debit.querySelectorAll('input')[0].value = credit.querySelectorAll('input')[1].value = '${amount}';
+    document.getElementById('entryForm').requestSubmit();
+  })()`);
+  same(await form('btnQuickIncome'), { codes: '570,700', hints: '0-,-0', desc: 'Sueldo' }, 'cuentas de «Cobrar sueldo»');
+  await enter('5000', '570', '700');
+  same(await form('btnQuickExpense'), { codes: '600,570', hints: '0-,-0', desc: 'Gasto' }, 'cuentas de «Pagar gasto»');
+  assert(await js('document.activeElement.id') === 'entryDesc', 'el foco no empieza en la descripción');
+  await enter('2500.5', '601', '572'); // más que las devoluciones de los pasos anteriores
+  await synced();
+  await click('tab-diario');
+  const day = await js(`(() => { const el = [...document.querySelectorAll('#diarioList .entry')].find(x => x.textContent.includes('Gasto')).querySelector('time'); return [el.textContent, el.dateTime].join(' '); })()`);
+  assert(day.replace(/^(\d\d)\/(\d\d)\/(\d{4}) \3-\2-\1$/, 'bien') === 'bien', `la fecha del diario sale como «${day}»`);
+
+  // La tabla de un gráfico no se cierra al cambiar el tema, el mes o el ancho, y lo que enseña es lo mismo que recién pintado.
+  await click('tab-informes');
+  const tables = `['assetsBox', 'savingsBox', 'heatBox', 'waterfallBox'].map(id => document.querySelector('#' + id + ' details'))`;
+  same(await js(`window.nrTables = ${tables}, nrTables.map(Boolean)`), [true, true, true, true], 'gráficos con su tabla');
+  await js('nrTables.forEach(el => { el.open = true; })');
+  const kept = what => cdp.waitFor(`${tables}.every((el, i) => el === nrTables[i] && el.open)`, `las tablas siguen abiertas ${what}`, 3000);
+  const theme = () => js('document.documentElement.dataset.theme');
+  for (const was of [await theme(), null]) { // de ida y de vuelta
+    const before = was ?? await theme();
+    await js(`document.querySelector('header [data-theme-toggle]').click()`);
+    await cdp.waitFor(`document.documentElement.dataset.theme !== '${before}'`, 'cambio de tema');
+    await kept('al cambiar el tema');
+  }
+  const painted = () => js(`['assetsBox', 'savingsBox', 'heatBox', 'waterfallBox'].map(id => document.getElementById(id).innerHTML.replace(/ open=""/g, '')).join('')`);
+  const updated = await painted();
+
+  // En gallego, con un navegador que no lo trae, también al volver a pintarlo todo desde el principio. Aquí
+  // se recordaba el español: manda la cuenta, y de lo ya pintado no queda nada en el otro idioma (U-83).
+  await reload('gl', 'es');
+  same(await js(`[document.querySelector('#view-inicio h2').textContent.split(',')[0], document.getElementById('balanceBadge').textContent,
+      document.getElementById('syncBadge').title, document.getElementById('appVersion').title]`),
+    ['Ola', '✓ Cadrado', 'Datos sincronizados coa base de datos', 'Versión da aplicación'], 'textos al entrar con la cuenta en otro idioma');
+  same(await form('btnQuickExpense'), { codes: '601,572', hints: '0-,-0', desc: 'Gasto' }, 'cuentas recordadas tras recargar');
+  await click('btnCancelEntry');
+  const months = 'Xaneiro Febreiro Marzo Abril Maio Xuño Xullo Agosto Setembro Outubro Novembro Decembro'.split(' '), now = new Date();
+  await click('tab-diario');
+  same(await js('document.getElementById("diarioMonthLabel").textContent'), `${months[now.getMonth()]} de ${now.getFullYear()}`, 'mes del diario en gallego');
+  await click('tab-informes');
+  same(await js('[...document.querySelectorAll("#heatBox svg text[x=\'0\']")].map(el => el.textContent).join("")'), 'LMVD', 'días del calendario en gallego');
+  assert(/^[\d.]+,\d\d\u00a0€$/.test(await js('document.getElementById("kpiAssets").textContent')), 'los importes en gallego no tienen el formato de España');
+  await reload('es');
+  await click('tab-informes');
+  assert(await painted() === updated, 'un gráfico repintado sin rehacer su tabla no queda como recién pintado');
+  await js(`window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }`); // lo borró la recarga
+}
+
 /** Telemetría e importes fuera de límites (2.9.2, fase 2). */
 async function privacyScenarios(cdp, dataDir) {
   const js = expr => cdp.evaluate(expr);
@@ -1276,6 +1351,82 @@ c.commit()`, path.join(dataDir, 'neverred.db')]);
   assert(/máximo/.test(text) && text.includes('No se ha borrado nada'), `aviso inesperado: ${text}`);
   await js('document.getElementById("msgOk").click()');
   await js('window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }');
+}
+
+/** N-21: la primera cuenta administra las demás: da el rol, quita la verificación en dos pasos y
+ *  saca un enlace para elegir contraseña. Todo con el teclado. */
+async function adminScenario(cdp, app, dataDir) {
+  const js = expr => cdp.evaluate(expr);
+  const send = async (method, route, body, token) => {
+    const headers = { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) };
+    const res = await fetch(`${app}api/${route}`, { method, headers, ...(body && { body: JSON.stringify(body) }) });
+    return { status: res.status, ...await res.json() };
+  };
+  const post = (route, body) => send('POST', route, body);
+  const press = async (key, code, text) => {
+    for (const type of ['keyDown', 'keyUp']) {
+      await cdp.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, ...(text && type === 'keyDown' ? { text } : {}) });
+    }
+  };
+  const email = 'luis@e2e.local';
+  const luis = await post('register', { name: 'Luis', email, password: PASSWORD });
+  assert(luis.status === 201, 'no se crea otra cuenta');
+  assert((await send('GET', 'admin/accounts', null, luis.token)).status === 403 && !('admin' in luis.user), 'una cuenta normal puede ver las demás');
+  execFileSync('python3', ['-c', `
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1], timeout=10)
+c.execute("UPDATE users SET totp_secret = 'x' WHERE name = 'Luis'")
+c.executemany("INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, '', 1)",
+              [("Persona %d" % i, "p%d@e2e.local" % i) for i in range(21)])
+c.commit()`, path.join(dataDir, 'neverred.db')]);
+  const total = await js('fetch("/api/admin/accounts?after=0").then(r => r.json()).then(d => d.accounts.length)');
+  assert(total === 20, `la primera página trae ${total} cuentas`);
+
+  await js('document.getElementById("accountMenu").open = true');
+  await js('document.getElementById("btnAdmin").focus()');
+  await press('Enter', 13, '\r');
+  const count = 'document.querySelectorAll("#adminList .acc-row").length';
+  await cdp.waitFor(`${count} === 20`, 'las veinte primeras cuentas');
+  const first = await js('document.querySelector("#adminList .acc-row").textContent');
+  assert(first.includes('(tú)') && first.includes('primera cuenta'), `la primera fila no es la de quien administra: ${first}`);
+  await js('document.getElementById("btnAdminMore").focus()');
+  await press('Enter', 13, '\r');
+  await cdp.waitFor(`${count} > 20 && document.getElementById("btnAdminMore").hidden`, 'las demás cuentas');
+  assert(await js('document.activeElement === document.querySelectorAll("#adminList .acc-row")[20]'), 'el foco no va a la primera cuenta nueva');
+
+  const row = `[...document.querySelectorAll('#adminList .acc-row')].find(el => el.textContent.includes('${email}'))`;
+  /** Un botón de la fila de Luis, y la contraseña de quien administra. */
+  const act = async (what, result) => {
+    await js(`${row}.querySelector('[data-admin="${what}"]').focus()`);
+    await press('Enter', 13, '\r');
+    await cdp.waitFor('!document.getElementById("promptModal").hidden', `pregunta de «${what}»`);
+    assert(await onTop(cdp, 'promptModal'), 'la pregunta queda tapada por el panel');
+    await cdp.send('Input.insertText', { text: PASSWORD });
+    await press('Enter', 13, '\r');
+    await cdp.waitFor(`!document.getElementById('${result}').hidden`, `resultado de «${what}»`);
+  };
+  const back = what => js(`document.activeElement === (${row}.querySelector('[data-admin="${what}"]') || ${row})`);
+  await act('role', 'msgModal');
+  await press('Enter', 13, '\r');
+  assert(await js(`${row}.querySelector('.badge').textContent`) === 'Administradora' && await back('role'), 'el rol no cambia en su fila');
+  await act('second-factor-off', 'msgModal');
+  await press('Enter', 13, '\r');
+  assert(await back('second-factor-off'), 'el foco se pierde al desaparecer su botón');
+  await act('reset', 'adminLinkModal');
+  const link = await js('document.getElementById("adminLink").value');
+  assert(link.startsWith(`${app}#reset=`), 'el enlace no lleva a esta dirección');
+  await press('Escape', 27);
+  assert(await js('document.getElementById("adminLinkModal").hidden && !document.getElementById("adminLink").value') && await back('reset'),
+    'el enlace se queda en la página o el foco se pierde');
+  const confirm = { token: link.split('#reset=')[1], new: PASSWORD + '-nueva' };
+  const used = [(await post('reset-confirm', confirm)).status, (await post('reset-confirm', confirm)).status];
+  assert(used.join() === '200,400', `el enlace no vale exactamente una vez: ${used}`);
+  const { user, token } = await post('login', { email, password: confirm.new });
+  assert(user?.admin === true, 'Luis no entra solo con la contraseña nueva, o no es administradora');
+  assert((await send('DELETE', 'account', { current: confirm.new }, token)).status === 200, 'Luis no puede eliminar su cuenta');
+  await press('Escape', 27);
+  assert(await js('document.getElementById("adminModal").hidden && !document.getElementById("adminList").innerHTML && document.activeElement === document.querySelector("#accountMenu summary")'),
+    'el panel no se cierra del todo');
 }
 
 /** N-10: el servicio público no deja entrar sin la verificación en dos pasos. Se activa, se
@@ -1589,7 +1740,8 @@ async function longContentScenario(cdp) {
     for (const back of [2, 1, 0]) entries.push(entry(month(back), desc('Nómina del mes'), 'banco', 'sueldo', amounts[2]), entry(month(back), desc('Compra semanal'), 'super', 'tarjeta', amounts[3]), entry(month(back), desc('Suministros'), 'luz', 'banco', amounts[4]));
     entries.push(entry(month(0), desc('Traspaso'), 'vieja', 'banco', amounts[4]));
     return { accounts, entries: entries.map((e, i) => ({ id: 'e' + i, n: i + 1, ...e })), seq: entries.length + 1, currency: 'EUR', budgets: { super: amounts[3], luz: amounts[4] * 2 },
-      recurring: [{ id: 'r1', day: 5, active: true, desc: desc('Transferencia correspondiente al alquiler'), lines: entry('', '', 'super', 'banco', amounts[4]).lines }] };
+      recurring: [{ id: 'r1', day: 5, active: true, desc: desc('Transferencia correspondiente al alquiler'), lines: entry('', '', 'super', 'banco', amounts[4]).lines },
+        { id: 'r2', day: 28, desc: desc('Seguro'), lastRun: month(0).slice(0, 7), lines: entry('', '', 'luz', 'banco', amounts[4]).lines }] };
   };
   const names = [['banco', 'Activo', '572', 'Banco cuenta principal'], ['casa', 'Activo', '574', 'Vivienda habitual'], ['vieja', 'Activo', '575', 'Cuenta antigua', true], ['tarjeta', 'Pasivo', '520', 'Tarjeta de crédito'],
     ['hipoteca', 'Pasivo', '522', 'Hipoteca de la vivienda habitual y del garaje comunitario'], ['capital', 'Patrimonio', '101', 'Capital inicial'], ['sueldo', 'Ingreso', '700', 'Sueldos y salarios'], ['super', 'Gasto', '601', 'Comida y supermercado'], ['luz', 'Gasto', '605', 'Suministros (luz, agua, internet)']];
@@ -2099,9 +2251,11 @@ async function run() {
       '!document.getElementById("diarioList").textContent.includes("E2E asiento")',
       'el diario refleja la versión restaurada');
 
+    await adminScenario(cdp, app, dataDir); // dentro está la primera cuenta
     await savingScenarios(cdp, app, dataDir);
     await archivedScenario(cdp);
     await openingScenario(cdp);
+    await quickScenario(cdp);
     await importScenario(cdp);
     await interfaceScenario(cdp);
     await focusScenario(cdp);

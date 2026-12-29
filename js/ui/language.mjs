@@ -36,7 +36,6 @@ export function createLanguage(ctx, { applyLanguage }) {
     await loadLang(code);
     applyLanguage();
     paint();
-    if (ctx.currentUser) ctx.renderAll();
   }
 
   async function change(code) {
@@ -49,9 +48,14 @@ export function createLanguage(ctx, { applyLanguage }) {
       return;
     }
     await useLive(code);
+    if (!ctx.currentUser) return;
+    ctx.auth.paintAccount(ctx.currentUser);
+    ctx.sync.repaint();
+    ctx.nav.renderView('inicio'); // también pinta el cuadre de la barra, que se ve desde cualquier vista
+    ctx.renderAll();
   }
 
-  /** Al entrar: manda el idioma de la cuenta; una cuenta sin idioma recibe el actual. */
+  /** Al entrar, antes de pintar nada: manda el idioma de la cuenta; una cuenta sin idioma recibe el actual. */
   async function onEnter(user) {
     if (!user || ctx.sync.offline) return; // sin servidor no se sabe el de la cuenta (U-39)
     if (isLang(user.lang) && user.lang !== currentLang()) {

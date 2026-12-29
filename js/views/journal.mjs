@@ -2,8 +2,15 @@
 import { NR } from '../core/nr.mjs';
 import { ACCOUNT_ROLES } from '../core/constants.mjs';
 import { AMOUNT_HELP, isAmountText } from '../core/document.mjs';
-import { byCode, isCalendarDate, paintList, setFieldError } from '../core/util.mjs';
-import { t, tn } from '../i18n/i18n.mjs';
+import { monthForms, monthText } from '../core/format.mjs';
+import { byCode, byNumber, isCalendarDate, paintList, setFieldError } from '../core/util.mjs';
+import { t, tn, tp } from '../i18n/i18n.mjs';
+
+/** Tipo de la cuenta de cada línea en los accesos rápidos: la primera va al debe y la segunda, al
+ *  haber. En «+ Nuevo asiento» (`entry`) lo decide quien lo escribe (U-77). */
+const QUICK = {
+  entry: ['Activo', 'Gasto'], income: ['Activo', 'Ingreso'], expense: ['Gasto', 'Activo'], transfer: ['Activo', 'Activo'],
+};
 
 export function createJournalView(ctx) {
   const DIARIO_PAGE = 50;
@@ -11,6 +18,7 @@ export function createJournalView(ctx) {
   let diarioShown = DIARIO_PAGE;
   let diarioSig = '';
   let editingEntryId = null;
+  let quickKind = ''; // acceso rápido con el que se abrió: al guardar, recuerda sus cuentas
   let openedForm = ''; // el formulario tal como se abrió, para saber si hay cambios
   const entryModal = document.getElementById('entryModal');
 
@@ -21,7 +29,7 @@ export function createJournalView(ctx) {
       return `<tr><td>${ctx.esc(a ? `${a.code} · ${a.name}` : t('Cuenta eliminada'))}</td><td class="num">${l.debit ? ctx.fmtNum(l.debit) : ''}</td><td class="num">${l.credit ? ctx.fmtNum(l.credit) : ''}</td></tr>`;
     }).join('');
     return `<article class="entry">
-      <div class="entry-head"><time>${ctx.esc(e.date)}</time><strong>${ctx.esc(e.desc)}</strong><span class="amount">${ctx.fmt(d)}</span></div>
+      <div class="entry-head"><time datetime="${ctx.esc(e.date)}">${ctx.esc(NR.fmtDateES(e.date))}</time><strong>${ctx.esc(e.desc)}</strong><span class="amount">${ctx.fmt(d)}</span></div>
       <table class="entry-lines" aria-label="${t('Líneas del asiento')}"><colgroup><col /><col class="amt" /><col class="amt" /></colgroup>
         <thead><tr><th scope="col">${t('Cuenta')}</th><th scope="col" class="num">${t('Debe')}</th><th scope="col" class="num">${t('Haber')}</th></tr></thead>
         <tbody>${lines}</tbody></table>
@@ -56,7 +64,7 @@ export function createJournalView(ctx) {
       const tot = ctx.entryTotal({ lines: r.lines });
       return `<div class="acc-row"><span class="acc-main"><span>↻ ${ctx.esc(t('día {day}', { day: r.day }))}</span><span class="name">${ctx.esc(r.desc)}</span></span>
         <span class="acc-end"><span class="bal">${ctx.fmt(tot.d)}</span>
-        <span class="muted small">${ctx.esc(r.lastRun ? t('generado {month}', { month: r.lastRun }) : t('pendiente'))}</span>
+        <span class="muted small">${ctx.esc(r.lastRun ? t('generado: {month}', { month: monthText(r.lastRun) }) : t('pendiente'))}</span>
         <button class="btn ghost small" data-rec-del="${ctx.esc(r.id)}">${t('Quitar')}</button></span></div>`;
     }).join('') : `<p class="muted small">${t('Sin plantillas. Usa “↻ Mensual” en cualquier asiento.')}</p>`);
   }
@@ -139,19 +147,23 @@ export function createJournalView(ctx) {
       `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${ctx.esc(a.code + ' · ' + a.name + ' (' + t(a.type) + (a.archived ? t(', archivada') : '') + ')')}</option>`).join('');
   }
 
-  function firstOf(type) { return ctx.state.accounts.find(a => a.type === type && !a.archived)?.id || ''; }
+  const usable = (type, except) => ctx.state.accounts.filter(a => a.type === type && !a.archived && a.id !== except);
+  /** La cuenta de número más pequeño de un tipo (U-77). */
+  const lowest = (type, except) => usable(type, except).sort(byNumber)[0]?.id || '';
   /** Cuenta para un papel (ver ACCOUNT_ROLES) o, si no hay, la primera del tipo. */
   function accFor(role, except) {
     const [code, type, word] = ACCOUNT_ROLES[role];
-    const usable = ctx.state.accounts.filter(a => a.type === type && !a.archived && a.id !== except);
-    return (usable.find(a => String(a.code) === code) || usable.find(a => a.name.toLowerCase().includes(word)) || usable[0])?.id || '';
+    const list = usable(type, except);
+    return (list.find(a => String(a.code) === code) || list.find(a => a.name.toLowerCase().includes(word)) || list[0])?.id || '';
   }
 
-  function addLine(accountId, debit, credit) {
+  /** `side`: a qué lado va el importe, si se sabe. Solo ese lado enseña el 0,00 de ejemplo. */
+  function addLine(accountId, debit, credit, side) {
+    const hint = own => (!side || side === own ? ctx.fmtNum(0) : '');
     const tr = document.createElement('tr');
     tr.innerHTML = `<td><select aria-label="${t('Cuenta')}" aria-describedby="entryError">${accountOptions(accountId)}</select></td>
-      <td><input type="number" min="0" step="0.01" placeholder="${ctx.fmtNum(0)}" value="${debit || ''}" aria-label="${t('Debe')}" aria-describedby="entryError" /></td>
-      <td><input type="number" min="0" step="0.01" placeholder="${ctx.fmtNum(0)}" value="${credit || ''}" aria-label="${t('Haber')}" aria-describedby="entryError" /></td>
+      <td><input type="number" min="0" step="0.01" placeholder="${hint('debit')}" value="${debit || ''}" aria-label="${t('Debe')}" aria-describedby="entryError" /></td>
+      <td><input type="number" min="0" step="0.01" placeholder="${hint('credit')}" value="${credit || ''}" aria-label="${t('Haber')}" aria-describedby="entryError" /></td>
       <td><button class="btn ghost small" type="button" title="${t('Quitar línea')}">✕</button></td>`;
     tr.querySelector('button').addEventListener('click', () => {
       const next = tr.nextElementSibling || tr.previousElementSibling;
@@ -235,17 +247,26 @@ export function createJournalView(ctx) {
     entryError(d === h ? '' : t('Debe ({debit}) ≠ Haber ({credit}). Ajusta los importes para poder guardar.', { debit: ctx.fmt(d), credit: ctx.fmt(h) }), amountFields());
   }
 
+  /** Abre un asiento nuevo con las cuentas de la última vez o, si no las hay o ya no están en uso,
+   *  las de número más pequeño: 570 y 700, 600 y 570… (U-77). */
+  function openQuick(kind, desc) {
+    const [first, second] = QUICK[kind];
+    const [a, b] = ctx.store.quickAccounts(kind).map(id => (ctx.state.accounts.some(x => x.id === id && !x.archived) ? id : ''));
+    const credit = b || lowest(second, a), debit = a || lowest(first, credit) || credit;
+    const sides = kind === 'entry' ? [] : ['debit', 'credit'];
+    openEntryModal({ kind, desc, lines: [debit, credit].map((accountId, i) => ({ accountId, side: sides[i] })) });
+  }
+
   function openEntryModal(preset, editId) {
     editingEntryId = editId || null;
+    quickKind = preset?.kind || '';
     document.getElementById('entryTitle').textContent = editId ? t('Editar asiento') : t('Nuevo asiento');
     document.getElementById('entryLines').innerHTML = '';
     setFieldError(document.getElementById('entryError'), '');
     const e = editId ? ctx.state.entries.find(x => x.id === editId) : null;
     document.getElementById('entryDate').value = e?.date || ctx.todayISO();
     document.getElementById('entryDesc').value = e?.desc || preset?.desc || '';
-    if (e) e.lines.forEach(l => addLine(l.accountId, l.debit, l.credit));
-    else if (preset) preset.lines.forEach(l => addLine(l.accountId, l.debit, l.credit));
-    else { addLine(firstOf('Activo'), '', ''); addLine(firstOf('Gasto'), '', ''); }
+    (e || preset)?.lines.forEach(l => addLine(l.accountId, l.debit, l.credit, l.side));
     openedForm = formText();
     ctx.openModal(entryModal);
     document.getElementById('entryDesc').focus();
@@ -263,7 +284,7 @@ export function createJournalView(ctx) {
     if (late.length) {
       const total = todo.reduce((s, x) => s + x.months.length, 0);
       const detail = late.slice(0, 8).map(({ r, months }) =>
-        '· ' + tn(months.length, '{desc}: {n} mes, desde {month}', '{desc}: {n} meses, desde {month}', { desc: r.desc, month: NR.monthLabel(months[0]) })).join('\n') +
+        '· ' + tn(months.length, '{desc}: {n} mes, desde {month}', '{desc}: {n} meses, desde {month}', { desc: r.desc, ...monthForms(monthText(months[0])) })).join('\n') +
         (late.length > 8 ? '\n· ' + t('…y {n} plantillas más', { n: late.length - 8 }) : '');
       const answer = await ctx.showConfirm(
         t('Hay meses anteriores sin generar:\n\n{detail}\n\nSi eliges solo el mes en curso, los anteriores no se volverán a ofrecer.', { detail }), {
@@ -332,28 +353,13 @@ export function createJournalView(ctx) {
     });
     document.getElementById('btnRunRecurring').addEventListener('click', runRecurring);
 
-    document.getElementById('btnNewEntry').addEventListener('click', () => openEntryModal());
-    document.getElementById('btnNewEntry2').addEventListener('click', () => openEntryModal());
+    document.getElementById('btnNewEntry').addEventListener('click', () => openQuick('entry'));
+    document.getElementById('btnNewEntry2').addEventListener('click', () => openQuick('entry'));
     document.getElementById('btnCancelEntry').addEventListener('click', () => ctx.closeModal(entryModal));
-    document.getElementById('btnAddLine').addEventListener('click', () => addLine(firstOf('Activo'), '', ''));
-    document.getElementById('btnQuickIncome').addEventListener('click', () => openEntryModal({
-      desc: t('Nómina del mes'),
-      lines: [{ accountId: accFor('bank'), debit: 1500, credit: 0 },
-              { accountId: accFor('salary'), debit: 0, credit: 1500 }],
-    }));
-    document.getElementById('btnQuickExpense').addEventListener('click', () => openEntryModal({
-      desc: t('Compra supermercado'),
-      lines: [{ accountId: accFor('food'), debit: 60, credit: 0 },
-              { accountId: accFor('bank'), debit: 0, credit: 60 }],
-    }));
-    document.getElementById('btnQuickTransfer').addEventListener('click', () => {
-      const bank = accFor('bank');
-      openEntryModal({
-        desc: t('Transferencia a ahorros'),
-        lines: [{ accountId: accFor('savings', bank) || bank, debit: 200, credit: 0 },
-                { accountId: bank, debit: 0, credit: 200 }],
-      });
-    });
+    document.getElementById('btnAddLine').addEventListener('click', () => addLine(lowest('Activo')));
+    document.getElementById('btnQuickIncome').addEventListener('click', () => openQuick('income', t('Sueldo')));
+    document.getElementById('btnQuickExpense').addEventListener('click', () => openQuick('expense', tp('Gasto', 'concepto')));
+    document.getElementById('btnQuickTransfer').addEventListener('click', () => openQuick('transfer', t('Transferencia')));
     document.getElementById('entryForm').addEventListener('submit', ev => {
       ev.preventDefault();
       const date = document.getElementById('entryDate').value || ctx.todayISO();
@@ -397,6 +403,10 @@ export function createJournalView(ctx) {
         ctx.state.entries.push({ id: ctx.uid(), n: ctx.state.seq++, date, desc, lines });
       }
       const isNew = !editingEntryId;
+      if (quickKind) {
+        const picked = quickKind === 'entry' ? lines : [lines.find(l => l.debit > 0), lines.find(l => l.credit > 0)];
+        ctx.store.rememberQuick(quickKind, picked.slice(0, 2).map(l => l.accountId));
+      }
       ctx.save(); ctx.closeModal(entryModal);
       jumpToMonth(NR.monthKey(date)); ctx.renderAll();
       if (!isNew) return; // corregir un asiento no es crear otro (D-125)

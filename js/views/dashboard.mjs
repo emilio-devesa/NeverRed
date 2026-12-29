@@ -1,8 +1,8 @@
 /* NeverRed — vista de inicio: saldos, gráfica de flujo y avisos de presupuesto. */
 import { NR } from '../core/nr.mjs';
 import { EXPENSE_COLOR, INCOME_COLOR } from '../core/constants.mjs';
-import { applyDynamicStyles, boldWidth, chartWidth, niceTicks, prepareCanvas, themeColor } from '../core/util.mjs';
-import { axisWidth, fmtPct, fmtTick, personName } from '../core/format.mjs';
+import { applyDynamicStyles, boldWidth, chartWidth, niceTicks, paintBox, prepareCanvas, themeColor } from '../core/util.mjs';
+import { axisWidth, fmtPct, fmtTick, monthForms, personName } from '../core/format.mjs';
 import { hbarsHTML, topRows } from '../ui/charts.mjs';
 import { t } from '../i18n/i18n.mjs';
 
@@ -117,12 +117,12 @@ export function createDashboardView(ctx) {
     const total = NR.fromCents(rows.reduce((s, r) => s + NR.toCents(r.value), 0));
     const shown = topRows(rows, 6, t('Otros'));
     const hasAvg = shown.some(r => r.avg > 0);
-    box.innerHTML = `<div role="img" aria-label="${ctx.esc(t('Gasto de {month} por categoría: {list}', { month: monthName(ym), list: shown.map(r => `${r.name} ${ctx.fmt(r.value)}`).join(', ') }))}">` +
+    paintBox(box, `<div role="img" aria-label="${ctx.esc(t('Gasto de {month} por categoría: {list}', { ...monthForms(monthName(ym)), list: shown.map(r => `${r.name} ${ctx.fmt(r.value)}`).join(', ') }))}">` +
       hbarsHTML(shown, { esc: ctx.esc, fmt: ctx.fmt, total, avgLabel: avgText.charAt(0).toUpperCase() + avgText.slice(1) }) + '</div>' +
       `<p class="muted small">${ctx.esc(t('Total: {total}.', { total: ctx.fmt(total) }))}${hasAvg ? ' ' + ctx.esc(t('La raya vertical es {what}.', { what: avgText })) : ''}</p>` +
       `<details class="small muted"><summary>${t('Ver datos en tabla')}</summary><table class="table" aria-label="${t('Gasto del mes por categoría')}"><thead><tr><th scope="col">${t('Categoría')}</th><th scope="col" class="num">${t('Este mes')}</th><th scope="col" class="num">${day >= 28 ? t('Media 3 meses') : t('Media 3 meses (hasta el día {day})', { day })}</th></tr></thead><tbody>` +
       rows.map(r => `<tr><td class="txt">${ctx.esc(r.name)}</td><td class="num">${ctx.fmtNum(r.value)}</td><td class="num">${ctx.fmtNum(r.avg)}</td></tr>`).join('') +
-      `</tbody></table></details>`;
+      `</tbody></table></details>`);
     applyDynamicStyles(box);
   }
 
@@ -136,7 +136,7 @@ export function createDashboardView(ctx) {
       return `<tr><td>${ctx.esc(a ? `${a.code} · ${a.name}` : t('Cuenta eliminada'))}</td><td class="num">${l.debit ? ctx.fmtNum(l.debit) : ''}</td><td class="num">${l.credit ? ctx.fmtNum(l.credit) : ''}</td></tr>`;
     }).join('');
     return `<article class="recent-entry">` +
-      `<div class="entry-head"><time>${ctx.esc(date)}</time><strong>${ctx.esc(e.desc)}</strong><span class="amount">${ctx.fmt(d)}</span>` +
+      `<div class="entry-head"><time datetime="${ctx.esc(e.date)}">${ctx.esc(date)}</time><strong>${ctx.esc(e.desc)}</strong><span class="amount">${ctx.fmt(d)}</span>` +
       `<button class="btn ghost small" type="button" data-edit="${ctx.esc(e.id)}" aria-label="${ctx.esc(t('Editar asiento del {date}: {desc}, {amount}', { date, desc: e.desc, amount: ctx.fmt(d) }))}">${t('Editar')}</button></div>` +
       `<table class="entry-lines" aria-label="${t('Líneas del asiento')}"><colgroup><col /><col class="amt" /><col class="amt" /></colgroup>` +
       `<thead><tr><th scope="col">${t('Cuenta')}</th><th scope="col" class="num">${t('Debe')}</th><th scope="col" class="num">${t('Haber')}</th></tr></thead>` +
@@ -154,22 +154,22 @@ export function createDashboardView(ctx) {
     // El más ancho decide la letra de los cuatro y si caben de dos en dos (`.kpi`, styles.css).
     const shown = [setKpi('kpiNet', net), setKpi('kpiAssets', tt.Activo), setKpi('kpiLiab', tt.Pasivo), setKpi('kpiResult', res)];
     document.getElementById('view-inicio').style.setProperty('--em', (boldWidth(shown) * 1.02).toFixed(2));
-    const pm = NR.addMonths(m, -1), pmName = monthName(pm);
+    const pm = NR.addMonths(m, -1), prev = monthForms(monthName(pm)), current = monthForms(monthName(m));
     const pEnd = NR.monthEnd(pm);
     const bt = NR.typeTotals(ctx.state.accounts, ctx.state.entries.filter(e => (e.date || '') <= pEnd));
-    const since = [t('más que a fin de {month}', { month: pmName }), t('menos que a fin de {month}', { month: pmName }), t('igual que a fin de {month}', { month: pmName })];
+    const since = [t('más que a fin de {month}', prev), t('menos que a fin de {month}', prev), t('igual que a fin de {month}', prev)];
     setDelta('kpiNetDelta', net, ctx.round2(bt.Activo - bt.Pasivo), since);
     setDelta('kpiAssetsDelta', tt.Activo, bt.Activo, since);
     setDelta('kpiLiabDelta', tt.Pasivo, bt.Pasivo, since);
     // Un mes a medias contra el anterior a la misma altura, no contra entero.
     const upTo = upToText(pm, day);
     setDelta('kpiResultDelta', res, NR.monthFlow(ctx.state.accounts, ctx.state.entries, pm, day).result,
-      [t('más que en {month} {upTo}', { month: pmName, upTo }), t('menos que en {month} {upTo}', { month: pmName, upTo }), t('igual que en {month} {upTo}', { month: pmName, upTo })]);
+      [t('más que en {month} {upTo}', { ...prev, upTo }), t('menos que en {month} {upTo}', { ...prev, upTo }), t('igual que en {month} {upTo}', { ...prev, upTo })]);
     const rate = NR.savingsRate(inc, exp);
     document.getElementById('savingsRate').textContent = rate === null
-      ? t('Tasa de ahorro de {month}: sin ingresos todavía, no se calcula.', { month: monthName(m) })
-      : (rate < 0 ? t('Tasa de ahorro de {month}: {pct} de los ingresos (gastas más de lo que ingresas).', { month: monthName(m), pct: fmtPct(rate) })
-        : t('Tasa de ahorro de {month}: {pct} de los ingresos.', { month: monthName(m), pct: fmtPct(rate) }));
+      ? t('Tasa de ahorro de {month}: sin ingresos todavía, no se calcula.', current)
+      : (rate < 0 ? t('Tasa de ahorro de {month}: {pct} de los ingresos (gastas más de lo que ingresas).', { ...current, pct: fmtPct(rate) })
+        : t('Tasa de ahorro de {month}: {pct} de los ingresos.', { ...current, pct: fmtPct(rate) }));
     const ok = ctx.isBooksBalanced();
     const badge = document.getElementById('balanceBadge');
     badge.textContent = ok ? t('✓ Cuadrado') : t('✗ Descuadre');

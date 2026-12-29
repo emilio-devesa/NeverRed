@@ -272,7 +272,7 @@ input, select {
 @media (pointer: coarse) { input { font-size: 16px; } input::placeholder { font-size: 14px; } }
 input:focus, select:focus, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* Fila que recibe el foco al quitar la que lo tenía (U-36). */
-main [tabindex="-1"]:focus-visible, .tour-card h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main [tabindex="-1"]:focus-visible, .modal [tabindex="-1"]:focus-visible, .tour-card h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* El rojo tiene casi la misma luz que el borde normal: además del color, cambia el grosor (U-72). */
 input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
 input[readonly] { background: none; color: var(--muted); }
@@ -474,6 +474,12 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 /* Verificación en dos pasos (N-10) */
 .factor-options { display: grid; gap: 8px; }
 .qr { display: grid; place-items: center; margin: 12px 0; }
+/* Administrar cuentas (N-21): con la lista larga, «Ver más» y «Cerrar» siguen a la vista. */
+#adminList .acc-row { display: block; overflow-wrap: anywhere; }
+#adminList .acc-end { justify-content: flex-start; margin: 8px 0 0; }
+#adminList .badge { display: inline-block; padding: 1px 8px; }
+#adminModal .modal { scroll-padding-bottom: 76px; }
+#adminModal .modal-actions { position: sticky; bottom: -20px; margin-bottom: -20px; padding: 10px 0 20px; background: var(--panel); }
 .codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 16px; margin: 12px 0; padding: 12px; list-style: none; background: var(--panel2); border-radius: 10px; font: 14px/1.6 ui-monospace, monospace; }
 .copyable { -webkit-user-select: all; user-select: all; }
 

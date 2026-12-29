@@ -108,6 +108,8 @@ def public_user(row):
     elif config.TERMS_REQUIRED and row["terms_version"] < config.TERMS_VERSION:
         # Condiciones nuevas o nunca aceptadas: el frontal las pide al entrar (S-49).
         user["terms_required"] = config.TERMS_VERSION
+    if row["admin"]:
+        user["admin"] = True  # puede administrar las cuentas (N-21)
     if row["totp_secret"]:
         user["second_factor"] = True  # verificación en dos pasos activada (N-10)
     elif "demo" not in user and (config.SECOND_FACTOR_REQUIRED or not row["totp_asked"]):

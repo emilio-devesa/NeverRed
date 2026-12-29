@@ -9,7 +9,7 @@ export { esc };
 
 export function round2(n) { return NR.round2(n); }
 
-import { currentLocale, t } from '../i18n/i18n.mjs';
+import { GL, currentLang, currentLocale, t } from '../i18n/i18n.mjs';
 
 /* Los formateadores siguen el idioma elegido (2.15.0). Se crean al primer uso
  * de cada idioma y se guardan: crear un Intl.NumberFormat en cada importe de
@@ -78,6 +78,34 @@ export function currencyOptions(selected) {
     `<option value="${esc(code)}"${code === selected ? ' selected' : ''}>${esc(currencyLabel(code))}</option>`).join('');
 }
 
+/** Inicial de un día de la semana, contando desde el lunes (0). */
+export function dayInitial(i) {
+  if (currentLang() === 'gl') return GL.days[i];
+  return cached('weekday', l => new Intl.DateTimeFormat(l, { weekday: 'narrow', timeZone: 'UTC' }))
+    .format(new Date(Date.UTC(2024, 0, 1 + i)));
+}
+
+/** «diciembre de 2026», para el medio de una frase: `NR.monthLabel` lo da con mayúscula. */
+export function monthText(ym) {
+  const label = NR.monthLabel(ym), name = NR.MESES[Number(String(ym).slice(5, 7)) - 1] || '';
+  // Donde el mes no va primero (japonés, chino) o siempre lleva mayúscula (inglés, alemán), se queda igual.
+  return label.charAt(0).toLowerCase() === name.charAt(0) ? name.charAt(0) + label.slice(1) : label;
+}
+
+/** Un mes, con año o sin él, como lo pide cada frase (D-143): `monthOf`, detrás de «de», y `monthIn`,
+ *  detrás de «en». El ruso lo declina, el francés apostrofa («d’octobre») y el italiano dice «ad agosto». */
+export function monthForms(month) {
+  const lang = currentLang();
+  if (lang === 'ru') {
+    const [name, ...rest] = month.split(' '), stem = name.replace(/[ьй]$/, '');
+    const say = end => [stem + end, ...rest].join(' ');
+    return { month, monthOf: say(stem === name ? 'а' : 'я'), monthIn: say('е') };
+  }
+  if (lang === 'fr') return { month, monthOf: (/^[ao]/.test(month) ? 'd’' : 'de ') + month, monthIn: month };
+  if (lang === 'it') return { month, monthOf: month, monthIn: (/^a/.test(month) ? 'ad ' : 'a ') + month };
+  return { month, monthOf: month, monthIn: month };
+}
+
 /** Nombres de los meses y fechas de un idioma, para `NR.setLocaleText`. */
 export function localeText(locale, from, to) {
   const mk = o => new Intl.DateTimeFormat(locale, Object.assign({ timeZone: 'UTC' }, o));
@@ -86,12 +114,13 @@ export function localeText(locale, from, to) {
   const at = (y, m, d) => new Date(Date.UTC(y, m - 1, d || 1, 12));
   const cap = s => s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
   const months = Array.from({ length: 12 }, (_, i) => long.format(at(2000, i + 1)));
+  const date = (y, m, d) => day.format(at(y, m, d));
+  if (currentLang() === 'gl') return { ...GL, monthLabel: (y, m) => `${cap(GL.months[m - 1])} de ${y}`, date, from, to };
   return {
     months,
     short: Array.from({ length: 12 }, (_, i) => short.format(at(2000, i + 1)).replace(/\.$/, '').toLocaleLowerCase(locale)),
     monthLabel: (y, m) => cap(label.format(at(y, m))),
-    date: (y, m, d) => day.format(at(y, m, d)),
-    from, to,
+    date, from, to,
   };
 }
 

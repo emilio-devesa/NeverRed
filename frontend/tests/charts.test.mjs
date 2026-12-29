@@ -9,6 +9,7 @@ const NR = globalThis.NR = createRequire(import.meta.url)('../../lib/contabilida
 const { columnsSVG, heatLevels, heatmapSVG, hbarsHTML, topRows, waterfallHTML, weekTotals } = await import('../../js/ui/charts.mjs');
 const { chartWidth } = await import('../../js/core/util.mjs');
 const { fmtPct } = await import('../../js/core/format.mjs');
+const { useTable } = await import('../../js/i18n/i18n.mjs');
 
 const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const HTML = read('index.html');
@@ -121,6 +122,13 @@ test('calendario: niveles por cuartiles, nombre accesible y cada día con su tí
   // 2026-12-23 es miércoles: la última semana se corta en ese día.
   assert.doesNotMatch(svg, /2026-12-24/);
   assert.equal((svg.match(/<rect/g) || []).length, 7 + 3);
+  // Lunes, miércoles, viernes y domingo; en gallego, con los suyos (D-142).
+  const days = () => [...heatmapSVG({}, { end: '2026-12-23', weeks: 1, width: 300, esc, fmt, dateLabel: d => d, color: '#d95926' })
+    .svg.matchAll(/<text x="0"[^>]*>(.)<\/text>/g)].map(m => m[1]).join('');
+  assert.equal(days(), 'LXVD');
+  useTable('gl', {});
+  assert.equal(days(), 'LMVD');
+  useTable('es', null);
 });
 
 test('columnas: un solo eje, unidad en las marcas y meses sin dato sin barra', () => {

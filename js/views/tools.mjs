@@ -145,6 +145,10 @@ export function createToolsView(ctx) {
     const pending = marketTickers.filter(tk => tk.last == null);
     const note = tk => (marketNotes[tk.symbol]
       ? `<p class="muted small ticker-note" role="status">⚠︎ ${ctx.esc(marketNotes[tk.symbol])}</p>` : '');
+    // Las tablas que estén abiertas siguen así: la lista se repinta sola al renovarse un valor (U-76).
+    const tables = () => [...list.querySelectorAll('[data-ticker] details')];
+    const symbolOf = el => el.closest('[data-ticker]').dataset.ticker;
+    const open = new Set(tables().filter(el => el.open).map(symbolOf));
     paintList(list, (marketError
       ? `<p class="error">${t('No se ha podido cargar Mercado.')} ${ctx.esc(marketError)}</p><button class="btn ghost small" data-market-retry="1" type="button">${t('Reintentar')}</button>`
       : (!marketLoaded ? `<p class="muted">${t('Cargando…')}</p>`
@@ -180,6 +184,7 @@ export function createToolsView(ctx) {
           </details>
         </div>`;
       }).join(''));
+    for (const el of tables()) el.open = open.has(symbolOf(el));
     // Las series viajan aparte y solo con la vista visible: abrir Herramientas
     // no gasta cuota si todo está en caché, y editar asientos no repinta.
     // Las ya descargadas se repintan desde memoria (sin red).

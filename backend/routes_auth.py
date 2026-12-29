@@ -28,10 +28,10 @@ from auth import (
     token_hash,
     verify_password,
 )
-from accounts import sweep_accounts
+from accounts import ONLY_ADMIN, needed_admin, sweep_accounts
 from demo import DEMO_DOMAIN, DEMO_NAME, demo_data, is_demo_email, new_demo_email
 from money import api_data_to_blob, dump_blob
-from schema import db, erase_user, etag_of
+from schema import NEW_ADMIN_SQL, db, erase_user, etag_of
 from static import lang_table
 
 
@@ -80,12 +80,22 @@ def request_account(email, lang):
         con.close()
 
 
+def reset_link(con, user_id, base):
+    """Un enlace para elegir contraseña, que vale una vez; los anteriores dejan de valer.
+    No confirma. El token va tras `#`: el navegador no lo manda al servidor ni al proxy,
+    así que no queda en sus registros (S-26)."""
+    token, now = secrets.token_urlsafe(32), int(time.time())
+    con.execute("DELETE FROM password_resets WHERE user_id = ?", (user_id,))
+    con.execute("INSERT INTO password_resets (token_hash, user_id, created_at, expires_at)"
+                " VALUES (?,?,?,?)", (hashlib.sha256(token.encode()).hexdigest(),
+                                      user_id, now, now + mail.RESET_TTL))
+    return "%s/#reset=%s" % (base, token)
+
+
 def request_reset(email):
     """Prepara y manda el enlace para recuperar la contraseña. En otro hilo, como
     el registro: lo que se tardaba en responder decía qué correos tienen cuenta
     (S-66)."""
-    now = int(time.time())
-    token = secrets.token_urlsafe(32)
     con = db()
     try:
         user = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
@@ -93,26 +103,20 @@ def request_reset(email):
             return
         if not user["email_verified"]:
             # Aún no hay contraseña que cambiar: el enlace para elegirla (S-51).
-            return send_verification(con, user, now)
+            return send_verification(con, user, int(time.time()))
         # Por encima del tope de la cuenta no se envía nada, y tampoco se dice:
         # un 429 aquí diría que la cuenta existe.
         if ratelimit.rate_limited(ratelimit.account_key("reset:" + email),
                                   ratelimit.RESET_ACCOUNT_MAX):
             return
-        con.execute("DELETE FROM password_resets WHERE user_id = ?", (user["id"],))
-        con.execute("INSERT INTO password_resets (token_hash, user_id, created_at, expires_at)"
-                    " VALUES (?,?,?,?)", (hashlib.sha256(token.encode()).hexdigest(),
-                                          user["id"], now, now + mail.RESET_TTL))
+        link = reset_link(con, user["id"], mail.APP_URL)
         con.commit()
     except Exception as e:  # nadie espera el resultado: que al menos conste
         return print("[neverred] No se pudo preparar una recuperación: %s" % e)
     finally:
         con.close()
     audit("reset_request", user["id"])
-    # El token va tras `#`: el navegador no lo manda al servidor ni al proxy, así
-    # que no queda en sus registros (S-26).
-    mail._deliver_reset_email(email, "%s/#reset=%s" % (mail.APP_URL, token),
-                              *mail.lang_args(_row_lang(user)))
+    mail._deliver_reset_email(email, link, *mail.lang_args(_row_lang(user)))
 
 
 def send_verification(con, user, now):
@@ -180,7 +184,7 @@ class AuthRoutes:
         try:
             cur = con.execute(
                 "INSERT INTO users (name, password_hash, terms_version, terms_at, lang,"
-                " email, created_at) VALUES (?,?,?,?,?,?,?)",
+                " email, created_at, admin) VALUES (?,?,?,?,?,?,?," + NEW_ADMIN_SQL + ")",
                 fields + (email, int(time.time())),
             )
             user_id = cur.lastrowid
@@ -262,8 +266,8 @@ class AuthRoutes:
         used = con.execute("DELETE FROM email_verifications WHERE token_hash = ?", (th,)).rowcount
         if used:
             con.execute("UPDATE users SET name = ?, password_hash = ?, terms_version = ?,"
-                        " terms_at = ?, lang = ?, email_verified = 1 WHERE id = ?",
-                        fields[:-1] + (fields[-1] or user["lang"], user["id"]))
+                        " terms_at = ?, lang = ?, email_verified = 1, admin = " + NEW_ADMIN_SQL
+                        + " WHERE id = ?", fields[:-1] + (fields[-1] or user["lang"], user["id"]))
         con.commit()
         row = con.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
         con.close()
@@ -498,16 +502,25 @@ class AuthRoutes:
         body = self._read_json()
         if not body:
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
-        if not self._password_ok(user, body, "account_delete_denied") \
-                or not self._second_factor(user, body.get("code")):
-            return None
         con = db()
-        # "Eliminar mi cuenta" debe borrar su estela también del registro de
-        # auditoría (dura 90 días): se anonimiza conservando el contador de
-        # hechos para la métrica global (schema.erase_user).
-        erase_user(con, user["id"], user["email"])
-        con.commit()
-        con.close()
+        try:
+            if needed_admin(con, user["id"]):
+                return self._send_json(409, ONLY_ADMIN)
+            if not self._password_ok(user, body, "account_delete_denied") \
+                    or not self._second_factor(user, body.get("code")):
+                return None
+            # Otra vez, con la escritura reservada: de dos administradores que se van a la
+            # vez, el último no puede.
+            con.execute("BEGIN IMMEDIATE")
+            if needed_admin(con, user["id"]):
+                return self._send_json(409, ONLY_ADMIN)
+            # "Eliminar mi cuenta" debe borrar su estela también del registro de
+            # auditoría (dura 90 días): se anonimiza conservando el contador de
+            # hechos para la métrica global (schema.erase_user).
+            erase_user(con, user["id"], user["email"])
+            con.commit()
+        finally:
+            con.close()
         audit("account_delete")
         self._send_json(200, {"ok": True})
 
