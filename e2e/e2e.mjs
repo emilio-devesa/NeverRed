@@ -220,6 +220,9 @@ function startBrowser(binary, debugPort, profile) {
     // Desde la 2.15.0 la app sigue el idioma del navegador; el recorrido
     // comprueba textos en español, así que se fija aunque el sistema sea otro.
     '--lang=es-ES', '--accept-lang=es-ES',
+    // Con ratón, como en un ordenador. Las máquinas del CI no tienen, y de él
+    // dependen el alto del menú de la cuenta y los botones de cada asiento.
+    '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
   ];
   if (!shell) args.push('--headless=new');
   args.push('about:blank');
