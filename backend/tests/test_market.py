@@ -153,7 +153,7 @@ class MarketApiCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         server.init_db()
-        cls.srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.srv = server.Server(("127.0.0.1", 0), server.Handler)
         cls.port = cls.srv.server_address[1]
         cls.th = threading.Thread(target=cls.srv.serve_forever, daemon=True)
         cls.th.start()
@@ -223,6 +223,13 @@ class MarketApiCase(unittest.TestCase):
             self.assertFalse(sA["configured"])
         finally:
             os.environ["NEVERRED_ALPHA_VANTAGE_KEY"] = saved
+
+    def test_una_clave_que_no_es_texto_se_rechaza(self):
+        """D-146: un número o una lista eran un error interno (500)."""
+        tok = mkuser(self.port, "mktipo")
+        for key in (1234567890123456, 1.5, True, ["ABCDEFGH12345678"], {"key": "x"}, None, ""):
+            st, body = call(self.port, "/api/market/key", "POST", {"key": key}, token=tok)
+            self.assertEqual((st, body["error"]), (400, "Clave no válida."), key)
 
     def test_borrado_cuenta_limpia_mercado(self):
         tok = mkuser(self.port, "mkdel")

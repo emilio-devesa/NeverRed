@@ -63,7 +63,7 @@ class IntegrationCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         server.init_db()
-        cls.srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.srv = server.Server(("127.0.0.1", 0), server.Handler)
         cls.port = cls.srv.server_address[1]
         cls.th = threading.Thread(target=cls.srv.serve_forever, daemon=True)
         cls.th.start()

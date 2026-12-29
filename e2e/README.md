@@ -87,12 +87,15 @@ solo en ese proceso, con una BD desechable. Nunca toca la base de datos real.
 ## Medición de capacidad (`carga.py`, `D-95`)
 
 ```bash
-python3 e2e/carga.py [--segundos 10] [--usuarios 20] [--rafaga 64]
+python3 e2e/carga.py [--segundos 10] [--usuarios 20] [--rafaga 64] [--solo-grandes]
 ```
 
 Arranca su propio servidor con una BD temporal, usuarios y libros sintéticos
 (1000 asientos) y PBKDF2 real, y mide inicios de sesión y guardados por
-segundo, con su latencia, también durante una ráfaga de inicios de sesión.
+segundo, con su latencia, también durante una ráfaga de inicios de sesión. Al
+final guarda libros de 9 MB desde doce equipos a la vez y dice cuánta memoria ha
+ocupado el servidor (`S-70`); con `--solo-grandes` hace solo eso, y falla si el
+servidor no aguanta. El CI lo ejecuta así en un contenedor de 512 MB.
 `--registro FICHERO` guarda la salida del servidor. Lo borra todo al terminar
 y no contacta con nada externo. Las cifras y cómo repetirlas en el servidor
 de destino están en `docs/ops/produccion.md`.

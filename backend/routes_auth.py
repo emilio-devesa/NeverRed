@@ -361,6 +361,9 @@ class AuthRoutes:
         # Cierra las demás sesiones (la actual sigue válida)
         con.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
                     (user["id"], mine))
+        # Y los enlaces de recuperación ya pedidos: quien tuviera uno se quedaba con la
+        # cuenta aunque la contraseña se cambiara justo por eso (S-74).
+        con.execute("DELETE FROM password_resets WHERE user_id = ?", (user["id"],))
         con.commit()
         con.close()
         audit("password_change", user["id"])

@@ -1,5 +1,50 @@
 # NeverRed — Historial de cambios
 
+## v2.22.1 — Memoria, restos y condiciones
+Corrige lo más urgente de la última auditoría. No cambia lo que ya tengas apuntado, el
+formato de los datos ni la telemetría, y se puede volver a la 2.22.0.
+
+- **Cuentas eliminadas:** lo que se borraba seguía dentro del archivo de la base de datos
+  hasta que otra cosa ocupaba su sitio, y pasaba a las copias de seguridad que se hacían
+  después. Ahora se sobrescribe. La primera vez que arranca, NeverRed limpia lo que quedara
+  de antes: necesita libre en el disco el doble de lo que ocupa la base de datos y, si no
+  puede, lo avisa y lo intenta en el siguiente arranque. Las copias ya hechas no cambian: si
+  te importa, haz una nueva y borra las anteriores.
+- **Memoria del servidor:** varios libros grandes a la vez podían dejarlo sin memoria. Con doce
+  de 9 MB llegaba a 1,9 GB; ahora, a 270 MB. Los de más de 1 MB pasan de uno en uno y los demás,
+  de cuatro en cuatro y sin esperar a los grandes. Quien no entra en 30 segundos recibe un
+  `503`, y la app lo reintenta sola.
+- **Condiciones de uso:** cuando un servidor público pide aceptarlas otra vez, se pueden
+  exportar los datos y eliminar la cuenta sin aceptarlas. Antes solo se podía salir, y si al
+  salir se cancelaba la pregunta de los cambios sin guardar, la pantalla se quedaba vacía.
+  Con la verificación en dos pasos, las condiciones salían debajo del formulario del código,
+  que ya no servía.
+- **Conflictos entre dispositivos:** la copia que descartas pasa antes al historial. Si no
+  llegaba bien al servidor, por ejemplo porque pasa de 10 MB, este guardaba la suya como si
+  fuera la descartada. Ahora la rechaza, y la app te avisa antes de descartar nada.
+- **Contraseña:** al cambiarla se anulan los enlaces de recuperación que estuvieran
+  pendientes. Valían hasta una hora.
+- **Volver a tener conexión:** si trabajas sin conexión, la app busca el servidor cada 20
+  segundos y sube lo que hayas cambiado. Antes esperaba a que hicieras otro cambio o pulsaras
+  «Reintentar conexión».
+- **Abrir sin conexión:** cada dirección con parámetros (`?utm=…`, un enlace de un correo)
+  ocupaba un sitio entre los archivos guardados en el navegador, hasta echar a los de la
+  aplicación. Ya no se guardan los parámetros.
+- **Historial de versiones:** al descargar una versión con la sesión terminada o sin conexión,
+  la aplicación desaparecía y en su lugar quedaba un mensaje de error.
+- **Pulsar dos veces:** en la demo, al cambiar la contraseña y al recuperarla, cada clic
+  mandaba otra petición. Dos clics en la demo creaban dos.
+- **Importar:** si el archivo trae números de asiento repetidos, se vuelven a numerar y el
+  resumen dice cuántos. Antes se importaban así, y podían seguir repitiéndose en los nuevos.
+- **Textos:** el aviso de «sin conexión» ya no pide arrancar el servidor desde el código, los
+  gráficos de evolución dicen que también se pueden tocar y Mercado explica que tu clave se
+  envía a Alpha Vantage para pedir las cotizaciones.
+- **API:**
+  - `503` con `Retry-After` si el servidor está ocupado con otros libros.
+  - `POST /api/data/snapshots` con un cuerpo ilegible o de más de 10 MB responde `400`.
+  - Guardar un libro con cientos de niveles anidados, o una clave de Mercado que no es texto,
+    da `400` y no `500`.
+
 ## v2.22.0 — Administradores y accesos rápidos
 No cambia lo que ya tengas apuntado, el formato de los datos ni la telemetría. La base de
 datos añade una columna, el rol de cada cuenta; si vuelves a la 2.21.1, esa versión la

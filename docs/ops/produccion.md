@@ -208,14 +208,15 @@ el navegador verán el aviso de conflicto al volver.
 
 Medida con `e2e/carga.py` (servidor local, BD temporal, usuarios sintéticos,
 PBKDF2 real, libros de 1000 asientos y 198 KB por guardado), en un Mac de 10
-núcleos con Python 3.9:
+núcleos con Python 3.9 y la 2.22.1:
 
 | Escenario | Por segundo | p50 | p95 |
 |---|---|---|---|
-| Inicios de sesión, 10 a la vez | 45–52 | 0,2 s | 0,2–0,3 s |
-| Guardados, 20 usuarios a la vez | 53 | 0,3 s | 1,0 s |
-| Guardados durante 64 inicios de sesión a la vez | 25 | 0,2 s | 3,6–4,3 s |
-| Esos 64 inicios de sesión | 37 | 1,1 s | 5,8 s |
+| Inicios de sesión, 10 a la vez | 48–53 | 0,2 s | 0,2 s |
+| Guardados, 20 usuarios a la vez | 84–85 | 0,2 s | 0,3–0,4 s |
+| Guardados durante 64 inicios de sesión a la vez | 34–36 | 0,5 s | 0,9–1,1 s |
+| Esos 64 inicios de sesión | 45–49 | 1,0–1,3 s | 2,8–3,6 s |
+| Guardados de 9 MB, 12 equipos a la vez | 1,8 | 6,6 s | 6,7 s |
 
 - Cada comprobación de contraseña ocupa un núcleo. El servidor admite tantas a
   la vez como núcleos (mínimo 2); quien espera más de 5 s recibe `503
@@ -225,14 +226,22 @@ núcleos con Python 3.9:
   Hasta 2.13.1 la espera por el bloqueo era de 5 s y, en esa ráfaga, algunas
   peticiones recibían `500 database is locked`. Desde 2.14.0 es de 30 s
   (`DB_BUSY_SECONDS` en `backend/schema.py`): ningún error, y la petición más
-  lenta tarda unos 11 s. El frontal espera hasta 60 s cada guardado.
-- **Memoria:** con esa carga, 127 MB de pico (24 en reposo). Cada libro que se
-  guarda ocupa mientras tanto unas 20 veces su tamaño: con libros de 4,4 MB, 126 MB
-  uno solo y 480 seis a la vez. `compose.yaml` pone un máximo de 512 MB, de sobra
-  para uso propio; en el servicio público, donde un libro puede llegar a 5 MB, pon
-  1 GB o más (`mem_limit`). Al superarlo, Docker reinicia el contenedor: no se pierde
-  nada guardado, pero se corta lo que estuviera a medias. Sin sesión, ninguna
-  petición pasa de 64 KB (`S-69`).
+  lenta tarda unos 12 s. El frontal espera hasta 60 s cada guardado.
+- **Memoria:** con libros normales, 65 MB de pico (26 en reposo). Leer, comprobar o
+  guardar un libro ocupa mientras tanto unas 20 veces su tamaño; por eso, desde la
+  2.22.1, los de más de 1 MB pasan de uno en uno y los demás, de cuatro en cuatro y
+  sin esperar a los grandes (`S-70`). Con doce guardados de 9 MB a la vez, el pico es
+  de 270 MB, y de 330 si los doce acaban en conflicto; la 2.22.0 llegaba a 1,9 y a
+  3 GB. Mientras tanto, `/api/health` responde en menos de 0,3 s y un guardado
+  normal, en menos de 0,7.
+- Quien no entra en 30 s recibe `503` con `Retry-After: 5`, y la app lo reintenta.
+  Una misma IP puede tener a la vez 40 MB de libros en curso; lo que pase de ahí
+  recibe también `503`. Sin sesión, ninguna petición pasa de 64 KB (`S-69`).
+- `compose.yaml` pone un máximo de 512 MB, y el CI comprueba que esos doce guardados
+  caben. Un libro que espera su turno ocupa lo que mide: en el servicio público,
+  donde puede haber más equipos a la vez, pon 1 GB (`mem_limit`). Al superarlo,
+  Docker reinicia el contenedor: no se pierde nada guardado, pero se corta lo que
+  estuviera a medias.
 - Además, como mucho 256 conexiones a la vez, y 128 peticiones a la vez de una
   misma IP; las siguientes reciben `503`. Las cabeceras de una petición tienen
   20 s para llegar y el cuerpo, 1 KB/s como mínimo. El `Caddyfile` del
@@ -274,3 +283,11 @@ núcleos con Python 3.9:
 4. Comprobar `/api/health` (la `version` nueva) y entrar con la cuenta de
    prueba. Los navegadores con la app abierta ven «Hay una versión nueva» y
    recargan cuando no hay nada a medias.
+
+**De una versión anterior a la 2.22.1:** hasta entonces, lo que se borraba podía seguir
+en el archivo de la BD y en las copias hechas después (`S-71`). La imagen de Docker no
+tenía el problema: su SQLite ya sobrescribe lo borrado. Donde no lo hacía, como con el
+Python de macOS o el de Homebrew, el primer arranque reescribe la BD una vez; necesita
+libre en el disco el doble de lo que ocupa y, si no puede, lo avisa en los registros («no
+se ha podido limpiar la base de datos») y lo intenta en el siguiente. Las copias
+anteriores conservan los restos hasta que caducan.

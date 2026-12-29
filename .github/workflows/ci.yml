@@ -133,6 +133,17 @@ jobs:
           for c in http puerto tls; do
             docker exec "$c" python3 backend/healthcheck.py || { docker logs "$c"; exit 1; }
           done
+      - name: Doce libros de 9 MB a la vez caben en la memoria que da compose.yaml
+        run: |
+          grep -q 'mem_limit: 512m' compose.yaml
+          docker run --rm --memory 512m --memory-swap 512m -v "$PWD:/src:ro" neverred-ci \
+            python3 /src/e2e/carga.py --solo-grandes
+      - name: El SQLite de la imagen sobrescribe lo que se borra
+        # Por eso el contenedor no reescribe la base de datos al actualizar (S-71).
+        run: |
+          docker run --rm neverred-ci python3 -c "
+          import sqlite3
+          assert sqlite3.connect(':memory:').execute('PRAGMA secure_delete').fetchone() == (1,)"
       - name: Con compose.yaml guarda y hace copias, sin permisos de más
         run: |
           set -e
@@ -190,6 +201,9 @@ jobs:
       # y las DLL solo son los de verdad en Windows (D-137).
       - name: Selftest del paquete
         run: python -X utf8 -u packaging/windows/selftest.py
+      - name: Lo que se borra no queda en la base de datos
+        # El SQLite de Windows es otro, y es el que llevan los paquetes (S-71).
+        run: python -X utf8 -u backend/tests/test_accounts.py RastroTest
       - name: Herramientas (las mismas versiones que packaging-windows.yml)
         run: |
           choco install innosetup --version 6.7.1 -y --no-progress

@@ -42,7 +42,7 @@ from auditlog import AUDIT_DAYS, audit
 from auth import ServerBusy, device_name, token_hash
 from config import BASE_DIR, DB_PATH, SHELL, VERSION  # BASE_DIR se re-exporta para tests
 from demo import DEMO_DOMAIN, DEMO_EMAIL, DEMO_NAME  # noqa: F401 - para tests
-from money import parse_json, parse_json_exact
+from money import parse_json
 from ratelimit import client_key, ping_limited, rate_limited, rate_refund
 from routes_admin import AdminRoutes
 from routes_auth import AuthRoutes
@@ -355,6 +355,7 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
         self._status_code = 0
         self._user_id = None
         self._client = None  # cliente contado en Server.enter, si hay proxy
+        self._answer = None  # respuesta que espera a que se suelte el turno (S-70)
         self._io.wait_request()
         started = time.perf_counter()
         try:
@@ -380,6 +381,9 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
         finally:
             if self._client:
                 self.server.leave(self._client)
+            if self._held:
+                self.server.leave(*self._held)
+                self._held = None
             if METRICS and self.command and self.path and self._status_code:
                 path = urlparse(self.path).path
                 if path != "/api/ping":
@@ -451,7 +455,7 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
         if os.environ.get("NEVERRED_TRUST_PROXY") != "1":
             return None
         client = "proxy:" + self.client_ip()
-        if not self.server.enter(client):
+        if not self.server.enter(client, limit=self.server.MAX_PER_CLIENT):
             return 503, {"error": "Demasiadas peticiones a la vez desde tu red. "
                                   "Inténtalo de nuevo en unos segundos."}
         self._client = client
@@ -615,6 +619,12 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
         packed = compress and len(body) >= GZIP_MIN_BYTES and self._accepts_gzip()
         if packed:
             body = gzip.compress(body, 6)
+        if self._turn is None:
+            self._write_json(code, body, packed, compress)
+        else:  # la manda _dispatch: el turno no espera a la red (S-70)
+            self._answer = (code, body, packed, compress)
+
+    def _write_json(self, code, body, packed, compress):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         if packed:
@@ -683,24 +693,21 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
             return None
         return raw
 
-    def _read_json(self, exact=False):
-        # `exact` es para el libro, el único cuerpo grande, y esas rutas ya han
-        # comprobado la sesión. Los demás son formularios y los manda cualquiera:
-        # leer 9 MB de JSON ocupa 130 de memoria (S-69).
-        if self._length > (10_000_000 if exact else 65_536):
-            return None
-        raw = self._read_body()
-        if not raw:
-            return None
+    @staticmethod
+    def _parse_body(raw, parse):
+        """El JSON de un cuerpo, o None si no lo es o no ha llegado."""
         try:
-            text = _whole_text(raw.decode("utf-8"))
-            if exact:
-                return parse_json_exact(text)
-            body = parse_json(text)
-            # Los handlers leen campos: una lista o un texto no valen (D-74).
-            return body if isinstance(body, dict) else None
+            return parse(_whole_text(raw.decode("utf-8"))) if raw else None
         except Exception:
             return None
+
+    def _read_json(self):
+        # Son formularios y los manda cualquiera: leer 9 MB de JSON ocupa 130 de memoria
+        # (S-69). El libro, que sí puede ser grande, va por DataRoutes._read_book.
+        raw = self._read_body() if self._length <= 65_536 else None
+        body = self._parse_body(raw, parse_json)
+        # Los handlers leen campos: una lista o un texto no valen (D-74).
+        return body if isinstance(body, dict) else None
 
     def _other_page(self, user_id):
         """La página que pide es de otra cuenta. La cookie es una para todas las
@@ -883,11 +890,15 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
 
     def _dispatch(self, method):
         try:
-            return self._route(method)
+            try:
+                self._route(method)
+            finally:
+                self._end_turn()
         except ServerBusy:
-            # Demasiadas contraseñas a la vez (D-95): mejor un 503 claro que
-            # dejar sin CPU al resto. Nada se ha escrito todavía.
+            # Demasiadas contraseñas (D-95) o libros (S-70) a la vez: mejor un 503 claro
+            # que dejar sin CPU o sin memoria al resto. Nada se ha escrito todavía.
             self._discard_body()
+            self._extra = {"Retry-After": "5"}
             return self._send_json(503, {"error": "El servidor está ocupado. "
                                                   "Inténtalo de nuevo en unos segundos."})
         except twofactor.NotEnrolled:
@@ -895,6 +906,9 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
             return self._send_json(403, {
                 "error": "Este servidor exige la verificación en dos pasos. Recarga la página "
                          "para activarla.", "code": "second_factor_required"})
+        answer, self._answer = self._answer, None
+        if answer:
+            self._write_json(*answer)
 
     def _route(self, method):
         path = urlparse(self.path).path
@@ -1008,21 +1022,22 @@ class Server(ThreadingHTTPServer):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._slots = threading.BoundedSemaphore(self.MAX_CONNECTIONS)
-        self._clients = {}  # cliente -> conexiones (o peticiones, tras un proxy)
+        # cliente -> conexiones (o peticiones, tras un proxy) y, aparte, bytes de libros
+        self._clients = {}
         self._clients_lock = threading.Lock()
 
-    def enter(self, client, limited=True):
-        """Cuenta una conexión más de `client`. False si ya tiene demasiadas."""
+    def enter(self, client, n=1, limit=None):
+        """Suma `n` a lo que tiene en curso `client`. False si pasaría de `limit`."""
         with self._clients_lock:
-            n = self._clients.get(client, 0)
-            if limited and n >= self.MAX_PER_CLIENT:
+            total = self._clients.get(client, 0) + n
+            if limit is not None and total > limit:
                 return False
-            self._clients[client] = n + 1
+            self._clients[client] = total
             return True
 
-    def leave(self, client):
+    def leave(self, client, n=1):
         with self._clients_lock:
-            self._clients[client] -= 1
+            self._clients[client] -= n
             if not self._clients[client]:
                 del self._clients[client]
 
@@ -1030,8 +1045,8 @@ class Server(ThreadingHTTPServer):
         client = client_key(client_address[0])
         room = self._slots.acquire(blocking=False)
         # Tras un proxy, su dirección es la de todos: ahí cuenta Handler._crowd_error.
-        if room and not self.enter(
-                client, limited=os.environ.get("NEVERRED_TRUST_PROXY") != "1"):
+        if room and not self.enter(client, limit=(
+                None if os.environ.get("NEVERRED_TRUST_PROXY") == "1" else self.MAX_PER_CLIENT)):
             self._slots.release()
             room = False
         if not room:

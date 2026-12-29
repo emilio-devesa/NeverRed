@@ -1,11 +1,12 @@
 /* NeverRed — sesiones activas, cambio de contraseña y de nombre. */
 import { currencyOptions, personName } from '../core/format.mjs';
-import { hidePasswords, setFieldError } from '../core/util.mjs';
+import { createOnce, hidePasswords, setFieldError } from '../core/util.mjs';
 import { t } from '../i18n/i18n.mjs';
 
 export function createSettings(ctx) {
   const sessionsModal = document.getElementById('sessionsModal');
   const passwordModal = document.getElementById('passwordModal');
+  const once = createOnce();
 
   async function loadSessions() {
     const box = document.getElementById('sessionsList');
@@ -28,6 +29,35 @@ export function createSettings(ctx) {
       box.innerHTML = '';
       err.textContent = t('No se pudieron cargar las sesiones.');
     }
+  }
+
+  async function changePassword() {
+    const err = document.getElementById('pwError');
+    setFieldError(err, '');
+    try {
+      const res = await fetch(ctx.api('/api/password'), {
+        method: 'POST',
+        headers: ctx.authHeaders(),
+        body: JSON.stringify({
+          current: document.getElementById('pwCurrent').value,
+          new: document.getElementById('pwNew').value,
+          ...(ctx.currentUser.second_factor && { code: document.getElementById('pwCode').value }),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const code = data.code === 'second_factor' ? document.getElementById('pwCode') : null;
+        setFieldError(err, t(data.error) || t('No se pudo cambiar la contraseña.'), code);
+        if (code) {
+          ctx.currentUser.second_factor = true; // sin conexión no se sabía (N-10)
+          document.getElementById('pwCodeRow').hidden = false;
+          code.select();
+        }
+        return;
+      }
+      ctx.closeModal(passwordModal);
+      await ctx.showAlert(t('Contraseña cambiada. Las demás sesiones se han cerrado.'), t('Contraseña'));
+    } catch { setFieldError(err, t('Sin conexión con el servidor.')); }
   }
 
   function bind() {
@@ -62,34 +92,9 @@ export function createSettings(ctx) {
       document.getElementById('pwCurrent').focus();
     });
     document.getElementById('btnCancelPw').addEventListener('click', () => ctx.closeModal(passwordModal));
-    document.getElementById('passwordForm').addEventListener('submit', async ev => {
+    document.getElementById('passwordForm').addEventListener('submit', ev => {
       ev.preventDefault();
-      const err = document.getElementById('pwError');
-      setFieldError(err, '');
-      try {
-        const res = await fetch(ctx.api('/api/password'), {
-          method: 'POST',
-          headers: ctx.authHeaders(),
-          body: JSON.stringify({
-            current: document.getElementById('pwCurrent').value,
-            new: document.getElementById('pwNew').value,
-            ...(ctx.currentUser.second_factor && { code: document.getElementById('pwCode').value }),
-          }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          const code = data.code === 'second_factor' ? document.getElementById('pwCode') : null;
-          setFieldError(err, t(data.error) || t('No se pudo cambiar la contraseña.'), code);
-          if (code) {
-            ctx.currentUser.second_factor = true; // sin conexión no se sabía (N-10)
-            document.getElementById('pwCodeRow').hidden = false;
-            code.select();
-          }
-          return;
-        }
-        ctx.closeModal(passwordModal);
-        await ctx.showAlert(t('Contraseña cambiada. Las demás sesiones se han cerrado.'), t('Contraseña'));
-      } catch { setFieldError(err, t('Sin conexión con el servidor.')); }
+      return once(document.getElementById('btnSavePw'), changePassword, ev.target);
     });
 
     document.getElementById('btnRename').addEventListener('click', async () => {

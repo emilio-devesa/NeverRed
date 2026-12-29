@@ -77,12 +77,16 @@ class Base(unittest.TestCase):
         ratelimit._rate.clear()
 
     def call(self, method, path, body=None, token=None, port=None, **headers):
+        body = json.dumps(body) if body is not None else None
+        return self.raw(method, path, body, token, port, **headers)
+
+    def raw(self, method, path, body=None, token=None, port=None, **headers):
         con = http.client.HTTPConnection("127.0.0.1", port or self.port, timeout=10)
         hdrs = {"Content-Type": "application/json"}
         if token:
             hdrs["Authorization"] = "Bearer " + token
         hdrs.update({k.replace("_", "-"): v for k, v in headers.items()})
-        con.request(method, path, json.dumps(body) if body is not None else None, hdrs)
+        con.request(method, path, body, hdrs)
         res = con.getresponse()
         raw = res.read()
         con.close()
@@ -277,6 +281,33 @@ class CuerpoTest(Base):
                     ratelimit._rate.clear()
                     self.assertEqual(
                         self.call(method, path, body, token, If_Match='"x"')[0], 400)
+
+    def test_un_documento_con_demasiados_niveles(self):
+        """D-146: Python se quedaba sin pila y era un error interno (500). Cada versión
+        aguanta una profundidad distinta: lo que sí se guarda se tiene que poder leer."""
+        token = self.register("niveles")
+        book = {"accounts": [{"id": "a", "name": "Caja", "type": "Activo"}], "entries": []}
+        etag = self.call("GET", "/api/data", token=token)[1]["ETag"]
+        seen = set()
+        for levels in (5, 100, 300, 450, 480, 700, 900, 2000, 20000, 200000):
+            extra = "[" * levels + "]" * levels
+            raw = json.dumps(book)[:-1] + ', "extra": ' + extra + "}"
+            with self.subTest(levels):
+                st, headers, data = self.raw("PUT", "/api/data", raw, token, If_Match=etag)
+                self.assertIn(st, (200, 400), data)
+                seen.add(st)
+                if st == 200:
+                    etag = headers["ETag"]
+                    self.assertEqual(self.call("GET", "/api/data", token=token)[0], 200)
+                    self.assertEqual(self.call("GET", "/api/diagnose", token=token)[0], 200)
+                elif levels < 2000:
+                    self.assertIn("niveles", data["error"])
+                # Lo mismo al guardar esa copia en el historial (D-103). Una ilegible se
+                # tomaba por «sin copia»: se guardaba la del servidor y decía que sí (D-152).
+                copy = '{"reason": "conflict", "data": ' + raw + "}"
+                self.assertEqual(self.raw("POST", "/api/data/snapshots", copy, token)[0], st)
+        self.assertEqual(seen, {200, 400})
+        self.assertEqual(self.call("GET", "/api/data", token=token)[2]["etag"], etag)
 
     def test_solo_el_libro_puede_ser_grande(self):
         """S-69: leer 9 MB de JSON ocupa 130, y a /api/login los puede mandar

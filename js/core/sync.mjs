@@ -5,7 +5,7 @@ import { compareLedgers, fingerprint, hasLedger, payloadOf, repairDocument, vali
 import { saveBucket } from './telemetry.mjs';
 import { serverText, t, tn } from '../i18n/i18n.mjs';
 
-const DEFAULT_DELAYS = { debounce: 800, retry: 2000, retryMax: 60000, request: 60000 };
+const DEFAULT_DELAYS = { debounce: 800, retry: 2000, retryMax: 60000, request: 60000, reconnect: 20000 };
 
 export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, renderAll, snapshot, track, delays }) {
   const wait = { ...DEFAULT_DELAYS, ...delays };
@@ -21,6 +21,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   let untouched = null;   // huella de esa copia si al empezar no tenía nada sin subir (U-39)
   let pendingConflict = null;
   let lastReconnectTry = 0;
+  let reconnectTimer = null;
   let lastRejection = ''; // evita repetir el mismo aviso de datos rechazados
   let quiet = 0;          // el llamante ya explica el fallo (salir, importar)
   let persisted = true;   // ¿cupo la última copia en el navegador?
@@ -382,6 +383,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     // La marca de pendiente se conserva hasta que el servidor confirme.
     offlineMode = false;
     offlineBase = untouched = null;
+    clearInterval(reconnectTimer);
     hideOfflineBar();
   }
 
@@ -395,6 +397,16 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     offlineBase = (detail && detail.base) || null;
     untouched = detail ? null : fingerprint(payloadOf(store.state));
     sent = detail ? detail.sent || [] : [untouched];
+    clearInterval(reconnectTimer);
+    reconnectTimer = setInterval(() => { lastReconnectTry = 0; lookForServer(); }, wait.reconnect);
+  }
+
+  /** Mira si ha vuelto el servidor. El sistema solo avisa cuando vuelve la red, y puede
+   *  que lo parado fuera el servidor (U-88). Si nadie mira o hay algo a medias, se deja
+   *  para después: una sesión caducada cerraría el diálogo con lo que se esté escribiendo. */
+  function lookForServer() {
+    if (conflictData || document.visibilityState === 'hidden' || document.querySelector('.modal-backdrop:not([hidden])')) return;
+    maybeReconnect();
   }
 
   /** Pone en el estado la contabilidad del servidor en lugar de la de aquí. */
@@ -523,6 +535,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       maybeReconnect();
       if (isDirty() && !offlineMode) { retries = 0; syncToServer(); }
     });
+    document.addEventListener('visibilitychange', lookForServer);
     window.addEventListener('pagehide', sendOnExit);
     // Solo si la copia local no cupo en el navegador: cerrar perdería datos.
     window.addEventListener('beforeunload', ev => {
@@ -555,6 +568,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     reset() {
       session++;
       stopTimers();
+      clearInterval(reconnectTimer);
       if (aborter) aborter.abort();
       inFlight = null;
       sent = [];

@@ -14,6 +14,7 @@ globalThis.document = {
     return elements.get(id);
   },
   querySelector: () => openDialog, // el diálogo abierto, si lo hay
+  addEventListener(t, f) { handlers[t] = f; },
 };
 let openDialog = null;
 globalThis.window = { addEventListener(t, f) { handlers[t] = f; } };
@@ -294,7 +295,7 @@ test('D-97: al volver la conexión, un servidor sin datos no recibe la copia sin
 // ---- U-39: abrir la aplicación sin conexión ----
 /** Deja en el navegador la copia de una sesión anterior, ya subida o con el último
  *  cambio pendiente, y la abre sin servidor, como «Trabajar sin conexión». */
-async function openOffline({ pending = false } = {}) {
+async function openOffline({ pending = false, slow } = {}) {
   elements.clear(); disk.clear();
   server = makeServer();
   const before = makeTab(server);
@@ -303,10 +304,10 @@ async function openOffline({ pending = false } = {}) {
   server.mode = 'down';
   if (pending) before.edit('sin subir');
   before.sync.reset();
-  return reload();
+  return reload(slow);
 }
-function reload() {
-  const tab = makeTab(server);
+function reload(slow) {
+  const tab = makeTab(server, { slow });
   tab.store.state = JSON.parse(disk.get('neverred_v1:7'));
   tab.sync.startOffline();
   server.puts.length = 0;
@@ -338,6 +339,60 @@ test('U-39: al volver la conexión solo se pregunta si hay algo que elegir', asy
     assert.equal(tab.sync.hasUnsaved(), asks, label);
     tab.sync.reset();
   }
+});
+
+test('U-88: si vuelve el servidor y el sistema no avisa, los cambios se suben solos', async () => {
+  const fast = { debounce: 5, retry: 10, retryMax: 40, reconnect: 20 };
+  let asked = 0;
+  globalThis.fetch = (url, opts = {}) => { if (opts.method !== 'PUT') asked++; return server.fetch(url, opts); };
+  const start = async () => { const tab = await openOffline({ slow: fast }); tab.edit('b'); asked = 0; return tab; };
+  const shown = state => { document.visibilityState = state; handlers.visibilitychange?.(); };
+  let tab = await start();
+  await until(() => asked > 2, 'intentos mientras sigue parado');
+  assert.ok(tab.sync.offline);
+  server.mode = 'ok';
+  await until(() => names(server.data).join() === 'a,b', 'subida sin tocar nada');
+  await until(() => badge() === '✓ sincronizado', 'confirmación');
+  asked = 0;
+  await sleep(60);
+  assert.equal(asked, 0, 'sigue preguntando con la conexión recuperada');
+  // Con cambios también allí, se pregunta, y mientras no se decide no se vuelve a mirar.
+  tab = await start();
+  otherDevice('a', 'z');
+  server.mode = 'ok';
+  await until(conflictVisible, 'la pregunta');
+  asked = 0;
+  await sleep(60);
+  assert.equal(asked, 0, 'se repite la pregunta');
+  assert.deepEqual([names(tab.store.state).join(), names(server.data).join()], ['a,b', 'a,z']);
+  tab.sync.reset();
+  // Ni con la página oculta ni con un diálogo abierto: si la sesión hubiera caducado, lo cerraría.
+  tab = await start();
+  shown('hidden');
+  await sleep(30);
+  asked = 0;
+  server.mode = 'ok';
+  await sleep(60);
+  assert.equal(asked, 0, 'con la página oculta');
+  openDialog = {};
+  shown('visible');
+  await sleep(60);
+  assert.equal(asked, 0, 'con un diálogo abierto');
+  openDialog = null;
+  await until(() => badge() === '✓ sincronizado', 'al cerrar el diálogo');
+  // Al volver a la pestaña no se espera a que toque.
+  tab = await openOffline({ slow: { ...fast, reconnect: 60000 } });
+  server.mode = 'ok';
+  tab.sync.lastReconnectTry = 0;
+  shown('visible');
+  await until(() => !tab.sync.offline, 'al volver a la pestaña');
+  // Al salir se deja de mirar.
+  tab = await start();
+  tab.sync.reset();
+  asked = 0;
+  await sleep(60);
+  assert.equal(asked, 0, 'con la sesión cerrada');
+  delete document.visibilityState;
 });
 
 test('U-39: con un diálogo abierto no se cambia el libro por debajo: se pregunta', async () => {

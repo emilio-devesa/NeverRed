@@ -225,7 +225,9 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
 > muestra un aviso con la dirección correcta. Sin HTTP tampoco hay sesión por
 > cookie ni service worker.
 
-- La BD se crea sola en `backend/neverred.db` (tablas `users`, `sessions`, `user_data`).
+- La BD se crea sola en `backend/neverred.db`. Las cuentas están en la tabla
+  `users`, la contabilidad de cada una en `user_data` y sus versiones anteriores
+  en `data_snapshots`; el esquema completo está en `backend/schema.py`.
 - Las contraseñas **nunca** se guardan en texto plano: hash PBKDF2-HMAC-SHA256 con sal aleatoria.
 - Las sesiones usan token aleatorio con caducidad de 30 días, servido en
   **cookie `HttpOnly` + `SameSite=Lax`** (con HTTPS, `Secure` y con el nombre
@@ -281,7 +283,8 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   aceptarlas. Se guardan la versión aceptada y la fecha; si sube
   `TERMS_VERSION` (`backend/config.py`), se piden de nuevo al entrar. Son un
   borrador: rellena los datos marcados y haz que los revise un profesional
-  antes de abrir el servicio.
+  antes de abrir el servicio. Quien no las acepta puede exportar sus datos y
+  eliminar su cuenta desde esa misma pantalla.
 - **Cuentas inactivas** (`NEVERRED_INACTIVE_DAYS`, `0` = nunca, por defecto):
   tras esos días sin entrar se avisa por correo y, si nadie entra en los 30
   días siguientes, la cuenta se borra. Sin aviso enviado no se borra nada. Para
@@ -340,6 +343,17 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   Las contraseñas se comprueban como mucho de una en una por núcleo (PBKDF2
   ocupa un núcleo entero); quien espera más de 5 s recibe `503` y los
   guardados no pasan por ese tope. Cifras medidas en `docs/ops/produccion.md`.
+- **Libros grandes**: leer, comprobar o guardar un libro ocupa mientras tanto unas
+  20 veces su tamaño. Los de más de 1 MB (unos 4000 asientos) pasan de uno en uno
+  y los demás, de cuatro en cuatro y sin esperar a los grandes; quien no entra en
+  30 s recibe `503` con `Retry-After`, y la app lo reintenta. Un mismo cliente
+  puede tener a la vez 40 MB de libros en curso.
+- **Lo borrado, borrado**: los datos que se eliminan se sobrescriben en el archivo
+  de la base de datos (`secure_delete`), así que no pasan a las copias que se
+  hagan después. La primera vez que arranca con una base de datos anterior a la
+  2.22.1, el servidor la limpia de lo que quedara; para eso necesita libre en el
+  disco el doble de lo que ocupa. Si no puede, arranca igual, lo avisa y lo
+  intenta la próxima vez.
 - **HTTP/1.1 con keep-alive**: los estáticos y el libro van comprimidos con
   gzip y con `ETag` y `304`; `HEAD` responde con las mismas cabeceras y sin
   cuerpo. Los estáticos usan `Cache-Control: no-cache` (revalidan siempre) y la
@@ -473,7 +487,8 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   posibles duplicados (sin marcar).
 - **PWA**: instalable (iconos para Android e iOS, capturas en el manifiesto) y
   utilizable sin conexión con la copia de ese navegador, si entraste con
-  **Recuérdame**. Si la red tarda más de 3 s, se abre con
+  **Recuérdame**. Mientras trabajas así busca el servidor cada 20 s, y al
+  encontrarlo sube lo que hayas cambiado. Si la red tarda más de 3 s, se abre con
   la carcasa guardada. Una versión nueva se aplica sola solo
   si no hay nada abierto ni sin guardar; si no, avisa para recargar. Instalada,
   pide al navegador que no borre la copia local.
@@ -481,7 +496,8 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   una caché local por usuario. Exporta/importa JSON para copia o traslado
   (la app te avisa si llevas más de 30 días sin exportar). Importar muestra un
   resumen, pide confirmación y exige poder guardar antes una copia, así que
-  necesita conexión con el servidor.
+  necesita conexión con el servidor. Si el archivo trae números de asiento
+  repetidos, el resumen dice cuántos se vuelven a numerar.
 - **Dos dispositivos a la vez**: si los dos han cambiado el libro, el aviso dice
   cuántos asientos hay solo en cada copia y cuántos son distintos, y eliges cuál
   se queda. La otra pasa antes al historial.
@@ -614,7 +630,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 si falla; 403 con `code: "unverified"` en una cuenta sin confirmar anterior a la 2.16.0, y se reenvía el enlace). Con la verificación en dos pasos, `401` con `code: "second_factor"` y un `ticket` de 5 minutos: aún no hay sesión |
 | POST | `/api/login/code` | `{ticket, code}` (2.20.0) → `200 {token, user}`. `code` es el de la aplicación o uno de recuperación; con este, la respuesta trae `recovery_left`, los que quedan. `403` con `code: "ticket"` si el permiso ha caducado |
 | POST | `/api/logout` | Invalida el token (cabecera `Authorization: Bearer …`) |
-| POST | `/api/password` | `{current, new, code}` cambia la contraseña y cierra otras sesiones |
+| POST | `/api/password` | `{current, new, code}` cambia la contraseña, cierra las demás sesiones y anula los enlaces de recuperación pendientes (esto último, 2.22.1) |
 | GET | `/api/second-factor` | Verificación en dos pasos (2.20.0) → `200 {on, required, recovery_left}` |
 | POST | `/api/second-factor/setup` | `{current}` (y `code` si ya está activada, para cambiar de móvil) → `200 {secret, ticket}`: la clave para la aplicación, en base32, y un permiso de 30 minutos. No cambia nada todavía |
 | POST | `/api/second-factor/enable` | `{ticket, code}` la activa con el primer código de la aplicación → `200 {user, recovery_codes}`. Cierra las demás sesiones. Los códigos de recuperación no se vuelven a enseñar |
@@ -634,7 +650,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes). Con `If-Match`, `409` si otro dispositivo ha guardado o borrado los datos entretanto. `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` y hace crecer el libro |
 | DELETE | `/api/data` | `{current, code}` borra todos tus datos contables y tu historial de versiones, menos una copia de lo borrado |
 | GET | `/api/data/snapshots` | Metadatos del historial (fecha, motivo, tamaño; sin el blob) |
-| POST | `/api/data/snapshots` | `{reason}` copia explícita del estado actual antes de importar (`"import"`) o de sobrescribirlo al resolver un conflicto (`"conflict"`). Con `data` (el mismo formato que en `PUT /api/data`) guarda esos datos en vez de los del servidor; `413` con `code: "quota"` si no caben |
+| POST | `/api/data/snapshots` | `{reason}` copia explícita del estado actual antes de importar (`"import"`) o de sobrescribirlo al resolver un conflicto (`"conflict"`). Con `data` (el mismo formato que en `PUT /api/data`) guarda esos datos en vez de los del servidor; `413` con `code: "quota"` si no caben. Un cuerpo ilegible o de más de 10 MB es un `400` y no copia nada (2.22.1) |
 | POST | `/api/data/snapshots/<id>/restore` | `{code}` restaura esa versión; exige `If-Match` con el ETag vigente y guarda antes la actual |
 | GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en el mismo JSON decimal que el export |
 | GET | `/api/diagnose` | Diagnóstico de integridad de tus datos (solo lectura) |
@@ -679,12 +695,13 @@ Las rutas de `/api/admin/` son solo para cuentas administradoras: a las demás l
 ### Carcasa, caché y versiones
 
 El identificador de carcasa `SHELL` (`backend/config.py`) es independiente de la
-versión de release. Debe coincidir con `NEVERRED_BUILD` (`app.js`) y con
-`styles.css?v=` (`index.html`): `/api/health` lo publica como `build` y el
+versión de release. Debe coincidir con `NEVERRED_BUILD` (`app.js`), con
+`styles.css?v=` (`index.html`, `privacidad.html` y `condiciones.html`) y con
+`CACHE` (`sw.js`, `neverred-<SHELL>`): `/api/health` lo publica como `build` y el
 frontal comprueba al arrancar que la carcasa cargada es la misma que sirve el
-servidor (si no, limpia service worker y cachés y recarga). Súbelo —y también
-`CACHE` en `sw.js`— al cambiar cualquier asset de la carcasa, aunque no cambie
-la versión. `frontend/tests/shell.test.mjs` falla si los tres valores divergen.
+servidor (si no, limpia service worker y cachés y recarga). Sube los cuatro al
+cambiar cualquier asset de la carcasa, aunque no cambie la versión.
+`frontend/tests/shell.test.mjs` falla si alguno diverge.
 
 ## Despliegue
 

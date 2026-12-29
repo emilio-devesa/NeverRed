@@ -2232,7 +2232,7 @@ async function run() {
       '!!document.querySelector("#historyList [data-restore]")',
       'copia en el historial');
     assert(await cdp.evaluate(
-      'document.querySelector("#historyList a[href*=\'/download\']") !== null'),
+      'document.querySelector("#historyList [data-download]") !== null'),
       'el historial no ofrece descarga');
     await cdp.evaluate('document.querySelector("#historyList [data-restore]").click()');
     await cdp.waitFor('!document.getElementById("confirmModal").hidden', 'confirmación de restaurar');

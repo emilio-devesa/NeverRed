@@ -47,7 +47,7 @@ def user_market_key(user_id):
 
 def set_user_market_key(user_id, key):
     """Guarda la clave propia del usuario. None = formato inválido."""
-    key = (key or "").strip()
+    key = key.strip() if isinstance(key, str) else ""  # un número era un 500 (D-146)
     if not MARKET_KEY_RE.match(key):
         return None
     con = db()

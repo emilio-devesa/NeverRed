@@ -424,6 +424,79 @@ test('S-49: condiciones pendientes se aceptan antes de entrar', async () => {
   assert.equal(entered, 2);
 });
 
+/** Entra con las condiciones pendientes, tras el código de la verificación en dos pasos. */
+async function pendingTerms(account = {}) {
+  const all = setup();
+  const { $, ctx, auth } = all;
+  const nothing = () => {};
+  const view = new Proxy({}, { get: () => nothing });
+  const entries = [{ id: 'e1' }];
+  let entered = 0, exported = null, unsaved = false;
+  Object.assign(ctx, {
+    views: new Proxy({}, { get: () => view }), csv: { reset: nothing }, history: { reset: nothing }, admin: { reset: nothing },
+    tour: { end: nothing, enter: nothing }, telemetry: { reset: nothing }, state: {},
+    switchTab() { entered++; },
+    backup: { exportJson() { exported = ctx.state.entries; } },
+    sync: { reset: nothing, setSync: nothing, flush: async () => !unsaved, syncToServer: async () => true },
+  });
+  ctx.dialogs.closeAll = nothing;
+  ctx.showConfirm = async () => true;
+  ctx.showAlert = async text => { all.said = text; };
+  ctx.showPrompt = async (text, { code }) => (code ? { value: 'secreta123', code: '123456' } : 'secreta123');
+  auth.bind();
+  const net = server(PUBLIC, {
+    '/api/login': () => [401, { ticket: 'permiso', code: 'second_factor' }],
+    '/api/login/code': () => [200, { user: { id: 7, name: 'Ana', email: 'ana@t.local', second_factor: true, terms_required: 2 } }],
+    '/api/data': () => [200, { etag: 'e', data: { accounts: [{ id: 'a' }], entries, seq: 2 } }],
+    '/api/logout': () => [200, {}],
+    '/api/account': body => account[body.code] || [200, { ok: true }],
+  });
+  await auth.boot();
+  await submit($, 'formLogin');
+  assert.equal($('codeForm').hidden, false);
+  await submit($, 'codeForm');
+  const parts = () => ['authForms', 'codeForm', 'termsBox'].filter(id => !$(id).hidden);
+  return Object.assign(all, { net, parts, entries, entered: () => entered, exported: () => exported, leave: on => { unsaved = on; } });
+}
+
+test('U-89: tras el código solo se ven las condiciones, sin el formulario que ya no vale', async () => {
+  const { parts, entered } = await pendingTerms();
+  assert.deepEqual(parts(), ['termsBox']);
+  assert.equal(entered(), 0);
+});
+
+test('U-84: sin aceptar las condiciones se pueden exportar los datos y eliminar la cuenta', async () => {
+  const { $, ctx, net, parts, entries, entered, exported } = await pendingTerms();
+  $('btnTermsExport').handlers.click();
+  assert.deepEqual(exported(), entries, 'no exporta el libro');
+  assert.deepEqual(parts(), ['termsBox']);
+  $('btnTermsDelete').handlers.click();
+  await settle();
+  assert.deepEqual(net.to('/api/account'), [{ current: 'secreta123', code: '123456' }], 'sin la contraseña y el código');
+  assert.deepEqual(parts(), ['authForms'], 'las condiciones de una cuenta que ya no existe');
+  assert.deepEqual([ctx.currentUser, entered()], [null, 0]);
+  assert.equal(net.to('/api/terms').length, 0, 'consta que las ha aceptado');
+});
+
+test('U-84: si no se elimina o no se sale, las condiciones siguen ahí', async () => {
+  const all = await pendingTerms({ 123456: [409, { error: 'Tu cuenta es la única administradora.' }] });
+  const { $, ctx, parts, entered } = all;
+  $('btnTermsDelete').handlers.click();
+  await settle();
+  assert.match(all.said, /única administradora/);
+  assert.deepEqual([parts(), ctx.currentUser.id], [['termsBox'], 7]);
+  // «Salir» con cambios sin guardar pregunta; si se cancela, no puede quedar la tarjeta vacía.
+  all.leave(true);
+  ctx.showConfirm = async () => false;
+  $('btnDeclineTerms').handlers.click();
+  await settle();
+  assert.deepEqual([parts(), ctx.currentUser.id], [['termsBox'], 7]);
+  all.leave(false);
+  $('btnDeclineTerms').handlers.click();
+  await settle();
+  assert.deepEqual([parts(), ctx.currentUser, entered()], [['authForms'], null, 0]);
+});
+
 test('S-67: ninguna contraseña se queda escrita al entrar ni al cerrar la sesión', async () => {
   const { $, ctx, auth } = setup();
   const nothing = () => {};
@@ -695,8 +768,38 @@ test('U-48: la demo se pide en el idioma de la interfaz', async () => {
   const { $, auth } = setup();
   auth.bind();
   const net = server({}, { '/api/demo': () => [503, { error: 'La demo está muy solicitada. Prueba de nuevo en un rato.' }] });
-  $('knownList').handlers.click({ target: { closest: sel => sel === '[data-demo]' } });
+  $('knownList').handlers.click({ target: { closest: sel => sel === '[data-demo]' && $('demo') } });
   await settle();
   assert.deepEqual(net.to('/api/demo'), [{ lang: 'es' }]);
   assert.match($('authBackendNote').textContent, /muy solicitada/);
+});
+
+test('U-86: con la red lenta, otro clic no pide otra demo ni otro enlace', async () => {
+  const { $, ctx, auth } = setup();
+  const nothing = () => {};
+  ctx.views = new Proxy({}, { get: () => new Proxy({}, { get: () => nothing }) });
+  auth.bind();
+  const asked = [];
+  globalThis.fetch = path => new Promise(done => asked.push([path, (status, data) => { done({ ok: status < 400, status, json: async () => data }); return settle(); }]));
+  const sent = path => asked.filter(([p]) => p === path).length;
+  const reply = (path, status, data) => asked.findLast(([p]) => p === path)[1](status, data);
+  const demo = () => $('knownList').handlers.click({ target: { closest: sel => sel === '[data-demo]' && $('demo') } });
+  demo(); demo(); demo();
+  assert.deepEqual([sent('/api/demo'), $('demo').attributes['aria-disabled'], $('demo').disabled], [1, 'true', false]);
+  await reply('/api/demo', 503, { error: 'La demo está muy solicitada.' });
+  assert.equal($('demo').attributes['aria-disabled'], undefined);
+  demo();
+  assert.equal(sent('/api/demo'), 2, 'tras un fallo se puede repetir');
+  await reply('/api/demo', 200, { token: 'x', user: { id: 7, name: 'Demo', email: 'demo-1@demo.neverred.local', demo: true } });
+  assert.equal(sent('/api/data'), 1);
+  demo(); // la demo ya está hecha y su libro aún no ha llegado
+  assert.equal(sent('/api/demo'), 2);
+  for (const [form, path] of [['resetStepEmail', '/api/reset-request'], ['resetStepNew', '/api/reset-confirm']]) {
+    send($, form); send($, form);
+    assert.equal(sent(path), 1, form);
+    await reply(path, 400, { error: 'x' });
+    send($, form);
+    assert.equal(sent(path), 2, form + ' no se puede repetir');
+    await reply(path, 200, { ok: true });
+  }
 });

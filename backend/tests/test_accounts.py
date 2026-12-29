@@ -4,6 +4,8 @@ demo temporal por visitante (S-48).
 
 Servidor local y BD temporal; el correo nunca sale: los envíos se capturan.
 """
+import collections
+import glob
 import hashlib
 import http.client
 import json
@@ -24,6 +26,7 @@ os.environ["NEVERRED_FAST_HASH"] = "1"
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import accounts  # noqa: E402
+import backup  # noqa: E402
 import config  # noqa: E402
 import mail  # noqa: E402
 import ratelimit  # noqa: E402
@@ -379,6 +382,32 @@ class RecuperacionTest(Base):
                                    {"token": token, "new": "la-nueva-clave"})[0], 200)
         self.assertEqual(self.login("sin-confirmar@t.local", "la-nueva-clave")[0], 200)
 
+    def test_cambiar_la_contrasena_anula_el_enlace_pendiente(self):
+        """S-74: quien había entrado en el buzón aún podía quedarse con la cuenta."""
+        email = "buzon@t.local"
+        with mock.patch.object(config, "VERIFY_EMAIL", False):
+            token = self.register(email)[2]["token"]
+            other = self.register("otro-buzon@t.local")
+        self.assertEqual(other[0], 201)
+        theirs = self.reset_token("otro-buzon@t.local")
+        self.mails.clear()
+        link = self.reset_token(email)
+        change = {"current": "no-es-esta-1", "new": "la-cambiada-1"}
+        with mock.patch.object(config, "SECOND_FACTOR_REQUIRED", False):
+            self.assertEqual(self.call("POST", "/api/password", change, token)[0], 403)
+            con = self.db()
+            count = "SELECT COUNT(*) FROM password_resets r JOIN users u ON u.id = r.user_id WHERE u.email = ?"
+            self.assertEqual(con.execute(count, (email,)).fetchone()[0], 1, "sin cambio no se anula")
+            con.close()
+            change["current"] = "secreta123"
+            self.assertEqual(self.call("POST", "/api/password", change, token)[0], 200)
+        st, _, data = self.call("POST", "/api/reset-confirm", {"token": link, "new": "la-del-intruso"})
+        self.assertEqual((st, data["error"]), (400, "Enlace inválido o caducado."))
+        self.assertEqual(self.login(email, "la-del-intruso")[0], 401)
+        self.assertEqual(self.login(email, "la-cambiada-1")[0], 200)
+        self.assertEqual(self.call("POST", "/api/reset-confirm",
+                                   {"token": theirs, "new": "la-suya-nueva"})[0], 200, "el de otra cuenta")
+
     def test_una_demo_no_recibe_correos(self):
         email = self.call("POST", "/api/demo")[2]["user"]["email"]
         with mock.patch.object(routes_auth, "deliver", create=True), \
@@ -629,6 +658,131 @@ class LimpiezaTest(Base):
         with mock.patch.object(accounts, "erase_user", slow_erase):
             accounts.sweep_now()
         self.assertEqual(set(tried), {"database is locked"})
+
+
+class RastroTest(Base):
+    """S-71: SQLite dejaba en páginas libres los asientos de una cuenta eliminada: se leían
+    en el archivo y en las copias que se hicieran después."""
+
+    MARK = "RastroQueNoDebeQuedar"
+
+    def traces(self, path):
+        found = {}
+        for name in glob.glob(path + "*"):
+            with open(name, "rb") as f:
+                found[os.path.basename(name)] = f.read().count(self.MARK.encode())
+        return {name: n for name, n in found.items() if n}
+
+    def book(self, n=400):
+        return {"accounts": [{"id": "a", "name": "Caja", "type": "Activo"},
+                             {"id": "b", "name": "Farmacia", "type": "Gasto"}], "seq": n + 1,
+                "entries": [{"id": "e%d" % i, "n": i, "date": "2026-01-15",
+                             "desc": "%s %d" % (self.MARK, i),
+                             "lines": [{"accountId": "b", "debit": i, "credit": 0},
+                                       {"accountId": "a", "debit": 0, "credit": i}]}
+                            for i in range(1, n + 1)]}
+
+    def test_no_queda_nada_de_una_cuenta_eliminada(self):
+        with mock.patch.object(config, "VERIFY_EMAIL", False), \
+                mock.patch.object(config, "SECOND_FACTOR_REQUIRED", False):
+            self.register("se-queda@t.local")
+            token = self.register("se-va@t.local")[2]["token"]
+            for n in (400, 380):
+                self.assertEqual(self.call("PUT", "/api/data", self.book(n), token)[0], 200)
+                self.call("POST", "/api/data/snapshots", {"reason": "import"}, token)
+            self.assertTrue(self.traces(_tmp.name))
+            self.assertEqual(self.call("DELETE", "/api/account", {"current": "secreta123"},
+                                       token)[0], 200)
+        with tempfile.TemporaryDirectory() as dest:
+            backup.create_backup(_tmp.name, dest)
+            self.assertEqual(self.traces(os.path.join(dest, "neverred-")), {}, "en una copia nueva")
+        self.assertEqual(self.traces(_tmp.name), {}, "en la base de datos")
+
+    def old_db(self, folder):
+        """Una BD de la 2.22.0 en la que se eliminó una cuenta y se quedó otra."""
+        path = os.path.join(folder, "neverred.db")
+        with mock.patch.object(schema, "DB_PATH", path):
+            schema.init_db()
+        con = sqlite3.connect(path)
+        con.execute("PRAGMA secure_delete=OFF")
+        con.execute("PRAGMA user_version=0")
+        con.execute("PRAGMA foreign_keys=ON")
+        con.executemany("INSERT INTO users (id, name, email, password_hash, created_at, last_active,"
+                        " admin) VALUES (?, 'N', ?, 'h', 1, 1, ?)",
+                        [(1, "ana@t.local", 2), (2, "luis@t.local", 0)])
+        con.executemany("INSERT INTO user_data VALUES (?,?,1,?)", [
+            (1, json.dumps({"entries": []}), "uno"), (2, json.dumps(self.book()), "dos")])
+        con.commit()
+        con.execute("DELETE FROM users WHERE id = 2")
+        con.commit()
+        con.close()
+        return path
+
+    def rows(self, path):
+        con = sqlite3.connect(path)
+        try:
+            return [con.execute("SELECT * FROM %s ORDER BY 1" % t).fetchall()
+                    for t in ("users", "user_data", "sqlite_master", "sqlite_sequence")]
+        finally:
+            con.close()
+
+    @unittest.skipIf(sqlite3.connect(":memory:").execute("PRAGMA secure_delete").fetchone()[0] == 1,
+                     "este SQLite ya borra así: no hay nada que limpiar")
+    def test_al_actualizar_se_limpia_lo_que_ya_habia(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.old_db(tmp)
+            before = self.rows(path)
+            self.assertTrue(self.traces(path))
+            printed, vacuums, real = [], [], sqlite3.connect
+
+            class Spy(sqlite3.Connection):
+                def execute(self, sql, *args):
+                    if sql == "VACUUM":
+                        vacuums.append(1)
+                    return super().execute(sql, *args)
+            usage = collections.namedtuple("Usage", "total used free")
+            with mock.patch.object(schema, "DB_PATH", path), \
+                    mock.patch("builtins.print", lambda *a, **k: printed.append(a[0])), \
+                    mock.patch.object(schema.sqlite3, "connect",
+                                      lambda *a, **k: real(*a, factory=Spy, **k)):
+                # Sin sitio para reescribirla: arranca igual, lo dice y lo intenta la próxima vez.
+                with mock.patch.object(schema.shutil, "disk_usage", lambda p: usage(9, 9, 1)):
+                    schema.init_db()
+                self.assertEqual((vacuums, self.rows(path)), ([], before))
+                self.assertIn("espacio", printed.pop())
+                # Otro proceso la tiene ocupada: lo mismo.
+                with mock.patch.object(Spy, "execute", self.busy(Spy.execute)):
+                    schema.init_db()
+                self.assertEqual(self.rows(path), before)
+                self.assertIn("próxima vez", printed.pop())
+                self.assertTrue(self.traces(path))
+                schema.init_db()
+                self.assertEqual(self.rows(path), before, "no se pierde nada")
+                self.assertEqual(self.traces(path), {})
+                schema.init_db()
+            self.assertEqual((vacuums, printed), ([1], []), "una sola vez")
+
+    @staticmethod
+    def busy(real):
+        def execute(con, sql, *args):
+            if sql == "VACUUM":
+                raise sqlite3.OperationalError("database is locked")
+            return real(con, sql, *args)
+        return execute
+
+    def test_donde_sqlite_ya_borra_asi_no_se_reescribe(self):
+        """Debian y la imagen de Docker: ahí /tmp es memoria, y reescribir una base grande
+        la agotaría sin ganar nada."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.old_db(tmp)
+            size = os.path.getsize(path)
+            with mock.patch.object(schema, "DB_PATH", path), \
+                    mock.patch.object(schema, "_erases_by_default", lambda: True):
+                schema.init_db()
+            self.assertEqual(os.path.getsize(path), size)
+            con = sqlite3.connect(path)
+            self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 1)
+            con.close()
 
 
 class MigracionTest(unittest.TestCase):

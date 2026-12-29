@@ -150,6 +150,24 @@ test('U-37: la contraseña se puede ver, y al enviar se vuelve a ocultar', async
   assert.deepEqual([sent.at(-1).url, JSON.parse(sent.at(-1).body)], ['/api/password', { current: 'secreta123', new: 'nueva4567' }]);
 });
 
+test('U-86: con la red lenta, otro Intro no envía dos veces la contraseña', async () => {
+  const waiting = [];
+  const { $, ctx, sent, settings } = open(() => new Promise(done => waiting.push(done)));
+  settings.bind();
+  const first = submit($, 'passwordForm');
+  submit($, 'passwordForm');
+  assert.equal(sent.length, 1);
+  assert.equal($('passwordForm').attributes['aria-busy'], 'true');
+  waiting[0](answer(403, { error: 'La contraseña actual no es correcta.' }));
+  await first;
+  assert.match($('pwError').textContent, /no es correcta/);
+  assert.equal($('passwordForm').attributes['aria-busy'], undefined);
+  const second = submit($, 'passwordForm');
+  waiting[1](answer(200, { ok: true }));
+  await second;
+  assert.deepEqual([sent.length, ctx.alerts.length], [2, 1]);
+});
+
 test('U-50: apagar la búsqueda de actualizaciones se explica; si no se guarda, la casilla no miente', async () => {
   let reply = () => answer(200, {});
   const { $, ctx, sent, settings } = open(() => reply());

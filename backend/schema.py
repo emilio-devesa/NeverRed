@@ -1,6 +1,8 @@
 """Esquema SQLite y conexiones del backend."""
 import hashlib
 import json
+import os
+import shutil
 import sqlite3
 import time
 
@@ -82,7 +84,54 @@ def db():
     con.execute("PRAGMA busy_timeout=%d" % (DB_BUSY_SECONDS * 1000))
     # Las FK del esquema (CASCADE) solo se aplican si se activan por conexión.
     con.execute("PRAGMA foreign_keys=ON")
+    # Lo que se borra se sobrescribe. Si no, los asientos de una cuenta eliminada seguían
+    # en páginas libres del archivo y pasaban a las copias posteriores (S-71).
+    con.execute("PRAGMA secure_delete=ON")
     return con
+
+
+# PRAGMA user_version del archivo. 1: ya se le ha quitado lo que dejaron sin sobrescribir
+# las versiones anteriores a la 2.22.1.
+FILE_VERSION = 1
+
+
+def _erases_by_default():
+    """¿Este SQLite ya borraba así? Debian lo compila de ese modo, y con ella la imagen de
+    Docker. El de macOS responde 2: no toca las páginas libres."""
+    con = sqlite3.connect(":memory:")
+    try:
+        return con.execute("PRAGMA secure_delete").fetchone()[0] == 1
+    finally:
+        con.close()
+
+
+def _wipe_leftovers(con):
+    """Reescribe el archivo entero, una sola vez, para que no quede nada de lo borrado con
+    versiones anteriores (S-71). Si no puede, el servidor arranca igual y lo intenta en el
+    siguiente arranque. Donde no hace falta se evita: el archivo temporal de VACUUM iría a
+    /tmp, que en el contenedor es memoria."""
+    if con.execute("PRAGMA user_version").fetchone()[0] >= FILE_VERSION:
+        return
+    if not _erases_by_default():
+        size = (con.execute("PRAGMA page_count").fetchone()[0]
+                * con.execute("PRAGMA page_size").fetchone()[0])
+        problem = ""
+        try:
+            # Una copia temporal y otra en el -wal hasta que termina.
+            if shutil.disk_usage(os.path.dirname(os.path.abspath(DB_PATH))).free < 2 * size:
+                problem = "faltan %d MB de espacio libre" % (2 * size // 10 ** 6 + 1)
+            else:
+                con.execute("PRAGMA busy_timeout=2000")  # si otro proceso la usa, no se espera
+                con.execute("VACUUM")
+                con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except (OSError, sqlite3.Error) as e:
+            problem = type(e).__name__
+        if problem:
+            print("[neverred] Aviso: no se ha podido limpiar la base de datos (%s). "
+                  "Se intentará la próxima vez que arranque." % problem)
+            return
+    con.execute("PRAGMA user_version=%d" % FILE_VERSION)
+    con.commit()
 
 
 def init_db():
@@ -373,4 +422,5 @@ def init_db():
     # PRIMARY KEY de sessions) se quitó del esquema; se limpia de BDs anteriores.
     con.execute("DROP INDEX IF EXISTS idx_sessions_token")
     con.commit()
+    _wipe_leftovers(con)
     con.close()

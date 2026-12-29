@@ -206,6 +206,25 @@ describe('service worker', () => {
     assert.equal((await visit(env, '/perdida.html', { client: 'c', page: true, net: down })).res, html);
   });
 
+  it('S-75: no guarda lo que lleva la dirección, ni pierde la carcasa por ello', async () => {
+    const env = makeEnv();
+    await install(env);
+    const shell = [...env.store.keys()];
+    const open = url => visit(env, url, { client: 'c', page: true, net: async () => response(), wait: 50 });
+    // Los enlaces de los correos llevan un código de un solo uso.
+    await open('/?reset=SECRETO');
+    await open('/#verify=SECRETO');
+    await open('/index.html?reset=SECRETO#x');
+    // Cada dirección distinta ocupaba un sitio y, a partir de la décima, echaba un archivo de la app.
+    for (let i = 0; i < 40; i++) await open('/?utm_source=' + i);
+    await fetchThrough(env, '/styles.css?v=2', response());
+    await settle();
+    assert.deepEqual([...env.store.keys()].sort(), shell.sort());
+    // Y sin red se abre igual, venga con lo que venga.
+    const down = async () => { throw new Error('sin red'); };
+    assert.equal((await visit(env, '/?utm_source=99', { client: 'd', page: true, net: down })).res, env.store.get(env.abs('/')));
+  });
+
   it('precarga las tablas de idioma y las pide primero a la red (2.15.0)', async () => {
     const env = makeEnv();
     await install(env);

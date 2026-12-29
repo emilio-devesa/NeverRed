@@ -2,7 +2,7 @@
  * HTML/JS/CSS/JSON en red-primero para recibir actualizaciones; el resto, caché-primero. */
 // Lleva el identificador de la carcasa (SHELL en backend/config.py): si no cambiaran
 // a la vez, quien tiene mala conexión se quedaría con la versión guardada (D-117).
-const CACHE = 'neverred-2026-12-29.3';
+const CACHE = 'neverred-2026-12-29.4';
 // Cabe la carcasa (54 archivos con las tablas de idioma) y algo más.
 const MAX_ENTRIES = 64;
 const ASSETS = [
@@ -77,11 +77,8 @@ async function trim(cache) {
   const keys = await cache.keys();
   const extra = keys.length - MAX_ENTRIES;
   if (extra <= 0) return;
-  // Primero fuera lo prescindible; la carcasa (offline) se conserva.
+  // Solo lo prescindible: sin un archivo de la carcasa no se abre sin conexión (S-75).
   const victims = keys.filter(k => !isShell(k)).slice(0, extra);
-  if (victims.length < extra) {
-    victims.push(...keys.filter(isShell).slice(0, extra - victims.length));
-  }
   await Promise.all(victims.map(k => cache.delete(k)));
 }
 
@@ -90,8 +87,11 @@ function stash(cache, req, res) {
   if (!res || !res.ok || req.method !== 'GET') return;
   if ((res.headers.get('Cache-Control') || '').includes('no-store')) return;
   const copy = res.clone();
+  // Sin parámetros: pueden ser el código de un correo, y cada dirección distinta
+  // ocupaba un sitio hasta echar los archivos de la carcasa (S-75).
+  const { origin, pathname } = new URL(req.url);
   caches.open(cache)
-    .then(c => c.put(req, copy).then(() => trim(c)))
+    .then(c => c.put(origin + pathname, copy).then(() => trim(c)))
     .catch(() => {});
 }
 

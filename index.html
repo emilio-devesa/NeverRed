@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NeverRed — Contabilidad personal por partida doble</title>
   <meta name="description" content="NeverRed: empieza y mantén tu contabilidad personal con el sistema de doble partida. Sin números rojos." />
-  <link rel="stylesheet" href="styles.css?v=2026-12-29.3" />
+  <link rel="stylesheet" href="styles.css?v=2026-12-29.4" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#0e1116" />
@@ -123,11 +123,14 @@
         <button class="btn ghost" type="button" id="btnCodeBack">Volver</button>
       </form>
       <!-- Condiciones nuevas o nunca aceptadas (S-49): se piden antes de entrar. -->
-      <div id="termsBox" hidden>
+      <div id="termsBox" class="auth-form" hidden>
         <p>Para seguir usando NeverRed, lee y acepta las <a href="condiciones.html" target="_blank" rel="noopener">condiciones de uso</a> y la <a href="privacidad.html" target="_blank" rel="noopener">política de privacidad</a>.</p>
         <p class="error" id="termsError" role="alert"></p>
         <button class="btn primary" type="button" id="btnAcceptTerms">Aceptar y entrar</button>
         <button class="btn ghost" type="button" id="btnDeclineTerms">Salir</button>
+        <p class="muted small">Si no las aceptas, puedes exportar tus datos y eliminar tu cuenta desde aquí.</p>
+        <button class="btn ghost" type="button" id="btnTermsExport">Exportar mis datos</button>
+        <button class="btn ghost risky" type="button" id="btnTermsDelete">Eliminar mi cuenta</button>
       </div>
       <p class="muted small" id="authBackendNote" role="status">Conectando con la base de datos…</p>
       <div id="authFileWarn" class="file-warn">
@@ -412,14 +415,14 @@
         <div class="card">
           <details class="fold" open>
             <summary>Evolución de los activos</summary>
-            <p class="muted small">Saldo diario de cada activo en los últimos 180 días, más el patrimonio total (activos − pasivos). Pasa el puntero por un punto para ver su valor.</p>
+            <p class="muted small">Saldo diario de cada activo en los últimos 180 días, más el patrimonio total (activos − pasivos). Toca o señala un punto para ver su valor.</p>
             <div id="assetsBox"></div>
           </details>
         </div>
         <div class="card">
           <details class="fold" open>
             <summary>Evolución de los pasivos</summary>
-            <p class="muted small">Saldo diario de cada pasivo en los últimos 180 días, más el total de pasivos. Pasa el puntero por un punto para ver su valor.</p>
+            <p class="muted small">Saldo diario de cada pasivo en los últimos 180 días, más el total de pasivos. Toca o señala un punto para ver su valor.</p>
             <div id="liabBox"></div>
           </details>
         </div>
@@ -470,7 +473,7 @@
         </div>
         <div class="card">
           <h3>Clave de Alpha Vantage</h3>
-          <p class="muted small">Cada usuario guarda su propia clave personal (gratuita, 25 consultas/día): la de uno no sirve al resto. Se guarda solo en este servidor y nunca sale de él: no aparece en exportaciones ni registros. <a href="https://www.alphavantage.co/support/" target="_blank" rel="noopener">Consigue tu clave gratuita aquí</a>: rellena el formulario y pégala abajo.</p>
+          <p class="muted small">Cada usuario guarda su propia clave personal (gratuita, 25 consultas/día): la de uno no sirve al resto. Se guarda cifrada en este servidor y solo se envía a Alpha Vantage, para pedir las cotizaciones: no aparece en exportaciones ni registros. <a href="https://www.alphavantage.co/support/" target="_blank" rel="noopener">Consigue tu clave gratuita aquí</a>: rellena el formulario y pégala abajo.</p>
           <div id="marketKeySet" hidden>
             <p>● Clave configurada ✓ <button class="btn ghost small" id="btnMarketKeyDel" type="button">Quitar clave</button></p>
           </div>

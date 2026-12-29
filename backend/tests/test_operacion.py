@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -31,6 +32,7 @@ import auth  # noqa: E402
 import backup  # noqa: E402
 import config  # noqa: E402
 import ratelimit  # noqa: E402
+import routes_data  # noqa: E402
 import server  # noqa: E402
 from demo import demo_data  # noqa: E402
 
@@ -138,6 +140,165 @@ class TopeContrasenasTest(Base):
 
     def test_un_hueco_por_nucleo(self):
         self.assertEqual(auth.HASH_SLOTS, max(2, os.cpu_count() or 2))
+
+
+class TurnoDeLosLibrosTest(Base):
+    """S-70: doce libros de 9 MB a la vez ocupaban 1,9 GB, y bastaba con una cuenta."""
+
+    def setUp(self):
+        super().setUp()
+        self.token = self.register("libros-%d@t.local" % time.time_ns())
+
+    def book(self, entries=1):
+        base = demo_data()
+        return dict(base, seq=entries + 1, recurring=[], budgets={}, entries=[
+            dict(base["entries"][0], id="e%d" % i, n=i) for i in range(1, entries + 1)])
+
+    def turns(self, small=4, big=1, wait=0.2, limit=None):
+        """Turnos propios, para no depender de otras pruebas. Devuelve los dos."""
+        lanes = threading.BoundedSemaphore(small), threading.BoundedSemaphore(big)
+        for name, value in (("_small_books", lanes[0]), ("_big_books", lanes[1]),
+                            ("BOOK_WAIT", wait), ("BIG_BOOK", limit or routes_data.BIG_BOOK)):
+            patch = mock.patch.object(routes_data, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        return lanes
+
+    def heavy(self, snap):
+        """Todo lo que lee o escribe un libro entero."""
+        book = self.book()
+        return [("GET", "/api/data", None), ("GET", "/api/diagnose", None),
+                ("PUT", "/api/data", book),
+                ("POST", "/api/data/snapshots", {"reason": "import"}),
+                ("POST", "/api/data/snapshots", {"reason": "conflict", "data": book}),
+                ("GET", "/api/data/snapshots/%d/download" % snap, None),
+                ("POST", "/api/data/snapshots/%d/restore" % snap, {}),
+                ("POST", "/api/telemetry", {"events": [{"event": "app_opened", "props": {}}]}),
+                ("DELETE", "/api/data", {"current": "secreta123"})]
+
+    def ask(self, method, path, body, token=None):
+        """(código, cabeceras) con el If-Match que pide «restaurar»."""
+        con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        con.request(method, path, json.dumps(body) if body is not None else None, {
+            "Content-Type": "application/json", "Authorization": "Bearer " + (token or self.token),
+            "If-Match": "*" if path.endswith("/restore") else ""})
+        res = con.getresponse()
+        res.read()
+        con.close()
+        return res.status, res.headers
+
+    def ready(self):
+        """Un libro guardado, una versión en el historial y el consentimiento dado."""
+        self.assertEqual(self.call("PUT", "/api/data", self.book(), self.token)[0], 200)
+        snap = self.call("POST", "/api/data/snapshots", {"reason": "import"}, self.token)[1]
+        self.assertEqual(self.call("PUT", "/api/telemetry-consent", {"enabled": True}, self.token)[0], 200)
+        return snap["snapshot"]["id"]
+
+    def test_sin_sitio_responde_503_y_no_toca_nada(self):
+        routes = self.heavy(self.ready())
+        before = self.call("GET", "/api/data", token=self.token)[1]
+        small, big = self.turns(wait=0.05)
+        for lane, limit in ((small, routes_data.BIG_BOOK), (big, 1)):
+            with mock.patch.object(routes_data, "BIG_BOOK", limit):
+                taken = 0
+                while lane.acquire(blocking=False):
+                    taken += 1
+                for method, path, body in routes:
+                    with self.subTest(method=method, path=path, limit=limit):
+                        st, headers = self.ask(method, path, body)
+                        self.assertEqual((st, headers["Retry-After"]), (503, "5"))
+                # Lo que no necesita el libro sigue respondiendo.
+                self.assertEqual(self.call("GET", "/api/health")[0], 200)
+                self.assertEqual(self.call("GET", "/api/me", token=self.token)[0], 200)
+                self.assertEqual(self.call("GET", "/api/data/snapshots", token=self.token)[0], 200)
+                for _ in range(taken):
+                    lane.release()
+        self.assertEqual(self.call("GET", "/api/data", token=self.token)[1], before)
+        for method, path, body in routes:  # y todas devuelven su turno
+            with self.subTest("después", method=method, path=path):
+                self.assertNotIn(self.ask(method, path, body)[0], (500, 503))
+        self.assertEqual((small._value, big._value), (4, 1))
+
+    def test_los_grandes_de_uno_en_uno_y_los_demas_no_los_esperan(self):
+        self.turns(small=2, wait=10, limit=3000)
+        tokens = [self.register("fila-%d-%d@t.local" % (i, time.time_ns())) for i in range(4)]
+        active, peak, order = {"grande": 0, "pequeño": 0}, {"grande": 0, "pequeño": 0}, []
+        lock, real = threading.Lock(), routes_data.validate_data
+
+        def slow(data):
+            kind = "grande" if len(data["entries"]) > 10 else "pequeño"
+            with lock:
+                active[kind] += 1
+                peak[kind] = max(peak[kind], active[kind])
+            time.sleep(0.25 if kind == "grande" else 0.02)
+            with lock:
+                active[kind] -= 1
+                order.append(kind)
+            return real(data)
+        big, little, out = self.book(60), self.book(1), []
+        with mock.patch.object(routes_data, "validate_data", slow):
+            threads = [threading.Thread(target=lambda t=t, b=b: out.append(
+                self.call("PUT", "/api/data", b, t)[0])) for b in (big, little) for t in tokens]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(out, [200] * 8)
+        self.assertEqual(peak["grande"], 1)
+        self.assertLessEqual(peak["pequeño"], 2)
+        self.assertEqual(order[-1], "grande", "los pequeños han esperado a los grandes")
+
+    def test_una_conexion_lenta_no_ocupa_el_turno(self):
+        """Ni quien manda el libro despacio ni quien tarda en recoger la respuesta."""
+        self.turns(small=1, big=1, wait=1)
+        other = self.register("rapida-%d@t.local" % time.time_ns())
+        head = "PUT /api/data HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\n" \
+               "Content-Length: 5000\r\n\r\n{" % self.token
+        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as half:
+            half.sendall(head.encode())
+            time.sleep(0.2)
+            self.assertEqual(self.call("PUT", "/api/data", self.book(), other)[0], 200)
+        book = self.book(9000)
+        self.assertEqual(self.call("PUT", "/api/data", book, self.token)[0], 200)
+        with socket.socket() as deaf:
+            deaf.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+            deaf.settimeout(5)
+            deaf.connect(("127.0.0.1", self.port))
+            deaf.sendall(("GET /api/data HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\n\r\n"
+                          % self.token).encode())
+            self.assertIn(b" 200 ", deaf.recv(64))  # ya responde, y nadie recoge el resto
+            self.assertEqual(self.call("PUT", "/api/data", book, other)[0], 200)
+
+    def test_un_cliente_no_acumula_libros_a_medias(self):
+        with mock.patch.object(routes_data, "CLIENT_BOOKS", 25000):
+            held = []
+            for _ in range(2):
+                s = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+                self.addCleanup(s.close)
+                s.sendall(("PUT /api/data HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\n"
+                           "Content-Length: 10000\r\n\r\n{" % self.token).encode())
+                held.append(s)
+            time.sleep(0.2)
+            book = self.book(40)
+            self.assertGreater(len(json.dumps(book)), 5000)
+            st, headers = self.ask("PUT", "/api/data", book)
+            self.assertEqual((st, headers["Retry-After"]), (503, "5"))
+            self.assertEqual(self.call("PUT", "/api/data", self.book(), self.token)[0], 200)
+            for s in held:
+                s.close()
+            for _ in range(100):
+                if not [c for c in self.srv._clients if c.startswith("libros:")]:
+                    break
+                time.sleep(0.05)
+            self.assertEqual(self.ask("PUT", "/api/data", book)[0], 200)
+
+    def test_un_error_interno_devuelve_el_turno(self):
+        small, big = self.turns(small=1)
+        with mock.patch.object(routes_data, "validate_data", side_effect=ZeroDivisionError), \
+                mock.patch.object(server.traceback, "print_exc"):
+            self.assertEqual(self.call("PUT", "/api/data", self.book(), self.token)[0], 500)
+        self.assertEqual((small._value, big._value), (1, 1))
+        self.assertEqual(self.call("PUT", "/api/data", self.book(), self.token)[0], 200)
 
 
 Usage = namedtuple("Usage", "total used free")
