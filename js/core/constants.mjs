@@ -47,6 +47,10 @@ export const BASE_ACCOUNTS = [
   { code: '604', name: 'Salud', type: 'Gasto' },
 ];
 
+/** Cómo se llamó la cuenta 101 en japonés y en chino hasta la 2.20.0: como el capital de una
+ *  inversión (U-53). Quien la tiene así la conserva: «Restablecer plan base» no la repite. */
+export const OLD_CAPITAL_NAMES = ['初期元本', '初始本金'];
+
 /** Primer código de cada tipo en el plan base: las cuentas nuevas sin código
  *  toman el siguiente libre (U-43). */
 export const FIRST_CODE = { Activo: 570, Pasivo: 520, Patrimonio: 101, Ingreso: 700, Gasto: 600 };

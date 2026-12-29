@@ -13,8 +13,13 @@
   --panel2: #1f2631;
   --text: #eef2f7;
   --muted: #a8b3c2;
+  /* Texto de ejemplo de una casilla: lo justo para leerse (4,5:1), para que no parezca un dato ya escrito (U-73). */
+  --placeholder: #8391a3;
   --line: #2a3340;
+  /* Lo que delimita una casilla o marca lo elegido: 3:1 o más con lo que tiene alrededor (U-72). */
+  --line-strong: #687689;
   --green: #22c55e;
+  --green-strong: var(--green);
   --red: #ef4444;
   --accent: #38bdf8;
   --radius: 14px;
@@ -42,8 +47,13 @@
   --panel2: #eef2f6;
   --text: #111827;
   --muted: #3f4a5a;
-  /* Más oscuro que el fondo de los campos: sin esto, sus bordes no se veían. */
+  --placeholder: #5f6e83;
+  /* Más oscuro que el fondo de los botones: sin esto, sus bordes no se veían. */
   --line: #d5dce5;
+  --line-strong: #7c8a9c;
+  --green-strong: #15803d;
+  /* Más oscuro que en el otro tema: el recuadro del foco no llegaba a 3:1 (U-71). */
+  --accent: #027dbd;
   --topbar: #fff;
   --green-text: #14532d;
   --red-text: #991b1b;
@@ -59,10 +69,17 @@
 * { box-sizing: border-box; }
 /* Muchos bloques fijan su `display`; sin esto, `hidden` no los ocultaría. */
 [hidden] { display: none !important; }
+/* Al girar el iPhone, Safari agrandaba a su manera parte del texto (U-64). El tamaño que elija cada
+   persona se sigue respetando; con `none`, no. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* Al volver atrás con Mayús+Tab, el foco quedaba debajo de la cabecera fija; y con Tab, del aviso de
+   versión nueva (U-68). El alto de los dos lo da publishHeight() (util.mjs). */
+html { scroll-padding: calc(var(--header-height, 71px) + 8px) 0 calc(var(--notice-height, 0px) + 26px); }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   line-height: 1.45;
+  overflow-wrap: break-word; /* un nombre o un concepto sin espacios se parte antes que salirse (U-58) */
 }
 a { color: var(--link); }
 code { background: var(--panel2); padding: 1px 6px; border-radius: 6px; }
@@ -94,6 +111,10 @@ canvas { width: 100%; height: auto; background: var(--panel2); border-radius: 10
   padding: 8px 12px; border-radius: 999px; cursor: pointer; font-size: 14px;
 }
 .tab.active, .tab:hover { color: var(--text); background: var(--panel2); border-color: var(--line); }
+.tab.active { border-color: var(--line-strong); }
+/* El contraste alto de Windows pone el mismo borde a todas, también a las que no lo tienen: sin esto
+   no se sabía cuál era la elegida (U-72). */
+@media (forced-colors: active) { .tab:not(.active), .subtab:not(.active) { border-color: Canvas; } }
 .top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 #accountName { display: inline-block; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .badge { font-size: 12px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); }
@@ -113,6 +134,7 @@ canvas { width: 100%; height: auto; background: var(--panel2); border-radius: 10
 }
 .menu-list .btn { text-align: left; border-color: transparent; }
 .menu-list .btn:hover { border-color: var(--line); background: var(--panel2); }
+@media (pointer: fine) { .menu-list .btn { padding-block: 6px; } } /* que «Salir» se vea en un portátil */
 #accountMenu .menu-list { min-width: 230px; max-width: min(320px, calc(100vw - 28px)); }
 .menu-head { margin: 4px 8px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .menu-group { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; border-top: 1px solid var(--line); }
@@ -156,8 +178,12 @@ details.small > summary { padding: 3px 0; cursor: pointer; }
 .formula { background: var(--panel2); border: 1px dashed var(--line); padding: 10px; border-radius: 10px; font-family: ui-monospace, monospace; }
 .quick-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
-.kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
-.kpi strong { display: block; font-size: 24px; margin: 4px 0; }
+.kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; -webkit-hyphens: auto; hyphens: auto; }
+/* `--em`, lo que mide el saldo más ancho (dashboard.mjs): los cuatro llevan la letra que lo deja caber (U-60). */
+.kpi { container-type: inline-size; }
+.kpi strong { --top: 24px; display: block; font-size: var(--top); margin: 4px 0; }
+@supports (width: 1cqi) { .kpi strong { font-size: min(var(--top), 100cqi / var(--em, 6)); } }
+.probe { position: absolute; visibility: hidden; font-size: 16px; white-space: nowrap; }
 .kpi .hint { color: var(--muted); font-size: 12px; }
 .kpi .delta { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .kpi .delta:empty { display: none; }
@@ -171,7 +197,7 @@ details.small > summary { padding: 3px 0; cursor: pointer; }
 .recent-entry { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .recent-entry:first-child { padding-top: 0; }
 .recent-entry:last-child { border-bottom: 0; padding-bottom: 0; }
-.recent-entry .entry-head strong { font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+.recent-entry .entry-head strong { font-size: 14px; }
 .recent-entry .entry-head .btn { flex: none; }
 .recent-entry .entry-lines col.amt { width: 7.5em; }
 /* B1 y B7: barras horizontales con el nombre y el importe en texto. */
@@ -202,6 +228,7 @@ details.small > summary { padding: 3px 0; cursor: pointer; }
   display: flex; gap: 8px; align-items: center; padding: 6px 0;
   border-bottom: 1px solid var(--line); font-size: 14px;
 }
+.alert-row span { min-width: 0; }
 .explainer ol { margin: 8px 0 0 18px; }
 
 /* ---------------- Botones ---------------- */
@@ -209,6 +236,9 @@ details.small > summary { padding: 3px 0; cursor: pointer; }
   background: var(--panel2); color: var(--text); border: 1px solid var(--line);
   padding: 9px 14px; border-radius: 10px; cursor: pointer; font-size: 14px;
 }
+/* En chino y japonés se puede cortar entre dos letras cualesquiera: un botón, una cabecera o
+   un mes encogían hasta dejar una por línea (U-59). */
+.btn, .menu-lang, th, .cards td:not(.txt), details.small td { word-break: keep-all; }
 .btn:hover { border-color: var(--accent); }
 .btn.primary { background: var(--green); border-color: var(--green); color: var(--on-green); font-weight: 700; }
 .btn.ghost { background: transparent; }
@@ -230,18 +260,26 @@ details.small > summary { padding: 3px 0; cursor: pointer; }
 .toolbar-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .toolbar-row input[type="search"] { flex: 1 1 16rem; min-width: 12rem; }
 .toolbar-row input[type="text"], .toolbar-row input[type="password"] { flex: 0 1 18rem; min-width: 0; }
+.toolbar-row select { max-width: 100%; }
 label.inline-field { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; }
 input, select {
-  background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+  background: var(--panel2); color: var(--text); border: 1px solid var(--line-strong);
   padding: 9px 10px; border-radius: 10px; font-size: 14px;
 }
+::placeholder { color: var(--placeholder); opacity: 1; }
+/* Con menos de 16 px, el iPhone amplía la página al escribir en una casilla y la deja cortada por los
+   lados (U-65). Las listas no: siguen igual, para que quepan los nombres de cuenta. */
+@media (pointer: coarse) { input { font-size: 16px; } input::placeholder { font-size: 14px; } }
 input:focus, select:focus, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* Fila que recibe el foco al quitar la que lo tenía (U-36). */
-main [tabindex="-1"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--red); }
+main [tabindex="-1"]:focus-visible, .tour-card h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* El rojo tiene casi la misma luz que el borde normal: además del color, cambia el grosor (U-72). */
+input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
 input[readonly] { background: none; color: var(--muted); }
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+/* minmax(0, …): con 1fr a secas, una lista con un nombre de cuenta largo o el campo del archivo CSV ensanchan el diálogo (U-57). */
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
 .form-grid .span2 { grid-column: span 2; }
+.form-grid p { margin: 0; }
 label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 
 /* ---------------- Diario ---------------- */
@@ -251,12 +289,12 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color:
   border-radius: 12px; padding: 12px 14px;
 }
 .entry-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
-.entry-head strong { font-size: 15px; }
+.entry-head strong { font-size: 15px; min-width: 0; }
 .entry-head time { color: var(--muted); font-size: 12px; }
 .entry-head .amount { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
 /* Anchos fijos: los importes quedan en la misma columna en todos los
- * asientos, que son tablas independientes (U-20). */
-.entry-lines { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; table-layout: fixed; }
+ * asientos, que son tablas independientes (U-20). Solo crecen si uno no cabe (U-60). */
+.entry-lines { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
 .entry-lines col.amt { width: 9.5em; }
 .entry-lines th { padding: 0 4px 2px; font-size: 11px; font-weight: 600; color: var(--muted); text-align: left; text-transform: uppercase; letter-spacing: .4px; }
 .entry-lines th.num { text-align: right; }
@@ -277,6 +315,9 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color:
   .entry:hover .entry-actions, .entry:focus-within .entry-actions { opacity: 1; pointer-events: auto; }
   .entry .entry-actions .btn { border-color: transparent; }
   .entry .entry-actions .btn:hover { border-color: var(--line); }
+  /* El recorrido habla de ellos: en el asiento que señala van dentro, como en las táctiles (N-19). */
+  .entry.tour-target .entry-actions { position: static; margin-top: 8px; padding: 0; border: 0; box-shadow: none; opacity: 1; pointer-events: auto; }
+  .entry.tour-target .entry-actions .btn { border-color: var(--line); }
 }
 .rec-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
 .rec-head h3 { margin: 0; }
@@ -293,6 +334,13 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color:
 .table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .table th, .table td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; }
 .table .num { text-align: right; font-variant-numeric: tabular-nums; }
+/* Columna con lo que escribe el usuario: se parte antes que ensanchar la tabla (U-58). */
+.table .txt { overflow-wrap: anywhere; min-width: 14ch; }
+/* Las tablas de datos desplegables se deslizan solas, sin arrastrar su tarjeta (U-61). Con el
+   teclado, desde su título, que se queda a la vista. */
+details.small { overflow-x: auto; }
+details.small > summary { position: sticky; left: 0; }
+details.small > summary:focus-visible { outline-offset: -2px; }
 .table tfoot th { border-top: 2px solid var(--line); }
 
 /* ---------------- Cuentas ---------------- */
@@ -302,9 +350,18 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color:
   display: flex; align-items: center; gap: 8px; padding: 8px 10px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px;
 }
-.acc-row .code { color: var(--muted); font-size: 12px; font-family: monospace; min-width: 44px; }
-.acc-row .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.acc-row .code { flex: none; color: var(--muted); font-size: 12px; font-family: monospace; min-width: 44px; }
+.acc-row .name { flex: 1; min-width: 0; }
 .acc-row .bal { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Dos bloques, qué es y cuánto: si al lado del saldo no cabe ni la palabra más larga del nombre, el
+   saldo y sus botones bajan una línea. Antes el nombre se partía letra a letra (U-59). */
+#accountsList .acc-row, #recurringList .acc-row, #historyList .acc-row { flex-wrap: wrap; }
+.acc-main, .acc-end { display: flex; align-items: center; gap: 8px; }
+.acc-main { flex: 1 1 9em; flex-basis: min-content; min-width: 9em; }
+.acc-main > :first-child { white-space: nowrap; } /* «↻ día 5» cuenta entero en ese mínimo */
+.acc-end { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+/* Vista previa del CSV: un concepto largo y sin espacios se parte, y la fecha no (U-57). */
+#csvPreview .code + span { overflow-wrap: anywhere; }
 .acc-actions { display: inline-flex; gap: 6px; flex-shrink: 0; }
 .btn.icon { padding: 4px 8px; line-height: 1.2; }
 /* Iconos de trazo en lugar de emojis: siguen el color del texto y el tema. */
@@ -318,9 +375,11 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color:
 .acc-row a.btn { text-decoration: none; white-space: nowrap; }
 
 /* ---------------- Mayor e informes ---------------- */
-.mayor-head { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.mayor-head { display: grid; grid-template-columns: minmax(0, 2fr) 1fr 1fr; gap: 10px; margin-bottom: 10px; }
 .mayor-head h3 { margin: 2px 0 0; }
 .mayor-head span { font-size: 12px; }
+/* Con una descripción larga, la fecha se partía por el guion también en el escritorio (U-59). */
+#mayorTable td:first-child:not([colspan]) { white-space: nowrap; }
 .mayor-toggle, .pnl-toggle { margin: 2px 0 4px; }
 .assets-chart { width: 100%; height: auto; display: block; }
 .assets-readout { min-height: 20px; margin: 6px 0 2px; }
@@ -329,7 +388,7 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color:
 circle.pt { cursor: pointer; opacity: 0; }
 circle.pt.last, circle.pt:hover { opacity: 1; }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 8px; font-size: 13px; }
-.legend-chip { white-space: nowrap; }
+.legend-chip { min-width: 0; }
 .legend-chip i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 5px; }
 /* Mismas muestras que SERIES_COLORS (js/core/constants.mjs). */
 .legend-chip i.c0 { background: #3987e5; }
@@ -342,7 +401,7 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 .amount-pos, .trend-up { color: var(--green-text); }
 .amount-neg, .trend-down { color: var(--red-text); }
 .trend-flat { color: var(--muted); }
-.budget-row { display: grid; grid-template-columns: 1fr 1fr 130px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.budget-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 130px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .budget-row input { width: 100%; }
 .budget-bar { position: relative; height: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .budget-bar.none { height: auto; background: none; border: 0; border-radius: 0; }
@@ -358,21 +417,24 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 
 /* ---------------- Herramientas ---------------- */
 .subtab { background: transparent; }
-.subtab.active { background: var(--green-bg); border-color: var(--green); color: var(--green-text); font-weight: 600; }
+.subtab.active { background: var(--green-bg); border-color: var(--green-strong); color: var(--green-text); font-weight: 600; }
 .ticker-card { margin-top: 12px; }
 .ticker-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ticker-head strong a { color: var(--text); text-decoration: underline dotted; }
 .ticker-head strong a:hover { text-decoration: underline; }
 .drag-handle { cursor: grab; color: var(--muted); user-select: none; }
 .ticker-card.dragging { opacity: .5; }
-.ticker-card.drop-before { box-shadow: 0 -3px 0 var(--green); }
-.ticker-card.drop-after { box-shadow: 0 3px 0 var(--green); }
+.ticker-card.drop-before { box-shadow: 0 -3px 0 var(--green-strong); }
+.ticker-card.drop-after { box-shadow: 0 3px 0 var(--green-strong); }
 .ticker-chart { margin-top: 8px; }
 .ticker-readout { min-height: 1.2em; margin-top: 4px; }
 /* A5: datos a la izquierda y resultados a la derecha, que se quedan a la
-   vista mientras se baja por un formulario largo. */
+   vista mientras se baja por un formulario largo, debajo de la cabecera. Para eso, su tarjeta no
+   puede deslizarse por su cuenta (U-69). Su alto es el que deja libre `scroll-padding`: así, el
+   recuadro del foco se ve entero. */
 .sim-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-.sim-out { position: sticky; top: 80px; max-height: calc(100vh - 96px); overflow-y: auto; }
+.sim-out { position: sticky; top: calc(var(--header-height, 71px) + 9px); max-height: calc(100vh - var(--header-height, 71px) - 34px); overflow-y: auto; }
+@media (min-width: 1001px) { .card:has(> .sim-layout) { overflow: visible; } }
 .sim-out .error:empty { margin: 0; }
 .sim-out:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
 .sim-more { margin: 4px 0 8px; }
@@ -392,6 +454,7 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 .modal {
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
   padding: 20px; width: min(720px, 100%); max-height: 90vh; overflow: auto;
+  max-height: 90dvh; /* en el iPhone, `vh` cuenta también lo que tapa la barra de Safari (U-54) */
 }
 .modal.small { width: min(440px, 100%); }
 /* Los que pueden salir con la pantalla de acceso delante. El resto queda por
@@ -402,24 +465,59 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 .lines td:nth-child(2), .lines td:nth-child(3) { width: 130px; }
 .consent-text p { margin: 0 0 8px; }
 .consent-text ul { margin: 0 0 8px; padding-left: 20px; }
-/* Verificación en dos pasos (N-10). Los tres botones de los códigos no caben en un móvil. */
-#factorModal .modal-actions { flex-wrap: wrap; }
-#factorModal .modal-actions .primary { margin-left: auto; }
+/* Los tres botones del asiento y de los códigos de recuperación no caben en una fila en el móvil (U-55). */
+#entryModal .modal-actions, #factorModal .modal-actions { flex-wrap: wrap; }
+#entryModal .modal-actions .primary, #factorModal .modal-actions .primary { margin-left: auto; }
+/* En japonés y chino un botón no se parte: en ningún diálogo (U-59). */
+:lang(ja) .modal-actions, :lang(zh) .modal-actions { flex-wrap: wrap; }
+:lang(ja) .modal-actions .primary, :lang(zh) .modal-actions .primary { margin-left: auto; }
+/* Verificación en dos pasos (N-10) */
 .factor-options { display: grid; gap: 8px; }
 .qr { display: grid; place-items: center; margin: 12px 0; }
 .codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 16px; margin: 12px 0; padding: 12px; list-style: none; background: var(--panel2); border-radius: 10px; font: 14px/1.6 ui-monospace, monospace; }
 .copyable { -webkit-user-select: all; user-select: all; }
+
+/* ---------------- Primeros pasos ---------------- */
+/* Recorrido (N-19). La sombra del hueco oscurece el resto de la página, que queda inerte
+   (dialogs.mjs); por eso la capa deja pasar los clics. Va por debajo de los diálogos. */
+.tour { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+.tour-hole { position: absolute; border-radius: 12px; outline: 3px solid var(--accent); box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .6); }
+.tour-card {
+  position: absolute; width: min(380px, calc(100vw - 24px)); max-height: 60vh; max-height: 60dvh; overflow: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; padding: 14px 16px 0; pointer-events: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+}
+.tour-card > * { grid-column: 1 / -1; margin: 0; }
+/* «Dejar el recorrido» se ve arriba, a la altura del número de paso, y es lo último con Tab. */
+.tour-card #tourCount { grid-area: 1 / 1; align-self: center; }
+.tour-card .linklike { grid-area: 1 / 2; }
+/* Si no cabe entera (`tight`), primero lo que hay que hacer. La explicación se desliza y los
+   botones se ven siempre. */
+.tour-card.tight #tourText, .tour-card.tight #tourFoot { order: 1; }
+.tour-card .modal-actions { order: 2; position: sticky; bottom: 0; padding: 4px 0 14px; background: var(--panel); }
+@media (max-width: 720px) and (max-height: 480px) { .tour-card { width: min(620px, calc(100vw - 24px)); } } /* móvil apaisado */
+.tour-act, .tour-done { font-weight: 700; }
+.tour-done { color: var(--green-text); }
+.tour-done:empty { display: none; }
+.tour-note { margin: 0 0 12px; padding: 10px 12px; border-left: 3px solid var(--accent); border-radius: 8px; background: var(--panel2); font-size: 14px; }
 
 /* ---------------- Avisos ---------------- */
 /* Aviso de versión nueva (D-92): por encima de los diálogos, porque suele
    aparecer justo cuando hay uno abierto. */
 .update-notice {
   position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 120;
-  width: fit-content; max-width: 560px; margin: 0 auto;
+  width: fit-content; max-width: 560px; margin: 0 auto; max-height: calc(50vh - 26px); overflow-y: auto;
   display: flex; gap: 12px; align-items: center;
   padding: 10px 14px; background: var(--panel); color: var(--text);
   border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); font-size: 14px;
 }
+.update-notice > * { margin-block: auto; } /* si se desliza, no pierde su principio */
+/* Le hacen sitio: al final de la página tapaba el pie y sus enlaces y, en un diálogo alto, el botón
+   de guardar (U-67). Nunca pasa de media ventana, para que quede la otra media. */
+.update-notice:not([hidden]) ~ * { --room: calc(var(--notice-height, 134px) + 26px); }
+.update-notice:not([hidden]) + .footer { margin-bottom: var(--room); }
+.update-notice:not([hidden]) ~ .modal-backdrop { padding-bottom: var(--room); }
+.update-notice:not([hidden]) ~ .modal-backdrop .modal { max-height: calc(100vh - 16px - var(--room)); max-height: calc(100dvh - 16px - var(--room)); }
 .conflict-bar {
   display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
   background: var(--bad-soft); border: 1px solid var(--bad-line);
@@ -471,14 +569,15 @@ html.served #authFileWarn { display: none; }
 .auth-form { display: flex; flex-direction: column; gap: 10px; }
 .auth-form .btn { margin-top: 4px; }
 label.check { flex-direction: row; align-items: center; gap: 8px; cursor: pointer; }
-label.check input { width: auto; padding: 0; background: none; border: none; accent-color: var(--green); }
-.known-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
+label.check input { width: auto; padding: 0; background: none; border: none; box-shadow: none; accent-color: var(--green-strong); }
+.known-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; }
 .known-row .who { flex: 1; min-width: 0; }
 .known-row .who small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; }
 .known-forget { font-size: 12px; padding: 4px 8px; }
 .avatar { width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; }
 .avatar.big { width: 46px; height: 46px; border-radius: 13px; }
 .quick-user { display: flex; gap: 12px; align-items: center; margin: 12px 0; }
+.quick-user > div { min-width: 0; }
 #btnRetryBackend { margin-top: 8px; width: 100%; }
 
 /* ---------------- Páginas legales ---------------- */
@@ -494,39 +593,64 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
 /* ---------------- Anchos ---------------- */
 @media (max-width: 860px) {
   .grid-2 { grid-template-columns: 1fr; }
-  .kpis { grid-template-columns: repeat(2, 1fr); }
-  .mayor-head { grid-template-columns: 1fr; }
-  .form-grid { grid-template-columns: 1fr; }
+  /* De dos en dos; si la cifra más ancha bajase de 16 px, uno debajo de otro. */
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(max(45%, min(100%, var(--em, 6) * 16px + 34px)), 1fr)); }
+  .mayor-head { grid-template-columns: minmax(0, 1fr); }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
   .form-grid .span2 { grid-column: span 1; }
-  .budget-row { grid-template-columns: 1fr; }
+  .budget-row { grid-template-columns: minmax(0, 1fr); }
   .budget-bar.none { display: none; }
   .sim-row.sim-row-3 { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 1000px) {
-  .sim-layout { grid-template-columns: 1fr; gap: 0; }
+  .sim-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .sim-out { position: static; max-height: none; overflow: visible; }
 }
 @media (max-width: 560px) {
-  .kpi strong { font-size: 19px; }
-  /* Asiento reciente: fecha y «Editar» arriba; descripción e importe debajo. */
-  .recent-entry .entry-head { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; }
-  .recent-entry .entry-head time { grid-area: 1 / 1; }
-  .recent-entry .entry-head .btn { grid-area: 1 / 2; justify-self: end; }
-  .recent-entry .entry-head strong { grid-area: 2 / 1; }
-  .recent-entry .entry-head .amount { grid-area: 2 / 2; margin-left: 0; }
+  .kpi strong { --top: 19px; }
+  /* Asiento reciente: fecha y «Editar» arriba; descripción e importe debajo, o en otra línea si no cabe. */
+  .recent-entry .entry-head { gap: 2px 10px; align-items: center; }
+  .recent-entry .entry-head time { flex: 1 0 50%; }
+  .recent-entry .entry-head strong { flex: 1 1 50%; order: 1; }
+  .recent-entry .entry-head .amount { order: 1; }
   .hbar-row { grid-template-columns: 1fr auto; gap: 2px 10px; }
   .hbar-track { grid-column: 1 / -1; grid-row: 2; }
+  .hbar-name { white-space: normal; } /* cortado, sin puntero no hay forma de leerlo entero (U-58) */
 }
 /* Con la cabecera fija, deslizar la página no mueve el menú: en una ventana baja se
    desliza él, o «Salir» quedaría fuera. */
 @media (min-width: 721px) {
   #accountMenu .menu-list { max-height: calc(100vh - 125px); max-height: calc(100dvh - 125px); overflow-y: auto; }
 }
+/* Mayor y balance de comprobación: sus columnas no caben y había que desplazar la tabla para ver el
+   saldo. Cada fila es una tarjeta y la cabecera sigue el mismo orden, como leyenda. Debe, haber y
+   saldo se reparten la última línea; si no caben los tres, el saldo baja a la siguiente. Hasta
+   680 px: con menos no cabe un libro en rupias, de nueve y diez cifras (U-60). */
+@media (max-width: 680px) {
+  /* De borde a borde de la tarjeta: si la tabla no cabe, asoma lo que falta por ver. */
+  .card details.small { margin-inline: -16px; padding-inline: 16px; }
+  .table.cards, .cards thead, .cards tbody, .cards tfoot { display: block; }
+  .cards tr { display: flex; flex-wrap: wrap; }
+  .table.cards th, .table.cards td { flex: 1 0 0%; border: 0; }
+  .table.cards tr > :first-child { flex-basis: 50%; min-width: 0; }
+  .table.cards tr > :nth-child(2):not(.num) { flex: 0 1 auto; text-align: right; }
+  .table.cards tr > :nth-child(3):not(.num) { flex-basis: 100%; min-width: 0; }
+  /* Los importes empiezan siempre otra línea, aunque quepan en la del nombre. */
+  .cards tr::after { content: ''; flex-basis: 100%; order: 1; }
+  .table.cards tr > .num { order: 2; }
+  .cards thead tr { border-bottom: 2px solid var(--line); }
+  .cards tbody tr { border-bottom: 1px solid var(--line); padding: 4px 0; }
+}
 /* Con la cabecera en varias filas, fijarla taparía media pantalla (U-11). */
 @media (max-width: 720px) {
+  .table th, .table td { padding: 6px 4px; }
+  .table .txt { min-width: 13ch; }
   .topbar { position: static; gap: 10px; padding: 10px 14px; }
+  html { scroll-padding-top: 0; }
   /* Pestañas en una sola fila que se desliza (U-23). */
   .tabs { order: 3; flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
+  /* Por dentro, porque la fila recorta lo que sobresale (U-70), y con 3 px: el primero tapa su borde (U-72). */
+  .tabs .tab:focus-visible { outline-width: 3px; outline-offset: -3px; }
   /* Si quedan pestañas fuera, el borde se difumina: así se ve que la fila se
      desliza (nav.mjs pone las clases según el scroll). */
   .tabs.more-right { mask-image: linear-gradient(to right, #000 82%, transparent); }
@@ -550,16 +674,25 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
    líneas: uno debajo de otro se leen mejor y ocupan menos alto. */
 @media (max-width: 359px) {
   .kpis { grid-template-columns: 1fr; }
+  .table.lines input { padding: 9px 4px; } /* caben 999.999,99 con letra de 16 px */
 }
 /* Móvil: en el asiento, la cuenta ocupa su propia fila; si no, el selector
    quedaba en dos cifras y no se sabía qué cuenta era (U-27). Cabecera, líneas
    y total comparten la rejilla para que Debe y Haber sigan alineados. */
 @media (max-width: 520px) {
   .table.lines, .table.lines thead, .table.lines tbody, .table.lines tfoot { display: block; }
+  /* Debe y Haber se reparten el ancho que haya: con los 130 px fijos de la tabla
+     había que deslizar de lado (U-55). */
   .table.lines tr { display: grid; grid-template-columns: 1fr 1fr 2.75rem; align-items: center; }
+  .table.lines td { width: auto; }
   .table.lines tr > :first-child { grid-column: 1 / -1; }
   .table.lines tr > * { border: 0; }
   .table.lines tbody tr, .table.lines tfoot tr { border-top: 1px solid var(--line); }
+  /* Cada total, bajo su columna; si no caben los dos, el del haber pasa entero a otra línea (U-60). */
+  .table.lines tfoot tr { display: flex; flex-wrap: wrap; padding-right: 2.75rem; }
+  .table.lines tfoot tr > * { flex: 1 0 0%; }
+  .table.lines tfoot tr > :first-child { flex-basis: 100%; }
+  .table.lines tfoot tr > :last-child { display: none; }
   .table.lines select { width: 100%; }
   /* En el diario, la cuenta se partía letra a letra entre dos columnas fijas
      de importes: arriba la cuenta y debajo el debe y el haber. */
@@ -569,24 +702,15 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
   .entry-lines tr > :first-child { grid-column: 1 / -1; }
   .entry-lines td { border-top: 0; }
   .entry-lines tbody tr { border-top: 1px solid var(--line); }
-  .entry-lines td:first-child { overflow-wrap: break-word; }
-  /* Mayor: seis columnas no caben y había que desplazar la tabla para ver el
-     saldo. Cada movimiento es una tarjeta (fecha y asiento; descripción;
-     debe, haber y saldo) y la cabecera sigue la misma rejilla como leyenda. */
-  #mayorTable, #mayorTable thead, #mayorTable tbody { display: block; }
-  #mayorTable tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  #mayorTable tr > :nth-child(2) { grid-column: span 2; text-align: right; }
-  #mayorTable tr > :nth-child(3):not(.num), #mayorTable td[colspan="6"] { grid-column: 1 / -1; }
-  #mayorTable th, #mayorTable td { border: 0; overflow-wrap: break-word; }
-  #mayorTable thead tr { border-bottom: 2px solid var(--line); }
-  #mayorTable tbody tr { border-bottom: 1px solid var(--line); padding: 4px 0; }
-  .table th, .table td { padding: 6px 4px; }
 }
-/* Móvil estrecho: el mes va arriba y los botones debajo (U-11). */
-@media (max-width: 420px) {
+/* Móvil: el mes va arriba y los botones debajo (U-11); en una fila se partían en tres líneas. */
+@media (max-width: 480px) {
   .month-nav { grid-template-columns: 1fr 1fr; }
   .month-mid { grid-column: 1 / -1; grid-row: 1; }
+}
+@media (max-width: 420px) {
   .acc-row { flex-wrap: wrap; }
+  .acc-main { flex-basis: auto; min-width: 0; } /* aquí, un nombre que no cabe en su línea ocupa la fila entera */
 }
 
 /* ---------------- Preferencias del sistema ---------------- */
@@ -599,4 +723,23 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
+}
+/* El contraste alto de Windows quita los fondos, los degradados y las sombras, y con ellos se perdían las
+ * barras, las muestras de color, lo que oscurece el recorrido y las marcas de error y de arrastre. Los
+ * gráficos conservan los colores de sus datos; los demás salen de la paleta de Windows, que puede ser
+ * oscura con el tema claro, o al revés (U-74). */
+@media (forced-colors: active) {
+  .assets-chart, .heatmap, .hbar-track, .heat-swatch, .legend-chip i, .budget-bar, .dot, .tour-hole {
+    forced-color-adjust: none;
+    --text: CanvasText; --muted: CanvasText; --green-text: CanvasText; --red-text: CanvasText;
+    --line: CanvasText; --accent: CanvasText; --panel2: Canvas;
+    --green: CanvasText; --warn: CanvasText; --red: CanvasText; --red-bg: Canvas;
+  }
+  /* Las rayas de fondo, más flojas que los datos; la del mes, separada de las de un límite superado. */
+  .assets-chart line { stroke-opacity: .5; }
+  .budget-pace { background: CanvasText; box-shadow: 0 0 0 2px Canvas; }
+  input[aria-invalid="true"]:not(:focus, [type="checkbox"]), select[aria-invalid="true"]:not(:focus) { outline: 2px solid CanvasText; }
+  /* Lo que engorda el borde lo pierde el relleno: nada se mueve. */
+  .ticker-card.drop-before { border-top-width: 3px; padding-top: 14px; }
+  .ticker-card.drop-after { border-bottom-width: 3px; padding-bottom: 14px; }
 }

@@ -1,5 +1,6 @@
 /* NeverRed — PWA: actualizaciones del service worker sin perder trabajo
  * (D-92) y almacenamiento persistente cuando la app está instalada (D-93). */
+import { publishHeight } from '../core/util.mjs';
 import { t } from '../i18n/i18n.mjs';
 
 /** ¿Recargar ahora perdería algo? Un diálogo abierto (un asiento a medio
@@ -20,6 +21,7 @@ export function createUpdateNotice({ hasUnsaved, reload = () => location.reload(
     reload();
   }
   document.getElementById('btnUpdateReload').addEventListener('click', apply);
+  publishHeight(notice, '--notice-height'); // va por encima de todo: la página y los diálogos le hacen sitio
   return {
     onControllerChange() {
       if (done) return;

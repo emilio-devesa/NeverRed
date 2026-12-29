@@ -401,19 +401,25 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 
 - **Navegación**: cuatro pestañas, Inicio, Contabilidad (Diario, Mayor,
   Cuentas e Informes; vuelve a la última que usaste), Presupuestos y
-  Herramientas. El menú con tu nombre reúne la cuenta (nombre, contraseña,
-  verificación en dos pasos, sesiones, telemetría), los datos (exportar, importar,
-  historial), aparte y en rojo lo que borra datos, y Salir.
+  Herramientas. El menú con tu nombre reúne los primeros pasos, la cuenta (nombre,
+  contraseña, verificación en dos pasos, sesiones, telemetría), los datos (exportar,
+  importar, historial), aparte y en rojo lo que borra datos, y Salir.
 - **Idiomas** (2.15.0): español, galego, inglés, portugués, alemán, francés,
   italiano, japonés, chino y ruso, en la app, los textos legales y los correos.
   Por defecto el del navegador; la cuenta recuerda el que elijas. Tus datos no
   se traducen.
 - **Asistente de inicio**: eliges la moneda y crea tu asiento de apertura (efectivo + banco − deudas = capital inicial).
+- **Primeros pasos** (2.21.0): la primera vez, un recorrido de nueve pasos enseña a usar
+  la app con tu propio libro: cuentas y saldos, categorías de gasto, un asiento, el diario,
+  el mayor, los informes, los presupuestos, las herramientas y el menú de tu cuenta. Una
+  ficha dice qué hacer, señala dónde y oscurece el resto. Se puede saltar cualquier paso o
+  dejarlo; si se corta, sigue donde iba, también en otro equipo. Se repite en el menú con
+  tu nombre → **Primeros pasos**.
 - **Moneda**: una por libro, de una lista de 147. Se puede cambiar en el menú de tu
   cuenta; los importes no se convierten.
 - **Libro diario**: asientos con N líneas, validación `Debe = Haber`, edición, borrado, filtros y búsqueda (paginado de 50 en 50).
 - **Libro mayor**: movimientos y saldo acumulado por cuenta, con naturaleza deudora/acreedora; abre la cuenta con más movimientos y muestra la evolución del saldo de activos y pasivos.
-- **Plan de cuentas**: 5 familias (Activo, Pasivo, Patrimonio, Ingreso, Gasto), crear/editar/archivar (archivar oculta la cuenta pero su saldo sigue contando; los asientos que la usan la conservan al editarlos).
+- **Plan de cuentas**: 5 familias (Activo, Pasivo, Patrimonio, Ingreso, Gasto), crear/editar/archivar (archivar oculta la cuenta pero su saldo sigue contando; los asientos que la usan la conservan al editarlos). Al crear una de activo o de pasivo, o al editar una sin movimientos, se puede poner su **saldo inicial** (2.21.0): se guarda como un asiento de hoy contra «Capital inicial».
 - **Informes**: balance general y PyG lado a lado, cascada del mes «del
   ingreso al ahorro», tasa de ahorro de los últimos 12 meses, calendario del
   gasto diario, evolución diaria de activos y pasivos (con gráficas
@@ -485,13 +491,17 @@ La interfaz se revisa contra **WCAG 2.1 AA/AAA** con comprobaciones estáticas y
 manuales:
 
 - **Contraste**: `frontend/tests/contrast.test.mjs` lee las variables de los dos
-  temas (`:root` y `:root[data-theme="light"]`) y exige 7:1 en texto y estados.
+  temas (`:root` y `:root[data-theme="light"]`) y exige 7:1 en texto y estados,
+  4,5:1 en el texto de ejemplo de las casillas, y 3:1 en el recuadro del foco, el
+  borde de las casillas y lo que marca lo elegido. Con el contraste alto de Windows
+  (`forced-colors`), que ninguna barra ni muestra de color desaparezca.
 - **Tema**: sigue al del sistema; el botón del sol o la luna (cabecera, acceso
   y páginas legales) cambia al otro y lo recuerda en ese navegador. Volver a
   elegir el del sistema deja de fijarlo (`lib/theme.js`).
 - **Teclado y foco**: las pestañas siguen el patrón ARIA, los diálogos atrapan
   `Tab`, `Escape` los cierra, el foco vuelve al disparador y el contenido de
-  fondo queda `inert` mientras hay un diálogo o el acceso abierto. Hay enlace «Saltar al
+  fondo queda `inert` mientras hay un diálogo o el acceso abierto. En los primeros pasos
+  solo se puede usar lo señalado y la ficha, y `Escape` los deja. Hay enlace «Saltar al
   contenido».
 - **Formularios**: etiquetas asociadas, errores con `role="alert"`,
   `aria-describedby` y `aria-invalid` en los campos afectados.
@@ -516,7 +526,7 @@ app.js                    — composición: contexto compartido, cableado y arra
 js/core/                  — estado, API, sincronización, telemetría y formatos
 js/views/                 — inicio, diario, mayor, cuentas y presupuestos, informes y herramientas
 js/data/                  — CSV, historial, copias de seguridad y bienvenida
-js/ui/                    — modales y foco, navegación, gráficos, sesiones, contraseña, verificación en dos pasos y código QR
+js/ui/                    — modales y foco, navegación, gráficos, sesiones, contraseña, verificación en dos pasos, código QR y primeros pasos
 js/auth.mjs               — acceso, usuarios conocidos y ciclo de sesión
 js/i18n/                  — idiomas: t()/tn(), traducción del HTML y una tabla JSON por idioma
 lib/contabilidad.js       — lógica contable pura (navegador y tests node)
@@ -583,8 +593,8 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/reset-confirm` | `{token, new}` completa la recuperación |
 | POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión; se borra a las 4 h. `{lang}`, opcional (2.18.0), es el idioma de sus datos. `503` si hay demasiadas a la vez |
 | DELETE | `/api/account` | `{current, code}` elimina el usuario y todos sus datos |
-| GET | `/api/me` | Usuario de la sesión actual + `last_export` (última copia). `user.remember` es `false` si se entró sin «Recuérdame» (también en las respuestas que abren sesión) |
-| PUT | `/api/me` | `{name}` cambia el nombre de la cuenta; `{lang}` (2.15.0), el idioma de la app y de los correos (`es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` o `ru`; 400 con otro) |
+| GET | `/api/me` | Usuario de la sesión actual + `last_export` (última copia). `user.remember` es `false` si se entró sin «Recuérdame»; `user.tour` (2.21.0) es el paso de los primeros pasos: `0` sin empezar, `-1` terminado o dejado (los dos, también en las respuestas que abren sesión) |
+| PUT | `/api/me` | `{name}` cambia el nombre de la cuenta; `{lang}` (2.15.0), el idioma de la app y de los correos (`es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` o `ru`; 400 con otro); `{tour}` (2.21.0), el paso de los primeros pasos, un entero de -1 a 99 |
 | POST | `/api/export-log` | Marca una exportación manual (para el aviso de copia) |
 | GET | `/api/sessions` | Sesiones propias (sin exponer tokens). `device` (2.18.0) es su navegador y su sistema, por ejemplo `Firefox · Windows`, o `""` si no se sabe |
 | POST | `/api/sessions/rotate` | Cierra todas las sesiones salvo la actual |

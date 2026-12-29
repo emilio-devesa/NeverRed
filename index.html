@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NeverRed — Contabilidad personal por partida doble</title>
   <meta name="description" content="NeverRed: empieza y mantén tu contabilidad personal con el sistema de doble partida. Sin números rojos." />
-  <link rel="stylesheet" href="styles.css?v=2026-12-26.1" />
+  <link rel="stylesheet" href="styles.css?v=2026-12-29.1" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#0e1116" />
@@ -44,6 +44,7 @@
   <link rel="modulepreload" href="js/ui/settings.mjs" />
   <link rel="modulepreload" href="js/ui/twofactor.mjs" />
   <link rel="modulepreload" href="js/ui/qr.mjs" />
+  <link rel="modulepreload" href="js/ui/tour.mjs" />
   <link rel="modulepreload" href="js/auth.mjs" />
   <link rel="modulepreload" href="js/core/document.mjs" />
   <link rel="modulepreload" href="js/ui/charts.mjs" />
@@ -164,6 +165,7 @@
         <summary class="btn ghost" title="Tu cuenta, tus datos y salir"><span class="sr-only">Tu cuenta: </span><span id="accountName"></span></summary>
         <div class="menu-list">
           <p class="menu-head" id="userEmail" title="Usuario actual"></p>
+          <button class="btn ghost" id="btnTour" type="button">Primeros pasos</button>
           <div class="menu-group" role="group" aria-labelledby="menuAccountLabel">
             <p class="menu-label" id="menuAccountLabel" data-i18n-key="Cuenta (de usuario)">Cuenta</p>
             <button class="btn ghost" id="btnRename" type="button">Cambiar nombre</button>
@@ -338,7 +340,7 @@
             <button class="btn ghost" id="mayorNext" type="button">Mes siguiente ›</button>
           </div>
           <div id="mayorChart" class="mayor-chart"></div>
-          <table class="table" id="mayorTable" aria-label="Movimientos del libro mayor">
+          <table class="table cards" id="mayorTable" aria-label="Movimientos del libro mayor">
             <thead><tr><th scope="col">Fecha</th><th scope="col">Asiento</th><th scope="col">Descripción</th><th scope="col" class="num">Debe</th><th scope="col" class="num">Haber</th><th scope="col" class="num">Saldo</th></tr></thead>
             <tbody></tbody>
           </table>
@@ -361,7 +363,7 @@
       <!-- INFORMES -->
       <section id="view-informes" class="view sub" role="tabpanel" aria-labelledby="tab-informes">
         <div class="toolbar"><h2>Informes</h2></div>
-        <div class="grid-2">
+        <div class="grid-2" id="reportsTop">
           <div class="card">
             <h3>Balance general</h3>
             <div id="balanceBox"></div>
@@ -423,7 +425,7 @@
           <details class="fold">
             <summary>Balance de comprobación</summary>
             <p class="muted">Suma de debe, haber y saldo por cuenta. El total debe cuadrar.</p>
-            <table class="table" id="trialTable" aria-label="Balance de comprobación">
+            <table class="table cards" id="trialTable" aria-label="Balance de comprobación">
               <thead><tr><th scope="col">Cuenta</th><th scope="col">Tipo</th><th scope="col" class="num">Debe</th><th scope="col" class="num">Haber</th><th scope="col" class="num">Saldo</th></tr></thead>
               <tbody></tbody>
               <tfoot><tr><th colspan="2" scope="row">Totales</th><td class="num" id="trialDebe">—</td><td class="num" id="trialHaber">—</td><td class="num" id="trialSaldo">—</td></tr></tfoot>
@@ -531,7 +533,7 @@
           <div class="sim-form">
           <form id="yieldForm" novalidate>
             <div class="form-grid">
-              <label>Capital inicial<input type="number" id="yldInitial" value="10000" min="0" max="1000000000" step="100" aria-describedby="yieldError" /></label>
+              <label data-i18n-key="Capital inicial (de una inversión)">Capital inicial<input type="number" id="yldInitial" value="10000" min="0" max="1000000000" step="100" aria-describedby="yieldError" /></label>
               <label>Aportación periódica<input type="number" id="yldContrib" value="200" min="0" max="10000000" step="10" aria-describedby="yieldError" /></label>
               <label>Frecuencia de las aportaciones<select id="yldFreq" aria-describedby="yieldError"><option value="12" selected>Mensual</option><option value="4">Trimestral</option><option value="2">Semestral</option><option value="1">Anual</option></select></label>
               <label>Momento de cada aportación<select id="yldTiming" aria-describedby="yieldError"><option value="fin" selected>Al final del periodo</option><option value="inicio">Al inicio del periodo</option></select></label>
@@ -579,10 +581,31 @@
     <p class="footer-meta legal-links" hidden><a href="condiciones.html" target="_blank" rel="noopener">Condiciones</a> · <a href="privacidad.html" target="_blank" rel="noopener">Privacidad</a></p>
   </footer>
 
+  <!-- Recorrido de primeros pasos (N-19): js/ui/tour.mjs lo rellena y lo coloca. No es modal: lo
+       que señala está fuera de la ficha. -->
+  <div id="tour" class="tour" hidden>
+    <div id="tourHole" class="tour-hole"></div>
+    <div id="tourCard" class="tour-card" role="dialog" aria-labelledby="tourTitle">
+      <p class="muted small" id="tourCount"></p>
+      <h3 id="tourTitle" tabindex="-1"></h3>
+      <p id="tourText"></p>
+      <p class="tour-act" id="tourAct"></p>
+      <p class="tour-done" id="tourDone" role="status"></p>
+      <p class="muted small" id="tourFoot"></p>
+      <div class="modal-actions">
+        <button class="btn ghost" id="btnTourBack" type="button">Atrás</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="btnTourNext" type="button">Siguiente</button>
+      </div>
+      <button class="linklike" id="btnTourLeave" type="button">Dejar el recorrido</button>
+    </div>
+  </div>
+
   <!-- MODAL ASIENTO -->
   <div class="modal-backdrop" id="entryModal" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="entryTitle" aria-describedby="entryHelp">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="entryTitle" aria-describedby="entryTour entryHelp">
       <h3 id="entryTitle">Nuevo asiento</h3>
+      <p class="tour-note" id="entryTour" hidden></p>
       <p class="muted small" id="entryHelp">Un asiento necesita al menos 2 líneas y <strong>Total debe = Total haber</strong>.</p>
       <form id="entryForm" novalidate>
       <div class="form-grid">
@@ -607,8 +630,9 @@
 
   <!-- MODAL CUENTA -->
   <div class="modal-backdrop" id="accountModal" hidden>
-    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="accountTitle" aria-describedby="accountTour">
       <h3 id="accountTitle">Nueva cuenta</h3>
+      <p class="tour-note" id="accountTour" hidden></p>
       <form id="accountForm" novalidate>
       <div class="form-grid">
         <label class="span2">Nombre<input type="text" id="accName" placeholder="Ej. Banco BBVA" maxlength="60" aria-describedby="accError" /></label>
@@ -622,6 +646,8 @@
           </select>
         </label>
         <label>Código<input type="text" id="accCode" placeholder="Ej. 572" maxlength="10" aria-describedby="accError" /></label>
+        <label class="span2" id="accOpeningRow">Saldo inicial (opcional)<input type="number" id="accOpening" min="0" step="0.01" placeholder="Ej. 500" aria-describedby="accOpeningHelp accError" /></label>
+        <p class="span2 muted small" id="accOpeningHelp"></p>
       </div>
       <p id="accError" class="error" role="alert"></p>
       <div class="modal-actions">

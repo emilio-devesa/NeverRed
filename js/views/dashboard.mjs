@@ -1,8 +1,8 @@
 /* NeverRed — vista de inicio: saldos, gráfica de flujo y avisos de presupuesto. */
 import { NR } from '../core/nr.mjs';
 import { EXPENSE_COLOR, INCOME_COLOR } from '../core/constants.mjs';
-import { applyDynamicStyles, chartWidth, niceTicks, prepareCanvas, themeColor } from '../core/util.mjs';
-import { fmtPct, fmtTick, personName } from '../core/format.mjs';
+import { applyDynamicStyles, boldWidth, chartWidth, niceTicks, prepareCanvas, themeColor } from '../core/util.mjs';
+import { axisWidth, fmtPct, fmtTick, personName } from '../core/format.mjs';
 import { hbarsHTML, topRows } from '../ui/charts.mjs';
 import { t } from '../i18n/i18n.mjs';
 
@@ -18,6 +18,7 @@ export function createDashboardView(ctx) {
     const el = document.getElementById(id);
     el.textContent = ctx.fmt(v);
     el.style.color = v < 0 ? 'var(--red-text)' : (v > 0 && id === 'kpiResult' ? 'var(--green-text)' : 'var(--text)');
+    return el.textContent;
   }
 
   function last6Months() {
@@ -49,7 +50,7 @@ export function createDashboardView(ctx) {
     });
     // Escala con importes redondos: sin ella las barras no decían cuánto (U-21).
     const scale = niceTicks(0, Math.max(1, ...data.map(d => Math.max(d.inc, d.exp))), 4);
-    const padL = 56, padR = 8, padT = 28, padB = 22;
+    const padL = axisWidth(scale, 11), padR = 8, padT = 28, padB = 22;
     const plotH = H - padT - padB, plotW = W - padL - padR;
     const Y = v => padT + plotH - (v / scale.hi) * plotH;
     g.font = '11px system-ui';
@@ -120,7 +121,7 @@ export function createDashboardView(ctx) {
       hbarsHTML(shown, { esc: ctx.esc, fmt: ctx.fmt, total, avgLabel: avgText.charAt(0).toUpperCase() + avgText.slice(1) }) + '</div>' +
       `<p class="muted small">${ctx.esc(t('Total: {total}.', { total: ctx.fmt(total) }))}${hasAvg ? ' ' + ctx.esc(t('La raya vertical es {what}.', { what: avgText })) : ''}</p>` +
       `<details class="small muted"><summary>${t('Ver datos en tabla')}</summary><table class="table" aria-label="${t('Gasto del mes por categoría')}"><thead><tr><th scope="col">${t('Categoría')}</th><th scope="col" class="num">${t('Este mes')}</th><th scope="col" class="num">${day >= 28 ? t('Media 3 meses') : t('Media 3 meses (hasta el día {day})', { day })}</th></tr></thead><tbody>` +
-      rows.map(r => `<tr><td>${ctx.esc(r.name)}</td><td class="num">${ctx.fmtNum(r.value)}</td><td class="num">${ctx.fmtNum(r.avg)}</td></tr>`).join('') +
+      rows.map(r => `<tr><td class="txt">${ctx.esc(r.name)}</td><td class="num">${ctx.fmtNum(r.value)}</td><td class="num">${ctx.fmtNum(r.avg)}</td></tr>`).join('') +
       `</tbody></table></details>`;
     applyDynamicStyles(box);
   }
@@ -150,7 +151,9 @@ export function createDashboardView(ctx) {
     const m = today.slice(0, 7), day = Number(today.slice(8, 10));
     const flow = NR.monthFlow(ctx.state.accounts, ctx.state.entries, m);
     const inc = flow.income, exp = flow.expense, res = flow.result;
-    setKpi('kpiNet', net); setKpi('kpiAssets', tt.Activo); setKpi('kpiLiab', tt.Pasivo); setKpi('kpiResult', res);
+    // El más ancho decide la letra de los cuatro y si caben de dos en dos (`.kpi`, styles.css).
+    const shown = [setKpi('kpiNet', net), setKpi('kpiAssets', tt.Activo), setKpi('kpiLiab', tt.Pasivo), setKpi('kpiResult', res)];
+    document.getElementById('view-inicio').style.setProperty('--em', (boldWidth(shown) * 1.02).toFixed(2));
     const pm = NR.addMonths(m, -1), pmName = monthName(pm);
     const pEnd = NR.monthEnd(pm);
     const bt = NR.typeTotals(ctx.state.accounts, ctx.state.entries.filter(e => (e.date || '') <= pEnd));

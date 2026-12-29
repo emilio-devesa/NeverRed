@@ -31,13 +31,14 @@ import { createHistory } from './js/data/history.mjs';
 import { createWelcome } from './js/data/welcome.mjs';
 import { createSettings } from './js/ui/settings.mjs';
 import { createTwoFactor } from './js/ui/twofactor.mjs';
+import { createTour } from './js/ui/tour.mjs';
 import { createAuth } from './js/auth.mjs';
 
 // Identificador de esta carcasa (assets del frontal), independiente de la
 // versión de release. Debe coincidir con SHELL (backend/config.py), con
 // styles.css?v= (index.html) y con CACHE (sw.js); /api/health lo publica para
 // detectar carcasas mezcladas. Súbelo al cambiar cualquier asset de la carcasa.
-const NEVERRED_BUILD = '2026-12-26.1';
+const NEVERRED_BUILD = '2026-12-29.1';
 
 // Idioma (2.15.0): antes de pintar nada. El HTML estático se traduce una vez
 // aquí; las vistas traducen lo suyo con `t()` al pintarse. Primero, lo elegido
@@ -141,6 +142,7 @@ ctx.twofactor = createTwoFactor(ctx);
 ctx.auth = createAuth(ctx);
 ctx.history = createHistory(ctx);
 ctx.language = createLanguage(ctx, { applyLanguage });
+ctx.tour = createTour(ctx);
 
 // Registro de vistas: el orden no importa; solo se pinta la activa.
 nav.register('inicio', () => ctx.views.dashboard.render());
@@ -168,15 +170,13 @@ ctx.backup.bind();
 ctx.history.bind();
 ctx.welcome.bind();
 ctx.language.bind();
+ctx.tour.bind();
 ctx.auth.bind();
 ctx.auth.boot();
 
 // Los gráficos en lienzo llevan el color del tema con el que se pintaron (U-17):
 // lib/theme.js avisa al cambiar el sistema o al pulsar el botón de tema.
-document.addEventListener('neverred-theme', () => {
-  nav.renderAll();
-  ctx.views.tools.repaintCharts();
-});
+document.addEventListener('neverred-theme', repaint);
 // Los gráficos se dibujan al ancho de su hueco (A7): al cambiar el de la
 // ventana se repintan. Solo el ancho: en el móvil el teclado cambia el alto.
 // Con un diálogo abierto o escribiendo en un campo de la vista, repintar
@@ -188,7 +188,6 @@ function repaint() {
   if (busy()) { repaintPending = true; return; }
   repaintPending = false;
   nav.renderAll();
-  ctx.views.tools.repaintCharts();
 }
 window.addEventListener('resize', () => {
   if (window.innerWidth === lastWidth) return;

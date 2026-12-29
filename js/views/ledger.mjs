@@ -43,7 +43,7 @@ export function createLedgerView(ctx) {
       head += `<tr><td colspan="6"><button class="btn ghost small" id="btnMayorMore" type="button">${t('Mostrar anteriores ({n} más)', { n: older })}</button></td></tr>`;
     }
     const rows = movs.slice(older).map(m =>
-      `<tr><td>${ctx.esc(m.date)}</td><td>${ctx.esc(m.entry.n ?? '—')}</td><td>${ctx.esc(m.desc)}<br /><span class="muted small">${ctx.esc(counterpart(m.entry, acc.id))}</span></td>
+      `<tr><td>${ctx.esc(m.date)}</td><td>${ctx.esc(m.entry.n ?? '—')}</td><td class="txt">${ctx.esc(m.desc)}<br /><span class="muted small">${ctx.esc(counterpart(m.entry, acc.id))}</span></td>
         <td class="num">${m.d ? ctx.fmtNum(m.d) : ''}</td><td class="num">${m.h ? ctx.fmtNum(m.h) : ''}</td><td class="num"><strong>${ctx.fmt(m.run)}</strong></td></tr>`);
     document.getElementById('mayorName').textContent = `${acc.code} · ${acc.name}`;
     document.getElementById('mayorBalance').textContent = ctx.fmt(r.final);

@@ -1,9 +1,10 @@
 /* NeverRed — cuentas, presupuestos y modal de cuenta. */
 import { NR } from '../core/nr.mjs';
-import { isAmountText } from '../core/document.mjs';
+import { AMOUNT_HELP, isAmountText } from '../core/document.mjs';
 import { applyDynamicStyles, paintList, setFieldError } from '../core/util.mjs';
-import { BASE_ACCOUNTS, FIRST_CODE } from '../core/constants.mjs';
+import { BASE_ACCOUNTS, FIRST_CODE, OLD_CAPITAL_NAMES } from '../core/constants.mjs';
 import { fmtPct } from '../core/format.mjs';
+import { openingLines } from '../data/welcome.mjs';
 import { t, tn } from '../i18n/i18n.mjs';
 
 // Iconos de trazo (como el botón de tema): siguen el color del texto y del
@@ -42,10 +43,10 @@ export function createAccountsView(ctx) {
       const accs = ctx.state.accounts.filter(a => a.type === type && !a.archived);
       const rows = accs.map(a => {
         const used = isUsed(a.id);
-        return `<div class="acc-row"><span class="code">${ctx.esc(a.code)}</span><span class="name">${ctx.esc(a.name)}</span>
-          <span class="bal">${ctx.fmt(ctx.balanceOf(a, tot))}</span>
+        return `<div class="acc-row"><span class="acc-main"><span class="code">${ctx.esc(a.code)}</span><span class="name">${ctx.esc(a.name)}</span></span>
+          <span class="acc-end"><span class="bal">${ctx.fmt(ctx.balanceOf(a, tot))}</span>
           <span class="acc-actions"><button class="btn ghost small icon" type="button" data-acc-edit="${ctx.esc(a.id)}" title="${t('Editar')}" aria-label="${ctx.esc(t('Editar {name}', { name: a.name }))}">${ICON.edit}</button>
-          <button class="btn ghost small icon" type="button" data-acc-del="${ctx.esc(a.id)}" title="${used ? t('Tiene movimientos o plantillas: se archivará') : t('Eliminar')}" aria-label="${ctx.esc(used ? t('Archivar {name}', { name: a.name }) : t('Eliminar {name}', { name: a.name }))}">${used ? ICON.archive : ICON.trash}</button></span></div>`;
+          <button class="btn ghost small icon" type="button" data-acc-del="${ctx.esc(a.id)}" title="${used ? t('Tiene movimientos o plantillas: se archivará') : t('Eliminar')}" aria-label="${ctx.esc(used ? t('Archivar {name}', { name: a.name }) : t('Eliminar {name}', { name: a.name }))}">${used ? ICON.archive : ICON.trash}</button></span></span></div>`;
       }).join('') || `<p class="muted small">${t('Sin cuentas.')}</p>`;
       return `<div class="acc-group"><h3>${t(type)}</h3>${rows}</div>`;
     }).join('') + archivedGroup(tot));
@@ -57,9 +58,9 @@ export function createAccountsView(ctx) {
     if (!accs.length) return '';
     return `<div class="acc-group"><h3>${t('Archivadas')}</h3>
       <p class="muted small">${t('No aparecen en los selectores, pero siguen contando en todos los totales.')}</p>${accs.map(a =>
-      `<div class="acc-row"><span class="code">${ctx.esc(a.code)}</span><span>${ctx.esc(a.name)} <span class="muted small">(${ctx.esc(t(a.type))})</span></span>
-          <span class="bal">${ctx.fmt(ctx.balanceOf(a, tot))}</span>
-          <button class="btn ghost small" type="button" data-acc-restore="${ctx.esc(a.id)}" title="${t('Volver a mostrarla en los selectores')}">${t('Restaurar')}</button></div>`).join('')}</div>`;
+      `<div class="acc-row"><span class="acc-main"><span class="code">${ctx.esc(a.code)}</span><span class="name">${ctx.esc(a.name)} <span class="muted small">(${ctx.esc(t(a.type))})</span></span></span>
+          <span class="acc-end"><span class="bal">${ctx.fmt(ctx.balanceOf(a, tot))}</span>
+          <button class="btn ghost small" type="button" data-acc-restore="${ctx.esc(a.id)}" title="${t('Volver a mostrarla en los selectores')}">${t('Restaurar')}</button></span></div>`).join('')}</div>`;
   }
 
   /** `inPlace`, tras cambiar un límite: textos y barras nuevos con las mismas
@@ -79,10 +80,11 @@ export function createAccountsView(ctx) {
       const { pct, level } = NR.budgetStatus(s, b);
       const cls = level === 'none' ? '' : level;
       const ahead = level === 'ok' && pct > pace ? t(' · por delante del ritmo del mes') : '';
+      const used = t('{pct} % usado', { pct }).replace(' %', '\u00a0%'); // la cifra y su signo, juntos
       const msg = {
         none: `<span class="muted small">${t('sin límite')}</span>`,
-        ok: t('{pct} % usado', { pct }) + ahead,
-        warn: '⚠︎ ' + t('{pct} % usado', { pct }),
+        ok: used + ahead,
+        warn: '⚠︎ ' + used,
         over: '⚠︎ ' + t('superado por {amount}', { amount: ctx.fmt(ctx.round2(s - b)) }),
       }[level];
       // A3: sin límite no hay nada que llenar; la barra vacía parecía un 0 %.
@@ -127,6 +129,37 @@ export function createAccountsView(ctx) {
     { title: t('Cambiar el tipo de la cuenta'), ok: t('Cambiar tipo') }) === true;
   }
 
+  /** Saldo inicial (N-20): contra qué cuenta se apunta y qué se explica. Sin `against` no se
+   *  puede poner; a una cuenta con movimientos, otro asiento se le sumaría. */
+  function openingFor(type, acc) {
+    if (type !== 'Activo' && type !== 'Pasivo') return { help: '' };
+    if (acc && ctx.state.entries.some(e => e.lines.some(l => l.accountId === acc.id))) {
+      return { help: t('El saldo sale de los asientos de la cuenta. Para corregirlo, cámbialos en el diario.') };
+    }
+    const against = ctx.accById(ctx.views.journal.accFor('capital', acc && acc.id));
+    if (!against) return { help: t('Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.') };
+    const account = against.name;
+    return { against: against.id, help: type === 'Activo'
+      ? t('Cuánto hay hoy en la cuenta o, si es un bien, cuánto vale. Se guarda como un asiento contra «{account}».', { account })
+      : t('Cuánto debes hoy. Se guarda como un asiento contra «{account}».', { account }) };
+  }
+
+  function paintOpening() {
+    const { against, help } = openingFor(document.getElementById('accType').value, editingAccountId && ctx.accById(editingAccountId));
+    const note = document.getElementById('accOpeningHelp');
+    document.getElementById('accOpeningRow').hidden = !against;
+    note.textContent = help;
+    note.hidden = !help;
+  }
+
+  /** El saldo escrito: vacío si no hay o no se ofrece, null si no se puede guardar tal cual. */
+  function openingText() {
+    if (document.getElementById('accOpeningRow').hidden) return '';
+    const input = document.getElementById('accOpening');
+    const raw = String(input.value ?? '').trim();
+    return input.validity?.badInput || (raw && !isAmountText(raw)) ? null : raw;
+  }
+
   function openAccountModal(editId) {
     editingAccountId = editId || null;
     const a = editId ? ctx.accById(editId) : null;
@@ -134,6 +167,8 @@ export function createAccountsView(ctx) {
     document.getElementById('accName').value = a?.name || '';
     document.getElementById('accType').value = a?.type || 'Activo';
     document.getElementById('accCode').value = a?.code || '';
+    for (const v of [0, '']) document.getElementById('accOpening').value = v; // antes 0: así se borra también lo ilegible
+    paintOpening();
     setFieldError(document.getElementById('accError'), '');
     ctx.openModal(accountModal);
     document.getElementById('accName').focus();
@@ -194,24 +229,40 @@ export function createAccountsView(ctx) {
 
     document.getElementById('btnNewAccount').addEventListener('click', () => openAccountModal());
     document.getElementById('btnCancelAcc').addEventListener('click', () => ctx.closeModal(accountModal));
+    document.getElementById('accType').addEventListener('change', paintOpening);
     document.getElementById('accountForm').addEventListener('submit', async ev => {
       ev.preventDefault();
       const name = document.getElementById('accName').value.trim();
       const type = document.getElementById('accType').value;
       const err = document.getElementById('accError');
-      if (!name) { setFieldError(err, t('La cuenta necesita un nombre.')); return; }
+      if (!name) { setFieldError(err, t('La cuenta necesita un nombre.'), document.getElementById('accName')); return; }
+      const opening = openingText();
+      if (opening === null) { setFieldError(err, t(AMOUNT_HELP), document.getElementById('accOpening')); return; }
       const id = editingAccountId;
       if (id && !await confirmType(id, type)) return;
       const acc = id && ctx.accById(id);
       if (id && !acc) { setFieldError(err, t('Esta cuenta ya no existe: se ha borrado desde otro dispositivo o pestaña.')); return; }
+      const { against, help } = openingFor(type, acc);
+      if (NR.toCents(opening) && !against) { // el libro ha cambiado con el diálogo abierto
+        paintOpening();
+        setFieldError(err, help);
+        return;
+      }
       const code = document.getElementById('accCode').value.trim() || nextCode(type, acc);
+      const saved = acc || { id: ctx.uid(), name, type, code, archived: false };
       if (acc) {
         Object.assign(acc, { name, type, code });
         if (type !== 'Gasto' && ctx.state.budgets) delete ctx.state.budgets[id];
       }
       else {
-        ctx.state.accounts.push({ id: ctx.uid(), name, type, code, archived: false });
+        ctx.state.accounts.push(saved);
         if (!ctx.isDemo) ctx.track('hito_primera_cuenta');
+      }
+      // Las mismas líneas que el asiento de apertura de la bienvenida; sin saldo, ninguna.
+      const lines = openingLines(type === 'Pasivo' ? { debt: opening } : { cash: opening },
+        { cash: saved.id, debt: saved.id, capital: against });
+      if (lines.length) {
+        ctx.state.entries.push({ id: ctx.uid(), n: ctx.state.seq++, date: ctx.todayISO(), desc: t('Saldo inicial: {name}', { name }), lines });
       }
       ctx.save(); ctx.closeModal(accountModal); ctx.renderAll();
     });
@@ -222,7 +273,8 @@ export function createAccountsView(ctx) {
       // Las del plan base, en el idioma actual; una que ya esté con su nombre
       // en español (o en el idioma actual) no se duplica.
       BASE_ACCOUNTS.forEach(a => {
-        if (existing.has(a.code + '|' + a.name) || existing.has(a.code + '|' + t(a.name))) return;
+        const names = [a.name, t(a.name), ...(a.code === '101' ? OLD_CAPITAL_NAMES : [])];
+        if (names.some(name => existing.has(a.code + '|' + name))) return;
         ctx.state.accounts.push({ id: ctx.uid(), ...a, name: t(a.name), archived: false });
       });
       ctx.save(); ctx.renderAll();

@@ -103,7 +103,8 @@ test('U-20: los importes de cada asiento van en columnas fijas con cabecera', ()
   const html = $('diarioList').innerHTML;
   assert.match(html, /<colgroup><col \/><col class="amt" \/><col class="amt" \/><\/colgroup>/);
   assert.match(html, /<th scope="col" class="num">Debe<\/th><th scope="col" class="num">Haber<\/th>/);
-  assert.match(CSS, /\.entry-lines \{[^}]*table-layout: fixed;/);
+  // Solo se ensancha la columna de un importe que no cabe (U-60); que en lo corriente
+  // quedan alineadas de un asiento a otro lo mide la prueba en el navegador.
   assert.match(CSS, /\.entry-lines col\.amt \{ width: 9\.5em; \}/);
 });
 
@@ -162,6 +163,8 @@ test('U-23: Exportar, Importar e Historial van en el grupo Datos del menú «Tu 
   assert.match(CSS, /\.tabs \{ order: 3; flex-wrap: nowrap; overflow-x: auto;/);
   // En el móvil el menú no se sale de la pantalla.
   assert.match(CSS, /#accountMenu \.menu-list \{ min-width: 230px; max-width: min\(320px, calc\(100vw - 28px\)\); \}/);
+  // Con ratón, opciones más bajas: «Salir» se ve sin deslizar el menú en un portátil.
+  assert.match(CSS, /@media \(pointer: fine\) \{ \.menu-list \.btn \{ padding-block: 6px; \} \}/);
 });
 
 test('U-23: filtros con etiqueta, acciones peligrosas aparte y aviso en lista', () => {

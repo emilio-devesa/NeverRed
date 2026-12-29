@@ -104,6 +104,17 @@ describe('tablas de idioma', () => {
     }
   });
 
+  it('U-53: la cuenta «Capital inicial» no se llama como el capital de una inversión', () => {
+    const [, key] = /<label data-i18n-key="([^"]+)">Capital inicial<input type="number" id="yldInitial"/.exec(read('index.html')) || [];
+    assert.ok(key, 'el simulador usa la clave de la cuenta');
+    for (const [code, table] of Object.entries(TABLES)) {
+      const name = table['Capital inicial'];
+      const hint = Object.entries(table).find(([k]) => k.startsWith('Para poner un saldo inicial'))[1];
+      assert.ok(hint.includes(name), `${code}: el aviso nombra otra cuenta`);
+      if (code === 'ja' || code === 'zh') assert.notEqual(name, table[key], code);
+    }
+  });
+
   it('los nombres del plan base y los tipos de cuenta están traducidos', () => {
     const names = [...read('js/core/constants.mjs').matchAll(/name: '([^']+)'/g)].map(m => m[1]);
     assert.ok(names.length >= 10);

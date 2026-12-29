@@ -1,5 +1,6 @@
 /* NeverRed — navegación entre vistas y repintado (A-04.1).
  * Solo se repinta la vista visible: las ocultas se actualizan al entrar. */
+import { publishHeight } from '../core/util.mjs';
 
 /** Flechas, Inicio y Fin entre pestañas (patrón ARIA). Las ocultas no cuentan. */
 export function tabKeys(list, all) {
@@ -93,6 +94,7 @@ export function createNav({ track }) {
       edges();
     }
     if (subTabs.length) tabKeys(subTabs[0].parentElement, subTabs);
+    publishHeight(document.querySelector('.topbar'), '--header-height'); // una fila o dos, según lo que quepa
     bindMenus();
   }
 

@@ -4,7 +4,7 @@
  * anchuras se aplican luego con applyDynamicStyles, sin estilos inline por la
  * CSP) y SVG para el calendario y las columnas. Cada gráfico tiene al lado su
  * tabla o su resumen en texto: el color nunca es la única pista. */
-import { fmtTick } from '../core/format.mjs';
+import { axisWidth, fmtTick } from '../core/format.mjs';
 import { NR } from '../core/nr.mjs';
 import { niceTicks } from '../core/util.mjs';
 import { currentLocale, t } from '../i18n/i18n.mjs';
@@ -141,10 +141,10 @@ export function weekTotals(spend, end, weeks) {
 
 /** Columnas por mes (una sola serie). rows: [{label, value}]. */
 export function columnsSVG(rows, { width, height = 150, color, esc, fmt, label, unit = '' }) {
-  const W = width, H = height, padL = 56, padR = 8, padT = 8, padB = 20;
+  const W = width, H = height, padR = 8, padT = 8, padB = 20;
   const vals = rows.map(r => r.value).filter(v => v != null);
   const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
-  const scale = niceTicks(lo, hi || 1, 3);
+  const scale = niceTicks(lo, hi || 1, 3), padL = axisWidth(scale, 10, unit);
   const Y = v => padT + (1 - (v - scale.lo) / (scale.hi - scale.lo)) * (H - padT - padB);
   const slot = (W - padL - padR) / rows.length, bw = Math.max(4, Math.min(28, slot * 0.6));
   const f1 = x => Math.round(x * 10) / 10;

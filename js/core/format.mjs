@@ -38,10 +38,17 @@ export function fmtTick(n, decimals = 0) {
   })).format(n || 0);
 }
 
-/** Porcentaje con un decimal como mucho: «41,5 %» (en inglés, «41.5%»). */
+/** Margen izquierdo de un gráfico: 56 px, o los que pida la cifra más larga de su
+ *  escala (`niceTicks`), que se cortaba desde el millón (U-60). `size`: cuerpo de letra. */
+export function axisWidth({ ticks, decimals }, size, unit = '') {
+  const longest = Math.max(...ticks.map(v => (fmtTick(v, decimals) + unit).length));
+  return Math.max(56, Math.ceil(longest * size * 0.58) + 7);
+}
+
+/** Porcentaje con un decimal como mucho: «41,5 %» (en inglés, «41.5%»), sin separar la cifra del signo. */
 export function fmtPct(n) {
   if (currentLocale() === 'es-ES') {
-    return cached('pct-es', l => new Intl.NumberFormat(l, { maximumFractionDigits: 1, useGrouping: 'always' })).format(n || 0) + ' %';
+    return cached('pct-es', l => new Intl.NumberFormat(l, { maximumFractionDigits: 1, useGrouping: 'always' })).format(n || 0) + '\u00a0%';
   }
   return cached('pct', l => new Intl.NumberFormat(l, { style: 'percent', maximumFractionDigits: 1, useGrouping: 'always' }))
     .format((n || 0) / 100);

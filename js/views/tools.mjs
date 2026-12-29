@@ -1,7 +1,7 @@
 /* NeverRed — herramientas: mercado (Alpha Vantage) y simuladores locales. */
 import { NR } from '../core/nr.mjs';
 import { chartWidth, monthStarts, niceTicks, paintList, prepareCanvas, setFieldError, themeColor } from '../core/util.mjs';
-import { fmtTick } from '../core/format.mjs';
+import { axisWidth, fmtTick } from '../core/format.mjs';
 import { selectTab, tabKeys } from '../ui/nav.mjs';
 import { EXPENSE_COLOR, GAIN_COLOR, INCOME_COLOR, SIM_DEFAULTS } from '../core/constants.mjs';
 import { currentLang, N_, serverText, t, tn } from '../i18n/i18n.mjs';
@@ -51,10 +51,10 @@ export function createToolsView(ctx) {
 
   function marketSVG(dates, closes, color, symbol, W) {
     W = W || 640;
-    const H = 140, padL = 56, padR = 10, padT = 8, padB = 20;
+    const H = 140, padR = 10, padT = 8, padB = 20;
     const n = dates.length;
     const scale = niceTicks(Math.min(...closes), Math.max(...closes), 3);
-    const { lo, hi } = scale;
+    const { lo, hi } = scale, padL = axisWidth(scale, 9);
     const X = i => n < 2 ? padL : padL + (i * (W - padL - padR)) / (n - 1);
     const Y = v => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
     const f1 = x => Math.round(x * 10) / 10;
@@ -156,7 +156,7 @@ export function createToolsView(ctx) {
         : `<span class="muted small">${t('cargando serie…')}</span>`}</div>${note(tk)}<div class="ticker-chart" data-chart="${ctx.esc(tk.symbol)}"></div></div>`).join('') +
       cards.map(tk => {
         const tcls = TREND_CLASS[tk.trend] || TREND_CLASS.flat;
-        const pct = (tk.change_pct >= 0 ? '+' : '') + ctx.fmtNum(tk.change_pct) + ' %';
+        const pct = (tk.change_pct >= 0 ? '+' : '') + ctx.fmtNum(tk.change_pct) + '\u00a0%';
         const idx = marketTickers.findIndex(x => x.symbol === tk.symbol);
         return `<div class="card ticker-card" draggable="true" data-ticker="${ctx.esc(tk.symbol)}">
           <div class="ticker-head"><span class="drag-handle" title="${t('Arrastrar para reordenar')}">⠿</span><strong><a href="https://${YAHOO[currentLang()] || ''}finance.yahoo.com/quote/${encodeURIComponent(tk.symbol)}/" target="_blank" rel="noopener" title="${ctx.esc(t('Ver {symbol} en Yahoo Finanzas', { symbol: tk.symbol }))}">${ctx.esc(tk.symbol)} ↗</a></strong>
@@ -289,7 +289,7 @@ export function createToolsView(ctx) {
   /** Filas de amortizaciones y retiradas: viven aquí y nunca se guardan. */
   const simRows = { loanExtras: [], yieldWithdrawals: [] };
   const val = id => document.getElementById(id).value;
-  const pct = n => ctx.fmtNum(n) + ' %';
+  const pct = n => ctx.fmtNum(n) + '\u00a0%';
   function monthsText(m) {
     const y = Math.floor(m / 12), r = m % 12;
     const parts = [];
@@ -449,11 +449,18 @@ export function createToolsView(ctx) {
   }
 
   const drawn = {}; // últimos datos de cada lienzo, para repintarlo
-  /** Al cambiar de tema, los lienzos no se repintan solos. */
+  /** Al cambiar de tema o de ancho, los lienzos no se repintan solos. Los que no se ven no tienen
+   *  ancho: se dibujaban con la letra a la mitad y así salían al volver (U-63). */
   function repaintCharts() {
     for (const args of Object.values(drawn)) {
-      if (!document.getElementById(args[0]).hidden) drawStackedBars(...args);
+      const cv = document.getElementById(args[0]);
+      if (!cv.hidden && cv.parentElement?.clientWidth) drawStackedBars(...args);
     }
+  }
+
+  function render() {
+    renderMarket();
+    repaintCharts();
   }
 
   function drawStackedBars(canvasId, rows, cA, cB, legendA, legendB) {
@@ -486,6 +493,7 @@ export function createToolsView(ctx) {
     const n = buckets.length, slot = W / n, bw = Math.min(26, slot * 0.55);
     // A7: un rótulo de año ocupa unos 48 px; en el móvil caben menos.
     const base = H - 20, step = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(W / 48))));
+    let free = 0; // donde acaba el rótulo anterior
     buckets.forEach((r, i) => {
       const x = i * slot + (slot - bw) / 2;
       const ha = (r.a / max) * (H - 60), hb = (r.b / max) * (H - 60);
@@ -495,7 +503,8 @@ export function createToolsView(ctx) {
         g.fillStyle = ink; g.font = '11px system-ui'; g.textAlign = 'center';
         // El primer y el último rótulo no se salen del lienzo (A7).
         const half = g.measureText(r.label).width / 2 + 2;
-        g.fillText(r.label, Math.min(W - half, Math.max(half, x + bw / 2)), H - 6);
+        const at = Math.min(W - half, Math.max(half, x + bw / 2));
+        if (at - half >= free) { g.fillText(r.label, at, H - 6); free = at + half; }
       }
     });
     g.font = '11px system-ui'; g.textAlign = 'left';
@@ -514,6 +523,7 @@ export function createToolsView(ctx) {
       document.getElementById('sub-mercado').hidden = b.dataset.sub !== 'mercado';
       document.getElementById('sub-prestamos').hidden = b.dataset.sub !== 'prestamos';
       document.getElementById('sub-rendimientos').hidden = b.dataset.sub !== 'rendimientos';
+      render(); // sus gráficos, ahora que se ven y tienen ancho (U-63)
       // Al abrir un simulador se ve ya el resultado de sus datos.
       if (b.dataset.sub === 'prestamos' && !document.getElementById('loanResults').innerHTML) calcLoan(false);
       if (b.dataset.sub === 'rendimientos' && !document.getElementById('yieldResults').innerHTML) calcYield(false);
@@ -678,5 +688,5 @@ export function createToolsView(ctx) {
       () => ({ month: '', amount: '' }), calcYield);
   }
 
-  return { render: renderMarket, bind, resetMarket, resetSimulators, repaintCharts };
+  return { render, bind, resetMarket, resetSimulators };
 }

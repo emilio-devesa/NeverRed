@@ -1,6 +1,6 @@
 /* NeverRed — informes: evolución de patrimonio, resultados y balance. */
 import { NR } from '../core/nr.mjs';
-import { fmtPct, fmtTick } from '../core/format.mjs';
+import { axisWidth, fmtPct, fmtTick } from '../core/format.mjs';
 import { applyDynamicStyles, chartWidth, monthStarts, niceTicks, todayISO } from '../core/util.mjs';
 import { EXPENSE_COLOR, INCOME_COLOR, SERIES_COLORS } from '../core/constants.mjs';
 import { columnsSVG, heatmapSVG, topRows, waterfallHTML, weekTotals } from '../ui/charts.mjs';
@@ -9,7 +9,7 @@ import { t, tn } from '../i18n/i18n.mjs';
 const REST_COLOR = 'var(--muted)'; // «Otras cuentas»
 const TOTAL_COLOR = 'var(--text)';
 const colorOf = si => SERIES_COLORS[si] || REST_COLOR;
-const PAD = { left: 56, right: 10, top: 8, bottom: 20 }; // márgenes de los gráficos de líneas
+const PAD = { right: 10, top: 8, bottom: 20 }; // márgenes de los gráficos de líneas; el izquierdo, según la escala
 
 export function createReportsView(ctx) {
   let pnlMonthly = false;
@@ -19,16 +19,16 @@ export function createReportsView(ctx) {
   /** Dónde cae cada día y cada saldo dentro del gráfico, y el día de una `x`. */
   function geometry(data, W, H) {
     const last = data.dates.length - 1;
-    const width = W - PAD.left - PAD.right, height = H - PAD.top - PAD.bottom;
     const all = (data.total || []).concat(data.series.flatMap(s => s.points));
     const scale = niceTicks(Math.min(...all), Math.max(...all), 3);
-    const { lo, hi } = scale;
+    const { lo, hi } = scale, left = axisWidth(scale, 9);
+    const width = W - left - PAD.right, height = H - PAD.top - PAD.bottom;
     const f1 = x => Math.round(x * 10) / 10;
     return {
-      scale,
-      X: i => f1(last < 1 ? PAD.left : PAD.left + (i * width) / last),
+      scale, left, width,
+      X: i => f1(last < 1 ? left : left + (i * width) / last),
       Y: v => f1(PAD.top + (1 - (v - lo) / (hi - lo)) * height),
-      dayAt: x => Math.min(last, Math.max(0, Math.round((x - PAD.left) * last / width))),
+      dayAt: x => Math.min(last, Math.max(0, Math.round((x - left) * last / width))),
     };
   }
 
@@ -40,16 +40,16 @@ export function createReportsView(ctx) {
     H = H || 140;
     totalName = totalName || t('Patrimonio total');
     const n = data.dates.length;
-    const { scale, X, Y } = geometry(data, W, H);
+    const { scale, left, width, X, Y } = geometry(data, W, H);
     const label = t('{what} de los últimos {n} días', { what: totalName, n });
     let s = `<svg class="assets-chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${ctx.esc(label)}">`;
     for (const v of scale.ticks) {
       const y = Y(v);
-      s += `<line x1="${PAD.left}" y1="${y}" x2="${W - PAD.right}" y2="${y}" stroke="var(--line)"/>`;
-      s += `<text x="${PAD.left - 6}" y="${y + 3}" text-anchor="end" font-size="9" fill="var(--muted)">${ctx.esc(fmtTick(v, scale.decimals))}</text>`;
+      s += `<line x1="${left}" y1="${y}" x2="${W - PAD.right}" y2="${y}" stroke="var(--line)"/>`;
+      s += `<text x="${left - 6}" y="${y + 3}" text-anchor="end" font-size="9" fill="var(--muted)">${ctx.esc(fmtTick(v, scale.decimals))}</text>`;
     }
     // Un rótulo de mes ocupa unos 28 px: más estrecho, menos rótulos.
-    const gap = Math.max(12, Math.ceil(28 / ((W - PAD.left - PAD.right) / Math.max(1, n - 1))));
+    const gap = Math.max(12, Math.ceil(28 / (width / Math.max(1, n - 1))));
     for (const i of monthStarts(data.dates, gap)) {
       s += `<text x="${X(i)}" y="${H - 5}" text-anchor="middle" font-size="9" fill="var(--muted)">${NR.monthShort(data.dates[i])}</text>`;
     }
@@ -197,7 +197,7 @@ export function createReportsView(ctx) {
     box.innerHTML = `<div role="img" aria-label="${ctx.esc(t('Cascada del mes. ') + sentence)}">${waterfallHTML(steps, { esc: ctx.esc, fmt: ctx.fmt })}</div>` +
       `<p class="small">${ctx.esc(sentence)}</p>` +
       `<details class="small muted"><summary>${t('Ver datos en tabla')}</summary><table class="table" aria-label="${t('Del ingreso al ahorro')}"><thead><tr><th scope="col">${t('Concepto')}</th><th scope="col" class="num">${t('Importe')}</th><th scope="col" class="num">${t('Queda')}</th></tr></thead><tbody>` +
-      steps.map(st => `<tr><td>${ctx.esc(st.name)}</td><td class="num">${ctx.fmtNum(st.kind === 'out' ? -ctx.round2(st.from - st.to) : st.to)}</td><td class="num">${ctx.fmtNum(st.to)}</td></tr>`).join('') +
+      steps.map(st => `<tr><td class="txt">${ctx.esc(st.name)}</td><td class="num">${ctx.fmtNum(st.kind === 'out' ? -ctx.round2(st.from - st.to) : st.to)}</td><td class="num">${ctx.fmtNum(st.to)}</td></tr>`).join('') +
       `</tbody></table></details>`;
     applyDynamicStyles(box);
   }
@@ -267,7 +267,7 @@ export function createReportsView(ctx) {
       .filter(a => ((tot[a.id]?.debit || 0) || (tot[a.id]?.credit || 0)))
       .map(a => {
         const d = tot[a.id].debit, h = tot[a.id].credit; td = ctx.round2(td + d); th = ctx.round2(th + h);
-        return `<tr><td>${ctx.esc(a.code + ' · ' + a.name)}</td><td>${ctx.esc(t(a.type))}</td><td class="num">${ctx.fmtNum(d)}</td><td class="num">${ctx.fmtNum(h)}</td><td class="num"><strong>${ctx.fmt(ctx.balanceOf(a, tot))}</strong></td></tr>`;
+        return `<tr><td class="txt">${ctx.esc(a.code + ' · ' + a.name)}</td><td>${ctx.esc(t(a.type))}</td><td class="num">${ctx.fmtNum(d)}</td><td class="num">${ctx.fmtNum(h)}</td><td class="num"><strong>${ctx.fmt(ctx.balanceOf(a, tot))}</strong></td></tr>`;
       }).join('') || `<tr><td colspan="5" class="muted">${t('Sin movimientos todavía.')}</td></tr>`;
     document.getElementById('trialDebe').textContent = ctx.fmtNum(td);
     document.getElementById('trialHaber').textContent = ctx.fmtNum(th);

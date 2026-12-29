@@ -407,7 +407,11 @@ class CorreoTest(Base):
                 ratelimit._rate.pop("recuperar:127.0.0.1", None)  # cada intento, otra IP
                 codes.append(self.call("POST", "/api/reset-request",
                                        {"email": "buzon@t.local"})[0])
-            time.sleep(0.3)
+            # Cada correo sale en su hilo: con el disco ocupado tardan más.
+            deadline = time.time() + 5
+            while len(sent) < ratelimit.RESET_ACCOUNT_MAX and time.time() < deadline:
+                time.sleep(0.02)
+            time.sleep(0.3)  # por si sale alguno de más
         self.assertEqual(set(codes), {200})
         self.assertEqual(len(sent), ratelimit.RESET_ACCOUNT_MAX)
 

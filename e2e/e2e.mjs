@@ -51,6 +51,14 @@ async function skipSecondFactor(cdp) {
   await cdp.evaluate('document.getElementById("btnFactorStop").click()');
 }
 
+/** N-19: tras los diálogos de una cuenta nueva empieza el recorrido de primeros pasos. Aquí se deja. */
+async function leaveTour(cdp) {
+  await cdp.waitFor('!document.getElementById("tour").hidden', 'recorrido de primeros pasos');
+  await cdp.evaluate('document.getElementById("btnTourLeave").click()');
+  assert(await cdp.evaluate('document.getElementById("tour").hidden && !document.querySelector("[inert]")'),
+    'al dejar el recorrido la página sigue bloqueada');
+}
+
 /** Binario de navegador: entorno, rutas habituales y caché de Playwright. */
 function findBrowser() {
   if (process.env.NEVERRED_CHROME) {
@@ -212,6 +220,9 @@ function startBrowser(binary, debugPort, profile) {
     // Desde la 2.15.0 la app sigue el idioma del navegador; el recorrido
     // comprueba textos en español, así que se fija aunque el sistema sea otro.
     '--lang=es-ES', '--accept-lang=es-ES',
+    // Con ratón, como en un ordenador. Las máquinas del CI no tienen, y de él
+    // dependen el alto del menú de la cuenta y los botones de cada asiento.
+    '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
   ];
   if (!shell) args.push('--headless=new');
   args.push('about:blank');
@@ -511,6 +522,7 @@ async function savingScenarios(cdp, app, dataDir) {
   await cdp.waitFor(visible('consentModal'), 'consentimiento');
   assert(await js('document.activeElement.id') === 'consentTitle', 'el foco propone una respuesta al consentimiento');
   await js('document.getElementById("btnConsentNo").click()');
+  await leaveTour(cdp);
   await synced();
   data = await onServer();
   assert(data.entries.length === 1 && data.entries[0].lines.length === 3, 'falta el asiento de apertura');
@@ -565,13 +577,12 @@ async function importScenario(cdp) {
     return text;
   };
   // Bytes de Windows-1252, como los exportan muchos bancos.
-  const csv = [...'Fecha;Concepto;Importe\r\n01/02/2026;Nómina febrero;1.500,00\r\n02/02/2026;"Café; bar";-2,50\r\n30/02/2026;Imposible;-5,00']
-    .map(c => c.charCodeAt(0));
-  const pick = async () => {
+  const csv = 'Fecha;Concepto;Importe\r\n01/02/2026;Nómina febrero;1.500,00\r\n02/02/2026;"Café; bar";-2,50\r\n30/02/2026;Imposible;-5,00';
+  const pick = async (text = csv) => {
     await js('document.getElementById("tab-diario").click(); document.getElementById("btnCsv").click()');
     await js(`(() => {
       const dt = new DataTransfer();
-      dt.items.add(new File([new Uint8Array(${JSON.stringify(csv)})], 'banco.csv', { type: 'text/csv' }));
+      dt.items.add(new File([new Uint8Array(${JSON.stringify([...text].map(c => c.charCodeAt(0)))})], 'banco.csv', { type: 'text/csv' }));
       const input = document.getElementById('csvFileInput');
       input.files = dt.files;
       input.dispatchEvent(new Event('change'));
@@ -582,6 +593,20 @@ async function importScenario(cdp) {
   const before = (await onServer()).entries.length;
   const copies = () => js('fetch("/api/data/snapshots").then(r => r.json()).then(d => d.snapshots.filter(s => s.reason === "import").length)');
   const copiesBefore = await copies();
+
+  // U-57: ni un concepto sin espacios, como los de muchas transferencias, ni un nombre de cuenta largo ensanchan el
+  // diálogo; y la fecha no encoge debajo del concepto.
+  const long = 'TRANSFERENCIA/ES7621000418450200051332REF0000000000123456789CONCEPTO';
+  await pick(`03/02/2026;${long};-1,00\r\n04/02/2026;${long};-2,00`);
+  const fits = async what => {
+    const bad = await js(`(${misfits})(document.getElementById('csvModal'))`);
+    assert(!bad.length, `con un ${what} largo, algo no cabe en el diálogo del CSV: ${bad.join('; ')}`);
+  };
+  await fits('concepto');
+  await js(`document.getElementById('csvBank').options[0].textContent = '${long}'`);
+  await fits('nombre de cuenta');
+  await js('document.getElementById("btnCancelCsv").click()');
+
   await pick();
   const text = await preview();
   assert(text.includes('3 filas leídas') && text.includes('Nómina febrero') && text.includes('línea 4'), 'vista previa incompleta: ' + text);
@@ -709,10 +734,28 @@ async function interfaceScenario(cdp) {
     const r = JSON.parse(box);
     assert(r.left >= 0 && r.right <= width, `el menú de la cuenta se sale en ${width} px: ${box}`);
     await js('document.getElementById("accountMenu").open = false');
+    // Y ningún diálogo obliga a deslizar de lado (U-57). Se destapan uno a uno, sin abrirlos.
+    const dialogs = await js(`(() => {
+      const wide = [];
+      for (const backdrop of document.querySelectorAll('.modal-backdrop[hidden]')) {
+        const modal = backdrop.querySelector('.modal');
+        backdrop.hidden = false;
+        if (modal.scrollWidth > modal.clientWidth) wide.push(backdrop.id + ' ' + (modal.scrollWidth - modal.clientWidth) + ' px');
+        backdrop.hidden = true;
+      }
+      return wide.join(', ');
+    })()`);
+    assert(!dialogs, `en ${width} px hay que deslizar de lado: ${dialogs}`);
   }
-  // Y en una ventana baja, con la cabecera fija, se llega a su última opción (U-50).
+  // En un portátil se ve entero, sin deslizarlo; en una ventana baja, con la cabecera fija, se llega a su última opción (U-50).
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 740, deviceScaleFactor: 1, mobile: false });
+  await sleep(100); // abierto en el mismo fotograma, Chromium no le pone su alto máximo
+  await js('document.getElementById("accountMenu").open = true');
+  const rest = await js('(() => { const list = document.querySelector("#accountMenu .menu-list"); return list.scrollHeight - list.clientHeight; })()');
+  assert(rest <= 0, `en una ventana de 740 px de alto, al menú de la cuenta le faltan ${rest} px`);
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 600, deviceScaleFactor: 1, mobile: false });
-  await js('document.getElementById("accountMenu").open = true; document.getElementById("btnLogout").scrollIntoView({ block: "nearest" })');
+  await sleep(100);
+  await js('document.getElementById("btnLogout").scrollIntoView({ block: "nearest" })');
   const last = await js('document.getElementById("btnLogout").getBoundingClientRect().bottom');
   assert(last <= 600, `«Salir» queda fuera de una ventana de 600 px de alto: acaba en ${last}`);
   await js('document.getElementById("accountMenu").open = false');
@@ -720,19 +763,72 @@ async function interfaceScenario(cdp) {
   await js('document.getElementById("tab-inicio").click()');
 }
 
+/** Se ejecuta en la página: lo que en los controles de `root` no llega a 3:1 con lo que tiene detrás
+ *  (WCAG 1.4.11). El recuadro del foco, que además mide 2 px o más (U-71); y el borde de las casillas y
+ *  de las pestañas elegidas y el color de las casillas marcadas (U-72). Los enlaces los pinta el navegador.
+ *  Y, a 4,5:1, el texto de ejemplo (U-73). Con el contraste alto de Windows, también lo que dibujan los
+ *  gráficos en HTML y SVG, y sus letras a 4,5:1 (U-74). */
+function faintMarks(root) {
+  const rgba = text => { const [r, g, b, a = 1] = text.match(/[\d.]+/g).map(Number); return [r, g, b, a]; };
+  const light = color => color.slice(0, 3).map(v => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+  // Lo translúcido se ve sobre la primera capa opaca.
+  const behind = el => {
+    const layers = [];
+    for (let p = el; p && layers.at(-1)?.[3] !== 1; p = p.parentElement) layers.push(rgba(getComputedStyle(p).backgroundColor));
+    return layers.reduceRight((under, [r, g, b, a]) => [r, g, b].map((v, i) => v * a + under[i] * (1 - a)));
+  };
+  const ratio = (color, under) => { const [a, b] = [rgba(color), under].map(light).sort((x, y) => y - x); return a / b; };
+  const found = new Set(), forced = matchMedia('(forced-colors: active)').matches;
+  let seen = 0;
+  for (const el of root.querySelectorAll('button, input, select, summary, [tabindex="0"]')) {
+    if (el.disabled || !el.getClientRects().length) continue;
+    el.focus({ preventScroll: true });
+    if (document.activeElement !== el) continue;
+    seen += 1;
+    const name = el.id || el.className || el.tagName, style = getComputedStyle(el), inside = parseFloat(style.outlineOffset) < 0;
+    const ring = ratio(style.outlineColor, behind(inside ? el : el.parentElement));
+    // Por dentro, lo que tapa el borde del propio control apenas cambia: no cuenta.
+    const thick = parseFloat(style.outlineWidth) - (inside ? parseFloat(style.borderTopWidth) : 0);
+    if (style.outlineStyle !== 'solid' || thick < 2 || ring < 3) found.add(`el foco de ${name} (${ring.toFixed(2)}:1, ${thick} px)`);
+    if (el.placeholder) {
+      const { color, opacity } = getComputedStyle(el, '::placeholder'), text = ratio(color, behind(el));
+      if (text < 4.5 || opacity !== '1') found.add(`el texto de ejemplo de ${name} (${text.toFixed(2)}:1)`);
+    }
+    const check = el.type === 'checkbox';
+    if (check && forced) continue; // la pinta el navegador
+    if (!check && !el.matches('input, select, [role="tab"][aria-selected="true"]')) continue;
+    const edge = Math.min(...(check ? [el.parentElement] : [el, el.parentElement]).map(x => ratio(check ? style.accentColor : style.borderTopColor, behind(x))));
+    if (!check && style.borderTopStyle !== 'solid' || edge < 3) found.add(`${check ? 'la marca' : 'el borde'} de ${name} (${edge.toFixed(2)}:1)`);
+  }
+  if (!seen) found.add('ningún control que mirar');
+  if (forced) for (const el of root.querySelectorAll('.hbar-track > *, .legend-chip i, .heat-swatch, .budget-bar > *, .dot, .assets-chart :is(text, line, path, rect), .heatmap :is(text, rect)')) {
+    if (!el.getClientRects().length) continue;
+    // Basta con que se vea el relleno, el borde o la sombra. Un área translúcida la delimita su línea.
+    const style = getComputedStyle(el), svg = el.closest('svg');
+    if (svg && style.stroke === 'none' && style.fillOpacity !== '1') continue;
+    const drawn = svg ? [style.fill, style.stroke] : [style.backgroundColor, style.backgroundImage, style.boxShadow, parseFloat(style.borderTopWidth) ? style.borderTopColor : ''];
+    const best = Math.max(0, ...drawn.flatMap(x => x.match(/rgba?\([^)]+\)/) ?? []).filter(color => rgba(color)[3]).map(color => ratio(color, behind((svg || el).parentElement))));
+    if (best < (el.tagName === 'text' ? 4.5 : 3)) found.add(`${el.getAttribute('class') || el.tagName} (${best.toFixed(2)}:1)`);
+    if (el.matches('.heatmap rect:not([fill-opacity])') && ratio(style.fill, behind(svg.parentElement)) > 1.5) found.add('un día sin gasto parece el de más gasto');
+  }
+  return [...found];
+}
+
 /** U-28 y U-36: con teclado y ratón de verdad, el foco no se pierde al repintar
  *  y el dibujo de un icono también es su botón. */
 async function focusScenario(cdp) {
   const js = expr => cdp.evaluate(expr);
-  const press = async (key, code, text) => {
+  const press = async (key, code, text, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) {
-      await cdp.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, ...(text && type === 'keyDown' ? { text } : {}) });
+      await cdp.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, modifiers, ...(text && type === 'keyDown' ? { text } : {}) });
     }
   };
-  const tab = () => press('Tab', 9), enter = () => press('Enter', 13, '\r');
+  const tab = back => press('Tab', 9, undefined, back ? 8 : 0), enter = () => press('Enter', 13, '\r');
   const type = async text => { await js('document.activeElement.select()'); await cdp.send('Input.insertText', { text }); };
   const focused = (sel, i) => js(`document.activeElement === document.querySelectorAll(${JSON.stringify(sel)})[${i}]`);
   const where = () => js('(() => { const el = document.activeElement; return `${el.tagName} ${el.id || el.className} ${JSON.stringify({ ...el.dataset })}`; })()');
+  const system = features => cdp.send('Emulation.setEmulatedMedia', { features: Object.entries(features).map(([name, value]) => ({ name, value })) });
 
   // 60 asientos este mes: el diario enseña 50.
   await js(`fetch('/api/data').then(r => r.json()).then(({ data }) => {
@@ -775,6 +871,15 @@ async function focusScenario(cdp) {
     assert(await focused('#budgetsBox input', i) && await js(`document.activeElement.value === '${limit}' && !document.activeElement.validity.badInput`),
       `tras el aviso no se vuelve a la casilla con su límite: ${await where()}`);
   }
+  // D-140: si el sistema cambia de tema mientras se escribe un límite, los gráficos esperan y no se pierde lo escrito.
+  await js('document.querySelector("#budgetsBox input").focus()');
+  await type('125');
+  for (const scheme of ['dark', 'light']) await system({ 'prefers-color-scheme': scheme });
+  await sleep(100);
+  assert(await focused('#budgetsBox input', 0) && await js('document.activeElement.value') === '125', `al cambiar el tema del sistema se pierde el límite a medio escribir: ${await where()}`);
+  await system({});
+  await tab();
+  assert(await focused('#budgetsBox input', 1) && await js('document.querySelector("#budgetsBox .budget-row").textContent.includes("125,00")'), `el límite no se guarda tras cambiar el tema: ${await where()}`);
 
   // Cuentas: el clic cae en el dibujo del lápiz, y archivar no pierde el sitio.
   await js('document.getElementById("tab-cuentas").click(); document.querySelector("[data-acc-edit] svg").scrollIntoView({ block: "center" })');
@@ -786,6 +891,127 @@ async function focusScenario(cdp) {
   const at = await js(`(() => { const b = document.querySelector('${used}'); b.focus(); return [...document.querySelectorAll('#accountsList .acc-row')].indexOf(b.closest('.acc-row')); })()`);
   await enter();
   assert(await focused('#accountsList .acc-row', at), `archivar una cuenta pierde el foco: ${await where()}`);
+
+  // U-68: el foco no se queda debajo de lo que flota: al retroceder con Mayús+Tab, la cabecera fija; al avanzar, el aviso de versión nueva.
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 740, height: 600, deviceScaleFactor: 1, mobile: false });
+  await js('document.getElementById("tab-diario").click(); document.getElementById("updateNotice").hidden = false');
+  await sleep(100);
+  assert(await js('getComputedStyle(document.querySelector(".topbar")).position === "sticky" && !/^rgba|transparent/.test(getComputedStyle(document.querySelector(".topbar")).backgroundColor)'), 'la cabecera fija deja ver lo que pasa por debajo');
+  for (const [over, back] of [['.topbar', true], ['.update-notice', false]]) {
+    const covered = () => js(`(() => {
+      const [at, over] = [document.querySelectorAll('#diarioList button')[31], document.querySelector('${over}')].map(el => el.getBoundingClientRect());
+      return at.top < over.bottom && at.bottom > over.top && at.left < over.right && at.right > over.left;
+    })()`);
+    await js(`(() => {
+      const buttons = document.querySelectorAll('#diarioList button'), at = buttons[31].getBoundingClientRect(), over = document.querySelector('${over}').getBoundingClientRect();
+      buttons[${back ? 32 : 30}].focus({ preventScroll: true });
+      scrollBy({ top: ${back ? 'at.bottom - over.bottom' : 'at.top - over.top'}, behavior: 'instant' });
+    })()`);
+    assert(await covered(), `el botón de la prueba no empieza debajo de ${over}`);
+    await tab(back);
+    assert(await focused('#diarioList button', 31), `la tecla lleva a otro sitio: ${await where()}`);
+    assert(!await covered(), `el foco se queda debajo de ${over}`);
+  }
+  await js('document.getElementById("updateNotice").hidden = true');
+  // U-70: en estrecho, la fila de pestañas se desliza y no recorta el anillo del foco.
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 600, deviceScaleFactor: 1, mobile: false });
+  await js('document.getElementById("tab-inicio").focus()');
+  await press('ArrowRight', 39);
+  assert(await js(`(() => {
+    const style = getComputedStyle(document.activeElement), [tab, row] = [document.activeElement, document.querySelector('.tabs')].map(el => el.getBoundingClientRect());
+    return document.activeElement.id === 'tab-contabilidad' && style.outlineStyle === 'solid' && tab.top - parseFloat(style.outlineWidth) - parseFloat(style.outlineOffset) >= row.top - .5;
+  })()`), 'la fila de pestañas recorta el anillo del foco');
+  // U-71 y U-72: en los dos temas, el recuadro del foco, las casillas y lo elegido se distinguen de lo que tienen
+  // detrás: vistas, menú, avisos y diálogos. Primero a 320 px, donde las pestañas llevan el recuadro por dentro.
+  // U-74: y con el contraste alto de Windows, con la paleta contraria al tema, también las barras y las líneas.
+  for (const [width, ...looks] of [[320, ['light'], ['dark']], [1280, ['light'], ['dark'], ['light', 'dark'], ['dark', 'light']]]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 600, deviceScaleFactor: 1, mobile: false });
+    for (const [theme, palette] of looks) {
+      await system(palette ? { 'forced-colors': 'active', 'prefers-color-scheme': palette } : {});
+      const faint = await js(`(() => {
+        const faintMarks = ${faintMarks}, page = document.documentElement, was = page.dataset.theme, menu = document.getElementById('accountMenu'), found = [];
+        const look = (where, root) => found.push(...faintMarks(root).map(x => where + ': ' + x));
+        page.dataset.theme = '${theme}';
+        for (const id of ${JSON.stringify([...VIEWS.map(view => 'tab-' + view), 'subtab-prestamos', 'subtab-rendimientos'])}) {
+          document.getElementById(id).click();
+          look(id, document.getElementById('main'));
+        }
+        look('cabecera', document.querySelector('.topbar'));
+        menu.open = true;
+        look('menú', menu);
+        menu.open = false;
+        document.getElementById('authOverlay').classList.remove('booting'); // si no, tarda medio segundo en verse
+        for (const el of document.querySelectorAll('#conflictBar, #offlineBar, #updateNotice, #authOverlay, .modal-backdrop')) {
+          const parts = [el, ...el.querySelectorAll('[hidden]')].filter(part => part.hidden); // con cada uno de sus pasos
+          for (const part of parts) part.hidden = false;
+          look(el.id, el);
+          for (const part of parts) part.hidden = true;
+        }
+        page.dataset.theme = was;
+        return found;
+      })()`);
+      assert(!faint.length, `con el tema ${theme}${palette ? ` y una paleta de contraste ${palette}` : ''}, a ${width} px, no se distingue: ${faint.join(', ')}`);
+    }
+  }
+  const missing = await js(`['.hbar-fill', '.wf-zero', '.legend-chip i', '.heat-swatch', '.budget-bar .fill', '.budget-pace', '.dot', '.assets-chart text', '.heatmap rect'].filter(sel => !document.querySelector('main ' + sel)).join()`);
+  assert(!missing, `no se ha mirado ${missing}`);
+  // Al activarlo con la app abierta, los lienzos se repintan con las letras de esa paleta, no con las del tema elegido.
+  await js(`(() => {
+    const { prototype } = CanvasRenderingContext2D, { fillText } = prototype;
+    window.e2eInks = new Set();
+    prototype.fillText = function (...args) { e2eInks.add(this.fillStyle); return fillText.apply(this, args); };
+    window.e2eTheme = localStorage.getItem('neverred_theme');
+    localStorage.setItem('neverred_theme', 'light');
+    document.getElementById('tab-inicio').click();
+  })()`);
+  await system({ 'prefers-color-scheme': 'dark' });
+  await sleep(100);
+  await js('e2eInks.clear()');
+  await system({ 'prefers-color-scheme': 'dark', 'forced-colors': 'active' });
+  await cdp.waitFor('e2eInks.size > 0', 'los lienzos repintados con el contraste alto');
+  const [inks, letters] = await js(`(() => { const g = document.createElement('canvas').getContext('2d'); g.fillStyle = getComputedStyle(document.body).color; return [[...e2eInks].join(), g.fillStyle]; })()`);
+  assert(inks === letters, `con el contraste alto, un lienzo escribe con ${inks} en vez de ${letters}`);
+  // El error de una casilla y el sitio donde cae un valor de Mercado, que se marcaban con una sombra: se ven y no mueven nada.
+  await js(`document.getElementById('tab-herramientas').click(); document.getElementById('subtab-mercado').click(); document.activeElement.blur();
+    document.getElementById('marketList').innerHTML = '<div class="card ticker-card">Valor</div>'.repeat(3); document.getElementById('marketSymbol').scrollIntoView({ block: 'center' })`);
+  // Solo el elemento: en la cabecera puede cambiar otra cosa, como el aviso de guardado.
+  const picture = async (el, change) => {
+    await js(change);
+    await sleep(100);
+    const clip = await js(`(() => { const box = document.querySelector('${el}').getBoundingClientRect(); return { x: box.x + scrollX - 8, y: box.y + scrollY - 8, width: box.width + 16, height: box.height + 16, scale: 1 }; })()`);
+    return [(await cdp.send('Page.captureScreenshot', { format: 'png', clip })).data, await js(`[...document.querySelectorAll('#sub-mercado :is(input, button, .card)')].map(el => { const text = document.createRange(); text.selectNodeContents(el); return Math.round(text.getBoundingClientRect().top * 10); }).join()`)];
+  };
+  for (const [what, el, name, value] of [['el error de una casilla', '#marketSymbol', 'aria-invalid', 'true'],
+    ...['before', 'after'].map(side => ['dónde cae un valor de Mercado', '#marketList .card:nth-child(2)', 'class', `card ticker-card drop-${side}`])]) {
+    const set = text => `document.querySelector('${el}').setAttribute('${name}', '${text}')`;
+    const off = set(name === 'class' ? 'card ticker-card' : 'false');
+    const [plain, marked, again] = [await picture(el, off), await picture(el, set(value)), await picture(el, off)];
+    assert(plain[0] === again[0] && plain[0] !== marked[0], `con el contraste alto no se ve ${what}`);
+    assert(plain[1] === marked[1], `al marcar ${what} se mueve la página`);
+  }
+  await js(`e2eTheme ? localStorage.setItem('neverred_theme', e2eTheme) : localStorage.removeItem('neverred_theme')`);
+  // Y la sección y la subsección elegidas son las únicas con borde.
+  const [chosen, framed] = await js(`(() => {
+    const color = (el, side) => getComputedStyle(el)[side], bar = document.querySelector('.topbar');
+    const tabs = [...document.querySelectorAll('.tabs .tab, #view-herramientas .subtab')];
+    return [tab => tab.getAttribute('aria-selected') === 'true', tab => color(tab, 'borderTopColor') !== color(bar, 'backgroundColor')]
+      .map(is => tabs.filter(is).map(tab => tab.id).join());
+  })()`);
+  assert(framed === chosen, `con el contraste alto no se sabe cuál es la sección elegida: ${framed}`);
+  await system({});
+  // U-69: también se ve entero en los resultados de un simulador, más altos que la ventana con su tabla abierta.
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 600, deviceScaleFactor: 1, mobile: false });
+  // Con una letra ancha, como la de Linux, la cabecera pasa a dos filas; la app mide su alto en el fotograma siguiente.
+  await cdp.waitFor('innerWidth === 1024 && document.documentElement.style.getPropertyValue("--header-height") === document.querySelector(".topbar").offsetHeight + "px"', 'alto de la cabecera', 5000);
+  await js('document.getElementById("tab-herramientas").click(); document.getElementById("subtab-prestamos").click(); document.getElementById("loanDetails").open = true; document.getElementById("btnLoanCalc").focus()');
+  await tab();
+  const cut = await js(`(() => {
+    const el = document.activeElement, box = el.getBoundingClientRect(), { outlineWidth, outlineOffset } = getComputedStyle(el);
+    if (!el.matches('.sim-out') || el.scrollHeight <= el.clientHeight) return 'el caso no se reproduce';
+    return Math.max(document.querySelector('.topbar').getBoundingClientRect().bottom - box.top, box.bottom - innerHeight) + parseFloat(outlineWidth) + parseFloat(outlineOffset);
+  })()`);
+  assert(cut <= 0, `al recuadro del foco de los resultados del simulador le falta un lado: ${cut}`);
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
   await cdp.waitFor('document.getElementById("syncBadge").textContent === "✓ sincronizado"', 'sincronizado', 20000);
   await js('document.getElementById("tab-inicio").click()');
   await js(`window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }`); // lo borró la recarga
@@ -825,6 +1051,7 @@ async function offlineScenario(cdp, stopServer, startServerAgain) {
   await js('document.getElementById("btnSkipWelcome").click()');
   await cdp.waitFor('!document.getElementById("consentModal").hidden', 'consentimiento');
   await js('document.getElementById("btnConsentNo").click()');
+  await leaveTour(cdp);
   await addEntry('Con conexión');
   await badge('sincronizado', 'primer guardado');
 
@@ -908,6 +1135,28 @@ async function archivedScenario(cdp) {
   await js('document.getElementById("btnNewEntry").click()');
   assert((await options()).length === 0, 'un asiento nuevo ofrece la cuenta archivada');
   await js('document.getElementById("btnCancelEntry").click()');
+}
+
+/** N-20: el saldo inicial de una cuenta llega al servidor como un asiento cuadrado. */
+async function openingScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  await js(`(() => {
+    document.getElementById('tab-cuentas').click();
+    document.getElementById('btnNewAccount').click();
+    document.getElementById('accName').value = 'Hipoteca E2E';
+    const type = document.getElementById('accType');
+    type.value = 'Pasivo';
+    type.dispatchEvent(new Event('change', { bubbles: true }));
+    document.getElementById('accOpening').value = '90000.5';
+    document.getElementById('accountForm').requestSubmit();
+  })()`);
+  await cdp.waitFor('document.getElementById("syncBadge").textContent === "✓ sincronizado"', 'sincronizado', 20000);
+  const { accounts, entries } = await js('fetch("/api/data").then(r => r.json()).then(d => d.data)');
+  const id = name => accounts.find(a => a.name === name)?.id;
+  const entry = entries.find(e => e.desc === 'Saldo inicial: Hipoteca E2E');
+  assert(entry && JSON.stringify(entry.lines.map(l => [l.accountId, l.debit, l.credit])) === JSON.stringify([
+    [id('Hipoteca E2E'), 0, 90000.5], [id('Capital inicial'), 90000.5, 0]]), `el saldo inicial no se guarda bien: ${JSON.stringify(entry)}`);
+  assert((await js('document.getElementById("accountsList").textContent')).includes('90.000,50'), 'la cuenta no enseña su saldo inicial');
 }
 
 /** Telemetría e importes fuera de límites (2.9.2, fase 2). */
@@ -1031,6 +1280,477 @@ async function secondFactorScenario(cdp) {
   const denied = /status of 403/;
   assert(cdp.errors.filter(text => denied.test(text)).length === 1, 'el servidor ha rechazado algo más');
   cdp.errors = cdp.errors.filter(text => !denied.test(text));
+}
+
+/** N-19: el recorrido de primeros pasos entero con el teclado, cortado a medias por una recarga.
+ *  Empieza y acaba en la pantalla de acceso. */
+async function tourScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  const press = async (key, code, text) => {
+    for (const type of ['keyDown', 'keyUp']) {
+      await cdp.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, ...(text && type === 'keyDown' ? { text } : {}) });
+    }
+  };
+  const enter = () => press('Enter', 13, '\r');
+  const focused = () => js('document.activeElement.id || document.activeElement.tagName');
+  /** Va con Tab hasta `id`, como mucho en doce pasos, y lo pulsa. */
+  const use = async id => {
+    for (let i = 0; i < 12 && await focused() !== id; i++) await press('Tab', 9);
+    assert(await focused() === id, `con Tab no se llega a ${id}: ${await focused()}`);
+    await enter();
+  };
+  const at = async (n, target) => {
+    await cdp.waitFor(`!document.getElementById("tour").hidden && document.getElementById("tourCount").textContent === "Paso ${n} de 9"
+      && document.querySelector(".tour-target")?.matches("${target}")`, `paso ${n} del recorrido, en ${target}`);
+    assert(await focused() === 'tourTitle', `el paso ${n} no lleva el foco a su título: ${await focused()}`);
+    for (const el of ['document.getElementById("btnTourNext")', ...(/tab-|btn|summary/.test(target) ? ['document.querySelector(".tour-target")'] : [])]) {
+      assert(await uncovered(el), `en el paso ${n} no se puede pulsar ${el}`);
+    }
+  };
+  const next = async () => { await sleep(500); await use('btnTourNext'); }; // recién llegado, el botón espera medio segundo
+  const uncovered = el => js(`(() => { const el = ${el}, r = el.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return el === top || el.contains(top); })()`);
+  const size = (width, height) => cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  const fill = (values, form) => js(`(() => {
+    for (const [sel, value] of ${JSON.stringify(values)}) {
+      const el = document.querySelector(sel);
+      el.value = value;
+      el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    }
+    document.getElementById('${form}').requestSubmit();
+  })()`);
+
+  await js(`(() => {
+    document.getElementById('tabRegister').click();
+    for (const [id, value] of Object.entries({ regName: 'Nueva', regEmail: 'nueva-${Date.now()}@neverred.test', regPassword: ${JSON.stringify(PASSWORD)} })) document.getElementById(id).value = value;
+    document.getElementById('formRegister').requestSubmit();
+  })()`);
+  await skipSecondFactor(cdp);
+  for (const [modal, button] of [['welcomeModal', 'btnSkipWelcome'], ['consentModal', 'btnConsentNo']]) {
+    await cdp.waitFor(`!document.getElementById("${modal}").hidden`, modal);
+    await sleep(200);
+    assert(await js('document.getElementById("tour").hidden'), `el recorrido no espera a ${modal}`);
+    // U-56: al cerrarse, la página sigue donde estaba, al final, que es donde más se movía. Se mira justo
+    // entonces: después, el recorrido la lleva arriba.
+    const [before, after] = await js(`new Promise(done => {
+      const modal = document.getElementById("${modal}");
+      scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+      const before = scrollY;
+      new MutationObserver(() => { if (modal.hidden) done([before, scrollY]); }).observe(modal, { attributes: true });
+      document.getElementById("${button}").click();
+    })`);
+    assert(before > 0 && after === before, `al cerrar ${modal}, la página se mueve sola de ${before} a ${after} px`);
+  }
+
+  // Cuentas. Solo responde lo señalado: ni otra pestaña con el ratón, ni nada más con Tab.
+  await at(1, '#tab-contabilidad');
+  // U-74: el contraste alto de Windows quita las sombras, pero el resto de la página sigue oscurecido.
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
+  assert(await js('getComputedStyle(document.querySelector(".tour-hole")).boxShadow !== "none"'), 'con el contraste alto, el recorrido no oscurece nada');
+  await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+  const [x, y] = await js('(() => { const r = document.getElementById("tab-presupuestos").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()');
+  for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  assert(await js('document.getElementById("view-inicio").classList.contains("active")'), 'se puede pulsar lo que está oscurecido');
+  const order = [];
+  for (let i = 0; i < 4; i++) { await press('Tab', 9); order.push(await focused()); }
+  assert(order.join() === 'tab-contabilidad,btnTourNext,btnTourLeave,tab-contabilidad', `con Tab se sale de lo señalado: ${order}`);
+  await use('tab-contabilidad');
+  await at(1, '#tab-cuentas');
+  await use('tab-cuentas');
+  await at(1, '#btnNewAccount');
+  await use('btnNewAccount');
+  assert(await js('document.getElementById("tour").hidden && !document.getElementById("accountTour").hidden && document.activeElement.id === "accName"'),
+    'el diálogo de la cuenta no sale explicado');
+  await fill([['#accName', 'Coche'], ['#accOpening', '8500']], 'accountForm');
+  await cdp.waitFor('document.getElementById("tourDone").textContent === "✓ Hecho"', 'cuenta creada');
+
+  // Categoría de gasto: pasa sola al paso siguiente.
+  await at(2, '#btnNewAccount');
+  await use('btnNewAccount');
+  await fill([['#accType', 'Gasto'], ['#accName', 'Mascota']], 'accountForm');
+  await at(3, '#tab-diario');
+
+  // Una recarga a medias: sigue en el mismo paso. Lo que queda, en la ventana de un zoom del 400 %.
+  await size(320, 256);
+  await js('window.antes = true');
+  await cdp.send('Page.reload');
+  await cdp.waitFor('!window.antes && document.readyState === "complete" && document.getElementById("authOverlay")?.hidden === true', 'nueva entrada');
+  await at(3, '#tab-contabilidad');
+  await use('tab-contabilidad');
+  await at(3, '#btnNewEntry2');
+  await use('btnNewEntry2');
+  // U-55: ni en el móvil más estrecho hay que deslizar de lado, con un importe largo y los botones en cualquier idioma.
+  const wide = await js(`(async () => {
+    const modal = document.querySelector('#entryModal .modal'), bad = [];
+    for (const cell of ['tr:nth-child(1) td:nth-child(2)', 'tr:nth-child(2) td:nth-child(3)']) {
+      const input = modal.querySelector('#entryLines ' + cell + ' input');
+      input.value = '12345678.90';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const [debit, credit] = [...modal.querySelectorAll('tfoot td.num')].map(td => {
+      const range = document.createRange();
+      range.selectNodeContents(td);
+      return range.getBoundingClientRect();
+    });
+    // Si no caben en la misma línea, el del haber va entero en la siguiente (U-60).
+    if (debit.right > credit.left && debit.bottom > credit.top) bad.push('un total pisa al otro');
+    const line = [...modal.querySelectorAll('#entryLines tr:nth-child(1) :is(input, button)')].map(el => el.getBoundingClientRect());
+    if (line.some((r, i) => i && line[i - 1].right > r.left)) bad.push('una casilla pisa a la de al lado');
+    const buttons = [...modal.querySelectorAll('.modal-actions .btn')], texts = buttons.map(b => b.textContent);
+    for (const lang of ['es', 'gl', 'en', 'pt', 'de', 'fr', 'it', 'ja', 'zh', 'ru']) {
+      const table = lang === 'es' ? {} : await (await fetch('js/i18n/' + lang + '.json')).json();
+      buttons.forEach((b, i) => { b.textContent = table[texts[i]] ?? texts[i]; });
+      if (modal.scrollWidth > modal.clientWidth) bad.push(lang + ', ' + (modal.scrollWidth - modal.clientWidth) + ' px de lado');
+    }
+    buttons.forEach((b, i) => { b.textContent = texts[i]; });
+    return bad.join(' · ');
+  })()`);
+  assert(!wide, `a 320 px, el asiento no cabe: ${wide}`);
+  await fill([['#entryDesc', 'Veterinario'], ['#entryLines tr:nth-child(1) td:nth-child(2) input', '45.50'], ['#entryLines tr:nth-child(2) td:nth-child(3) input', '45.50']], 'entryForm');
+
+  // Diario, Mayor e Informes: solo se leen.
+  await at(4, '.entry');
+  assert(await js('document.querySelector(".entry.tour-target").textContent.includes("Veterinario")'), 'no señala el asiento recién creado');
+  for (const [n, view, target] of [[5, 'mayor', '#view-mayor'], [6, 'informes', '#reportsTop'], [7, 'presupuestos', '#budgetsBox']]) {
+    await next();
+    await at(n, `#tab-${view}`);
+    if (n === 6) { // al girar el móvil, lo señalado sigue a mano y lo que hay que hacer se lee sin deslizar la ficha
+      await size(320, 568);
+      await js('window.scrollTo(0, 0)');
+      await sleep(200);
+      await size(568, 320);
+      await sleep(200);
+      assert(await uncovered('document.querySelector(".tour-target")'), 'al girar el móvil, la ficha tapa lo señalado');
+      assert(await js('document.getElementById("tourAct").getBoundingClientRect().bottom <= document.querySelector(".tour-card .modal-actions").getBoundingClientRect().top + 4'),
+        'con la ventana baja no se ve lo que hay que hacer');
+      await size(320, 256);
+    }
+    await use(`tab-${view}`);
+    await at(n, target);
+  }
+
+  // Presupuestos: mientras se escribe no pasa de paso ni se lleva el foco, y la ficha no tapa ninguna casilla.
+  await press('Tab', 9);
+  await cdp.send('Input.insertText', { text: '300' });
+  await press('Tab', 9);
+  await sleep(1500);
+  assert(await js('document.getElementById("tourDone").textContent === "✓ Hecho" && document.activeElement === document.querySelectorAll("#budgetsBox input")[1]'),
+    `poner un límite pierde el foco: ${await focused()}`);
+  // U-66: con el teclado en pantalla (aquí, simulado) no caben la casilla y la ficha: se aparta, y vuelve al cerrarlo.
+  const card = seen => js(`(() => {
+    Object.defineProperty(visualViewport, 'height', { value: ${seen}, configurable: true });
+    visualViewport.dispatchEvent(new Event('resize'));
+    delete visualViewport.height;
+    return getComputedStyle(document.getElementById('tourCard')).visibility;
+  })()`);
+  const states = [await card(100), await card(256)].join();
+  assert(states === 'hidden,visible', `con el teclado en pantalla, la ficha no se aparta y vuelve: ${states}`);
+  while (await js('document.activeElement.matches("#budgetsBox input")')) {
+    assert(await uncovered('document.activeElement'), 'la ficha tapa la casilla que tiene el foco');
+    await press('Tab', 9);
+  }
+  await use('btnTourNext');
+  await at(8, '#tab-herramientas');
+  await use('tab-herramientas');
+  await at(8, '#view-herramientas');
+  await next();
+
+  // Otras opciones: el menú de la cuenta. Al terminar no queda nada.
+  await at(9, 'summary');
+  await press('Tab', 9);
+  await enter();
+  await at(9, '.menu-list');
+  await next();
+  assert(await js('document.getElementById("tour").hidden && !document.querySelector("[inert], .tour-target") && document.activeElement.matches("#accountMenu summary")'),
+    'al terminar el recorrido queda algo en la página');
+  await cdp.waitFor('fetch("/api/me").then(r => r.json()).then(d => d.user.tour === -1)', 'recorrido terminado, en la cuenta');
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await js('document.getElementById("btnLogout").click()');
+  await cdp.waitFor('!document.getElementById("authOverlay").hidden', 'salida tras el recorrido');
+}
+
+/** Se ejecuta en la página: lo que no cabe dentro de `root`. Las tablas de datos desplegables
+ *  (`details.small`) y la fila de pestañas se deslizan solas a propósito; el nombre de la persona en
+ *  el menú se corta con puntos suspensivos y, salvo en el móvil, el de una barra. */
+function misfits(root) {
+  const found = new Set(), page = document.documentElement;
+  const name = el => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (el.classList.length ? '.' + el.classList[0] : ''));
+  if (page.scrollWidth > page.clientWidth) found.add(`la página se desliza ${page.scrollWidth - page.clientWidth} px`);
+  for (const el of root.querySelectorAll('*')) {
+    if (el.clientWidth && el.scrollWidth > el.clientWidth + 1 && !el.matches('details.small, .tabs, .heat-wrap') && /auto|scroll/.test(getComputedStyle(el).overflowX)) {
+      found.add(`${name(el)} se desliza ${el.scrollWidth - el.clientWidth} px`);
+    }
+  }
+  if (innerWidth <= 560) for (const el of root.querySelectorAll('.hbar-name')) if (el.scrollWidth > el.clientWidth + 1) found.add(`«${el.textContent.slice(0, 20)}» se corta en su barra`);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), range = document.createRange();
+  while (walker.nextNode()) {
+    const node = walker.currentNode, el = node.parentElement, text = node.data.trim();
+    if (!text || el.closest('select, .sr-only, .skip-link, .tabs, .hbar-name, #accountName') || !el.checkVisibility({ visibilityProperty: true })) continue;
+    const rects = (from, to) => { range.setStart(node, from); range.setEnd(node, to); return [...range.getClientRects()].filter(r => r.width > 0.5); };
+    const lines = (from, to) => new Set(rects(from, to).map(r => Math.round(r.top))).size;
+    const box = el.closest('svg, td, th, button, .code, .acc-row, .card, .modal, .auth-card, header, main') || root;
+    const edge = box.getBoundingClientRect(), all = rects(0, node.length);
+    const out = Math.max(0, ...all.map(r => Math.max(r.right - edge.right, edge.left - r.left)));
+    if (out > 1) found.add(`«${text.slice(0, 20)}» se sale ${Math.round(out)} px de ${name(box)}`);
+    if (el.closest('svg') || lines(0, node.length) < 2) continue;
+    if (el.closest('.num, .bal, .amount, .kpi strong') && /^[-+]?[\d.,\s€%]+$/.test(text)) found.add(`«${text}» se parte en dos líneas`);
+    if (!el.closest('.name, .code, .cards td, .txt, th, button, .entry-head strong')) continue;
+    // En japonés una frase no lleva espacios: el paréntesis también separa.
+    for (const word of node.data.matchAll(/[^\s（]+/g)) {
+      if (word[0].length <= 20 && lines(word.index, word.index + word[0].length) > 1) found.add(`«${word[0]}» se parte en ${name(el)}`);
+    }
+  }
+  return [...found];
+}
+
+/**
+ * Contenido largo (U-58 a U-63, U-67 y U-69). Con un libro de textos sin espacios y códigos de diez cifras, con
+ * otro de miles de millones y con uno corriente (el plan base, una vivienda y su hipoteca), ninguna
+ * vista ni diálogo obliga a deslizar de lado y nada se sale de su caja ni se parte. El corriente,
+ * también en alemán, de palabras largas, y en japonés, que se puede cortar entre dos letras
+ * cualesquiera. Usa su propia cuenta; empieza y acaba en el acceso.
+ */
+async function longContentScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  const send = (method, url, body) => js(`fetch('${url}', { method: '${method}', headers: { 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(body))} }).then(r => r.status)`);
+  const click = (...ids) => js(ids.map(id => `document.getElementById('${id}').click()`).join('; '));
+  const bad = [];
+  const measure = async (what, root = 'body') => {
+    for (const x of await js(`(${misfits})(document.querySelector('${root}'))`)) bad.push(`${what}: ${x}`);
+  };
+  const resize = async width => {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: width < 600 });
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: width < 600 });
+    await sleep(280); // los gráficos se repintan 200 ms después
+  };
+  const LONG = 'TRANSFERENCIA/ES7621000418450200051332REF0000000000123456789CONCEPTO';
+  const NAME = 'MariaDelCarmenFernandezDeCordobaYBenavid';
+  const MAIL = `maria.del.carmen.fernandez.de.cordoba-${Date.now()}@departamento-de-contabilidad.empresa.neverred.test`;
+  const month = back => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - back); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; };
+  const entry = (date, desc, debit, credit, amount) => ({ date, desc, lines: [{ accountId: debit, debit: amount, credit: 0 }, { accountId: credit, debit: 0, credit: amount }] });
+  const book = (names, desc, amounts) => {
+    const accounts = names.map(([id, type, code, name, archived = false]) => ({ id, type, code, name, archived }));
+    const entries = [entry(month(2), desc('Apertura'), 'banco', 'capital', amounts[0]), entry(month(2), desc('Hipoteca'), 'casa', 'hipoteca', amounts[1])];
+    for (const back of [2, 1, 0]) entries.push(entry(month(back), desc('Nómina del mes'), 'banco', 'sueldo', amounts[2]), entry(month(back), desc('Compra semanal'), 'super', 'tarjeta', amounts[3]), entry(month(back), desc('Suministros'), 'luz', 'banco', amounts[4]));
+    entries.push(entry(month(0), desc('Traspaso'), 'vieja', 'banco', amounts[4]));
+    return { accounts, entries: entries.map((e, i) => ({ id: 'e' + i, n: i + 1, ...e })), seq: entries.length + 1, currency: 'EUR', budgets: { super: amounts[3], luz: amounts[4] * 2 },
+      recurring: [{ id: 'r1', day: 5, active: true, desc: desc('Transferencia correspondiente al alquiler'), lines: entry('', '', 'super', 'banco', amounts[4]).lines }] };
+  };
+  const names = [['banco', 'Activo', '572', 'Banco cuenta principal'], ['casa', 'Activo', '574', 'Vivienda habitual'], ['vieja', 'Activo', '575', 'Cuenta antigua', true], ['tarjeta', 'Pasivo', '520', 'Tarjeta de crédito'],
+    ['hipoteca', 'Pasivo', '522', 'Hipoteca de la vivienda habitual y del garaje comunitario'], ['capital', 'Patrimonio', '101', 'Capital inicial'], ['sueldo', 'Ingreso', '700', 'Sueldos y salarios'], ['super', 'Gasto', '601', 'Comida y supermercado'], ['luz', 'Gasto', '605', 'Suministros (luz, agua, internet)']];
+  const house = [12500, 231500, 2450.75, 184.25, 97.35], millions = [2469136.25, 45728393.5, 2420544.3, 36395.06, 19229.64];
+  const books = [
+    ['largo', 'es', [320, 430, 768, 900], book(names.map(([id, type, code, , archived]) => [id, type, code.padEnd(10, '0'), id.toUpperCase() + LONG.slice(0, 50), archived]), d => d.slice(0, 3) + LONG, millions)],
+    ['de miles de millones', 'es', [430, 640, 1280], book(names, d => d, millions.map(x => Math.round(x * 100000) / 100))],
+    ['corriente en alemán', 'de', [320], book(names, d => d, house)],
+    ['corriente en japonés', 'ja', [320, 430, 768], book(names, d => d, house)],
+    ['corriente', 'es', [320, 430, 768, 1280], book(names, d => d, house)],
+  ];
+
+  assert(await send('POST', '/api/register', { name: NAME, email: MAIL, password: PASSWORD }) < 300, 'no se crea la cuenta del contenido largo');
+  await send('POST', '/api/second-factor/later', {});
+  await send('PUT', '/api/me', { tour: -1 });
+  for (const [kind, lang, widths, data] of books) {
+    assert(await send('PUT', '/api/data', data) === 200, `el servidor no admite el libro ${kind}`);
+    await send('POST', '/api/data/snapshots', { reason: 'import' });
+    await send('PUT', '/api/me', { lang });
+    await js(`localStorage.setItem('neverred_lang', '${lang}')`);
+    await cdp.send('Page.reload');
+    await sleep(200);
+    await cdp.waitFor(`document.readyState === 'complete' && document.documentElement.lang === '${lang}' && document.getElementById('authOverlay').hidden && !!document.querySelector('#recentList .recent-entry')`, `libro ${kind} abierto`);
+    await sleep(300);
+    await js(`(() => { const b = document.getElementById('btnConsentNo'); if (!b.closest('.modal-backdrop').hidden) b.click(); })()`);
+    for (const width of widths) {
+      await resize(width);
+      for (const view of VIEWS.slice(0, -1)) {
+        await click('tab-' + view);
+        await js(`document.querySelectorAll('.view.active details:not(.menu)').forEach(d => { d.open = true; })`);
+        await measure(`${kind}, ${view} a ${width} px`);
+      }
+      for (const sim of ['prestamos', 'rendimientos']) {
+        await click('tab-herramientas', 'subtab-' + sim);
+        await js(`document.querySelectorAll('#sub-${sim} details').forEach(d => { d.open = true; })`);
+        await measure(`${kind}, ${sim} a ${width} px`);
+      }
+      if (width <= 430) {
+        // U-59: los botones de cada diálogo, dentro de su fila.
+        for (const out of await js(`[...document.querySelectorAll('.modal-backdrop')].flatMap(dialog => {
+          const { hidden } = dialog;
+          dialog.hidden = false;
+          const right = el => el.getBoundingClientRect().right;
+          const found = [...dialog.querySelectorAll('.modal-actions .btn')].filter(b => b.getClientRects().length && right(b) > right(b.parentElement) + 1).map(b => dialog.id + ' ' + b.id);
+          dialog.hidden = hidden;
+          return found;
+        })`)) bad.push(`${kind}, a ${width} px un botón se sale de su diálogo: ${out}`);
+        // U-65: con menos de 16 px, el iPhone amplía la página al escribir en una casilla.
+        const small = await js(`[...document.querySelectorAll('input:not([type=checkbox], [type=radio], [type=file])')].filter(el => parseFloat(getComputedStyle(el).fontSize) < 16).map(el => el.id || el.type).join(', ')`);
+        if (small) bad.push(`${kind}, a ${width} px hay casillas con la letra a menos de 16 px: ${small}`);
+      }
+      await click('tab-inicio');
+      const letter = await js(`parseFloat(getComputedStyle(document.getElementById('kpiNet')).fontSize)`);
+      if (letter < 16) bad.push(`${kind}, a ${width} px los indicadores bajan a una letra de ${letter} px`);
+      if (kind === 'corriente' && width === 430) {
+        // U-60: también con el texto al 150 %, como lo agranda «aA» en el iPhone. En Arial: al simular un
+        // móvil en un Mac, Chromium no amplía en proporción la letra del sistema.
+        await js(`document.body.style.fontFamily = 'Arial, sans-serif'; document.body.style.setProperty('-webkit-text-size-adjust', '150%')`);
+        await click('tab-mayor', 'tab-inicio');
+        await measure(`${kind}, inicio a ${width} px con el texto al 150 %`, '.kpis');
+        await js(`document.body.style.fontFamily = ''; document.body.style.removeProperty('-webkit-text-size-adjust')`);
+      }
+      await click('tab-diario');
+      // U-20: los importes de todos los asientos corrientes acaban en la misma vertical.
+      const edges = await js(`[2, 3].map(n => new Set([...document.querySelectorAll('#diarioList .entry-lines tbody tr > :nth-child(' + n + ')')].map(td => Math.round(td.getBoundingClientRect().right))).size).join()`);
+      if (kind === 'corriente' && edges !== '1,1') bad.push(`a ${width} px los importes de los asientos no están alineados: ${edges}`);
+      if (kind === 'corriente' && width > 320) {
+        // Y en el Mayor y en el balance de comprobación, cada importe va bajo su cabecera.
+        for (const [tab, id] of [['tab-mayor', 'mayorTable'], ['tab-informes', 'trialTable']]) {
+          await click(tab);
+          const columns = await js(`(() => { const table = document.getElementById('${id}'); if (table.closest('details')) table.closest('details').open = true;
+            return new Set([...table.querySelectorAll('tr')].map(tr => [...tr.querySelectorAll('.num')].map(c => Math.round(c.getBoundingClientRect().right))).filter(x => x.length === 3).map(String)).size; })()`);
+          if (columns !== 1) bad.push(`a ${width} px los importes de ${id} no van bajo su cabecera`);
+        }
+        await click('tab-diario');
+      }
+      if (width > 430 || lang !== 'es') continue;
+      // Los diálogos que enseñan lo que ha escrito el usuario; el del asiento, con el de más cifras.
+      await js(`[...document.querySelectorAll('#diarioList .entry')].reduce((a, b) => (b.querySelector('.amount').textContent.length > a.querySelector('.amount').textContent.length ? b : a)).querySelector('[data-edit]').id = 'longest'`);
+      for (const [open, modal] of [['#longest', 'entryModal'], ['#recurringList [data-rec-del]', 'confirmModal'], ['#accountsList [data-acc-edit]', 'accountModal'], ['#btnHistory', 'historyModal'], ['#btnSessions', 'sessionsModal']]) {
+        await js(`document.querySelector('${open}').click()`);
+        await cdp.waitFor(`!document.getElementById('${modal}').hidden && !document.getElementById('${modal}').textContent.includes('Cargando')`, modal);
+        if (modal === 'historyModal') assert(await js('!!document.querySelector("#historyList .acc-row")'), 'no hay ninguna copia que medir');
+        await measure(`${kind}, ${modal} a ${width} px`, '#' + modal);
+        for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape' });
+        await cdp.waitFor(`document.getElementById('${modal}').hidden`, `${modal} cerrado`);
+      }
+      // U-62: los dos botones del mes, en una línea cada uno.
+      const tall = await js(`Math.max(...['diarioPrev', 'diarioNext'].map(id => document.getElementById(id).offsetHeight))`);
+      if (width === 430 && tall > 45) bad.push(`a ${width} px los botones del mes miden ${tall} px de alto`);
+    }
+  }
+
+  // U-59: tampoco a los anchos de en medio se parte una palabra del nombre de una cuenta o una plantilla.
+  for (const [width, from, to] of [[768, 340, 700], [420, 256, 354]]) {
+    await resize(width);
+    bad.push(...await js(`(() => {
+      const misfits = ${misfits}, bad = [];
+      for (const [tab, id] of [['tab-cuentas', 'accountsList'], ['tab-diario', 'recurringList']]) {
+        document.getElementById(tab).click();
+        const list = document.getElementById(id);
+        for (let w = ${from}; w <= ${to}; w += 3) {
+          list.style.width = w + 'px';
+          for (const x of misfits(list)) bad.push(id + ' con ' + w + ' px: ' + x);
+        }
+        list.style.width = '';
+      }
+      return bad;
+    })()`));
+  }
+
+  // U-61: una tabla que no cabe se desliza también con el teclado, desde su título, que no se mueve con ella.
+  await resize(320);
+  await click('tab-informes');
+  await js(`(() => { window.nrTable = document.querySelector('#assetsBox details.small'); nrTable.open = true; nrTable.querySelector('summary').focus(); })()`);
+  const place = () => js(`(() => { const x = s => nrTable.querySelector(s).getBoundingClientRect().left; return { title: x('summary'), table: x('table') }; })()`);
+  const still = await place();
+  if (Math.abs(still.title - still.table) > 1) bad.push(`el título de los saldos a fin de mes no está alineado con su tabla: ${still.title} y ${still.table}`);
+  for (let i = 0; i < 6; i++) for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+  await cdp.waitFor('nrTable.scrollLeft > 30', 'saldos a fin de mes, deslizados con el teclado');
+  const moved = still.title - (await place()).title;
+  if (Math.abs(moved) > 1) bad.push(`al deslizar los saldos a fin de mes, su título se va con ellos ${Math.round(moved)} px`);
+
+  // U-67: el aviso de versión nueva no tapa el final de la página, con los enlaces legales, ni los botones de un
+  // diálogo, que es cuando sale: con ninguno abierto, la página se recarga sola. En ruso, el texto más largo;
+  // también con la letra casi al doble y en la ventana que deja un zoom del 400 %.
+  for (const height of [568, 256]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 320, height, deviceScaleFactor: 1, mobile: true });
+    const covered = await js(`(async () => {
+      const notice = document.getElementById('updateNotice'), links = document.querySelector('.footer .legal-links'), was = links.hidden, found = [];
+      const table = await (await fetch('js/i18n/ru.json')).json(), texts = [...notice.children].map(el => [el, el.textContent]);
+      for (const [el, text] of texts) el.textContent = table[text];
+      notice.hidden = links.hidden = false;
+      for (const size of ['', '26px']) {
+        for (const [el] of texts) el.style.fontSize = size;
+        await new Promise(done => setTimeout(done, 80)); // el alto del aviso se sabe al pintarlo
+        const top = notice.getBoundingClientRect().top, look = (el, what) => { if (el.getBoundingClientRect().bottom > top) found.push(what + (size && ', con letra grande')); };
+        scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+        for (const el of document.querySelectorAll('.footer p, .footer a')) look(el, 'pie «' + el.textContent.trim().slice(0, 20) + '»');
+        for (const dialog of document.querySelectorAll('.modal-backdrop')) {
+          dialog.hidden = false;
+          if (dialog.querySelector('.modal').getBoundingClientRect().top < 0) found.push(dialog.id + ', que se sale por arriba');
+          for (const button of dialog.querySelectorAll('.modal-actions .btn')) {
+            button.scrollIntoView({ block: 'center', behavior: 'instant' });
+            look(button, dialog.id + ' ' + button.id);
+          }
+          dialog.hidden = true;
+        }
+        texts[0][0].scrollIntoView({ block: 'start', behavior: 'instant' });
+        if (texts[0][0].getBoundingClientRect().top < top) found.push('su propio principio');
+      }
+      notice.hidden = true;
+      links.hidden = was;
+      for (const [el, text] of texts) { el.textContent = text; el.style.fontSize = ''; }
+      return found.join(', ');
+    })()`);
+    if (covered) bad.push(`el aviso de versión nueva, en una ventana de 320 × ${height}, tapa: ${covered}`);
+  }
+
+  // U-69: al bajar por el formulario de un simulador, sus resultados siguen a la vista, debajo de la cabecera de dos filas.
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 600, deviceScaleFactor: 1, mobile: false });
+  await click('tab-herramientas', 'subtab-rendimientos');
+  const [rows, gap] = await js(`(async () => {
+    const wait = () => new Promise(done => setTimeout(done, 80)), box = el => el.getBoundingClientRect();
+    const head = document.querySelector('.topbar'), out = document.querySelector('#sub-rendimientos .sim-out'), more = document.querySelector('#sub-rendimientos .sim-more');
+    more.open = true;
+    await wait();
+    scrollTo({ top: scrollY + box(out).top - head.offsetHeight + 120, behavior: 'instant' });
+    await wait();
+    const gap = Math.round(box(out).top - box(head).bottom);
+    more.open = false;
+    return [Math.round(head.offsetHeight / 60), gap];
+  })()`);
+  if (rows !== 2 || gap < 0 || gap > 20) bad.push(`con la cabecera en ${rows} filas, los resultados del simulador quedan a ${gap} px de ella`);
+
+  // U-63: un gráfico que no se veía al cambiar el tema o el ancho se repinta al volver, a su tamaño.
+  const chart = id => js(`(() => { const cv = document.getElementById('${id}'); return { size: Math.round(100 * cv.clientWidth * Math.max(2, devicePixelRatio) / cv.width), image: cv.toDataURL() }; })()`);
+  const was = {};
+  const back = async what => {
+    // Primero, el simulador que se dejó abierto, sin tocar su subpestaña.
+    for (const [open, id] of [['tab-herramientas', 'yieldChart'], ['subtab-prestamos', 'loanChart']]) {
+      await click(open);
+      const now = await chart(id);
+      if (Math.abs(now.size - 100) > 2) bad.push(`tras cambiar ${what}, la letra de ${id} sale al ${now.size} %`);
+      if (now.image === was[id]) bad.push(`tras cambiar ${what}, ${id} sigue como estaba`);
+      was[id] = now.image;
+    }
+    await click('subtab-rendimientos', 'tab-inicio');
+  };
+  await resize(360);
+  await back('de vista');
+  await js(`document.querySelector('header [data-theme-toggle]').click()`);
+  await back('el tema');
+  await resize(768);
+  await back('el ancho');
+
+  // Al salir: la cuenta recordada en una sola fila, y el acceso con su nombre y su correo.
+  await js(`localStorage.setItem('neverred_known_users', ${JSON.stringify(JSON.stringify([{ name: NAME, email: MAIL }]))})`);
+  await click('btnLogout');
+  await cdp.waitFor('!document.getElementById("authOverlay").hidden && !!document.querySelector("[data-known]")', 'cuenta recordada en el acceso');
+  for (const width of [320, 430, 1280]) {
+    await resize(width);
+    await measure(`acceso a ${width} px`, '#authOverlay');
+    const apart = await js(`(() => { const [who, forget] = [...document.querySelector('[data-known]').closest('.acc-row').children].map(el => el.getBoundingClientRect()); return Math.round(forget.top - who.bottom); })()`);
+    if (apart >= 0) bad.push(`a ${width} px la cuenta recordada y su botón de quitarla no van en la misma fila`);
+  }
+  await js('document.querySelector("[data-known]").click()');
+  for (const width of [320, 430, 1280]) {
+    await resize(width);
+    await measure(`acceso rápido a ${width} px`, '#authOverlay');
+  }
+  assert(!bad.length, `hay contenido que no cabe (${bad.length}):\n  ${bad.slice(0, 12).join('\n  ')}`);
+  await js('localStorage.removeItem("neverred_known_users")');
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await cdp.send('Page.reload');
+  await sleep(200);
+  await cdp.waitFor('document.readyState === "complete" && !document.getElementById("authOverlay").hidden', 'acceso tras el contenido largo');
 }
 
 /**
@@ -1183,16 +1903,19 @@ async function run() {
       quiet = await cdp.evaluate(closeFirstRun) ? quiet + 1 : 0;
       await sleep(100);
     }
+    await leaveTour(cdp);
     // Con un diálogo abierto el fondo es inerte (U-27); cerrados, ya no.
     assert(!await cdp.evaluate('document.querySelector("main").hasAttribute("inert")'),
       'main sigue inerte tras entrar');
 
-    // U-08: saltarse la bienvenida es definitivo, aunque no haya asientos.
+    // U-08 y N-19: saltarse la bienvenida es definitivo, aunque no haya asientos. Dejar el recorrido, también.
     await cdp.send('Page.reload');
     await sleep(300);
     await cdp.waitFor('document.readyState === "complete" && document.getElementById("authOverlay")?.hidden === true',
       'nueva entrada sin asientos');
+    await sleep(300);
     assert(await cdp.evaluate('document.getElementById("welcomeModal").hidden'), 'la bienvenida reaparece');
+    assert(await cdp.evaluate('document.getElementById("tour").hidden'), 'el recorrido reaparece');
 
     await cdp.evaluate(`(() => {
       window.e2eClick = id => {
@@ -1322,6 +2045,7 @@ async function run() {
 
     await savingScenarios(cdp, app, dataDir);
     await archivedScenario(cdp);
+    await openingScenario(cdp);
     await importScenario(cdp);
     await interfaceScenario(cdp);
     await focusScenario(cdp);
@@ -1342,6 +2066,8 @@ async function run() {
     await cdp.evaluate('document.getElementById("linkReset").click()');
     assert(await onTop(cdp, 'resetModal'), 'recuperar la contraseña queda tapado por el acceso');
     await cdp.evaluate('document.getElementById("btnCancelReset").click()');
+    await tourScenario(cdp);
+    await longContentScenario(cdp);
 
     const errors = consoleErrors(cdp);
     assert(errors.length === 0, `errores de consola:\n${errors.join('\n')}`);

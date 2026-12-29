@@ -198,7 +198,8 @@ class VerificacionTest(Base):
             ratelimit.rate_reset("registro:127.0.0.1")
             ratelimit.rate_reset("registro-dia:127.0.0.1")
             self.register("tope@t.local")
-        time.sleep(0.3)
+        self.wait_mail(ratelimit.RESET_ACCOUNT_MAX)
+        time.sleep(0.3)  # por si sale alguno de más
         self.assertEqual(len(self.mails), ratelimit.RESET_ACCOUNT_MAX)
 
 
@@ -739,6 +740,92 @@ class IdiomaTest(Base):
         self.assertEqual(mail.lang_args("es"), ())
         self.assertEqual(mail.lang_args(""), ())
         self.assertEqual(mail.lang_args("de"), ("de",))
+
+
+class RecorridoTest(Base):
+    """Recorrido de primeros pasos (N-19): el paso llega con el usuario al entrar, para
+    seguir donde se quedó también en otro equipo."""
+
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch.object(config, "VERIFY_EMAIL", False)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def account(self, email):
+        st, _, data = self.register(email)
+        self.assertEqual((st, data["user"]["tour"]), (201, 0))
+        return data["token"]
+
+    def save(self, token, step):
+        return self.call("PUT", "/api/me", {"tour": step}, token=token)[0]
+
+    def me(self, token):
+        return self.call("GET", "/api/me", token=token)[2]
+
+    def test_el_paso_se_guarda_y_llega_al_entrar(self):
+        token = self.account("pasos@t.local")
+        for step in (1, 5, -1, 0):
+            self.assertEqual(self.save(token, step), 200)
+            self.assertEqual(self.me(token)["user"]["tour"], step)
+            self.assertEqual(self.login("pasos@t.local")[2]["user"]["tour"], step, "en otro equipo")
+
+    def test_no_se_mezcla_con_lo_demas_de_la_cuenta(self):
+        token = self.account("junto@t.local")
+        self.assertEqual(self.call("PUT", "/api/me", {"tour": 2, "lang": "de"}, token=token)[0], 200)
+        before = int(time.time())
+        self.assertEqual(self.call("POST", "/api/export-log", token=token)[0], 200)
+        self.assertEqual(self.save(token, 3), 200)
+        data = self.me(token)
+        self.assertGreaterEqual(data["last_export"], before)
+        self.assertEqual([data["user"][k] for k in ("name", "lang", "tour")], ["Ana", "de", 3])
+        other = self.account("otra@t.local")
+        self.assertEqual(self.me(other)["user"]["tour"], 0, "es de cada cuenta")
+
+    def test_un_paso_que_no_vale_no_cambia_nada(self):
+        token = self.account("malo@t.local")
+        self.save(token, 4)
+        for bad in (True, "3", 1.5, -2, 100, [1], {}):
+            self.assertEqual(self.save(token, bad), 400, bad)
+        # Con un paso que no vale tampoco se guarda lo que lo acompaña.
+        self.assertEqual(self.call("PUT", "/api/me", {"name": "Bea", "tour": 100}, token=token)[0], 400)
+        self.assertEqual(self.save(None, 1), 401)
+        user = self.me(token)["user"]
+        self.assertEqual((user["tour"], user["name"]), (4, "Ana"))
+
+    def test_se_borra_con_la_cuenta(self):
+        token = self.account("fuera@t.local")
+        self.save(token, 4)
+        user_id = self.me(token)["user"]["id"]
+        count = lambda con: con.execute("SELECT COUNT(*) FROM user_flags WHERE user_id = ?", (user_id,)).fetchone()[0]
+        con = self.db()
+        self.addCleanup(con.close)
+        self.assertEqual(count(con), 1)
+        self.assertEqual(self.call("DELETE", "/api/account", {"current": "secreta123"}, token=token)[0], 200)
+        self.assertEqual(count(con), 0)
+
+    def test_una_bd_de_2_20_gana_la_columna_y_la_2_20_la_ignora(self):
+        tmp = tempfile.mkdtemp()
+        path = os.path.join(tmp, "vieja.db")
+        with mock.patch.object(schema, "DB_PATH", path):
+            schema.init_db()
+        con = sqlite3.connect(path)
+        self.addCleanup(lambda: [os.remove(os.path.join(tmp, f)) for f in os.listdir(tmp)] and os.rmdir(tmp))
+        self.addCleanup(con.close)
+        con.execute("DROP TABLE user_flags")  # como la creaba la 2.20.0
+        con.execute("CREATE TABLE user_flags (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,"
+                    " last_export INTEGER NOT NULL DEFAULT 0)")
+        con.execute("INSERT INTO user_flags VALUES (7, 123)")
+        con.commit()
+        with mock.patch.object(schema, "DB_PATH", path):
+            schema.init_db()
+            schema.init_db()  # idempotente
+        self.assertEqual(con.execute("SELECT * FROM user_flags").fetchall(), [(7, 123, 0)])
+        # Lo que escribe la 2.20.0 sigue valiendo si se vuelve a ella.
+        for user_id, when in ((7, 456), (8, 789)):
+            con.execute("INSERT INTO user_flags (user_id, last_export) VALUES (?,?) "
+                        "ON CONFLICT(user_id) DO UPDATE SET last_export=excluded.last_export", (user_id, when))
+        self.assertEqual(con.execute("SELECT * FROM user_flags").fetchall(), [(7, 456, 0), (8, 789, 0)])
 
 
 class MigracionIdiomaTest(unittest.TestCase):

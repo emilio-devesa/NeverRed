@@ -12,7 +12,7 @@ function makeElement(id) {
   const children = new Map();
   return {
     id, hidden: false, disabled: false, innerHTML: '', textContent: '', value: '', className: '',
-    style: {}, dataset: {}, options: [], files: [], handlers: {}, attributes: {},
+    style: { setProperty(k, v) { this[k] = String(v); } }, dataset: {}, options: [], files: [], handlers: {}, attributes: {},
     classList: { contains: () => false, add() {}, remove() {}, toggle() {} },
     addEventListener(type, fn) { this.handlers[type] = fn; },
     querySelector(sel) {
@@ -22,9 +22,10 @@ function makeElement(id) {
     querySelectorAll: () => [],
     setAttribute(k, v) { this.attributes[k] = v; },
     removeAttribute(k) { delete this.attributes[k]; },
-    getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }),
+    getContext: () => new Proxy({}, { get: (_, k) => (k === 'measureText' ? s => ({ width: String(s).length * 9.6 }) : () => {}), set: () => true }),
+    getBoundingClientRect() { return { left: 0, top: 0, width: String(this.textContent).length * 9.6 }; },
     focus() {}, select() {}, contains: () => false, click() { return this.handlers.click && this.handlers.click({ target: this }); },
-    appendChild() {}, remove() {},
+    append() {}, appendChild() {}, remove() {},
   };
 }
 
@@ -42,6 +43,7 @@ export function installDom() {
   };
   globalThis.window = { addEventListener() {} };
   globalThis.document.documentElement = makeElement('html');
+  globalThis.document.body = makeElement('body');
   globalThis.getComputedStyle = () => ({ getPropertyValue: () => '#000' });
   return { $, created };
 }
@@ -72,7 +74,7 @@ export function makeCtx(state, extra = {}) {
     showPrompt: async () => ctx.answers.prompt ?? 'clave',
     save: () => { ctx.saves++; }, renderAll() {}, switchTab() {}, endSession() {},
     track: (e, p) => { ctx.tracked.push([e, p]); },
-    views: {}, backup: { renderBackupReminder() {} },
+    views: {}, backup: { renderBackupReminder() {} }, tour: { enter() {}, end() {} },
     get twofactor() { return (this.realTwoFactor ??= createTwoFactor(ctx)); },
     ...extra,
   };

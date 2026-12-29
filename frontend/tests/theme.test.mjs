@@ -16,6 +16,8 @@ function run({ light = false, stored = null, storageFails = false } = {}) {
   button.closest = sel => (sel === '[data-theme-toggle]' ? button : null);
   const mediaHandlers = [];
   const media = { matches: light, addEventListener: (t, fn) => mediaHandlers.push(fn) };
+  const contrastHandlers = [];
+  const contrast = { matches: false, addEventListener: (t, fn) => contrastHandlers.push(fn) };
   const data = new Map(stored ? [['neverred_theme', stored]] : []);
   const failing = () => { throw new Error('sin almacenamiento'); };
   const localStorage = storageFails
@@ -28,13 +30,14 @@ function run({ light = false, stored = null, storageFails = false } = {}) {
     addEventListener: (t, fn) => { docHandlers[t] = fn; },
     dispatchEvent: e => events.push(e.detail),
   };
-  const window = { matchMedia: () => media, addEventListener: (t, fn) => { winHandlers[t] = fn; } };
+  const window = { matchMedia: query => (query === '(forced-colors: active)' ? contrast : media), addEventListener: (t, fn) => { winHandlers[t] = fn; } };
   class CustomEvent { constructor(type, init) { this.type = type; this.detail = init.detail; } }
   vm.runInNewContext(SRC, { window, document, localStorage, CustomEvent });
   return {
     attrs, meta, button, events, data,
     click: (target = button) => docHandlers.click({ target }),
     systemChange: value => { media.matches = value; mediaHandlers.forEach(fn => fn()); },
+    highContrast: value => { contrast.matches = value; contrastHandlers.forEach(fn => fn()); },
     otherTab: () => winHandlers.storage({ key: 'neverred_theme' }),
   };
 }
@@ -77,6 +80,25 @@ test('la elección guardada manda sobre el sistema', () => {
   free.systemChange(true);
   assert.equal(free.attrs['data-theme'], 'light');
   assert.equal(free.events.at(-1), 'light', 'los gráficos se repintan');
+});
+
+test('U-74: al activar o quitar el contraste alto de Windows, los gráficos se repintan', () => {
+  const t = run({ stored: 'light' });
+  for (const [value, times] of [[true, 2], [false, 3]]) {
+    t.highContrast(value);
+    assert.deepEqual([t.events.length, t.events.at(-1)], [times, 'light']);
+  }
+});
+
+test('U-74: con el contraste alto, los lienzos usan el color de las letras de la página', async t => {
+  t.after(() => { for (const name of ['document', 'getComputedStyle', 'matchMedia']) delete globalThis[name]; });
+  const { themeColor } = await import('../../js/core/util.mjs');
+  globalThis.document = { documentElement: 'tema', body: 'página' };
+  globalThis.getComputedStyle = el => ({ color: `letra de la ${el}`, getPropertyValue: name => ` ${name} del ${el}` });
+  for (const [active, color] of [[false, '--line del tema'], [true, 'letra de la página']]) {
+    globalThis.matchMedia = query => ({ matches: active && query === '(forced-colors: active)' });
+    assert.equal(themeColor('--line'), color);
+  }
 });
 
 test('un valor guardado desconocido se ignora', () => {

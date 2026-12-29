@@ -147,6 +147,20 @@ test('U-48: las flechas saltan la pestaña que no se ve (registro cerrado)', asy
   assert.equal(document.activeElement, tabs[0]);
 });
 
+test('U-68: la hoja de estilo conoce el alto de la cabecera, tenga una fila o dos', () => {
+  const { nav } = setup(), topbar = el(), style = {}, find = document.querySelector;
+  let changed = null;
+  document.querySelector = sel => (sel === '.topbar' ? topbar : find(sel));
+  document.documentElement = { style: { setProperty(name, value) { style[name] = value; } } };
+  window.ResizeObserver = class { constructor(fn) { changed = fn; } observe(node) { assert.equal(node, topbar); } };
+  nav.bind();
+  for (const height of [71, 124]) {
+    topbar.offsetHeight = height;
+    changed();
+    assert.deepEqual(style, { '--header-height': `${height}px` });
+  }
+});
+
 test('telemetría: solo eventos del catálogo; Contabilidad cuenta su subpestaña y Presupuestos el suyo', () => {
   const { tabOf, tracked } = setup();
   for (const v of ['inicio', 'contabilidad', 'mayor', 'cuentas', 'informes', 'presupuestos', 'herramientas']) tabOf(v).click();

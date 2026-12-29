@@ -596,6 +596,22 @@ test('U-41: con una red lenta no se vuelve a Inicio ni se cuenta otra vista', as
   }
 });
 
+test('N-19: el recorrido empieza solo en una cuenta sin nada guardado, y salir lo termina', async () => {
+  for (const [data, isNew] of [[null, true], [JSON.parse(BOOK), false]]) {
+    disk.clear();
+    const { ctx, auth } = setup();
+    const calls = [];
+    inside(ctx, { tour: { enter: n => calls.push(n), end: expired => calls.push(expired) } });
+    ctx.sync.syncToServer = async () => true;
+    server({}, { '/api/me': () => [200, { user: { ...ANA, tour: 3 } }], '/api/data': () => [200, { data, etag: '"v1"' }] });
+    await auth.boot();
+    assert.deepEqual([calls, ctx.currentUser.tour], [[isNew], 3]);
+    auth.endSession(true); // caducada: el paso sin guardar tiene que esperar a la próxima
+    auth.endSession();
+    assert.deepEqual(calls, [isNew, true, false]);
+  }
+});
+
 test('U-38: sin correo configurado no se promete ningún enlace', async () => {
   for (const [health, text] of [[{ mail: true }, /^Te enviaremos un enlace/], [{}, /^Te enviaremos un enlace/],
     [{ mail: false }, /no tiene configurado el envío de correos.*«Recuperar la contraseña sin correo»/]]) {
