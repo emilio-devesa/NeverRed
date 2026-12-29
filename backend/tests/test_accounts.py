@@ -198,7 +198,8 @@ class VerificacionTest(Base):
             ratelimit.rate_reset("registro:127.0.0.1")
             ratelimit.rate_reset("registro-dia:127.0.0.1")
             self.register("tope@t.local")
-        time.sleep(0.3)
+        self.wait_mail(ratelimit.RESET_ACCOUNT_MAX)
+        time.sleep(0.3)  # por si sale alguno de más
         self.assertEqual(len(self.mails), ratelimit.RESET_ACCOUNT_MAX)
 
 
