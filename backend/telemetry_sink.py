@@ -712,6 +712,38 @@ def update_badge(now=None):
         state, " · ".join(parts))
 
 
+def country_table_note():
+    """Qué tabla de países usa el relay y, si no la tiene o no se renueva, por
+    qué (D-144). La carga el relay (relay-state.json) y la baja el actualizador."""
+    relay = _read_update_file("relay-state.json")
+    table = _read_update_file("monitor-update-state.json").get("countries")
+    table = table if isinstance(table, dict) else {}
+    if relay.get("ranges"):
+        try:
+            date = datetime.date.fromtimestamp(relay.get("date")).strftime("%d/%m/%Y")
+        except (TypeError, ValueError, OverflowError, OSError):
+            date = "fecha desconocida"
+        parts = ["Tabla de países del relay: fichero del %s (<a href='https://db-ip.com' target=_blank "
+                 "rel='noopener noreferrer'>IP Geolocation by DB-IP<span class=sr> (se abre en "
+                 "otra pestaña)</span></a>)." % date]
+    elif table.get("month"):
+        parts = ["La tabla de países ya está descargada: el relay la lee con el próximo envío "
+                 "que reciba."]
+    else:
+        parts = ["El relay no tiene la tabla de países, así que no puede saber el de nadie. La "
+                 "descarga el actualizador automático, que pasa cada 6 horas."]
+    error = table.get("error")
+    if isinstance(error, dict):
+        parts.append("No se pudo renovar (%s): %s." % (_fmt_local(error.get("at")) or "sin fecha",
+                                                      _esc(error.get("reason"))))
+    if relay:
+        parts.append("Las conexiones de tu red privada cuentan como %s." % _esc(relay["local"])
+                     if relay.get("local") else
+                     "Las conexiones de tu red privada no tienen país: se elige con "
+                     "<code>NEVERRED_RELAY_LOCAL_COUNTRY</code>.")
+    return " ".join(parts)
+
+
 def theme_of(cookie_header):
     """Tema guardado en la cookie; cualquier otro valor cae al oscuro."""
     for part in str(cookie_header or "").split(";"):
@@ -1580,15 +1612,18 @@ def languages_countries(con, start, end):
                           args).fetchall())
     langs = sorted(((label, by[e]) for e, label in LANG_LABELS if by.get(e)),
                    key=lambda r: (-r[1], r[0]))
-    counts = {}
+    counts, unknown = {}, 0
     for (country,) in con.execute(
-            "SELECT c.country FROM sink_countries c WHERE c.install_id IN"
-            " (SELECT DISTINCT install_id FROM sink_batches WHERE" + where + ")", args):
+            "SELECT c.country FROM (SELECT DISTINCT install_id FROM sink_batches WHERE" + where
+            + ") b LEFT JOIN sink_countries c ON c.install_id = b.install_id", args):
+        if country is None:
+            unknown += 1
+            continue
         label = "Desconocido" if country == "ZZ" else country
         counts[label] = counts.get(label, 0) + 1
     countries = sorted(counts.items(), key=lambda r: (-r[1], r[0]))
     return {"base": len(active_since(con, start, end, SINCE_2_15)),
-            "languages": langs, "countries": countries}
+            "languages": langs, "countries": countries, "unknown": unknown}
 
 
 def milestones(con):
@@ -2805,15 +2840,16 @@ class Handler(BaseHTTPRequestHandler):
             body = ("<div class=split><section><h3>Idioma de la interfaz</h3>%s<p class=muted>"
                     "Días de uso de cada cuenta, por el idioma elegido; la demo también "
                     "cuenta.</p></section>"
-                    "<section><h3>País aproximado</h3>%s<p class=muted>Instalaciones activas "
+                    "<section><h3>País aproximado</h3>%s%s<p class=muted>Instalaciones activas "
                     "del periodo, por el último país que dedujo el relay de la IP de un envío "
                     "(la IP no se guarda). Un servidor o Docker cuenta el país del servidor, "
-                    "no el de quien lo usa.</p></section></div>"
+                    "no el de quien lo usa.</p><p class=muted>%s</p></section></div>"
                     % (share_rows(lc["languages"]) if lc["languages"] else
                        "<p class=muted>Sin datos.</p>",
-                       share_rows(lc["countries"]) if lc["countries"] else
-                       "<p class=muted>Sin datos: el relay no tiene la tabla de países o "
-                       "aún no ha llegado ningún envío por él.</p>"))
+                       share_rows(lc["countries"]) if lc["countries"] else "",
+                       "<p class=muted>Sin país todavía: %d. Lo tendrán con su próximo envío, si "
+                       "su dirección está en la tabla.</p>" % lc["unknown"] if lc["unknown"] else "",
+                       country_table_note()))
             return block(title, span, body + csv_link("idioma"))
 
         def health_block():

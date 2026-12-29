@@ -10,7 +10,8 @@ estos ficheros, con los autores, fechas y mensajes originales.
   compartido con la app. Cualquier cambio debe aplicarse igual en `main`.
 - `backend/monitor_update.py`: actualizador automático del monitor en macOS.
   Instala cada etiqueta `monitor-vX.Y.Z` firmada con la clave de release (ver
-  «Actualización automática» en `docs/ops/telemetry.md`).
+  «Actualización automática» en `docs/ops/telemetry.md`) y baja cada mes la
+  tabla de países del relay.
 - `docs/ops/telemetry.md`: procedimiento, en su copia pública sin datos reales.
 
 Solo usa la biblioteca estándar de Python; el emparejamiento y la firma de

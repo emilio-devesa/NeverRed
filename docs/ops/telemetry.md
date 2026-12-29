@@ -106,11 +106,15 @@ El país no es un evento ni viaja en el lote firmado:
 
 - El relay público (`telemetry_relay.py`) lo deduce de la IP de cada envío de
   `ingest` (la de `X-Forwarded-For` del funnel, solo si el cliente directo es
-  loopback) con una tabla de rangos en CSV `inicio,fin,país`, el formato de
-  «IP to Country Lite» de DB-IP (licencia CC BY 4.0: cítala si publicas las
-  cifras). La ruta va en `NEVERRED_RELAY_GEOIP`; el fichero no se descarga
-  solo. Se vuelve a leer si cambia (como mucho cada 5 minutos). Sin él, o con
-  una IP que no está, el envío sigue igual, sin país.
+  loopback) con una tabla de rangos en CSV `inicio,fin,país`: «IP to Country
+  Lite» de DB-IP (licencia CC BY 4.0: cítala si publicas las cifras). Desde
+  `monitor-v1.4.0` la baja y la renueva cada mes el actualizador del monitor,
+  en `ip-country.csv`, junto a los módulos; `NEVERRED_RELAY_GEOIP` apunta a
+  otro fichero. Se vuelve a leer si cambia (como mucho cada 5 minutos). Sin
+  ella, o con una IP que no está, el envío sigue igual, sin país.
+- Una dirección privada (la red de casa, Tailscale) no es de ningún país, y es
+  la que tiene el propio Mac del monitor cuando envía. Con
+  `NEVERRED_RELAY_LOCAL_COUNTRY` en el relay (`ES`), cuenta como de ese.
 - El relay pasa al monitor solo el código ISO de dos letras, en la cabecera
   `X-NeverRed-Country` (`COUNTRY_HEADER` y `COUNTRY_RE` en
   `telemetry_common.py`; `relay_ingest(..., country=)` en
@@ -204,6 +208,11 @@ app ni en el contrato. Las fichas van ordenadas por utilidad:
   instalación, sistema, tamaño del libro y cuentas por instalación (máximo de
   cuentas distintas en un día), cada instalación una vez con su último dato, y
   cuántas de servidor o Docker usan la aplicación web instalada.
+- **Idioma y país** (periodo, desde 2.15.0): idioma de la interfaz, y país
+  aproximado de las instalaciones activas. Dice cuántas no lo tienen todavía,
+  de qué fecha es la tabla del relay, por qué no se ha podido renovar y qué
+  país se da a tu red privada. El relay deja esos datos en
+  `relay-state.json`, junto a los módulos, porque el monitor es otro proceso.
 - **Versiones** y **Plataformas** (periodo): las tartas de eventos.
 - **Salud**: conflictos (409) por cada 100 asientos por versión y retraso de
   entrega de los lotes (del fin de su hora a su llegada) en el periodo, y
@@ -458,7 +467,14 @@ instalación de la app esté abierta:
 - **LaunchAgents** (`~/Library/LaunchAgents/io.github.emilio-devesa.
   neverred.telemetry-{sink,relay}.plist`): RunAtLoad + KeepAlive, logs
   en `~/Library/Logs/NeverRed/`. Un tercero, `telemetry-update`, ejecuta el
-  actualizador.
+  actualizador. Los ajustes del relay van en su plist, y no basta con
+  reiniciarlo: hay que volver a cargarlo. Para que tu red privada tenga país:
+
+  ```bash
+  P=~/Library/LaunchAgents/io.github.emilio-devesa.neverred.telemetry-relay.plist
+  /usr/libexec/PlistBuddy -c "Add :EnvironmentVariables:NEVERRED_RELAY_LOCAL_COUNTRY string ES" "$P"
+  launchctl bootout gui/$(id -u) "$P" && launchctl bootstrap gui/$(id -u) "$P"
+  ```
 - **Funnel** (Tailscale): publicado en la raíz del host público sin que
   la app esté abierta. Servir/revisión:
 
@@ -509,10 +525,15 @@ En cada pasada:
 6. Si en 30 s el monitor (`127.0.0.1:8140/`) o el relay
    (`127.0.0.1:8082/health`) no responden, vuelve a los módulos anteriores y
    los reinicia. La BD no se restaura sola: la copia queda en `backups/`.
+7. Baja de DB-IP la tabla de países del relay si no tiene la de este mes (unos
+   5 MB). Comprueba el tamaño, el formato y que traiga al menos 100 000 rangos
+   antes de cambiarla. Si falla, sigue la anterior y lo intenta en la pasada
+   siguiente. No se envía ningún dato: es la descarga de un fichero público.
 
 Cada éxito o fallo se notifica en macOS. Una etiqueta que falla (firma,
 pruebas o arranque) se anota en `monitor-update-state.json` y no se vuelve a
-intentar: se corrige y se publica la siguiente. Si una etiqueta ya descargada
+intentar: se corrige y se publica la siguiente. No poder bajar la tabla de
+países no se notifica: lo dice el panel. Si una etiqueta ya descargada
 cambia en GitHub, las actualizaciones se **bloquean** hasta revisarlo; si el
 cambio es legítimo, se borra `repo/`. La versión instalada está en
 `monitor-version.json`. `backups/` contiene datos reales: no se comparte.

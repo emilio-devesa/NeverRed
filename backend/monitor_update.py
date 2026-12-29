@@ -17,6 +17,8 @@ pasada:
    copia de los módulos y de la BD del monitor en ``backups/``, instala los
    nuevos y reinicia el monitor y el relay con ``launchctl kickstart -k``.
 6. Si en 30 s no responden, vuelve a los módulos anteriores y los reinicia.
+7. Baja la tabla de países del relay (`ip-country.csv`) cuando sale la de cada
+   mes. Si no se puede, sigue la que hubiera y lo intenta en la próxima pasada.
 
 Una etiqueta que falla (firma, pruebas o arranque) se anota y no se vuelve a
 intentar; la siguiente etiqueta publicada sí. Solo biblioteca estándar,
@@ -29,8 +31,11 @@ Uso:
     monitor_update.py --uninstall-agent
 """
 import argparse
+import csv
 import datetime
 import fcntl
+import gzip
+import http.client
 import io
 import json
 import os
@@ -43,7 +48,9 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.error
 import urllib.request
+import zlib
 from dataclasses import dataclass, field
 
 REPO_URL = "https://github.com/emilio-devesa/NeverRed.git"
@@ -65,6 +72,13 @@ INTERVAL = 6 * 3600
 KEEP_BACKUPS = 5
 VERSION_FILE = "monitor-version.json"
 STATE_FILE = "monitor-update-state.json"
+# «IP to Country Lite» de DB-IP (CC BY 4.0), que sale el día 1 de cada mes: unos
+# 600 000 rangos, 5 MB comprimida. Los límites son holgados.
+COUNTRY_URL = "https://download.db-ip.com/free/dbip-country-lite-%s.csv.gz"
+COUNTRY_FILE = "ip-country.csv"
+COUNTRY_MAX_GZ = 30 * 1024 * 1024
+COUNTRY_MAX_CSV = 200 * 1024 * 1024
+COUNTRY_MIN_RANGES = 100_000
 
 
 @dataclass
@@ -79,6 +93,8 @@ class Config:
     python: str = sys.executable
     test_timeout: float = 900.0
     notify: bool = True
+    country_url: str = COUNTRY_URL  # vacía: no se baja
+    country_min: int = COUNTRY_MIN_RANGES
 
     @property
     def repo_dir(self):
@@ -91,6 +107,10 @@ class Config:
 
 class UpdateError(Exception):
     """Fallo que impide instalar una etiqueta concreta."""
+
+
+class TableError(Exception):
+    """No se ha podido renovar la tabla de países; lleva el motivo."""
 
 
 class TagMoved(Exception):
@@ -313,6 +333,73 @@ def _record(cfg, tag, commit):
                  "installed_at": datetime.datetime.now().isoformat(timespec="seconds")})
 
 
+def _download_countries(cfg, month, dest):
+    """Deja en `dest` la tabla de un mes ("2026-12") y devuelve sus rangos, o
+    None si ese mes aún no está publicado."""
+    from telemetry_relay import GeoIP  # la comprueba quien la va a leer
+    # El servidor rechaza a quien no se identifica.
+    req = urllib.request.Request(cfg.country_url % month,
+                                 headers={"User-Agent": "country-table-updater/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            packed = r.read(COUNTRY_MAX_GZ + 1)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise TableError("db-ip.com ha respondido %d" % e.code)
+    except (OSError, http.client.HTTPException):
+        raise TableError("sin conexión con db-ip.com")
+    tmp = dest + ".tmp"
+    try:
+        if len(packed) > COUNTRY_MAX_GZ:
+            raise ValueError
+        with gzip.GzipFile(fileobj=io.BytesIO(packed)) as src, open(tmp, "wb") as out:
+            left = COUNTRY_MAX_CSV
+            for chunk in iter(lambda: src.read(1 << 20), b""):
+                left -= len(chunk)
+                if left < 0:
+                    raise ValueError
+                out.write(chunk)
+        n = GeoIP(tmp).load()
+        if n < cfg.country_min:
+            raise ValueError
+        os.replace(tmp, dest)
+    except (ValueError, EOFError, zlib.error, gzip.BadGzipFile, csv.Error):
+        raise TableError("la tabla descargada no es válida")
+    except OSError:
+        raise TableError("no se pudo guardar en el disco")
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+    return n
+
+
+def renew_countries(cfg, have, today=None):
+    """Tabla de países del relay: la de este mes o, si aún no ha salido, la del
+    anterior. `have` es lo anotado la última vez; devuelve lo que hay que anotar."""
+    dest = os.path.join(cfg.install_dir, COUNTRY_FILE)
+    have = dict(have) if isinstance(have, dict) and os.path.isfile(dest) else {}
+    have.pop("error", None)
+    first = (today or datetime.datetime.now(datetime.timezone.utc).date()).replace(day=1)
+    before = (first - datetime.timedelta(days=1)).replace(day=1)
+    now = datetime.datetime.now().isoformat(timespec="seconds")
+    reason = "db-ip.com no la tiene publicada"
+    for month in (first.strftime("%Y-%m"), before.strftime("%Y-%m")):
+        if have.get("month") == month:
+            return have
+        try:
+            n = _download_countries(cfg, month, dest)
+        except TableError as e:
+            reason = str(e)
+            break
+        if n:
+            log("tabla de países de %s: %d rangos" % (month, n))
+            return {"month": month, "ranges": n, "at": now}
+    log("tabla de países sin renovar: " + reason)
+    have["error"] = {"reason": reason, "at": now}
+    return have
+
+
 def run(cfg, check_only=False):
     """Una pasada. Devuelve un código de estado corto (lo usan las pruebas)."""
     os.makedirs(cfg.install_dir, exist_ok=True)
@@ -331,6 +418,9 @@ def run(cfg, check_only=False):
         state["last_check"] = {"at": datetime.datetime.now().isoformat(timespec="seconds"),
                                "result": result}
         _write_json(state_path, state)
+        if cfg.country_url and not check_only:
+            state["countries"] = renew_countries(cfg, state.get("countries"))
+            _write_json(state_path, state)
         return result
     finally:
         lock.close()

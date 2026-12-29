@@ -305,6 +305,14 @@ class V215Test(unittest.TestCase):
         self.assertEqual(lc["languages"], [("Deutsch", 3), ("日本語", 1)])
         # Solo las activas del periodo; ZZ (reservada) es «Desconocido».
         self.assertEqual(lc["countries"], [("DE", 2), ("Desconocido", 1)])
+        self.assertEqual(lc["unknown"], 0)
+
+    def test_instalaciones_sin_pais(self):
+        """D-144: las que aún no lo tienen se cuentan aparte, no desaparecen."""
+        con = self.rows()
+        con.execute("DELETE FROM sink_countries WHERE install_id IN ('a', 'd')")
+        lc = sink.languages_countries(con, D(2026, 12, 1), D(2026, 12, 2))
+        self.assertEqual((lc["countries"], lc["unknown"]), ([("DE", 1), ("Desconocido", 1)], 1))
 
     def test_el_idioma_no_es_una_funcion(self):
         k = sink.summary_kpis(self.rows(), D(2026, 12, 1), D(2026, 12, 2))

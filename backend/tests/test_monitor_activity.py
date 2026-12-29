@@ -3,6 +3,7 @@
 
 BD en memoria o temporal y monitor local: nada sale del equipo.
 """
+import datetime
 import json
 import os
 import re
@@ -600,11 +601,18 @@ class PanelTest(unittest.TestCase):
         con.execute("INSERT OR IGNORE INTO sink_batches (install_id, day, hour, event,"
                     " count, updated_at) VALUES (?,?,?,?,?,?)",
                     ("e" * 16, "2026-12-31", "23", "app_opened", 1, 0))
+        con.execute("INSERT OR IGNORE INTO sink_batches (install_id, day, hour, event,"
+                    " count, updated_at, version) VALUES (?,?,?,?,?,?,?)",
+                    ("f" * 16, datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
+                     "00", "idioma_es", 1, 0, "2.15.0"))
         con.commit()
         con.close()
         with urllib.request.urlopen("http://127.0.0.1:%d/" % self.port) as r:
             html = r.read().decode()
         self.assertIn("<h2>Cuándo se usa (UTC)</h2>", html)
+        # D-144: dice por qué no hay países, en vez de «Sin datos».
+        self.assertRegex(html, r"Sin país todavía: \d+\.")
+        self.assertIn("El relay no tiene la tabla de países", html)
         self.assertEqual(html.count("<svg class=heatmap"), 6)
         self.assertIn("Más uso: día 31", html)
         hero = html[html.index("<section class=hero>"):html.index("</section>")]

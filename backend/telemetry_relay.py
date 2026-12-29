@@ -19,11 +19,14 @@ Rate-limit: NEVERRED_RELAY_RATE_MAX (defecto 60) intentos por
 NEVERRED_RELAY_RATE_WINDOW (defecto 600 s) por IP cliente (X-Forwarded-For
 del funnel, con la IP directa como reserva).
 
-País aproximado (2.15.0): con NEVERRED_RELAY_GEOIP apuntando a un CSV de
-rangos «inicio,fin,país» (el formato de «IP to Country Lite» de DB-IP), el
-relay deduce el país de la IP de cada envío y solo pasa al monitor su código.
-La IP no se guarda ni se registra: tampoco en el log. Sin el fichero, o con
-una IP que no está en él, el envío sigue igual, sin país.
+País aproximado (2.15.0): con un CSV de rangos «inicio,fin,país» (el formato
+de «IP to Country Lite» de DB-IP), el relay deduce el país de la IP de cada
+envío y solo pasa al monitor su código. La IP no se guarda ni se registra:
+tampoco en el log. Sin el fichero, o con una IP que no está en él, el envío
+sigue igual, sin país. El fichero es `ip-country.csv`, junto a este módulo, que
+baja y renueva `monitor_update.py`; NEVERRED_RELAY_GEOIP apunta a otro.
+Una dirección privada (la red de casa, Tailscale) no es de ningún país: con
+NEVERRED_RELAY_LOCAL_COUNTRY=ES, cuenta como de España (D-144).
 """
 import argparse
 import bisect
@@ -50,7 +53,11 @@ RATE_MAX_BODY = 1_000_000
 # proxy de Tailscale): se elimina del camino antes de enrutar.
 PREFIX = os.environ.get("NEVERRED_RELAY_PREFIX", "").rstrip("/")
 
-GEOIP_PATH = os.environ.get("NEVERRED_RELAY_GEOIP", "")
+_HERE = os.path.dirname(os.path.abspath(__file__))
+GEOIP_PATH = (os.environ.get("NEVERRED_RELAY_GEOIP")
+              or os.path.join(_HERE, "ip-country.csv"))
+LOCAL_COUNTRY = os.environ.get("NEVERRED_RELAY_LOCAL_COUNTRY", "").strip().upper()
+STATE_FILE = "relay-state.json"  # lo que sabe de países, para el panel del monitor
 GEOIP_RECHECK = 300  # s entre comprobaciones de si el CSV ha cambiado
 
 _rate = {}          # ip -> [intentos, fin_ventana_ts]
@@ -105,11 +112,14 @@ class GeoIP:
 
     Las IPv6 se guardan por sus 64 bits altos (de sobra para un país): así
     todo cabe en arrays compactos. El fichero se vuelve a leer si cambia; si
-    no se puede leer, se sigue con lo que hubiera (o sin país).
+    no se puede leer, se sigue con lo que hubiera (o sin país). `local` es el
+    país de las direcciones privadas y `on_load`, a quién avisar al leerla.
     """
 
-    def __init__(self, path):
+    def __init__(self, path, local="", on_load=None):
         self.path = path
+        self.local = local if _tc.COUNTRY_RE.match(local) else ""
+        self.on_load = on_load
         self._lock = threading.Lock()
         self._mtime = None
         self._checked = 0.0
@@ -148,7 +158,16 @@ class GeoIP:
             built[v] = (array("Q", (r[0] for r in rows)), array("Q", (r[1] for r in rows)),
                         array("H", (r[2] for r in rows)))
         self._tables, self._codes = built, codes
-        return sum(len(r) for r in tables.values())
+        return self.ranges()
+
+    def ranges(self):
+        return sum(len(t[0]) for t in self._tables.values())
+
+    def status(self):
+        """Qué tabla está usando: rangos (0 si no hay) y fecha del fichero."""
+        n = self.ranges()
+        return {"ranges": n, "date": int(self._mtime) if n else None,
+                "local": self.local or None}
 
     def _refresh(self):
         now = time.monotonic()
@@ -162,14 +181,15 @@ class GeoIP:
         if mtime != self._mtime:
             try:
                 self.load()
-                self._mtime = mtime
             except (OSError, UnicodeDecodeError, csv.Error):
                 self._mtime = mtime  # no reintentar en cada envío
+                return
+            self._mtime = mtime
+            if self.on_load:
+                self.on_load()
 
     def country(self, addr):
         """Código del país de `addr`, o None si no se sabe."""
-        if not self.path:
-            return None
         try:
             ip = ipaddress.ip_address(addr)
         except ValueError:
@@ -177,6 +197,8 @@ class GeoIP:
         if ip.version == 6 and ip.ipv4_mapped:
             ip = ip.ipv4_mapped
         if not ip.is_global:
+            return self.local or None
+        if not self.path:
             return None
         with self._lock:
             self._refresh()
@@ -188,7 +210,19 @@ class GeoIP:
             return self._codes[ccs[i]]
 
 
-_geoip = GeoIP(GEOIP_PATH)
+_geoip = GeoIP(GEOIP_PATH, LOCAL_COUNTRY)
+
+
+def write_state(folder=_HERE):
+    """Deja junto al módulo la tabla que se está usando. El monitor no puede
+    saberlo de otra forma: es otro proceso, y `/health` sale por el funnel."""
+    path = os.path.join(folder, STATE_FILE)
+    try:
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(_geoip.status(), f, sort_keys=True)
+        os.replace(path + ".tmp", path)
+    except OSError:
+        pass  # el panel dirá que no lo sabe; los envíos siguen igual
 
 
 class RelayHandler(BaseHTTPRequestHandler):
@@ -317,14 +351,15 @@ def main():
     args = ap.parse_args()
     srv = RelayServer((args.host, args.port), RelayHandler,
                       args.sink.rstrip("/"))
-    if GEOIP_PATH:
-        try:
-            with _geoip._lock:
-                _geoip._refresh()
-            print("[relay] pais aproximado: %d rangos" % sum(
-                len(t[0]) for t in _geoip._tables.values()), flush=True)
-        except Exception:
-            print("[relay] pais aproximado: no se pudo leer el CSV", flush=True)
+    if LOCAL_COUNTRY and not _geoip.local:
+        print("[relay] NEVERRED_RELAY_LOCAL_COUNTRY no es un codigo de dos letras (ES)",
+              flush=True)
+    with _geoip._lock:
+        _geoip._refresh()
+    write_state()
+    _geoip.on_load = write_state
+    print("[relay] pais aproximado: %d rangos; red privada: %s"
+          % (_geoip.ranges(), _geoip.local or "sin pais"), flush=True)
     print("[relay] telemetria: %s -> %s (rate %s/%ss por IP)"
           % ("http://%s:%s" % (args.host, args.port), args.sink.rstrip("/"),
              RATE_MAX, RATE_WINDOW), flush=True)

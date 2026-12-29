@@ -6,6 +6,7 @@ Monitor y relay locales con BD temporal: nada sale del equipo.
 import http.client
 import json
 import os
+import shutil
 import socket
 import sys
 import tempfile
@@ -194,6 +195,59 @@ class PaisTest(unittest.TestCase):
             self.assertIsNone(geo.country(addr), addr)
         self.assertIsNone(relay.GeoIP("").country("8.8.8.8"))
         self.assertIsNone(relay.GeoIP(self.csv + ".no").country("8.8.8.8"))
+
+    def test_red_privada(self):
+        """D-144: tu propia red llega con una dirección que no es de ningún país."""
+        private = ("192.168.1.2", "10.0.0.7", "100.101.102.103", "127.0.0.1", "::1",
+                   "fd7a:115c:a1e0::1", "::ffff:192.168.1.2")
+        with_table, without = relay.GeoIP(self.csv, "ES"), relay.GeoIP("", "ES")
+        for addr in private:
+            self.assertEqual((with_table.country(addr), without.country(addr)), ("ES", "ES"), addr)
+        self.assertEqual(with_table.country("8.8.8.8"), "US")
+        self.assertIsNone(with_table.country("8.8.9.1"))  # pública y fuera de la tabla
+        self.assertIsNone(without.country("8.8.8.8"))
+        for bad in ("", "es", "ESP", "España"):
+            self.assertIsNone(relay.GeoIP(self.csv, bad).country("192.168.1.2"), bad)
+
+    def test_estado_para_el_panel(self):
+        """D-144: el panel dice la tabla que usa el relay, también cuando cambia."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        table = os.path.join(tmp, "ip-country.csv")
+        geo = relay.GeoIP(table, "ES")
+        geo.on_load = lambda: relay.write_state(tmp)
+
+        def read():
+            with open(os.path.join(tmp, relay.STATE_FILE), encoding="utf-8") as f:
+                return json.load(f)
+
+        with mock.patch.object(relay, "_geoip", geo), \
+                mock.patch.object(sink, "UPDATE_DIR", tmp):
+            self.assertIn("no tiene la tabla de países", sink.country_table_note())
+            self.assertNotIn("red privada", sink.country_table_note())  # aún no se sabe
+            relay.write_state(tmp)
+            self.assertEqual(read(), {"ranges": 0, "date": None, "local": "ES"})
+            self.assertIn("no tiene la tabla de países", sink.country_table_note())
+            shutil.copy(self.csv, table)
+            os.utime(table, (1796000000, 1796000000))  # 30/11/2026
+            self.assertIsNone(geo.country("8.8.9.1"))  # el siguiente envío la carga
+            self.assertEqual(read(), {"ranges": 3, "date": 1796000000, "local": "ES"})
+            note = sink.country_table_note()
+            self.assertIn("Tabla de países del relay: fichero del 30/11/2026", note)
+            self.assertIn(">IP Geolocation by DB-IP<", note)
+            self.assertIn("red privada cuentan como ES", note)
+            geo.local = ""
+            relay.write_state(tmp)
+            self.assertIn("NEVERRED_RELAY_LOCAL_COUNTRY", sink.country_table_note())
+            # Lo que anota el actualizador: descargada y sin leer, o sin renovar.
+            os.remove(os.path.join(tmp, relay.STATE_FILE))
+            state = {"countries": {"month": "2026-12", "error": {
+                "at": "2026-12-29T13:05:00", "reason": "<b>sin conexión"}}}
+            with open(os.path.join(tmp, "monitor-update-state.json"), "w") as f:
+                json.dump(state, f)
+            note = sink.country_table_note()
+            self.assertIn("ya está descargada", note)
+            self.assertIn("No se pudo renovar (29/12/2026 13:05): &lt;b&gt;sin conexión.", note)
 
     def batch(self, iid):
         return {"install_id": iid, "version": "2.15.0", "platform": "macOS",
