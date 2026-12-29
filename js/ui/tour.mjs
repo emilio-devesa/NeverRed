@@ -327,7 +327,9 @@ export function createTour(ctx) {
     title.textContent = t(info.title);
     title.setAttribute('aria-describedby', first ? 'tourCount tourText tourFoot tourAct tourDone' : 'tourAct tourDone');
     old.replaceWith(title);
-    if (!typing()) title.focus({ preventScroll: true });
+    if (typing()) return;
+    card.style.visibility = ''; // si estaba apartada por el teclado, no recibiría el foco
+    title.focus({ preventScroll: true });
   }
 
   /** La explicación del paso dentro de su diálogo; fuera de él, nada. */
@@ -350,9 +352,17 @@ export function createTour(ctx) {
     return { left: left - 6, right: right + 6, bottom: bottom + 6, top: topbar.contains(spot) ? top - 6 : Math.max(top - 6, underTopbar()) };
   }
 
+  /** ¿Está abierto el teclado en pantalla? Encoge y mueve lo que se ve, pero no la ventana. */
+  function keyboard() {
+    const seen = window.visualViewport;
+    return !!seen && seen.height * seen.scale < document.documentElement.clientHeight - 120;
+  }
+
   function place() {
     if (layer.hidden) return;
-    const px = v => (v === undefined ? 'auto' : Math.round(v) + 'px');
+    // La capa empieza en la esquina de lo que se ve, salvo en el iPhone con el teclado abierto, que la mueve.
+    const { left: x0, top: y0 } = layer.getBoundingClientRect();
+    const px = (v, from = 0) => (v === undefined ? 'auto' : Math.round(v - from) + 'px');
     // El aviso de versión nueva también va abajo: la ficha se queda por encima.
     const notice = document.getElementById('updateNotice');
     const lift = notice.hidden ? 0 : notice.offsetHeight + GAP;
@@ -361,10 +371,12 @@ export function createTour(ctx) {
     card.classList.toggle('tight', card.scrollHeight > card.clientHeight);
     const box = spot && area();
     hole.hidden = !box;
-    if (box) Object.assign(hole.style, { left: px(box.left), top: px(box.top), width: px(box.right - box.left), height: px(Math.max(0, box.bottom - box.top)) });
+    if (box) Object.assign(hole.style, { left: px(box.left, x0), top: px(box.top, y0), width: px(box.right - box.left), height: px(Math.max(0, box.bottom - box.top)) });
     side ||= chooseSide(box, size, view);
     const { left, top, right, bottom } = cardAt(side, box, size, view);
-    Object.assign(card.style, { left: px(left), top: px(top), right: px(right), bottom: px(bottom === undefined ? bottom : bottom + lift) });
+    Object.assign(card.style, { left: px(left, x0), top: px(top, y0), right: px(right), bottom: px(bottom === undefined ? bottom : bottom + lift) });
+    // Entre la cabecera y el teclado no caben la casilla y la ficha: se aparta mientras se escribe (U-66).
+    card.style.visibility = typing() && keyboard() ? 'hidden' : '';
     // La ficha va encima de la página: sitio para llegar al final deslizando y para que lo que
     // recibe el foco, o se lleva a la vista, no quede debajo de ella ni de la cabecera.
     const room = size.height + 3 * GAP, header = underTopbar() + 2 * GAP;
@@ -416,6 +428,7 @@ export function createTour(ctx) {
     document.addEventListener('focusout', () => { if (done) setTimeout(refresh, 0); });
     window.addEventListener('scroll', place, { passive: true, capture: true });
     window.addEventListener('resize', resized);
+    for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, place);
     window.addEventListener('online', send);
   }
 

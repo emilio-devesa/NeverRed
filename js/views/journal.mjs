@@ -54,10 +54,10 @@ export function createJournalView(ctx) {
     const list = ctx.state.recurring || [];
     paintList(document.getElementById('recurringList'), list.length ? list.map(r => {
       const tot = ctx.entryTotal({ lines: r.lines });
-      return `<div class="acc-row"><span>↻ ${ctx.esc(t('día {day}', { day: r.day }))}</span><span>${ctx.esc(r.desc)}</span>
-        <span class="bal">${ctx.fmt(tot.d)}</span>
+      return `<div class="acc-row"><span class="acc-main"><span>↻ ${ctx.esc(t('día {day}', { day: r.day }))}</span><span class="name">${ctx.esc(r.desc)}</span></span>
+        <span class="acc-end"><span class="bal">${ctx.fmt(tot.d)}</span>
         <span class="muted small">${ctx.esc(r.lastRun ? t('generado {month}', { month: r.lastRun }) : t('pendiente'))}</span>
-        <button class="btn ghost small" data-rec-del="${ctx.esc(r.id)}">${t('Quitar')}</button></div>`;
+        <button class="btn ghost small" data-rec-del="${ctx.esc(r.id)}">${t('Quitar')}</button></span></div>`;
     }).join('') : `<p class="muted small">${t('Sin plantillas. Usa “↻ Mensual” en cualquier asiento.')}</p>`);
   }
 

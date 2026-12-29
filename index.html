@@ -340,7 +340,7 @@
             <button class="btn ghost" id="mayorNext" type="button">Mes siguiente ›</button>
           </div>
           <div id="mayorChart" class="mayor-chart"></div>
-          <table class="table" id="mayorTable" aria-label="Movimientos del libro mayor">
+          <table class="table cards" id="mayorTable" aria-label="Movimientos del libro mayor">
             <thead><tr><th scope="col">Fecha</th><th scope="col">Asiento</th><th scope="col">Descripción</th><th scope="col" class="num">Debe</th><th scope="col" class="num">Haber</th><th scope="col" class="num">Saldo</th></tr></thead>
             <tbody></tbody>
           </table>
@@ -425,7 +425,7 @@
           <details class="fold">
             <summary>Balance de comprobación</summary>
             <p class="muted">Suma de debe, haber y saldo por cuenta. El total debe cuadrar.</p>
-            <table class="table" id="trialTable" aria-label="Balance de comprobación">
+            <table class="table cards" id="trialTable" aria-label="Balance de comprobación">
               <thead><tr><th scope="col">Cuenta</th><th scope="col">Tipo</th><th scope="col" class="num">Debe</th><th scope="col" class="num">Haber</th><th scope="col" class="num">Saldo</th></tr></thead>
               <tbody></tbody>
               <tfoot><tr><th colspan="2" scope="row">Totales</th><td class="num" id="trialDebe">—</td><td class="num" id="trialHaber">—</td><td class="num" id="trialSaldo">—</td></tr></tfoot>

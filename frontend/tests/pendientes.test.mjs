@@ -11,8 +11,8 @@ const CSS = read('styles.css');
 const HTML = read('index.html');
 
 function mobileBlock() {
-  const start = CSS.indexOf('@media (max-width: 520px) {');
-  assert.ok(start >= 0, 'falta el bloque de 520 px');
+  const start = CSS.indexOf('@media (max-width: 680px) {');
+  assert.ok(start >= 0, 'falta el bloque de 680 px');
   let depth = 0;
   for (let i = CSS.indexOf('{', start); i < CSS.length; i++) {
     if (CSS[i] === '{') depth++;
@@ -21,20 +21,27 @@ function mobileBlock() {
   throw new Error('bloque sin cerrar');
 }
 
-test('Mayor en el móvil: cada movimiento es una tarjeta de tres filas, sin desplazar', () => {
+test('Mayor y balance de comprobación en el móvil: cada fila es una tarjeta, sin desplazar', () => {
   const m = mobileBlock();
-  assert.match(m, /#mayorTable, #mayorTable thead, #mayorTable tbody \{ display: block; \}/);
-  assert.match(m, /#mayorTable tr \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/);
-  // Fecha | asiento; descripción a todo el ancho; debe, haber y saldo.
-  assert.match(m, /#mayorTable tr > :nth-child\(2\) \{ grid-column: span 2;/);
-  assert.match(m, /#mayorTable tr > :nth-child\(3\):not\(\.num\), #mayorTable td\[colspan="6"\] \{ grid-column: 1 \/ -1; \}/);
+  assert.match(m, /\.table\.cards, \.cards thead, \.cards tbody, \.cards tfoot \{ display: block; \}/);
+  assert.match(m, /\.cards tr \{ display: flex; flex-wrap: wrap; \}/);
+  // Fecha | asiento (o cuenta | tipo); descripción a todo el ancho; debe, haber y saldo, que
+  // no se parten: el que no cabe baja de línea (U-60).
+  assert.match(m, /\.table\.cards th, \.table\.cards td \{ flex: 1 0 0%; border: 0; \}/);
+  assert.match(m, /\.table\.cards tr > :nth-child\(2\):not\(\.num\) \{ flex: 0 1 auto; text-align: right; \}/);
+  assert.match(m, /\.table\.cards tr > :nth-child\(3\):not\(\.num\) \{ flex-basis: 100%; min-width: 0; \}/);
+  // El debe no sube a la línea del nombre cuando cabe: dejaría de estar bajo su cabecera.
+  assert.match(m, /\.cards tr::after \{ content: ''; flex-basis: 100%; order: 1; \}/);
+  assert.match(m, /\.table\.cards tr > \.num \{ order: 2; \}/);
   // Una sola línea entre movimientos, no entre las partes de cada uno.
-  assert.match(m, /#mayorTable th, #mayorTable td \{ border: 0;/);
-  assert.match(m, /#mayorTable tbody tr \{ border-bottom: 1px solid var\(--line\);/);
+  assert.match(m, /\.cards tbody tr \{ border-bottom: 1px solid var\(--line\);/);
   // La cabecera sigue el mismo orden, así sirve de leyenda de la tarjeta.
-  const head = HTML.slice(HTML.indexOf('id="mayorTable"'), HTML.indexOf('</thead>', HTML.indexOf('id="mayorTable"')));
-  assert.deepEqual([...head.matchAll(/<th scope="col"[^>]*>([^<]+)</g)].map(x => x[1]),
-    ['Fecha', 'Asiento', 'Descripción', 'Debe', 'Haber', 'Saldo']);
+  for (const [id, names] of [['mayorTable', ['Fecha', 'Asiento', 'Descripción', 'Debe', 'Haber', 'Saldo']],
+    ['trialTable', ['Cuenta', 'Tipo', 'Debe', 'Haber', 'Saldo']]]) {
+    const at = HTML.indexOf(`<table class="table cards" id="${id}"`);
+    assert.ok(at > 0, id);
+    assert.deepEqual([...HTML.slice(at, HTML.indexOf('</thead>', at)).matchAll(/<th scope="col"[^>]*>([^<]+)</g)].map(x => x[1]), names);
+  }
 });
 
 test('pie en dos filas: aviso con la versión y enlaces legales; sin acciones de la cuenta', () => {

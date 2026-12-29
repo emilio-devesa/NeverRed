@@ -58,8 +58,8 @@ test('D-40: con el reloj un mes atrás no se repite nada ni se pierde la marca',
 });
 
 for (const [spent, limit, warns, text] of [
-  [200, 251.57, false, '79 % usado'], [80, 100, true, '80 % usado'], [79.99, 100, false, '79 % usado'],
-  [29, 100, false, '29 % usado'], [100, 100, true, '100 % usado'], [100.01, 100, true, 'superado'],
+  [200, 251.57, false, '79\u00a0% usado'], [80, 100, true, '80\u00a0% usado'], [79.99, 100, false, '79\u00a0% usado'],
+  [29, 100, false, '29\u00a0% usado'], [100, 100, true, '100\u00a0% usado'], [100.01, 100, true, 'superado'],
 ]) {
   test(`D-44: ${spent} de ${limit} ${warns ? 'avisa' : 'no avisa'} en las dos pantallas`, () => {
     const { $, ctx } = open({ entries: [spend('e1', '2026-12-02', spent)], budgets: { casa: limit } });
@@ -383,7 +383,7 @@ test('U-15, U-16: número, descripción y contrapartida, también de una archiva
   createLedgerView(ctx).render();
   assert.match($('mayorAccount').innerHTML, /<optgroup label="Archivadas"><option value="vieja">/);
   const body = $('mayorTable').querySelector('tbody').innerHTML;
-  assert.match(body, /<td>2026-12-01<\/td><td>7<\/td><td>Cuota<br \/><span[^>]*>banco<\/span><\/td>/);
+  assert.match(body, /<td>2026-12-01<\/td><td>7<\/td><td class="txt">Cuota<br \/><span[^>]*>banco<\/span><\/td>/);
 });
 
 test('D-76: el mayor pinta los últimos movimientos y conserva los saldos', () => {

@@ -85,6 +85,22 @@ test('D-92: con un diálogo abierto o cambios sin guardar, avisa y no recarga', 
   assert.match(HTML, /<div id="updateNotice" class="update-notice" role="status" hidden>/);
 });
 
+test('U-67: la hoja de estilo conoce el alto del aviso, y sigue sus cambios', () => {
+  const { $ } = installDom(), root = globalThis.document.documentElement;
+  let changed = null;
+  globalThis.window.ResizeObserver = class { constructor(fn) { changed = fn; } observe(el) { assert.equal(el, $('updateNotice')); } };
+  createUpdateNotice({ hasUnsaved: () => false, reload() {} });
+  for (const height of [63, 144]) { // una línea o cinco: lo decide el ancho, el idioma o la letra
+    $('updateNotice').offsetHeight = height;
+    changed();
+    assert.equal(root.style['--notice-height'], `${height}px`);
+  }
+  // Un navegador sin ResizeObserver avisa igual; styles.css pone entonces un alto fijo.
+  installDom();
+  createUpdateNotice({ hasUnsaved: () => true, reload() {} }).onControllerChange();
+  assert.equal(globalThis.document.getElementById('updateNotice').hidden, false);
+});
+
 function fakeNavigator({ standalone = false, persisted = false, grant = true, missing = false } = {}) {
   const calls = [];
   const nav = {

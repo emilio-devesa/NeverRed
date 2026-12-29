@@ -40,8 +40,8 @@ test('savingsRate: un decimal y sin tasa cuando no hay ingresos', () => {
   assert.equal(NR.savingsRate(0, 10), null);
   assert.equal(NR.savingsRate(-5, 0), null);
   assert.equal(NR.savingsRate(0.3, 0.1), 66.7);
-  assert.equal(fmtPct(41.5), '41,5 %');
-  assert.equal(fmtPct(74.19354), '74,2 %');
+  assert.equal(fmtPct(41.5), '41,5\u00a0%');
+  assert.equal(fmtPct(74.19354), '74,2\u00a0%');
 });
 
 test('dailySpend: gasto neto por día, en el rango y sin días a cero', () => {
@@ -193,7 +193,7 @@ test('Informes, Mayor, Presupuestos y simuladores: los gráficos nuevos y su alt
   }
   assert.match(HTML, /<button class="btn" id="btnLoanCalc" type="submit">Calcular<\/button>/);
   assert.match(HTML, /<button class="btn" id="btnYieldCalc" type="submit">Calcular<\/button>/);
-  assert.match(CSS, /@media \(max-width: 1000px\) \{\s*\.sim-layout \{ grid-template-columns: 1fr;/);
+  assert.match(CSS, /@media \(max-width: 1000px\) \{\s*\.sim-layout \{ grid-template-columns: minmax\(0, 1fr\);/);
   // El módulo nuevo va en la carcasa sin conexión.
   const sw = read('sw.js');
   assert.match(sw, /'js\/ui\/charts\.mjs'/);

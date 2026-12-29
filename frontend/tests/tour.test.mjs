@@ -53,15 +53,16 @@ function open({ user = {}, state, offline = false, width = 1280 } = {}) {
   const topbar = new El('topbar', { cls: 'topbar', box: [0, 0, width, 60], kids: [inicio, contabilidad, presupuestos, herramientas, menu] });
   const main = new El('main', { kids: [new El('view-inicio'), bookView, view('presupuestos', new El('budgetsBox', { kids: [input] })), view('herramientas')] });
   const card = new El('tourCard', { box: [0, 0, 380, 200], kids: [...['tourCount', 'tourTitle', 'tourText', 'tourFoot', 'tourAct', 'tourDone'].map(id => new El(id)), button('btnTourBack'), button('btnTourNext'), button('btnTourLeave')] });
-  const layer = new El('tour', { hidden: true, kids: [new El('tourHole'), card] });
+  const layer = new El('tour', { hidden: true, box: [0, 0, width, 800], kids: [new El('tourHole'), card] });
   const body = new El('body', { kids: [topbar, new El('conflictBar', { hidden: true }), main, layer, new El('entryTour', { hidden: true }), new El('accountTour', { hidden: true }), new El('updateNotice', { hidden: true, box: [0, 700, 500, 760] })] });
   const $ = id => body.all.find(e => e.id === id);
   const keys = [], sent = [], store = new Map(), observers = new Set(), page = { offline, answer: null };
 
   Object.assign(globalThis, {
-    document: { body, activeElement: body, documentElement: { clientWidth: width, style: {} }, getElementById: $, addEventListener: (type, fn) => keys.push([type, fn]),
+    document: { body, activeElement: body, documentElement: { clientWidth: width, clientHeight: 800, style: {} }, getElementById: $, addEventListener: (type, fn) => keys.push([type, fn]),
       querySelector: sel => (sel === '.topbar' ? topbar : tabs[sel.match(/data-view="(\w+)"/)[1]]) },
-    window: { innerHeight: 800, on: {}, addEventListener(type, fn) { this.on[type] = fn; }, scrollTo() {} },
+    window: { innerHeight: 800, on: {}, addEventListener(type, fn) { this.on[type] = fn; }, scrollTo() {},
+      visualViewport: { height: 800, scale: 1, on: {}, addEventListener(type, fn) { this.on[type] = fn; } } },
     getComputedStyle: () => ({ position: 'sticky' }),
     localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) },
     MutationObserver: class { constructor(fn) { this.fn = fn; } observe() { observers.add(this.fn); } disconnect() { observers.delete(this.fn); } takeRecords() {} },
@@ -208,6 +209,47 @@ describe('N-19: a dónde lleva y dónde va la ficha', () => {
     p.input.focus();
     resize(375, 667);
     assert.deepEqual(seen, [1, 2, 2], 'solo el alto, girado, y girado mientras se escribe');
+  });
+
+  it('U-66: se aparta mientras se escribe con el teclado en pantalla, y vuelve al cerrarlo', () => {
+    const p = open({ user: { tour: 7 }, width: 390 }), seen = window.visualViewport;
+    p.tour.enter(false); mockTick(80);
+    p.go('presupuestos');
+    const away = () => p.$('tourCard').style.visibility === 'hidden';
+    const see = (height, scale = 1) => { Object.assign(seen, { height, scale }); seen.on.resize(); };
+    assert.equal(p.spot(), 'budgetsBox');
+    see(400);
+    assert.ok(!away(), 'sin escribir en lo señalado, se queda');
+    p.input.focus();
+    see(800);
+    assert.ok(!away(), 'con un teclado de verdad no hace falta');
+    see(400, 2);
+    assert.ok(!away(), 'ampliar la página con los dedos no es abrir el teclado');
+    see(400);
+    assert.ok(away(), 'el teclado ocupa media pantalla');
+    // El iPhone mueve lo que se ve, con la capa del recorrido, sin deslizar la página.
+    p.$('tour').box = [0, -337, 390, 463];
+    p.$('budgetsBox').box = [37, -334, 353, 341];
+    seen.on.scroll();
+    assert.ok(away());
+    assert.deepEqual([p.$('tourHole').style.top, p.$('tourHole').style.height], ['397px', '287px'], 'lo señalado sigue iluminado');
+    p.$('tour').box = [0, 0, 390, 800];
+    p.blur();
+    see(800);
+    assert.ok(!away(), 'cerrado el teclado');
+    p.input.focus();
+    see(400);
+    assert.ok(away());
+    const title = p.$('tourTitle');
+    let shown = null; // al cambiar de paso con la ficha apartada, ¿se veía ya cuando ha recibido el foco?
+    title.cloneNode = () => Object.assign(new El('tourTitle', { tag: 'h3' }), { focus() { shown = !away(); document.activeElement = this; } });
+    p.$('btnTourNext').click();
+    assert.equal(shown, true);
+    window.visualViewport = undefined;
+    p.$('btnTourBack').click();
+    p.input.focus();
+    window.on.resize();
+    assert.ok(!away(), 'un navegador que no lo dice');
   });
 
   it('si no cabe entera, enseña antes lo que hay que hacer que la explicación', () => {

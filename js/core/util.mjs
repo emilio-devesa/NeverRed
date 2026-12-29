@@ -156,6 +156,13 @@ export function paintList(box, html, gone) {
   to.focus();
 }
 
+/** Da a la hoja de estilo, en la variable `name`, el alto de algo que flota sobre la página, para que
+ *  nada quede debajo (U-67, U-68). Cambia con el idioma, el ancho, la fuente y el tamaño de la letra. */
+export function publishHeight(el, name) {
+  if (!window.ResizeObserver) return;
+  new window.ResizeObserver(() => document.documentElement.style.setProperty(name, `${el.offsetHeight}px`)).observe(el);
+}
+
 /** Ancho lógico de un gráfico: el del hueco que lo contiene, entre `min` y
  *  `max`. Así la letra no encoge en el móvil (un gráfico de 640 unidades en
  *  340 px dejaba los rótulos en 5 px). Sin medida (vista oculta), `max`. */
@@ -178,6 +185,18 @@ export function prepareCanvas(cv, W, H) {
   g.setTransform(scale, 0, 0, scale, 0, 0);
   g.clearRect(0, 0, W, H);
   return g;
+}
+
+/** Lo que mide el más ancho de estos textos en negrita, en «em». Medido en la página, que cuenta
+ *  la letra de cada sistema y el tamaño de texto elegido en el navegador, y a 16 px (`.probe`): la
+ *  letra de Apple se junta al crecer y a 100 px se quedaba corto. */
+export function boldWidth(texts) {
+  const probe = document.createElement('strong');
+  probe.className = 'probe';
+  document.body.append(probe);
+  const widths = texts.map(s => { probe.textContent = s; return probe.getBoundingClientRect().width; });
+  probe.remove();
+  return Math.max(...widths) / 16;
 }
 
 /** Lista de usuarios recordados (tolerante a datos corruptos). */

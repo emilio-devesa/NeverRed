@@ -43,10 +43,10 @@ export function createAccountsView(ctx) {
       const accs = ctx.state.accounts.filter(a => a.type === type && !a.archived);
       const rows = accs.map(a => {
         const used = isUsed(a.id);
-        return `<div class="acc-row"><span class="code">${ctx.esc(a.code)}</span><span class="name">${ctx.esc(a.name)}</span>
-          <span class="bal">${ctx.fmt(ctx.balanceOf(a, tot))}</span>
+        return `<div class="acc-row"><span class="acc-main"><span class="code">${ctx.esc(a.code)}</span><span class="name">${ctx.esc(a.name)}</span></span>
+          <span class="acc-end"><span class="bal">${ctx.fmt(ctx.balanceOf(a, tot))}</span>
           <span class="acc-actions"><button class="btn ghost small icon" type="button" data-acc-edit="${ctx.esc(a.id)}" title="${t('Editar')}" aria-label="${ctx.esc(t('Editar {name}', { name: a.name }))}">${ICON.edit}</button>
-          <button class="btn ghost small icon" type="button" data-acc-del="${ctx.esc(a.id)}" title="${used ? t('Tiene movimientos o plantillas: se archivará') : t('Eliminar')}" aria-label="${ctx.esc(used ? t('Archivar {name}', { name: a.name }) : t('Eliminar {name}', { name: a.name }))}">${used ? ICON.archive : ICON.trash}</button></span></div>`;
+          <button class="btn ghost small icon" type="button" data-acc-del="${ctx.esc(a.id)}" title="${used ? t('Tiene movimientos o plantillas: se archivará') : t('Eliminar')}" aria-label="${ctx.esc(used ? t('Archivar {name}', { name: a.name }) : t('Eliminar {name}', { name: a.name }))}">${used ? ICON.archive : ICON.trash}</button></span></span></div>`;
       }).join('') || `<p class="muted small">${t('Sin cuentas.')}</p>`;
       return `<div class="acc-group"><h3>${t(type)}</h3>${rows}</div>`;
     }).join('') + archivedGroup(tot));
@@ -58,9 +58,9 @@ export function createAccountsView(ctx) {
     if (!accs.length) return '';
     return `<div class="acc-group"><h3>${t('Archivadas')}</h3>
       <p class="muted small">${t('No aparecen en los selectores, pero siguen contando en todos los totales.')}</p>${accs.map(a =>
-      `<div class="acc-row"><span class="code">${ctx.esc(a.code)}</span><span>${ctx.esc(a.name)} <span class="muted small">(${ctx.esc(t(a.type))})</span></span>
-          <span class="bal">${ctx.fmt(ctx.balanceOf(a, tot))}</span>
-          <button class="btn ghost small" type="button" data-acc-restore="${ctx.esc(a.id)}" title="${t('Volver a mostrarla en los selectores')}">${t('Restaurar')}</button></div>`).join('')}</div>`;
+      `<div class="acc-row"><span class="acc-main"><span class="code">${ctx.esc(a.code)}</span><span class="name">${ctx.esc(a.name)} <span class="muted small">(${ctx.esc(t(a.type))})</span></span></span>
+          <span class="acc-end"><span class="bal">${ctx.fmt(ctx.balanceOf(a, tot))}</span>
+          <button class="btn ghost small" type="button" data-acc-restore="${ctx.esc(a.id)}" title="${t('Volver a mostrarla en los selectores')}">${t('Restaurar')}</button></span></div>`).join('')}</div>`;
   }
 
   /** `inPlace`, tras cambiar un límite: textos y barras nuevos con las mismas
@@ -80,10 +80,11 @@ export function createAccountsView(ctx) {
       const { pct, level } = NR.budgetStatus(s, b);
       const cls = level === 'none' ? '' : level;
       const ahead = level === 'ok' && pct > pace ? t(' · por delante del ritmo del mes') : '';
+      const used = t('{pct} % usado', { pct }).replace(' %', '\u00a0%'); // la cifra y su signo, juntos
       const msg = {
         none: `<span class="muted small">${t('sin límite')}</span>`,
-        ok: t('{pct} % usado', { pct }) + ahead,
-        warn: '⚠︎ ' + t('{pct} % usado', { pct }),
+        ok: used + ahead,
+        warn: '⚠︎ ' + used,
         over: '⚠︎ ' + t('superado por {amount}', { amount: ctx.fmt(ctx.round2(s - b)) }),
       }[level];
       // A3: sin límite no hay nada que llenar; la barra vacía parecía un 0 %.

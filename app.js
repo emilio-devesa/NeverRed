@@ -178,7 +178,6 @@ ctx.auth.boot();
 // lib/theme.js avisa al cambiar el sistema o al pulsar el botón de tema.
 document.addEventListener('neverred-theme', () => {
   nav.renderAll();
-  ctx.views.tools.repaintCharts();
 });
 // Los gráficos se dibujan al ancho de su hueco (A7): al cambiar el de la
 // ventana se repintan. Solo el ancho: en el móvil el teclado cambia el alto.
@@ -191,7 +190,6 @@ function repaint() {
   if (busy()) { repaintPending = true; return; }
   repaintPending = false;
   nav.renderAll();
-  ctx.views.tools.repaintCharts();
 }
 window.addEventListener('resize', () => {
   if (window.innerWidth === lastWidth) return;
