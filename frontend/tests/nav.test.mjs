@@ -87,6 +87,20 @@ test('Contabilidad abre el Diario la primera vez y después la última subpesta�
   assert.equal(rendered.at(-1), 'informes', 'renderAll repinta la subvista visible');
 });
 
+test('D-141: con el tema o el ancho se repintan los gráficos de la vista visible, y nada más', () => {
+  const { nav, tabOf, rendered } = setup();
+  const charts = [];
+  for (const v of ['inicio', 'mayor']) nav.register(v, () => rendered.push(v), () => charts.push(v));
+  tabOf('contabilidad').click();
+  assert.equal(nav.activeView, 'diario');
+  nav.repaintCharts();
+  assert.deepEqual(charts, [], 'el diario no tiene gráficos: no se toca');
+  tabOf('mayor').click();
+  nav.repaintCharts();
+  assert.deepEqual(charts, ['mayor']);
+  assert.deepEqual(rendered, ['diario', 'mayor'], 'la vista no se rehace');
+});
+
 test('switchTab abre una subvista desde fuera de Contabilidad y Presupuestos va a su panel', () => {
   const { nav, active, tabOf } = setup();
   nav.switchTab('informes');

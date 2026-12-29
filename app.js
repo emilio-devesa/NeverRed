@@ -38,7 +38,7 @@ import { createAuth } from './js/auth.mjs';
 // versión de release. Debe coincidir con SHELL (backend/config.py), con
 // styles.css?v= (index.html) y con CACHE (sw.js); /api/health lo publica para
 // detectar carcasas mezcladas. Súbelo al cambiar cualquier asset de la carcasa.
-const NEVERRED_BUILD = '2026-12-29.1';
+const NEVERRED_BUILD = '2026-12-29.2';
 
 // Idioma (2.15.0): antes de pintar nada. El HTML estático se traduce una vez
 // aquí; las vistas traducen lo suyo con `t()` al pintarse. Primero, lo elegido
@@ -145,13 +145,13 @@ ctx.language = createLanguage(ctx, { applyLanguage });
 ctx.tour = createTour(ctx);
 
 // Registro de vistas: el orden no importa; solo se pinta la activa.
-nav.register('inicio', () => ctx.views.dashboard.render());
+nav.register('inicio', () => ctx.views.dashboard.render(), () => ctx.views.dashboard.repaintCharts());
 nav.register('diario', () => ctx.views.journal.render());
-nav.register('mayor', () => ctx.views.ledger.render());
+nav.register('mayor', () => ctx.views.ledger.render(), () => ctx.views.ledger.repaintCharts());
 nav.register('cuentas', () => ctx.views.accounts.render());
-nav.register('informes', () => ctx.views.reports.render());
+nav.register('informes', () => ctx.views.reports.render(), () => ctx.views.reports.repaintCharts());
 nav.register('presupuestos', () => ctx.views.accounts.renderBudgets());
-nav.register('herramientas', () => ctx.views.tools.render());
+nav.register('herramientas', () => ctx.views.tools.render(), () => ctx.views.tools.repaintCharts());
 
 // Cableado de la interfaz (una sola vez, antes de arrancar).
 nav.bind();
@@ -175,27 +175,19 @@ ctx.auth.bind();
 ctx.auth.boot();
 
 // Los gráficos en lienzo llevan el color del tema con el que se pintaron (U-17):
-// lib/theme.js avisa al cambiar el sistema o al pulsar el botón de tema.
-document.addEventListener('neverred-theme', repaint);
+// lib/theme.js avisa al cambiar el sistema o al pulsar el botón de tema. Se
+// repintan solo ellos: rehacer la vista borraría lo que se está escribiendo
+// (D-140) y quitaría a medio pulsar un botón, que se queda sin su clic (D-141).
+document.addEventListener('neverred-theme', () => nav.repaintCharts());
 // Los gráficos se dibujan al ancho de su hueco (A7): al cambiar el de la
 // ventana se repintan. Solo el ancho: en el móvil el teclado cambia el alto.
-// Con un diálogo abierto o escribiendo en un campo de la vista, repintar
-// borraría lo escrito: se aplaza hasta que el foco vuelve a la página.
-let lastWidth = window.innerWidth, resizeTimer = null, repaintPending = false;
-const busy = () => !!document.querySelector('.modal-backdrop:not([hidden])') ||
-  !!(document.activeElement && document.activeElement.matches('main input, main select, main textarea'));
-function repaint() {
-  if (busy()) { repaintPending = true; return; }
-  repaintPending = false;
-  nav.renderAll();
-}
+let lastWidth = window.innerWidth, resizeTimer = null;
 window.addEventListener('resize', () => {
   if (window.innerWidth === lastWidth) return;
   lastWidth = window.innerWidth;
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(repaint, 200);
+  resizeTimer = setTimeout(() => nav.repaintCharts(), 200);
 });
-document.addEventListener('focusin', () => { if (repaintPending) setTimeout(repaint, 0); });
 
 // PWA: carcasa offline (la API siempre necesita red)
 if ('serviceWorker' in navigator) {

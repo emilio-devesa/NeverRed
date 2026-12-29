@@ -183,6 +183,20 @@ test('U-36: las flechas de los extremos no se desactivan, porque perderían el f
   assert.deepEqual(arrows(), ['up B true', 'down B false', 'up A false', 'down A true']);
 });
 
+test('D-141: con el tema o el ancho se repinta la gráfica de cada valor, no la lista ni sus botones', async () => {
+  tickers = ['A', 'B'].map(ticker);
+  api['/api/market/history'] = symbol => (symbol === 'A' ? [200, history('A', 120)] : [502, { error: 'sin serie' }]);
+  await enter();
+  const asked = calls.length;
+  $('marketList').innerHTML = 'la misma lista';
+  $('[data-chart="A"]').clientWidth = 320;
+  view.repaintCharts(); await flush();
+  assert.match($('[data-chart="A"]').innerHTML, /viewBox="0 0 320 /);
+  assert.equal($('[data-chart="B"]').innerHTML, '', 'sin serie no hay nada que dibujar');
+  assert.equal(list(), 'la misma lista');
+  assert.equal(calls.length, asked, 'sin pedir nada al servidor');
+});
+
 test('El área bajo la línea lleva el color de la tendencia de cada valor', async () => {
   tickers = [ticker('A'), ticker('B')];
   api['/api/market/history'] = symbol => [200, symbol === 'A' ? history('A', 120) : history('B', 80, { trend: 'down', change_pct: -20 })];

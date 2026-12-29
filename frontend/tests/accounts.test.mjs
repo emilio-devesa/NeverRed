@@ -404,6 +404,26 @@ test('D-76: el mayor pinta los últimos movimientos y conserva los saldos', () =
   assert.equal(rows(), 401);
 });
 
+test('D-141: con el tema o el ancho, el mayor repinta el gráfico y no la tabla', () => {
+  const { $ } = installDom();
+  const entries = [{ id: 'e1', n: 1, date: '2026-12-01', desc: 'm', lines: [line('casa', 5, 0), line('banco', 0, 5)] }];
+  const ctx = makeCtx({ accounts: accounts(), entries });
+  ctx.views.reports = { lineSVG: (data, height, name, width) => `<svg>${name} a ${width}</svg>`, bindReadout() {} };
+  $('mayorAccount').options = [{ value: 'banco' }, { value: 'casa' }];
+  const view = ledger.createLedgerView(ctx);
+  const chart = $('mayorChart'), body = $('mayorTable').querySelector('tbody');
+  for (const [id, seen] of [['banco', /^<svg>Saldo de banco a 320<\/svg>/], ['casa', /^$/]]) {
+    $('mayorAccount').value = id;
+    chart.clientWidth = 640;
+    view.render();
+    body.innerHTML = 'la misma tabla';
+    chart.clientWidth = 320;
+    view.repaintCharts();
+    assert.match(chart.innerHTML, seen, id);
+    assert.equal(body.innerHTML, 'la misma tabla');
+  }
+});
+
 test('U-45: la tabla de la gráfica de Inicio dice cada mes con su nombre y su año', () => {
   setDay('2027-02-10');
   const { $, ctx } = open({ entries: [spend('e1', '2026-12-02', 700)] });

@@ -93,6 +93,12 @@ export function createLedgerView(ctx) {
     ctx.views.reports.bindReadout(box, document.getElementById('mayorReadout'), data, t('Saldo'), sr.points[sr.points.length - 1]);
   }
 
+  /** El gráfico que ya se ve, si lo hay, sin rehacer la tabla. */
+  function repaintCharts() {
+    const acc = ctx.accById(document.getElementById('mayorAccount').value);
+    if (acc && document.getElementById('mayorChart').innerHTML) renderChart(acc, true);
+  }
+
   /** Las otras cuentas del asiento: de dónde viene o a dónde va el dinero. */
   function counterpart(entry, accountId) {
     const names = new Set(entry.lines.filter(l => l.accountId !== accountId)
@@ -121,5 +127,5 @@ export function createLedgerView(ctx) {
     });
   }
 
-  return { render, reset, bind };
+  return { render, repaintCharts, reset, bind };
 }

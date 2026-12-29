@@ -60,7 +60,9 @@ los cierra.
    horizontal, en tema claro y oscuro.
 9. Botón de tema (sol o luna): cambia al otro tema en la cabecera, el acceso y
    las páginas legales; se mantiene al recargar y en las páginas legales; si se
-   vuelve al del sistema, deja de fijarse.
+   vuelve al del sistema, deja de fijarse. Con un texto escrito en el buscador del
+   diario, si cambia el tema del sistema o el ancho de la ventana, el primer clic en
+   «Editar» abre el asiento.
 10. Mayor en el móvil: cada movimiento se lee como una tarjeta (fecha y asiento;
     descripción; debe, haber y saldo) sin desplazar la tabla. Con VoiceOver o
     TalkBack, cada importe se anuncia con su columna.
@@ -158,6 +160,7 @@ los cierra.
 | Brave (Chromium) y WebKit en macOS: borde de las casillas y marca de lo elegido, 320–1280 px, claro y oscuro | 2026-12-26 | Correcto tras corregir | Automático, en todas las vistas y diálogos: 3:1 o más. En un simulador de iPhone 17e, con fotos del acceso, el asiento y un simulador de préstamos. Corregido: contrastaban entre 1,2:1 y 2,3:1, y con el contraste alto de Windows, simulado en Chromium, todas las secciones se veían iguales (`U-72`) |
 | Brave (Chromium) y WebKit en macOS: texto de ejemplo de las casillas, claro y oscuro | 2026-12-29 | Correcto tras corregir | Automático y con fotos: 4,6:1 o más. Corregido: 2,1:1 en WebKit con el tema claro, y 4,1:1 y 3,3:1 en Chromium (`U-73`) |
 | Brave (Chromium): contraste alto de Windows simulado, paletas clara y oscura con los dos temas | 2026-12-29 | Correcto tras corregir | Automático y con fotos, en todas las vistas y diálogos: 3:1 o más, y 4,5:1 en los rótulos. También con fotos abriendo el navegador con `--force-high-contrast`. Corregido: desaparecían las barras, las muestras de color, las marcas de error y de arrastre y lo que oscurece los primeros pasos, y con el tema contrario al de Windows los rótulos de los gráficos no se leían (`U-74`) |
+| Brave (Chromium) y WebKit en macOS: el tema o el ancho cambian con una vista abierta | 2026-12-29 | Correcto tras corregir | Automático, en las siete vistas: se repintan los gráficos y no se rehace ningún botón ni campo. Corregido: en Chromium, si se estaba escribiendo en un campo, se perdía el primer clic en un botón de una lista (`D-141`) |
 | Código QR de la verificación | 2026-12-25 | Correcto en el equipo | Leído por los dos lectores de macOS (Core Image y Vision). Falta la cámara de un móvil |
 | iPhone real (Safari) | — | Pendiente | |
 | Android real (Chrome) | — | Pendiente | |
