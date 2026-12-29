@@ -180,7 +180,12 @@ class Cdp {
   async waitFor(expression, label, timeout = TIMEOUT) {
     const end = Date.now() + timeout;
     while (Date.now() < end) {
-      if (await this.evaluate(expression)) return;
+      try {
+        if (await this.evaluate(expression)) return;
+      } catch (error) {
+        // Si la página cambia antes de contestar, la pregunta se pierde: se repite en la nueva.
+        if (error.message !== 'Inspected target navigated or closed') throw error;
+      }
       await sleep(100);
     }
     throw new Error(`timeout esperando: ${label}`);
