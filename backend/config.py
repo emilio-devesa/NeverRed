@@ -44,7 +44,7 @@ DEMO_MAX = 1000                 # demos vivas a la vez; por encima, 503
 # condiciones.html y privacidad.html. Subirla pide aceptarlas de nuevo al
 # entrar. Solo se exigen en el servicio público (con VERIFY_EMAIL): en la app
 # de escritorio y en un servidor propio no hay un tercero que trate los datos.
-TERMS_VERSION = 1
+TERMS_VERSION = 2
 
 # Idiomas de la interfaz (2.15.0): los de js/i18n/i18n.mjs y backend/mail_i18n.py.
 # Se guarda el de cada cuenta para los demás dispositivos y para los correos.

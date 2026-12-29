@@ -17,7 +17,7 @@
   <main class="legal" id="main">
     <p class="legal-top"><a href="./">← Volver a NeverRed</a> <button class="btn ghost theme-toggle" type="button" data-theme-toggle aria-label="Cambiar de tema" title="Cambiar de tema"><svg class="ico-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg><svg class="ico-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button></p>
     <h1>Política de privacidad</h1>
-    <p class="muted small">Versión 1 · en vigor desde el <span class="todo">[FECHA]</span></p>
+    <p class="muted small">Versión 2 · en vigor desde el <span class="todo">[FECHA]</span></p>
 
     <p>Esta política explica qué datos trata el servicio NeverRed de
       <span class="todo">[DIRECCIÓN WEB DEL SERVICIO]</span>, para qué y durante cuánto
@@ -38,7 +38,8 @@
         contraseña (solo como huella cifrada con PBKDF2; nadie puede leerla), la fecha de
         alta, si has confirmado el correo, qué versión de estas condiciones aceptaste y
         cuándo, la fecha de tu último acceso, el idioma que elijas para la aplicación y
-        los correos, y por qué paso vas del recorrido «Primeros pasos».</li>
+        los correos, por qué paso vas del recorrido «Primeros pasos» y si es una cuenta
+        administradora (apartado 5).</li>
       <li><strong>Verificación en dos pasos:</strong> si la activas, la clave que comparten
         tu aplicación de códigos y el servidor, guardada cifrada, y una huella de cada código
         de recuperación que te quede. Se borran al quitarla y al eliminar la cuenta.</li>
@@ -49,8 +50,9 @@
         cuándo empezó, cuándo caduca, cuándo se usó por última vez y desde qué navegador y
         sistema, sin versiones (por ejemplo, «Firefox · Windows»).</li>
       <li><strong>Registro de seguridad:</strong> accesos, cambios de contraseña y de la
-        verificación en dos pasos, borrados y accesos fallidos (en estos, el correo con el
-        que se intentó). Se conserva 90 días como máximo.</li>
+        verificación en dos pasos, cambios hechos por una cuenta administradora, borrados y
+        accesos fallidos (en estos, el correo con el que se intentó). Se conserva 90 días
+        como máximo.</li>
       <li><strong>Mercado (opcional):</strong> los símbolos que sigues y, si la escribes, tu
         clave de Alpha Vantage, guardada cifrada.</li>
       <li><strong>Telemetría (opcional):</strong> solo si das tu permiso, datos de uso sin
@@ -66,15 +68,16 @@
       imprescindible para mantenerte dentro. Salvo que desmarques «Recuérdame» al entrar,
       tu navegador guarda además una copia de tu contabilidad para que puedas trabajar sin
       conexión, que se borra al cerrar sesión o, si la sesión caduca, al volver a abrir la
-      aplicación, y el nombre y el correo de las cuentas usadas en ese navegador, que puedes
+      aplicación, y el nombre y el correo de las cuentas usadas en ese navegador, con las
+      cuentas contables que elegiste la última vez en los botones de Inicio, que puedes
       quitar con la ✕ de la pantalla de acceso. Sin «Recuérdame» solo guarda los cambios que
       aún no han llegado al servidor, hasta que llegan.</p>
 
     <h2>3. Para qué y con qué base legal</h2>
     <ul>
       <li><strong>Prestarte el servicio</strong> (guardar y sincronizar tu contabilidad,
-        mantener tu sesión, enviarte los correos de confirmación, recuperación y aviso de
-        inactividad): ejecución del contrato que aceptas al registrarte (art. 6.1.b del
+        mantener tu sesión, ayudarte si no puedes entrar, enviarte los correos de
+        confirmación, recuperación, cambios en tu cuenta y aviso de inactividad): ejecución del contrato que aceptas al registrarte (art. 6.1.b del
         RGPD).</li>
       <li><strong>Seguridad</strong> (limitar intentos, registro de seguridad, copias de
         seguridad): interés legítimo en proteger el servicio y tus datos (art. 6.1.f).</li>
@@ -90,7 +93,8 @@
         contabilidad; el registro de seguridad conserva solo el hecho, sin tu identidad.</li>
       <li>Las cuentas sin confirmar el correo se borran a las 48 horas.</li>
       <li>Si no entras durante 24 meses, te avisamos por correo; si no entras en los 30 días
-        siguientes, la cuenta se borra.</li>
+        siguientes, la cuenta se borra. Las administradoras no se borran por
+        inactividad.</li>
       <li>Las cuentas de la demo se borran a las 4 horas.</li>
       <li>Las copias de seguridad del servidor se conservan
         <span class="todo">[14 DÍAS, O LO QUE CORRESPONDA]</span>; lo borrado desaparece de
@@ -104,6 +108,12 @@
       <li>Alojamiento: <span class="todo">[PROVEEDOR, PAÍS]</span>.</li>
       <li>Envío de correos: <span class="todo">[PROVEEDOR, PAÍS]</span>.</li>
     </ul>
+    <p>Las cuentas administradoras, que son las de quienes gestionan el servicio, ven una
+      lista con el nombre y el correo de cada cuenta, si es administradora, si usa la
+      verificación en dos pasos y cuánto espacio ocupa. En la aplicación no pueden abrir tu
+      contabilidad. Pueden cambiar qué cuentas son administradoras, enviarte un enlace para
+      elegir otra contraseña y quitarte la verificación en dos pasos, por ejemplo si pierdes
+      el móvil; de cada uno de estos cambios recibes un correo.</p>
     <p>Si usas Mercado con tu clave, el servidor consulta a Alpha Vantage (Estados Unidos)
       los símbolos que sigues; la consulta lleva tu clave, pero no tu nombre, tu correo ni
       tu contabilidad.</p>
@@ -126,7 +136,8 @@
     <h2>7. Seguridad</h2>
     <p>La conexión va cifrada (HTTPS) y, para entrar, hace falta además de la contraseña un
       código de tu móvil. Las contraseñas y las sesiones se guardan solo como huellas, y
-      cada cuenta solo ve sus propios datos. Tu contabilidad se guarda en el servidor sin
+      cada cuenta solo ve sus propios datos, salvo lo que el apartado 5 dice de las
+      administradoras. Tu contabilidad se guarda en el servidor sin
       cifrar de extremo a extremo: quien administra el servidor podría acceder a ella. Está
       previsto cifrarla de extremo a extremo en una versión futura.</p>
 
