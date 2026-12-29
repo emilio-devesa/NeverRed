@@ -41,6 +41,9 @@
 
 ## 2. Recorrido común (en cada plataforma)
 
+Con una cuenta nueva salen antes los primeros pasos (punto 14); «Dejar el recorrido»
+los cierra.
+
 1. Pantalla de acceso: se ven los enlaces «Condiciones de uso · Privacidad».
 2. Registro: solo pide el correo y avisa de que ha mandado el enlace. Al
    abrirlo pide nombre y contraseña; sin marcar la casilla no crea la cuenta.
@@ -50,7 +53,8 @@
 5. Las cuatro pestañas (Inicio, Contabilidad, Presupuestos, Herramientas) y
    las subpestañas de Contabilidad (Diario, Mayor, Cuentas, Informes); al
    volver a Contabilidad se abre la última usada.
-6. Nuevo asiento: se lee la cuenta de cada línea; guarda y aparece en el diario.
+6. Nuevo asiento: se lee la cuenta de cada línea; guarda y aparece en el diario. Al
+   cerrar un diálogo, la página sigue donde estaba.
 7. Sin conexión (modo avión): la app abre y avisa; al volver, sincroniza.
 8. Páginas `privacidad.html` y `condiciones.html`: legibles, sin desplazamiento
    horizontal, en tema claro y oscuro.
@@ -73,6 +77,15 @@
     borrar los datos, restaurar una versión, cambiar la contraseña y eliminar la
     cuenta. «Usar un código de recuperación» deja entrar sin el móvil. Sin
     `NEVERRED_VERIFY_EMAIL` se ofrece una vez y «Ahora no» la deja para luego.
+14. Primeros pasos: en una cuenta nueva empiezan solos, tras la bienvenida y la pregunta
+    de la telemetría. Solo responde lo señalado; la ficha no lo tapa y sus botones se ven
+    siempre, también al girar el móvil. Al guardar una cuenta, una categoría de gasto y un
+    asiento, pasan solos al paso siguiente. Al recargar siguen en el mismo; dejados, no
+    vuelven a salir. El menú con tu nombre los repite, también en la demo.
+15. Solo con el teclado (ordenador): con Tab y Mayús+Tab, el recuadro que señala cada
+    botón se ve siempre y entero en los dos temas, nunca debajo de la cabecera.
+16. Simuladores, en una ventana de más de 1000 px: al bajar por un formulario largo, los
+    resultados siguen a la vista.
 
 ## 3. Por plataforma
 
@@ -85,12 +98,17 @@
 - [ ] Persistencia: tras 7 días sin abrir la app instalada, los cambios sin
       conexión y la sesión siguen ahí (Safari puede borrar el almacenamiento de
       webs no instaladas).
-- [ ] Teclado: al escribir importes sale el teclado numérico y el diálogo de
-      asiento no queda tapado.
+- [ ] Teclado: al escribir importes sale el teclado numérico, la página no se amplía
+      y el diálogo de asiento no queda tapado.
+- [ ] Al girar el móvil, la letra no cambia de tamaño. Con «aA» sí se agranda, y los
+      importes de Inicio siguen enteros.
 - [ ] Verificación en dos pasos en el propio móvil: «Abrir la aplicación de códigos
       de este dispositivo» la abre con la cuenta puesta. Al volver a NeverRed, el QR
       sigue ahí y el código la activa.
 - [ ] El código QR de la pantalla de un ordenador se lee con la cámara del móvil.
+- [ ] Primeros pasos: al escribir el límite de un presupuesto, el teclado no tapa la
+      casilla; al cerrarlo, la ficha sigue abajo. Con el móvil apaisado, la ficha dice
+      qué hacer sin deslizarla.
 
 ### Android (Chrome)
 
@@ -114,6 +132,11 @@
 - [ ] VoiceOver en iPhone y TalkBack en Android: el mismo recorrido con gestos.
 - [ ] Solo teclado: Tab no sale de un diálogo abierto, Escape lo cierra y el foco
       vuelve al botón que lo abrió.
+- [ ] Windows con un tema de contraste (Configuración → Accesibilidad), claro y oscuro: la
+      sección y la subsección elegidas son las únicas con borde, y las casillas se delimitan
+      bien. En Inicio, Presupuestos, Informes y los simuladores se ven las barras, las líneas y las
+      muestras de color, y se leen los rótulos; también con el tema contrario en NeverRed y al
+      activar el contraste con la app abierta.
 
 ## 4. Resultados
 
@@ -125,6 +148,16 @@
 | Brave (Chromium), revisión visual de 100 capturas | 2026-12-22 | Correcto tras corregir | Ver el informe de la fase 5 |
 | Brave (Chromium), 320–1280 px, claro y oscuro | 2026-12-18 | Correcto | Auditoría automática de 88 pantallas: nombres accesibles, contraste AA, sin desbordes, zonas táctiles ≥ 24 px (salvo casillas dentro de su etiqueta y enlaces dentro de una frase) |
 | Brave (Chromium): verificación en dos pasos, 320 y 375 px, claro y oscuro, diez idiomas | 2026-12-25 | Correcto | Automático: sin desbordes, contraste AA, zonas táctiles ≥ 24 px, teclado, puntero táctil y sin conexión. Corregido: un botón se salía a 320 px |
+| Brave (Chromium): primeros pasos, 320–1280 px, vertical y apaisado, claro y oscuro, diez idiomas | 2026-12-26 | Correcto tras corregir | Automático: contraste mínimo 8:1, sin desbordes, zonas táctiles ≥ 24 px, teclado, zoom al 400 %, texto más espaciado y colores forzados. Corregido: al girar el móvil, la ficha podía tapar lo señalado |
+| WebKit en macOS, sin ventana: primeros pasos, 320–1280 px | 2026-12-26 | Correcto | Automático, con teclado simulado |
+| Safari 27.3, simuladores de iPhone 18 Pro, iPhone 17e y iPad mini: primeros pasos (WebDriver) | 2026-12-26 | Correcto tras corregir | En vertical. Corregido: un diálogo alto se salía de la ventana y cortaba el botón de guardar (`U-54`) |
+| Brave (Chromium), WebKit en macOS y simulador de iPhone 17e: diálogos del asiento y de importar CSV, y cierre de diálogos | 2026-12-26 | Correcto tras corregir | Automático, 320–1280 px, diez idiomas, con importes, conceptos y nombres de cuenta largos. Corregido: los dos obligaban a deslizar de lado (`U-55`, `U-57`) y, al cerrar un diálogo, la página se movía sola (`U-56`) |
+| Brave (Chromium) y WebKit en macOS: textos y nombres largos, importes grandes y tablas anchas, 320–1280 px | 2026-12-26 | Correcto tras corregir | Automático, en diez idiomas, también con el texto ampliado o más espaciado. Corregido: la página se deslizaba de lado, y se partían nombres, fechas e importes (`U-58` a `U-63`); el aviso de versión nueva tapaba el pie y botones de los diálogos (`U-67`), y los resultados de los simuladores no se quedaban a la vista (`U-69`). Con once cifras o más, alguna tabla se desliza dentro de su tarjeta |
+| Brave (Chromium) y WebKit en macOS: foco del teclado en todas las vistas y diálogos, 320–1280 px | 2026-12-26 | Correcto tras corregir | Automático, con Tab y Mayús+Tab de verdad. Corregido: el foco quedaba debajo de la cabecera o del aviso de versión nueva (`U-68`), las pestañas cortaban su recuadro (`U-70`) y en el tema claro apenas se distinguía del fondo (`U-71`): contrastaba entre 1,7:1 y 2,1:1, y ahora 3,2:1 como mínimo |
+| WebKit de iOS 27.3 en una app de pruebas, simuladores de iPhone (320, 375 y 390 px) y iPad mini, vertical y apaisado | 2026-12-26 | Correcto tras corregir | Automático y con fotos, con el teclado en pantalla: primeros pasos, formularios y los mismos libros. Corregido: al girar el móvil el texto cambiaba de tamaño (`U-64`), al escribir se ampliaba la página (`U-65`) y la ficha del recorrido tapaba la casilla (`U-66`) |
+| Brave (Chromium) y WebKit en macOS: borde de las casillas y marca de lo elegido, 320–1280 px, claro y oscuro | 2026-12-26 | Correcto tras corregir | Automático, en todas las vistas y diálogos: 3:1 o más. En un simulador de iPhone 17e, con fotos del acceso, el asiento y un simulador de préstamos. Corregido: contrastaban entre 1,2:1 y 2,3:1, y con el contraste alto de Windows, simulado en Chromium, todas las secciones se veían iguales (`U-72`) |
+| Brave (Chromium) y WebKit en macOS: texto de ejemplo de las casillas, claro y oscuro | 2026-12-29 | Correcto tras corregir | Automático y con fotos: 4,6:1 o más. Corregido: 2,1:1 en WebKit con el tema claro, y 4,1:1 y 3,3:1 en Chromium (`U-73`) |
+| Brave (Chromium): contraste alto de Windows simulado, paletas clara y oscura con los dos temas | 2026-12-29 | Correcto tras corregir | Automático y con fotos, en todas las vistas y diálogos: 3:1 o más, y 4,5:1 en los rótulos. También con fotos abriendo el navegador con `--force-high-contrast`. Corregido: desaparecían las barras, las muestras de color, las marcas de error y de arrastre y lo que oscurece los primeros pasos, y con el tema contrario al de Windows los rótulos de los gráficos no se leían (`U-74`) |
 | Código QR de la verificación | 2026-12-25 | Correcto en el equipo | Leído por los dos lectores de macOS (Core Image y Vision). Falta la cámara de un móvil |
 | iPhone real (Safari) | — | Pendiente | |
 | Android real (Chrome) | — | Pendiente | |

@@ -54,7 +54,7 @@ Both versions can be installed on the same Mac and share the GitHub repository.
 - `privacidad.html`, `condiciones.html`: legal texts. The Spanish one is the valid one; its translations are in the same tables as the interface.
 - `js/main.mjs`, `app.js`: entry point and frontend composition (shared context, wiring and startup).
 - `js/core/`: state, API, synchronization, telemetry, formats and the validation of the document (`document.mjs`).
-- `js/views/`, `js/data/`, `js/ui/`, `js/auth.mjs`: views; CSV, history, backups and welcome; dialogs, navigation, charts and settings; sign-in and session.
+- `js/views/`, `js/data/`, `js/ui/`, `js/auth.mjs`: views; CSV, history, backups and welcome; dialogs, navigation, charts, settings and the first-steps tour (`js/ui/tour.mjs`); sign-in and session.
 - `js/i18n/`: translation functions and one table per language.
 - `lib/contabilidad.js`: pure accounting logic shared by the frontend and Node.js tests. `lib/theme.js` and `lib/served.js` are the small scripts that run before the rest.
 - `backend/server.py`: HTTP server, sessions, route table and application startup.
