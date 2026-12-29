@@ -1114,5 +1114,11 @@
 "No se puede activar: este servidor no puede cifrar tu clave (revisa su secret.key).": "It can't be turned on: this server can't encrypt your key (check its secret.key).",
 "En este servidor la verificación en dos pasos es obligatoria.": "On this server, two-step verification is mandatory.",
 "La verificación en dos pasos no está activada.": "Two-step verification is not turned on.",
-"Este servidor exige la verificación en dos pasos. Recarga la página para activarla.": "This server requires two-step verification. Reload the page to turn it on."
+"Este servidor exige la verificación en dos pasos. Recarga la página para activarla.": "This server requires two-step verification. Reload the page to turn it on.",
+"Saldo inicial (opcional)": "Opening balance (optional)",
+"Cuánto hay hoy en la cuenta o, si es un bien, cuánto vale. Se guarda como un asiento contra «{account}».": "How much is in the account today or, if it is something you own, what it is worth. Saved as an entry against “{account}”.",
+"Cuánto debes hoy. Se guarda como un asiento contra «{account}».": "How much you owe today. Saved as an entry against “{account}”.",
+"El saldo sale de los asientos de la cuenta. Para corregirlo, cámbialos en el diario.": "The balance comes from the account’s entries. To correct it, change them in the journal.",
+"Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "To set an opening balance you need an equity account, such as “Initial capital”. Create it first.",
+"Saldo inicial: {name}": "Opening balance: {name}"
 }

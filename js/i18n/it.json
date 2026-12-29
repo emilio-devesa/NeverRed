@@ -1114,5 +1114,11 @@
 "No se puede activar: este servidor no puede cifrar tu clave (revisa su secret.key).": "Non si può attivare: questo server non può cifrare la tua chiave (controlla il suo secret.key).",
 "En este servidor la verificación en dos pasos es obligatoria.": "Su questo server la verifica in due passaggi è obbligatoria.",
 "La verificación en dos pasos no está activada.": "La verifica in due passaggi non è attiva.",
-"Este servidor exige la verificación en dos pasos. Recarga la página para activarla.": "Questo server richiede la verifica in due passaggi. Ricarica la pagina per attivarla."
+"Este servidor exige la verificación en dos pasos. Recarga la página para activarla.": "Questo server richiede la verifica in due passaggi. Ricarica la pagina per attivarla.",
+"Saldo inicial (opcional)": "Saldo iniziale (facoltativo)",
+"Cuánto hay hoy en la cuenta o, si es un bien, cuánto vale. Se guarda como un asiento contra «{account}».": "Quanto c’è oggi nel conto o, se è un bene, quanto vale. Si salva come scrittura in contropartita di «{account}».",
+"Cuánto debes hoy. Se guarda como un asiento contra «{account}».": "Quanto devi oggi. Si salva come scrittura in contropartita di «{account}».",
+"El saldo sale de los asientos de la cuenta. Para corregirlo, cámbialos en el diario.": "Il saldo deriva dalle scritture del conto. Per correggerlo, modificale nel giornale.",
+"Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "Per indicare un saldo iniziale serve un conto di patrimonio netto, come «Capitale iniziale». Crealo prima.",
+"Saldo inicial: {name}": "Saldo iniziale: {name}"
 }

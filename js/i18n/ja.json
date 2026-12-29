@@ -1114,5 +1114,11 @@
 "No se puede activar: este servidor no puede cifrar tu clave (revisa su secret.key).": "有効にできません。このサーバーはキーを暗号化できません（secret.key を確認してください）。",
 "En este servidor la verificación en dos pasos es obligatoria.": "このサーバーでは2段階認証が必須です。",
 "La verificación en dos pasos no está activada.": "2段階認証は有効になっていません。",
-"Este servidor exige la verificación en dos pasos. Recarga la página para activarla.": "このサーバーでは2段階認証が必要です。ページを再読み込みして有効にしてください。"
+"Este servidor exige la verificación en dos pasos. Recarga la página para activarla.": "このサーバーでは2段階認証が必要です。ページを再読み込みして有効にしてください。",
+"Saldo inicial (opcional)": "期首残高（任意）",
+"Cuánto hay hoy en la cuenta o, si es un bien, cuánto vale. Se guarda como un asiento contra «{account}».": "この勘定に今日ある金額、物の場合はその価値。「{account}」を相手勘定とする仕訳として保存されます。",
+"Cuánto debes hoy. Se guarda como un asiento contra «{account}».": "今日の借入残高。「{account}」を相手勘定とする仕訳として保存されます。",
+"El saldo sale de los asientos de la cuenta. Para corregirlo, cámbialos en el diario.": "残高はこの勘定の仕訳から計算されます。修正するには、仕訳帳で仕訳を変更してください。",
+"Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "期首残高を入力するには、「初期元本」のような純資産の勘定が必要です。先に作成してください。",
+"Saldo inicial: {name}": "期首残高：{name}"
 }

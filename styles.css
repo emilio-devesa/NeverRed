@@ -242,6 +242,7 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--re
 input[readonly] { background: none; color: var(--muted); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
 .form-grid .span2 { grid-column: span 2; }
+.form-grid p { margin: 0; }
 label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 
 /* ---------------- Diario ---------------- */

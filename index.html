@@ -622,6 +622,8 @@
           </select>
         </label>
         <label>Código<input type="text" id="accCode" placeholder="Ej. 572" maxlength="10" aria-describedby="accError" /></label>
+        <label class="span2" id="accOpeningRow">Saldo inicial (opcional)<input type="number" id="accOpening" min="0" step="0.01" placeholder="Ej. 500" aria-describedby="accOpeningHelp accError" /></label>
+        <p class="span2 muted small" id="accOpeningHelp"></p>
       </div>
       <p id="accError" class="error" role="alert"></p>
       <div class="modal-actions">

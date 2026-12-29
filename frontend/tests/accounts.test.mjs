@@ -8,6 +8,7 @@ const { createJournalView } = await import('../../js/views/journal.mjs');
 const { createAccountsView } = await import('../../js/views/accounts.mjs');
 const { createWelcome } = await import('../../js/data/welcome.mjs');
 const { BASE_ACCOUNTS } = await import('../../js/core/constants.mjs');
+const { payloadOf, validateDocument } = await import('../../js/core/document.mjs');
 
 const ledger = await import('../../js/views/ledger.mjs');
 
@@ -463,4 +464,119 @@ test('los selectores de cuentas se ordenan por código: asiento, mayor e importa
   createCsvImport(ctx).bind();
   $('btnCsv').click();
   assert.deepEqual(order($('csvBank').innerHTML), ['caja', 'banco', 'ahorro']);
+});
+
+/* ---------- N-20: saldo inicial de una cuenta ---------- */
+const basePlan = () => BASE_ACCOUNTS.map(a => ({ ...a, id: 'c' + a.code, archived: false }));
+const pickType = ($, type) => { $('accType').value = type; $('accType').handlers.change(); };
+
+/** Rellena el diálogo de cuenta (sin `id`, el de una nueva) y lo guarda. */
+async function saveAccount({ $, ctx }, { id, name = 'Coche', type = 'Activo', opening = '', badInput = false }) {
+  ctx.views.accounts.openAccountModal(id);
+  $('accName').value = name;
+  pickType($, type);
+  Object.assign($('accOpening'), { value: opening, validity: { badInput } });
+  await submit($, 'accountForm');
+  return id ? ctx.accById(id) : ctx.state.accounts.at(-1);
+}
+
+test('N-20: el saldo inicial se guarda como un asiento cuadrado contra «Capital inicial»', async () => {
+  const page = open({ accounts: basePlan(), seq: 7 });
+  const { ctx } = page;
+  const car = await saveAccount(page, { opening: '8500.10' });
+  const loan = await saveAccount(page, { name: 'Hipoteca', type: 'Pasivo', opening: '90000' });
+  const entry = (n, desc, lines) => ({ id: ctx.state.entries[n - 7].id, n, date: '2026-12-16', desc, lines });
+  assert.deepEqual(ctx.state.entries, [
+    entry(7, 'Saldo inicial: Coche', [line(car.id, 8500.1, 0), line('c101', 0, 8500.1)]),
+    entry(8, 'Saldo inicial: Hipoteca', [line(loan.id, 0, 90000), line('c101', 90000, 0)]),
+  ]);
+  const totals = ctx.totalsByAccount();
+  assert.deepEqual([car, loan, ctx.accById('c101')].map(a => ctx.balanceOf(a, totals)), [8500.1, 90000, -81499.9]);
+  assert.deepEqual([ctx.isBooksBalanced(), ctx.state.seq, ctx.saves], [true, 9, 2]);
+  assert.equal(validateDocument(payloadOf(ctx.state)), null, 'el servidor lo rechazaría');
+  assert.deepEqual(ctx.tracked, [['hito_primera_cuenta', undefined], ['hito_primera_cuenta', undefined]], 'la telemetría no cambia');
+});
+
+test('N-20: vacío o cero no crea ningún asiento', async () => {
+  const page = open({ accounts: basePlan() });
+  for (const opening of ['', '0', '0.00']) await saveAccount(page, { opening });
+  assert.deepEqual([page.ctx.state.accounts.length, page.ctx.state.entries, page.ctx.state.seq], [16, [], 1]);
+});
+
+test('N-20: un saldo que no se puede guardar tal cual se señala y no crea nada', async () => {
+  const page = open({ accounts: basePlan() });
+  const { $, ctx } = page;
+  const before = JSON.stringify(ctx.state);
+  for (const [opening, badInput] of [['10.999'], ['-5'], ['1e3'], ['10000000000000'], ['', true]]) {
+    await saveAccount(page, { opening, badInput });
+    assert.equal(JSON.stringify(ctx.state), before, opening || 'ilegible');
+    assert.match($('accError').textContent, /como máximo dos decimales/);
+    assert.deepEqual([ctx.saves, $('accountModal').hidden], [0, false]);
+  }
+  await saveAccount(page, { opening: '9999999999999.99' }); // el máximo exacto sí cabe
+  assert.equal(validateDocument(payloadOf(ctx.state)), null);
+  assert.equal(ctx.state.entries[0].lines[0].debit, 9999999999999.99);
+});
+
+test('N-20: al editar, solo si la cuenta no tiene movimientos', async () => {
+  const page = open({ accounts: basePlan() });
+  const { $, ctx } = page;
+  ctx.views.accounts.openAccountModal('c573');
+  assert.equal($('accOpeningRow').hidden, false);
+  assert.match($('accOpeningHelp').textContent, /asiento contra «Capital inicial»/);
+  await saveAccount(page, { id: 'c573', name: 'Ahorros', opening: '1200' });
+  assert.deepEqual(ctx.state.entries[0].lines, [line('c573', 1200, 0), line('c101', 0, 1200)]);
+  assert.equal(ctx.state.accounts.length, 13, 'editar no crea otra cuenta');
+  // Ya tiene el suyo: otro lo sumaría encima.
+  ctx.views.accounts.openAccountModal('c573');
+  assert.equal($('accOpeningRow').hidden, true);
+  assert.equal($('accOpening').value, '', 'no queda escrito el de antes');
+  assert.match($('accOpeningHelp').textContent, /cámbialos en el diario/);
+  await submit($, 'accountForm');
+  assert.equal(ctx.state.entries.length, 1);
+});
+
+test('N-20: solo en activos y pasivos; en los demás tipos lo escrito no cuenta', async () => {
+  const page = open({ accounts: basePlan() });
+  const { $, ctx } = page;
+  for (const type of ['Patrimonio', 'Ingreso', 'Gasto']) {
+    await saveAccount(page, { name: type, type, opening: '50' });
+    assert.deepEqual([$('accOpeningRow').hidden, $('accOpeningHelp').textContent], [true, ''], type);
+    assert.equal(ctx.state.accounts.at(-1).type, type);
+  }
+  await saveAccount(page, { name: 'Ilegible', type: 'Gasto', badInput: true });
+  assert.deepEqual([ctx.state.entries, ctx.saves], [[], 4]);
+  // Cada tipo explica qué se escribe.
+  ctx.views.accounts.openAccountModal();
+  assert.match($('accOpeningHelp').textContent, /^Cuánto hay hoy en la cuenta/);
+  pickType($, 'Pasivo');
+  assert.match($('accOpeningHelp').textContent, /^Cuánto debes hoy/);
+});
+
+test('N-20: sin otra cuenta de patrimonio no se ofrece, y la cuenta se crea igual', async () => {
+  const page = open({ accounts: basePlan().map(a => ({ ...a, archived: a.code === '101' })) });
+  const { $, ctx } = page;
+  ctx.views.accounts.openAccountModal();
+  assert.equal($('accOpeningRow').hidden, true);
+  assert.match($('accOpeningHelp').textContent, /hace falta una cuenta de patrimonio/);
+  await saveAccount(page, {});
+  assert.deepEqual([ctx.state.accounts.length, ctx.state.entries], [14, []]);
+  // La que se edita tampoco vale: el asiento iría de una cuenta a ella misma.
+  ctx.accById('c101').archived = false;
+  ctx.views.accounts.openAccountModal('c101');
+  pickType($, 'Activo');
+  assert.equal($('accOpeningRow').hidden, true);
+});
+
+test('N-20: si el libro cambia en otro equipo con el diálogo abierto, el saldo no se duplica', async () => {
+  const page = open({ accounts: basePlan() });
+  const { $, ctx } = page;
+  ctx.views.accounts.openAccountModal('c573');
+  Object.assign($('accOpening'), { value: '1200', validity: {} });
+  ctx.state.entries.push({ id: 'e1', n: 1, date: '2026-12-16', desc: 'Saldo inicial: Ahorros', lines: [line('c573', 1200, 0), line('c101', 0, 1200)] });
+  await submit($, 'accountForm');
+  assert.match($('accError').textContent, /cámbialos en el diario/);
+  assert.deepEqual([ctx.state.entries.length, ctx.saves, $('accountModal').hidden, $('accOpeningRow').hidden], [1, 0, false, true]);
+  await submit($, 'accountForm'); // el resto se puede guardar
+  assert.deepEqual([ctx.state.entries.length, ctx.saves, $('accountModal').hidden], [1, 1, true]);
 });

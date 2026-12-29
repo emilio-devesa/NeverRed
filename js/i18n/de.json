@@ -1114,5 +1114,11 @@
 "No se puede activar: este servidor no puede cifrar tu clave (revisa su secret.key).": "Aktivierung nicht möglich: Dieser Server kann deinen Schlüssel nicht verschlüsseln (prüfe seine secret.key).",
 "En este servidor la verificación en dos pasos es obligatoria.": "Auf diesem Server ist die Bestätigung in zwei Schritten Pflicht.",
 "La verificación en dos pasos no está activada.": "Die Bestätigung in zwei Schritten ist nicht aktiviert.",
-"Este servidor exige la verificación en dos pasos. Recarga la página para activarla.": "Dieser Server verlangt die Bestätigung in zwei Schritten. Lade die Seite neu, um sie zu aktivieren."
+"Este servidor exige la verificación en dos pasos. Recarga la página para activarla.": "Dieser Server verlangt die Bestätigung in zwei Schritten. Lade die Seite neu, um sie zu aktivieren.",
+"Saldo inicial (opcional)": "Anfangssaldo (optional)",
+"Cuánto hay hoy en la cuenta o, si es un bien, cuánto vale. Se guarda como un asiento contra «{account}».": "Wie viel heute auf dem Konto ist oder, bei einem Vermögensgegenstand, wie viel er wert ist. Wird als Buchung gegen „{account}“ gespeichert.",
+"Cuánto debes hoy. Se guarda como un asiento contra «{account}».": "Wie viel du heute schuldest. Wird als Buchung gegen „{account}“ gespeichert.",
+"El saldo sale de los asientos de la cuenta. Para corregirlo, cámbialos en el diario.": "Der Saldo ergibt sich aus den Buchungen des Kontos. Um ihn zu korrigieren, ändere sie im Journal.",
+"Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "Für einen Anfangssaldo brauchst du ein Eigenkapitalkonto, zum Beispiel „Startkapital“. Lege es zuerst an.",
+"Saldo inicial: {name}": "Anfangssaldo: {name}"
 }

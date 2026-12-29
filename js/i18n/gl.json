@@ -1114,5 +1114,11 @@
 "No se puede activar: este servidor no puede cifrar tu clave (revisa su secret.key).": "Non se pode activar: este servidor non pode cifrar a túa clave (revisa o seu secret.key).",
 "En este servidor la verificación en dos pasos es obligatoria.": "Neste servidor a verificación en dous pasos é obrigatoria.",
 "La verificación en dos pasos no está activada.": "A verificación en dous pasos non está activada.",
-"Este servidor exige la verificación en dos pasos. Recarga la página para activarla.": "Este servidor esixe a verificación en dous pasos. Recarga a páxina para activala."
+"Este servidor exige la verificación en dos pasos. Recarga la página para activarla.": "Este servidor esixe a verificación en dous pasos. Recarga a páxina para activala.",
+"Saldo inicial (opcional)": "Saldo inicial (opcional)",
+"Cuánto hay hoy en la cuenta o, si es un bien, cuánto vale. Se guarda como un asiento contra «{account}».": "Canto hai hoxe na conta ou, se é un ben, canto vale. Gárdase como un asento contra «{account}».",
+"Cuánto debes hoy. Se guarda como un asiento contra «{account}».": "Canto debes hoxe. Gárdase como un asento contra «{account}».",
+"El saldo sale de los asientos de la cuenta. Para corregirlo, cámbialos en el diario.": "O saldo sae dos asentos da conta. Para corrixilo, cámbiaos no diario.",
+"Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "Para poñer un saldo inicial cómpre unha conta de patrimonio, como «Capital inicial». Créaa antes.",
+"Saldo inicial: {name}": "Saldo inicial: {name}"
 }

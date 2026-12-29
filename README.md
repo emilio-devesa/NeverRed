@@ -413,7 +413,7 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   cuenta; los importes no se convierten.
 - **Libro diario**: asientos con N líneas, validación `Debe = Haber`, edición, borrado, filtros y búsqueda (paginado de 50 en 50).
 - **Libro mayor**: movimientos y saldo acumulado por cuenta, con naturaleza deudora/acreedora; abre la cuenta con más movimientos y muestra la evolución del saldo de activos y pasivos.
-- **Plan de cuentas**: 5 familias (Activo, Pasivo, Patrimonio, Ingreso, Gasto), crear/editar/archivar (archivar oculta la cuenta pero su saldo sigue contando; los asientos que la usan la conservan al editarlos).
+- **Plan de cuentas**: 5 familias (Activo, Pasivo, Patrimonio, Ingreso, Gasto), crear/editar/archivar (archivar oculta la cuenta pero su saldo sigue contando; los asientos que la usan la conservan al editarlos). Al crear una de activo o de pasivo, o al editar una sin movimientos, se puede poner su **saldo inicial** (2.21.0): se guarda como un asiento de hoy contra «Capital inicial».
 - **Informes**: balance general y PyG lado a lado, cascada del mes «del
   ingreso al ahorro», tasa de ahorro de los últimos 12 meses, calendario del
   gasto diario, evolución diaria de activos y pasivos (con gráficas

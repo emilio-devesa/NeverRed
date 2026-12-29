@@ -910,6 +910,28 @@ async function archivedScenario(cdp) {
   await js('document.getElementById("btnCancelEntry").click()');
 }
 
+/** N-20: el saldo inicial de una cuenta llega al servidor como un asiento cuadrado. */
+async function openingScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  await js(`(() => {
+    document.getElementById('tab-cuentas').click();
+    document.getElementById('btnNewAccount').click();
+    document.getElementById('accName').value = 'Hipoteca E2E';
+    const type = document.getElementById('accType');
+    type.value = 'Pasivo';
+    type.dispatchEvent(new Event('change', { bubbles: true }));
+    document.getElementById('accOpening').value = '90000.5';
+    document.getElementById('accountForm').requestSubmit();
+  })()`);
+  await cdp.waitFor('document.getElementById("syncBadge").textContent === "✓ sincronizado"', 'sincronizado', 20000);
+  const { accounts, entries } = await js('fetch("/api/data").then(r => r.json()).then(d => d.data)');
+  const id = name => accounts.find(a => a.name === name)?.id;
+  const entry = entries.find(e => e.desc === 'Saldo inicial: Hipoteca E2E');
+  assert(entry && JSON.stringify(entry.lines.map(l => [l.accountId, l.debit, l.credit])) === JSON.stringify([
+    [id('Hipoteca E2E'), 0, 90000.5], [id('Capital inicial'), 90000.5, 0]]), `el saldo inicial no se guarda bien: ${JSON.stringify(entry)}`);
+  assert((await js('document.getElementById("accountsList").textContent')).includes('90.000,50'), 'la cuenta no enseña su saldo inicial');
+}
+
 /** Telemetría e importes fuera de límites (2.9.2, fase 2). */
 async function privacyScenarios(cdp, dataDir) {
   const js = expr => cdp.evaluate(expr);
@@ -1322,6 +1344,7 @@ async function run() {
 
     await savingScenarios(cdp, app, dataDir);
     await archivedScenario(cdp);
+    await openingScenario(cdp);
     await importScenario(cdp);
     await interfaceScenario(cdp);
     await focusScenario(cdp);

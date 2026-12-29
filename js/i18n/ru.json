@@ -1239,5 +1239,11 @@
 "No se puede activar: este servidor no puede cifrar tu clave (revisa su secret.key).": "Включить нельзя: этот сервер не может зашифровать ваш ключ (проверьте его secret.key).",
 "En este servidor la verificación en dos pasos es obligatoria.": "На этом сервере двухэтапная проверка обязательна.",
 "La verificación en dos pasos no está activada.": "Двухэтапная проверка не включена.",
-"Este servidor exige la verificación en dos pasos. Recarga la página para activarla.": "Этот сервер требует двухэтапную проверку. Перезагрузите страницу, чтобы включить её."
+"Este servidor exige la verificación en dos pasos. Recarga la página para activarla.": "Этот сервер требует двухэтапную проверку. Перезагрузите страницу, чтобы включить её.",
+"Saldo inicial (opcional)": "Начальное сальдо (необязательно)",
+"Cuánto hay hoy en la cuenta o, si es un bien, cuánto vale. Se guarda como un asiento contra «{account}».": "Сколько сегодня на счёте или, если это имущество, сколько оно стоит. Сохраняется проводкой в корреспонденции со счётом «{account}».",
+"Cuánto debes hoy. Se guarda como un asiento contra «{account}».": "Сколько вы должны сегодня. Сохраняется проводкой в корреспонденции со счётом «{account}».",
+"El saldo sale de los asientos de la cuenta. Para corregirlo, cámbialos en el diario.": "Сальдо складывается из проводок счёта. Чтобы исправить его, измените их в журнале.",
+"Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "Чтобы указать начальное сальдо, нужен счёт капитала, например «Начальный капитал». Сначала создайте его.",
+"Saldo inicial: {name}": "Начальное сальдо: {name}"
 }
