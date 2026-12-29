@@ -1219,9 +1219,10 @@ async function quickScenario(cdp) {
   const js = expr => cdp.evaluate(expr);
   const click = id => js(`document.getElementById('${id}').click()`);
   const synced = () => cdp.waitFor('document.getElementById("syncBadge").textContent === "✓ sincronizado"', 'sincronizado', 20000);
-  const reload = async lang => {
+  /** Con la cuenta en un idioma y, si se dice, este navegador en otro. */
+  const reload = async (lang, browser = lang) => {
     await js(`fetch('/api/me', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"lang":"${lang}"}' }).then(r => r.status)`);
-    await js(`localStorage.setItem('neverred_lang', '${lang}'); window.antes = true`);
+    await js(`localStorage.setItem('neverred_lang', '${browser}'); window.antes = true`);
     await cdp.send('Page.reload');
     await cdp.waitFor(`!window.antes && document.readyState === 'complete' && document.documentElement.lang === '${lang}' && document.getElementById('authOverlay')?.hidden === true`, 'recarga en ' + lang);
   };
@@ -1269,8 +1270,12 @@ async function quickScenario(cdp) {
   const painted = () => js(`['assetsBox', 'savingsBox', 'heatBox', 'waterfallBox'].map(id => document.getElementById(id).innerHTML.replace(/ open=""/g, '')).join('')`);
   const updated = await painted();
 
-  // En gallego, con un navegador que no lo trae, también al volver a pintarlo todo desde el principio.
-  await reload('gl');
+  // En gallego, con un navegador que no lo trae, también al volver a pintarlo todo desde el principio. Aquí
+  // se recordaba el español: manda la cuenta, y de lo ya pintado no queda nada en el otro idioma (U-83).
+  await reload('gl', 'es');
+  same(await js(`[document.querySelector('#view-inicio h2').textContent.split(',')[0], document.getElementById('balanceBadge').textContent,
+      document.getElementById('syncBadge').title, document.getElementById('appVersion').title]`),
+    ['Ola', '✓ Cadrado', 'Datos sincronizados coa base de datos', 'Versión da aplicación'], 'textos al entrar con la cuenta en otro idioma');
   same(await form('btnQuickExpense'), { codes: '601,572', hints: '0-,-0', desc: 'Gasto' }, 'cuentas recordadas tras recargar');
   await click('btnCancelEntry');
   const months = 'Xaneiro Febreiro Marzo Abril Maio Xuño Xullo Agosto Setembro Outubro Novembro Decembro'.split(' '), now = new Date();

@@ -1200,5 +1200,6 @@
 "{n} B": "{n} B",
 "{n} KB": "{n} KB",
 "{n} MB": "{n} MB",
-"Las cuentas administradoras, que son las de quienes gestionan el servicio, ven una lista con el nombre y el correo de cada cuenta, si es administradora, si usa la verificación en dos pasos y cuánto espacio ocupa. En la aplicación no pueden abrir tu contabilidad. Pueden cambiar qué cuentas son administradoras, enviarte un enlace para elegir otra contraseña y quitarte la verificación en dos pasos, por ejemplo si pierdes el móvil; de cada uno de estos cambios recibes un correo.": "管理员账户（即运营本服务的人员的账户）可以看到一份列表，其中包含每个账户的名称和邮箱、是否为管理员、是否使用两步验证以及占用多少空间。他们无法在应用中打开你的账簿。他们可以更改哪些账户是管理员、向你发送用于设置新密码的链接，以及关闭你的两步验证（例如在你丢失手机时）；每次更改你都会收到邮件。"
+"Las cuentas administradoras, que son las de quienes gestionan el servicio, ven una lista con el nombre y el correo de cada cuenta, si es administradora, si usa la verificación en dos pasos y cuánto espacio ocupa. En la aplicación no pueden abrir tu contabilidad. Pueden cambiar qué cuentas son administradoras, enviarte un enlace para elegir otra contraseña y quitarte la verificación en dos pasos, por ejemplo si pierdes el móvil; de cada uno de estos cambios recibes un correo.": "管理员账户（即运营本服务的人员的账户）可以看到一份列表，其中包含每个账户的名称和邮箱、是否为管理员、是否使用两步验证以及占用多少空间。他们无法在应用中打开你的账簿。他们可以更改哪些账户是管理员、向你发送用于设置新密码的链接，以及关闭你的两步验证（例如在你丢失手机时）；每次更改你都会收到邮件。",
+"Versión de la aplicación": "应用版本"
 }

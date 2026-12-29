@@ -27,6 +27,7 @@ function setup(location = { search: '', hash: '', pathname: '/' }) {
   const { $ } = installDom();
   const ctx = makeCtx();
   ctx.dialogs = { registerModal() {}, openWhenFree() {}, authOverlay: $('authOverlay') };
+  ctx.language = { onEnter() {} };
   ctx.store = createStore({ baseAccounts: [], newId: ctx.uid });
   const auth = createAuth(ctx);
   return { $, ctx, auth };
@@ -509,6 +510,28 @@ test('U-39: la sesión se anota al entrar con el servidor y se olvida al salir',
   server({}, { '/api/logout': () => [200, {}] });
   await $('btnLogout').handlers.click({ currentTarget: $('btnLogout') });
   assert.equal(disk.has(LAST_KEY), false);
+});
+
+test('U-83: el idioma de la cuenta se carga antes que el libro, y al salir todo sigue en él', async () => {
+  disk.clear();
+  const { $, ctx, auth } = setup();
+  const steps = [];
+  inside(ctx, { switchTab() { steps.push('vista'); }, language: { async onEnter(user) {
+    steps.push('idioma de ' + user.name);
+    await settle();
+    steps.push('cargado');
+  } } });
+  auth.bind();
+  server({ build: 'x' }, { '/api/me': () => [200, { user: { ...ANA }, last_export: 1 }],
+    '/api/data': () => { steps.push('libro'); return [200, { data: JSON.parse(BOOK), etag: 'v1' }]; } });
+  await auth.boot();
+  assert.deepEqual(steps, ['idioma de Ana', 'cargado', 'libro', 'vista']);
+  const { useTable } = await import('../../js/i18n/i18n.mjs');
+  useTable('en', JSON.parse(read('js/i18n/en.json')));
+  try {
+    auth.endSession();
+    assert.equal($('btnRegister').textContent, 'Create account and sign in');
+  } finally { useTable('es', null); }
 });
 
 test('D-132: al salir sin conexión, la sesión del servidor se cierra en cuanto vuelve', async () => {

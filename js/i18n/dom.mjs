@@ -62,18 +62,24 @@ export function unitKey(el) {
 /** Recorre el árbol y llama a `visit(kind, node, key, extra)` para cada texto. */
 function walk(root, visit) {
   const stack = [root];
-  while (stack.length) {
-    const el = stack.pop();
-    if (el.nodeType !== 1 || skipped(el)) continue;
+  const attributes = el => {
     for (const a of ATTRS) {
       const v = el.getAttribute(a);
       if (v && hasWords(v)) visit('attr', el, norm(v), a);
     }
+  };
+  while (stack.length) {
+    const el = stack.pop();
+    if (el.nodeType !== 1 || skipped(el)) continue;
+    attributes(el);
     if (el.nodeName === 'META' && el.getAttribute('name') === 'description') visit('attr', el, norm(el.getAttribute('content')), 'content');
     if (isUnit(el)) {
       visit('unit', el, unitKey(el));
-      // Los hijos opacos pueden tener texto propio que traducir.
-      for (const c of el.children) if (isOpaque(c) && c.children.length) stack.push(c);
+      // De sus hijos faltan los atributos y, en los opacos, el texto que tengan dentro de otros.
+      for (const c of el.children) {
+        if (isOpaque(c) && c.children.length) stack.push(c);
+        else if (!skipped(c)) attributes(c);
+      }
       continue;
     }
     const own = el.getAttribute('data-i18n-key');
@@ -142,7 +148,7 @@ export function createDomTranslator(doc, t) {
       } else if (kind === 'attr') {
         memo.push({ kind, node, key, attr, last: node.getAttribute(attr) });
       } else {
-        memo.push({ kind, node, key, kids: [...node.children], last: node.textContent });
+        memo.push({ kind, node, key, kids: [...node.children], last: key });
       }
     });
   }
@@ -161,9 +167,10 @@ export function createDomTranslator(doc, t) {
         it.node.setAttribute(it.attr, t(it.key));
         it.last = it.node.getAttribute(it.attr);
       } else {
-        if (it.node.textContent !== it.last) continue;
+        // El dato que una vista pone en un hijo opaco (el nombre en «Hola, <0/>») no cambia la frase (U-83).
+        if (unitKey(it.node) !== it.last) continue;
         rebuildUnit(it.node, it.kids, t(it.key), doc);
-        it.last = it.node.textContent;
+        it.last = unitKey(it.node);
       }
     }
   }

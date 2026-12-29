@@ -1200,5 +1200,6 @@
 "{n} B": "{n} B",
 "{n} KB": "{n} KB",
 "{n} MB": "{n} MB",
-"Las cuentas administradoras, que son las de quienes gestionan el servicio, ven una lista con el nombre y el correo de cada cuenta, si es administradora, si usa la verificación en dos pasos y cuánto espacio ocupa. En la aplicación no pueden abrir tu contabilidad. Pueden cambiar qué cuentas son administradoras, enviarte un enlace para elegir otra contraseña y quitarte la verificación en dos pasos, por ejemplo si pierdes el móvil; de cada uno de estos cambios recibes un correo.": "管理者アカウント（サービスを運営する人のアカウント）には、各アカウントの名前とメールアドレス、管理者かどうか、2段階認証を使っているかどうか、使用容量の一覧が表示されます。アプリであなたの帳簿を開くことはできません。管理者は、どのアカウントを管理者にするかを変更すること、別のパスワードを設定するためのリンクをあなたに送ること、スマートフォンをなくした場合などにあなたの2段階認証をオフにすることができます。これらの変更があるたびに、メールでお知らせします。"
+"Las cuentas administradoras, que son las de quienes gestionan el servicio, ven una lista con el nombre y el correo de cada cuenta, si es administradora, si usa la verificación en dos pasos y cuánto espacio ocupa. En la aplicación no pueden abrir tu contabilidad. Pueden cambiar qué cuentas son administradoras, enviarte un enlace para elegir otra contraseña y quitarte la verificación en dos pasos, por ejemplo si pierdes el móvil; de cada uno de estos cambios recibes un correo.": "管理者アカウント（サービスを運営する人のアカウント）には、各アカウントの名前とメールアドレス、管理者かどうか、2段階認証を使っているかどうか、使用容量の一覧が表示されます。アプリであなたの帳簿を開くことはできません。管理者は、どのアカウントを管理者にするかを変更すること、別のパスワードを設定するためのリンクをあなたに送ること、スマートフォンをなくした場合などにあなたの2段階認証をオフにすることができます。これらの変更があるたびに、メールでお知らせします。",
+"Versión de la aplicación": "アプリのバージョン"
 }

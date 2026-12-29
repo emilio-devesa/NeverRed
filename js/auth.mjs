@@ -329,6 +329,8 @@ export function createAuth(ctx) {
   /** Con la sesión abierta: la verificación en dos pasos, si hay que activarla u ofrecerla
    *  (N-10), y después el libro. `password` es la que se acaba de escribir, si la hay. */
   async function openLedger({ password, recoveryLeft, lastExport } = {}) {
+    await ctx.language.onEnter(ctx.currentUser); // después, lo ya pintado se quedaría en el otro idioma (U-83)
+    if (!ctx.currentUser) return;
     if (ctx.currentUser.second_factor_ask) {
       authForms.hidden = true;
       authNote.textContent = '';
@@ -455,6 +457,7 @@ export function createAuth(ctx) {
     document.getElementById('authTabsWrap').hidden = false;
     setAuthTab('login');
     renderKnown();
+    paintSignup(); // el idioma puede no ser ya el de cuando se pintó (U-83)
     showForms();
     // Quien no lo ha pedido tiene que saber por qué está otra vez aquí. Antes se
     // quedaba el último texto de la carga: «Recuperando tu sesión…».
@@ -634,7 +637,6 @@ export function createAuth(ctx) {
     ctx.views.tools.resetSimulators(); // los simuladores no persisten: empiezan limpios
     ctx.backup.refreshBackupBanner(lastExport); // aviso de copia según tu última exportación
     ctx.closeModal(authOverlay);
-    ctx.language.onEnter(ctx.currentUser);
     paintAccount(ctx.currentUser);
     ctx.state.user.name = ctx.currentUser.name;
     document.getElementById('conflictBar').hidden = true;
@@ -683,7 +685,7 @@ export function createAuth(ctx) {
     if (ctx.sync.pendingConflict) {
       ctx.sync.conflict = ctx.sync.pendingConflict;
       ctx.sync.pendingConflict = null;
-      ctx.sync.showConflict(t('Tienes cambios guardados sin conexión. Elige qué copia conservar.'));
+      ctx.sync.showConflict(() => t('Tienes cambios guardados sin conexión. Elige qué copia conservar.'));
       ctx.sync.setSync('conflict');
     }
     ctx.tour.enter(welcome); // detrás de todo lo anterior: espera a que se cierre

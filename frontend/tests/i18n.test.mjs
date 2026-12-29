@@ -386,6 +386,39 @@ describe('t() y tn()', () => {
     assert.equal(column.childNodes[0].data, 'Cuenta');
   });
 
+  it('una frase con un dato dentro se vuelve a traducir aunque la vista ya lo haya escrito (U-83)', () => {
+    const text = data => ({ nodeType: 3, data, get textContent() { return this.data; } });
+    const el = (nodeName, attrs, kids) => ({
+      nodeType: 1, nodeName, id: attrs.id || '', childNodes: kids,
+      get children() { return this.childNodes.filter(k => k.nodeType === 1); },
+      get firstChild() { return this.childNodes[0] || null; },
+      getAttribute: k => attrs[k] ?? null, setAttribute(k, v) { attrs[k] = v; }, hasAttribute: k => k in attrs,
+      removeChild(k) { this.childNodes.splice(this.childNodes.indexOf(k), 1); }, appendChild(k) { this.childNodes.push(k); },
+      get textContent() { return this.childNodes.map(k => k.textContent).join(''); },
+      set textContent(v) { this.childNodes = [text(v)]; },
+    });
+    const name = el('SPAN', { id: 'userName' }, [text('contable')]);
+    const hello = el('H2', {}, [text('Hola, '), name]);
+    const version = el('SPAN', { id: 'appVersion', title: 'Versión de la aplicación' }, []);
+    const tail = Object.keys(TABLES.gl).find(k => k.startsWith('NeverRed <0/>')).slice('NeverRed <0/>'.length);
+    const foot = el('P', {}, [text('NeverRed '), version, text(tail)]);
+    const steps = el('P', {}, [text('Lee las '), el('A', {}, [text('condiciones')]), text(' y la '), el('A', {}, [text('política de privacidad')]), text('.')]);
+    const dom = createDomTranslator({ documentElement: el('DIV', {}, [hello, foot, steps]), createTextNode: text }, k => t(k));
+    dom.apply();
+    name.textContent = 'Ana'; // lo escribe Inicio
+    version.textContent = 'v2.22.0'; // y lo escribe el arranque
+    const own = steps.textContent = 'Texto que ha puesto una vista.'; // esto ya no es lo de la página
+    for (const [lang, greeting] of [['gl', 'Ola, Ana'], ['ja', 'こんにちは、Ana'], ['es', 'Hola, Ana']]) {
+      useTable(lang, TABLES[lang]);
+      dom.apply();
+      assert.equal(hello.textContent, greeting);
+      assert.equal(foot.textContent, t('NeverRed <0/>' + tail).replace('<0/>', 'v2.22.0'));
+      assert.equal(version.getAttribute('title'), t('Versión de la aplicación'));
+      assert.equal(steps.textContent, own);
+    }
+    for (const c of LANG_CODES) assert.ok(TABLES[c]['Versión de la aplicación'], c);
+  });
+
   it('un idioma desconocido o una tabla que no carga dejan el español', async () => {
     assert.equal(useTable('xx', {}), 'es');
     const failing = async () => ({ ok: false, status: 404 });

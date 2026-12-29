@@ -38,7 +38,9 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   const isDirty = () => revision !== syncedRevision;
   const hasUnsaved = () => isDirty() || store.hasOfflinePending();
 
+  let shown = ['ok'];
   function setSync(s, detail) {
+    shown = [s, detail];
     const b = document.getElementById('syncBadge');
     if (!b) return;
     b.className = 'badge ' + (s === 'ok' ? 'ok' : 'bad');
@@ -181,11 +183,11 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     else store.clearOwnPending();
   }
 
-  function enterConflict(data, text) {
+  function enterConflict(data, say = () => t('⚠︎ Tus datos cambiaron en otro dispositivo o pestaña.')) {
     markPending(); // si recarga antes de decidir, no se pisa lo local
     conflictData = data;
     track('conflicto_409');
-    showConflict(text || t('⚠︎ Tus datos cambiaron en otro dispositivo o pestaña.'));
+    showConflict(say);
     setSync('conflict');
   }
 
@@ -290,7 +292,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
         if (revision !== editing) {
           // Se editó mientras se importaba: ninguna de las dos copias se descarta sola.
           enterConflict({ server: doc, etag: res.etag || serverEtag },
-            t('Has hecho cambios mientras se importaba el archivo. Elige qué copia conservar.'));
+            () => t('Has hecho cambios mientras se importaba el archivo. Elige qué copia conservar.'));
           return { kind: 'conflict' };
         }
         serverEtag = res.etag || serverEtag;
@@ -353,13 +355,15 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
 
   /** Muestra la barra de conflicto con un texto concreto (409 o copia offline).
    *  Un servidor sin nada tiene el suyo: se pudo borrar todo desde otro equipo. */
-  function showConflict(text) {
+  let sayConflict = null; // una función: si cambia el idioma, el texto se vuelve a pedir (U-83)
+  function showConflict(say) {
+    sayConflict = say;
     const el = document.getElementById('conflictText');
     if (el) {
       const empty = conflictData && !hasLedger(conflictData.server);
       el.textContent = empty
         ? t('⚠︎ En el servidor no hay ninguna contabilidad tuya: puede que la borraras desde otro dispositivo. Elige qué copia conservar.')
-        : text + (conflictData ? ' ' + differences(conflictData.server) : '');
+        : say() + (conflictData ? ' ' + differences(conflictData.server) : '');
     }
     document.getElementById('conflictBar').hidden = false;
   }
@@ -451,7 +455,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     serverEtag = info.etag;
     markPending();
     conflictData = { server: info.data, etag: info.etag };
-    showConflict(t('Hay conexión, pero tu copia local se hizo sin conexión. Elige qué copia conservar.'));
+    showConflict(() => t('Hay conexión, pero tu copia local se hizo sin conexión. Elige qué copia conservar.'));
     setSync('conflict');
   }
 
@@ -532,6 +536,12 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     flush, settle, replace, markSynced, resume, hasUnsaved,
     /** Pinta el indicador según lo que de verdad está confirmado. */
     refreshBadge() { setSync(offlineMode ? 'offline' : (hasUnsaved() ? 'dirty' : 'ok')); },
+    /** Lo que ya decían el indicador y los avisos, en el idioma de ahora. */
+    repaint() {
+      setSync(...shown);
+      if (offlineMode) showOfflineBar();
+      if (conflictData) showConflict(sayConflict);
+    },
     get etag() { return serverEtag; },
     set etag(v) { serverEtag = v; },
     get conflict() { return conflictData; },
