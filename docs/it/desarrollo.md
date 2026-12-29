@@ -37,8 +37,8 @@ description: Struttura del codice, test e processo di release di NeverRed.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>1010 test</h3>
-    <p>472 test di backend, 485 di frontend e 53 nel selftest di Windows. CI a ogni push su <code>main</code> e sui rami di sviluppo, e nelle pull request.</p>
+    <h3>1080 test</h3>
+    <p>510 test di backend, 517 di frontend e 53 nel selftest di Windows. CI a ogni push su <code>main</code> e sui rami di sviluppo, e nelle pull request.</p>
   </article>
 </div>
 
@@ -51,9 +51,9 @@ Senza dipendenze di terze parti: stdlib di Python nel backend e JS vanilla nel f
 - `index.html`, `styles.css`, `icon.svg`, PWA (`manifest.webmanifest`, `sw.js`)
 - `backend/`:
   - `server.py` — server HTTP (Handler, tabella delle rotte, sessioni) e avvio
-  - `routes_auth.py`, `routes_twofactor.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — rotte di account, verifica in due passaggi, dati, mercato e telemetria
+  - `routes_auth.py`, `routes_twofactor.py`, `routes_admin.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — rotte di account, verifica in due passaggi, amministrazione degli account, dati, mercato e telemetria
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — limiti dei tentativi, registro di audit ed email dell’account nella lingua di ogni utente
-  - `config.py` — percorsi, cartelle e la **versione unica** (ora `2.21.1`)
+  - `config.py` — percorsi, cartelle e la **versione unica** (ora `2.22.0`)
   - `schema.py` — connessione SQLite (WAL, FK), schema e migrazioni
   - `auth.py` — password (PBKDF2) e utenti
   - `twofactor.py` — verifica in due passaggi: codici TOTP e di recupero (dalla 2.20.0)

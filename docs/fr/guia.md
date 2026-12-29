@@ -133,7 +133,7 @@ En haut, il y a quatre onglets : **Accueil**, **Comptabilité**, **Budgets** et
 
 ## Accueil {#inicio}
 
-Vue d’ensemble : raccourcis (nouvelle écriture, salaire, dépense, virement) et, en dessous, les rappels de sauvegarde et de budget. Ensuite, les indicateurs (patrimoine net, actif, passif et résultat du mois) avec leur variation par rapport au mois précédent ; le résultat est comparé au mois précédent jusqu’au même jour. En dessous, le graphique revenus vs dépenses (6 mois) avec le taux d’épargne du mois, **Où part l’argent ?** (la dépense du mois par catégorie, avec un trait à la moyenne des trois mois précédents jusqu’au même jour), et, tout en bas, les dernières écritures, chacune avec son débit et son crédit et un bouton **Modifier**, à côté de l’équation comptable en direct avec l’explication de la partie double. Si tu n’as pas exporté de sauvegarde depuis plus de 30 jours, tu verras un rappel avec un bouton direct (exporter compte comme fait).
+Vue d’ensemble : raccourcis (nouvelle écriture, salaire, dépense, virement) et, en dessous, les rappels de sauvegarde et de budget. Ensuite, les indicateurs (patrimoine net, actif, passif et résultat du mois) avec leur variation par rapport au mois précédent ; le résultat est comparé au mois précédent jusqu’au même jour. En dessous, le graphique revenus vs dépenses (6 mois) avec le taux d’épargne du mois, **Où part l’argent ?** (la dépense du mois par catégorie, avec un trait à la moyenne des trois mois précédents jusqu’au même jour), et, tout en bas, les dernières écritures, chacune avec son débit et son crédit et un bouton **Modifier**, à côté de l’équation comptable en direct avec l’explication de la partie double. Si tu n’as pas exporté de sauvegarde depuis plus de 30 jours, tu verras un rappel avec un bouton direct (exporter compte comme fait). Depuis la 2.22.0, les raccourcis proposent les comptes au plus petit numéro (570 et 700, 600 et 570…) et retiennent dans ce navigateur ceux que tu utilises en enregistrant (sans **Se souvenir de moi la prochaine fois**, jusqu’à ce que tu fermes la page).
 
 ## Journal {#diario}
 
@@ -173,9 +173,11 @@ Tout est calculé dans ton navigateur : rien n’est enregistré ni envoyé.
 
 ## Ton compte {#tu-cuenta}
 
-Le bouton à ton nom, en haut à droite, ouvre le menu de ton compte. Tout en haut, **Premiers pas** relance la [visite](#primeros-pasos). Dans **Compte** : changer ton nom ou ton mot de passe, la [vérification en deux étapes](#dos-pasos), la langue, voir les sessions actives, avec le navigateur et le système de chacune (et fermer les autres), la télémétrie et, dans l’app de bureau, **Chercher les mises à jour à l’ouverture**. Dans **Données** : exporter, importer, l’historique et la devise. À part et en rouge, les **Actions qui effacent des données** : tout effacer ou supprimer ton compte avec toutes ses données. **Quitter** ferme la session. Le menu se ferme avec Échap ou en touchant à côté. Mot de passe oublié ? Le lien de récupération de l’écran de connexion arrive par e-mail, et seulement si le serveur a un SMTP configuré (`NEVERRED_SMTP_*`, voir [Déploiement]({{ '/fr/despliegue/' | relative_url }}#variables)). L’app de bureau ne peut pas l’envoyer : suis les étapes de la [section suivante](#recuperar-sin-correo).
+Le bouton à ton nom, en haut à droite, ouvre le menu de ton compte. Tout en haut, **Premiers pas** relance la [visite](#primeros-pasos). Dans **Compte** : changer ton nom ou ton mot de passe, la [vérification en deux étapes](#dos-pasos), la langue, voir les sessions actives, avec le navigateur et le système de chacune (et fermer les autres), la télémétrie et, dans l’app de bureau, **Chercher les mises à jour à l’ouverture**. Si ton compte est administrateur, aussi [**Gérer les comptes utilisateur**](#administrar-cuentas). Dans **Données** : exporter, importer, l’historique et la devise. À part et en rouge, les **Actions qui effacent des données** : tout effacer ou supprimer ton compte avec toutes ses données. **Quitter** ferme la session. Le menu se ferme avec Échap ou en touchant à côté. Mot de passe oublié ? Le lien de récupération de l’écran de connexion arrive par e-mail, et seulement si le serveur a un SMTP configuré (`NEVERRED_SMTP_*`, voir [Déploiement]({{ '/fr/despliegue/' | relative_url }}#variables)). L’app de bureau ne peut pas l’envoyer : suis les étapes de la [section suivante](#recuperar-sin-correo).
 
 ## Récupérer le mot de passe sans e-mail {#recuperar-sin-correo}
+
+Si un autre compte de cette installation est administrateur, il peut te créer le lien dans [Gérer les comptes utilisateur](#administrar-cuentas) (depuis la 2.22.0). Sinon, suis ces étapes.
 
 L’app de bureau ne peut pas envoyer d’e-mails, mais depuis la 2.18.0 elle peut écrire le lien dans un fichier de ton ordinateur :
 
@@ -211,7 +213,19 @@ Sans le téléphone, connecte-toi avec un code de récupération : quand le cod
 2. Connecte-toi avec ton mot de passe, qui ne change pas.
 3. Quitte NeverRed et ouvre-la comme d’habitude. Tu peux la réactiver dans le menu de ton compte.
 
-Si NeverRed est sur un serveur, demande à la personne qui l’administre. **Mot de passe oublié ?** ne la désactive pas.
+Si NeverRed est sur un serveur, demande à la personne qui l’administre : depuis la 2.22.0, elle peut la désactiver dans [Gérer les comptes utilisateur](#administrar-cuentas). **Mot de passe oublié ?** ne la désactive pas.
+
+## Gérer les comptes utilisateur {#administrar-cuentas}
+
+Depuis la 2.22.0, le premier compte de chaque installation est **administrateur** (s’il y en avait déjà plusieurs, le plus ancien). Le menu de son compte contient **Gérer les comptes utilisateur** : la liste de tous, avec leur nom, leur e-mail, l’espace qu’ils occupent et s’ils utilisent la vérification en deux étapes. De la comptabilité des autres, il ne voit rien de plus. Pour chaque compte, il peut :
+
+- **Rendre administrateur** ou **Rendre standard**. Le rôle ne peut pas être retiré au premier compte.
+- **Réinitialiser le mot de passe** : crée un lien pour en choisir un autre, valable une heure et une seule fois. Si le serveur envoie des e-mails, cette personne le reçoit ; sinon, comme dans l’app de bureau, il s’affiche pour que tu le lui donnes.
+- **Désactiver la vérification** en deux étapes pour qui n’a plus ni son téléphone ni ses codes.
+
+Chaque changement demande le mot de passe de la personne qui le fait, et son code si elle utilise la vérification. Si l’e-mail est configuré, l’autre personne est prévenue. Le seul compte administrateur ne peut pas être supprimé tant qu’il y en a d’autres.
+
+Si tu as un serveur, regarde dans Déploiement [que faire du premier compte]({{ '/fr/despliegue/' | relative_url }}#primera-cuenta).
 
 ## Synchronisation entre appareils {#sincronizacion-entre-dispositivos}
 

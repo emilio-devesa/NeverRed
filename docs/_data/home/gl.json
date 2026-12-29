@@ -1,5 +1,5 @@
 {
- "badge": "v2.21.1 · publicada e asinada",
+ "badge": "v2.22.0 · publicada e asinada",
  "h1a": "Contabilidade persoal por partida dobre.",
  "h1b": "Nunca en vermello.",
  "lead": "Cada euro ten dúas caras: de onde vén e a onde vai. Se <strong>debe = haber</strong>, nunca estarás en vermello sen sabelo. Sinxela para comezar, rigorosa para manter.",
@@ -158,9 +158,9 @@
  "n_title": "Últimas versións.",
  "n_lead": "Un repaso rápido ao que cambiou. O historial completo está no CHANGELOG.",
  "news": [
+  "Administrar contas: a primeira conta de cada instalación é administradora e pode ver as demais, dar o rol a outra, crear unha ligazón para cambiar un contrasinal esquecido e quitar a verificación en dous pasos. Os atallos lembran as contas que usas. En galego, os meses e as datas xa non saen noutro idioma. Os teus datos non cambian.",
   "Corrección: se o tema ou o largo da xanela cambiaba mentres escribías nun campo, o primeiro clic nun botón dunha lista, como “Editar” no diario, non facía nada. Agora responde á primeira. Os teus datos non cambian.",
-  "Primeiros pasos: a primeira vez, un percorrido de nove pasos ensínache a usar NeverRed co teu propio libro; despois telo no menú da túa conta. Ao engadir unha conta ao teu libro podes poñer o seu saldo inicial. No iPhone, os diálogos altos xa caben na pantalla. Os teus datos non cambian.",
-  "Verificación en dous pasos: ademais do contrasinal, un código do teu móbil, que tamén se pide antes de borrar os datos ou a conta. Actívase escaneando un código QR. É opcional no teu equipo e obrigatoria nos servidores públicos. Os teus datos non cambian."
+  "Primeiros pasos: a primeira vez, un percorrido de nove pasos ensínache a usar NeverRed co teu propio libro; despois telo no menú da túa conta. Ao engadir unha conta ao teu libro podes poñer o seu saldo inicial. No iPhone, os diálogos altos xa caben na pantalla. Os teus datos non cambian."
  ],
  "see_release": "Ver a release →",
  "all_title": "Todas as novidades",

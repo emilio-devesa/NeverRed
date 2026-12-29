@@ -130,7 +130,7 @@ Em cima há quatro separadores: **Início**, **Contabilidade**, **Orçamentos** 
 
 ## Início {#inicio}
 
-Vista geral: atalhos (novo lançamento, ordenado, gasto, transferência) e, por baixo, os avisos de cópia de segurança e de orçamento. Depois, os indicadores (património líquido, ativo, passivo e resultado do mês) com a variação face ao mês anterior; o resultado compara-se com o mês anterior até ao mesmo dia. Por baixo, o gráfico de rendimentos vs gastos (6 meses) com a taxa de poupança do mês, **Para onde vai o dinheiro?** (o gasto do mês por categoria, com um traço na média dos três meses anteriores até ao mesmo dia), e, no fim, os últimos lançamentos, cada um com o seu débito e crédito e um botão **Editar**, ao lado da equação fundamental ao vivo com a explicação das partidas dobradas. Se não exportares uma cópia há mais de 30 dias, verás um lembrete com um botão direto (exportar conta como feito).
+Vista geral: atalhos (novo lançamento, ordenado, gasto, transferência) e, por baixo, os avisos de cópia de segurança e de orçamento. Depois, os indicadores (património líquido, ativo, passivo e resultado do mês) com a variação face ao mês anterior; o resultado compara-se com o mês anterior até ao mesmo dia. Por baixo, o gráfico de rendimentos vs gastos (6 meses) com a taxa de poupança do mês, **Para onde vai o dinheiro?** (o gasto do mês por categoria, com um traço na média dos três meses anteriores até ao mesmo dia), e, no fim, os últimos lançamentos, cada um com o seu débito e crédito e um botão **Editar**, ao lado da equação fundamental ao vivo com a explicação das partidas dobradas. Se não exportares uma cópia há mais de 30 dias, verás um lembrete com um botão direto (exportar conta como feito). Desde a 2.22.0, os atalhos propõem as contas de número mais pequeno (570 e 700, 600 e 570…) e lembram neste navegador as que usares ao guardar (sem **Lembrar-me da próxima vez**, até fechares a página).
 
 ## Diário {#diario}
 
@@ -170,9 +170,11 @@ Tudo se calcula no teu navegador: nada se guarda nem se envia.
 
 ## A tua conta {#tu-cuenta}
 
-O botão com o teu nome, em cima à direita, abre o menu da tua conta. No topo, **Primeiros passos** repete a [visita](#primeros-pasos). Em **Conta**: mudar o nome ou a palavra-passe, a [verificação em dois passos](#dos-pasos), o idioma, ver as sessões ativas, com o navegador e o sistema de cada uma (e terminar as outras), a telemetria e, na app de computador, **Procurar atualizações ao abrir**. Em **Dados**: exportar, importar, o histórico e a moeda. À parte e a vermelho, as **Ações que apagam dados**: apagar tudo ou eliminar a tua conta com todos os seus dados. **Sair** termina a sessão. O menu fecha-se com Escape ou tocando fora. Esqueceste a palavra-passe? A ligação de recuperação do ecrã de entrada chega por email, e só se o servidor tiver SMTP configurado (`NEVERRED_SMTP_*`, ver [Implementação]({{ '/pt/despliegue/' | relative_url }}#variables)). A app de computador não a pode enviar: segue os passos da [secção seguinte](#recuperar-sin-correo).
+O botão com o teu nome, em cima à direita, abre o menu da tua conta. No topo, **Primeiros passos** repete a [visita](#primeros-pasos). Em **Conta**: mudar o nome ou a palavra-passe, a [verificação em dois passos](#dos-pasos), o idioma, ver as sessões ativas, com o navegador e o sistema de cada uma (e terminar as outras), a telemetria e, na app de computador, **Procurar atualizações ao abrir**. Se a tua conta é administradora, também [**Gerir contas de utilizador**](#administrar-cuentas). Em **Dados**: exportar, importar, o histórico e a moeda. À parte e a vermelho, as **Ações que apagam dados**: apagar tudo ou eliminar a tua conta com todos os seus dados. **Sair** termina a sessão. O menu fecha-se com Escape ou tocando fora. Esqueceste a palavra-passe? A ligação de recuperação do ecrã de entrada chega por email, e só se o servidor tiver SMTP configurado (`NEVERRED_SMTP_*`, ver [Implementação]({{ '/pt/despliegue/' | relative_url }}#variables)). A app de computador não a pode enviar: segue os passos da [secção seguinte](#recuperar-sin-correo).
 
 ## Recuperar a palavra-passe sem e-mail {#recuperar-sin-correo}
+
+Se outra conta dessa instalação é administradora, pode criar-te a ligação em [Gerir contas de utilizador](#administrar-cuentas) (desde a 2.22.0). Se não, segue estes passos.
 
 A app de computador não pode enviar emails, mas desde a 2.18.0 pode escrever a ligação num ficheiro do teu computador:
 
@@ -208,7 +210,19 @@ Sem o telemóvel, entra com um código de recuperação: quando te for pedido o 
 2. Entra com a tua palavra-passe, que não muda.
 3. Fecha o NeverRed e abre-o como sempre. Podes ativá-la outra vez no menu da tua conta.
 
-Se o NeverRed está num servidor, pede a quem o administra. **Esqueceste-te da palavra-passe?** não a desativa.
+Se o NeverRed está num servidor, pede a quem o administra: desde a 2.22.0 desativa-a em [Gerir contas de utilizador](#administrar-cuentas). **Esqueceste-te da palavra-passe?** não a desativa.
+
+## Gerir contas de utilizador {#administrar-cuentas}
+
+Desde a 2.22.0, a primeira conta de cada instalação é **administradora** (se já havia várias, a mais antiga). No menu da sua conta tem **Gerir contas de utilizador**: a lista de todas, com o nome, o email, o espaço que ocupam e se usam a verificação em dois passos. Da contabilidade dos outros não vê mais nada. Em cada conta pode:
+
+- **Tornar administradora** ou **Tornar normal**. À primeira não se pode retirar a função.
+- **Repor palavra-passe**: cria uma ligação para escolher outra, que vale uma hora e uma só vez. Se o servidor envia emails, chega a essa pessoa; se não, como na app de computador, é mostrada para que lha dês tu.
+- **Desativar a verificação** em dois passos a quem ficou sem o telemóvel e sem os códigos.
+
+Cada alteração pede a palavra-passe de quem a faz, e o seu código se usa a verificação. Se houver email, a outra pessoa é avisada. A única conta administradora não pode ser eliminada enquanto houver outras.
+
+Se tens um servidor, vê em Implementação [o que fazer com a primeira conta]({{ '/pt/despliegue/' | relative_url }}#primera-cuenta).
 
 ## Sincronização entre dispositivos {#sincronizacion-entre-dispositivos}
 

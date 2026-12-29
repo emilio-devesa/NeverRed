@@ -32,7 +32,7 @@ description: Docker、使用 Python 的 VPS、环境变量和备份。
 
 ## Docker {#docker}
 
-镜像由 Release 工作流在每个标签上构建并发布（`ghcr.io/emilio-devesa/neverred:2.21.1`，也有 `:2.21` 和 `:latest`）。也可以使用附带的 `compose.yaml`：`docker compose up -d --build`。数据库保存在卷中。
+镜像由 Release 工作流在每个标签上构建并发布（`ghcr.io/emilio-devesa/neverred:2.22.0`，也有 `:2.22` 和 `:latest`）。也可以使用附带的 `compose.yaml`：`docker compose up -d --build`。数据库保存在卷中。
 
 从 2.19.0 起，镜像也支持 `arm64`（安装 64 位系统的 Raspberry Pi 和 ARM 服务器）。此外，使用 `compose.yaml` 时，容器只能写入 `/data` 和 `/tmp`，最多占用 512 MB 内存（`mem_limit`）：如果把备份或密钥放在其他文件夹，请将其挂载为卷。
 
@@ -41,6 +41,10 @@ description: Docker、使用 Python 的 VPS、环境变量和备份。
 ## 普通 VPS {#vps}
 
 始终通过 **HTTPS** 提供服务：放在自动 TLS 的 Caddy 后面（示例见 `Caddyfile`），或通过 `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY` 直接使用 TLS。
+
+## 第一个账户 {#primera-cuenta}
+
+从 2.22.0 起，最先创建的账户是管理员，且其角色不能取消：请在把地址告诉别人之前自己先创建。如果在已有的服务器上，最早的账户不是你的，请用 `NEVERRED_ADMIN` 和你账户的邮箱启动一次；第一个账户仍然是管理员。[管理员可以做什么]({{ '/zh/guia/' | relative_url }}#administrar-cuentas)。
 
 ## 环境变量 {#variables}
 
@@ -66,9 +70,10 @@ description: Docker、使用 Python 的 VPS、环境变量和备份。
 | `NEVERRED_REGISTER_PER_IP_DAY` | `5` | `NEVERRED_VERIFY_EMAIL=1` 时每个 IP 每天可创建的新账户数（`0` = 不限）。如果许多用户共用同一个 IP，请调高 |
 | `NEVERRED_USER_MAX_BYTES` | `0`（`NEVERRED_VERIFY_EMAIL=1` 时为 5 MB） | 每位用户账簿的最大大小。超出时，只有让账簿变大的保存才会被拒绝 |
 | `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | 从 2.17.0 起：整个服务器的版本历史可占用的 MB 数（`0` = 不限）。超出时，先删除占用最多的用户的最旧版本，绝不删除任何人的最新版本 |
-| `NEVERRED_INACTIVE_DAYS` | `0`（从不） | 多少天未登录后发送邮件提醒；如果 30 天后仍无人登录，账户将被删除 |
+| `NEVERRED_INACTIVE_DAYS` | `0`（从不） | 多少天未登录后发送邮件提醒；如果 30 天后仍无人登录，账户将被删除。不适用于管理员（2.22.0） |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | 数据库旁的 `secret.key` | 用于加密数据库中 Alpha Vantage 密钥的密钥；从 2.20.0 起，也加密两步验证的密钥。请将其保存在备份卷之外，并单独备份：没有它，只能用恢复码登录 |
 | `NEVERRED_2FA_OFF` | — | 从 2.20.0 起：启动时要关闭两步验证的账户邮箱。用完后请移除该变量。[何时使用]({{ '/zh/guia/' | relative_url }}#sin-movil) |
+| `NEVERRED_ADMIN` | — | 从 2.22.0 起：如果第一个账户不是你的，启动时要设为管理员的账户邮箱。用完后请移除该变量。[第一个账户](#primera-cuenta) |
 | `NEVERRED_VERSION` | （来自 `backend/config.py`） | 覆盖 `/api/health` 报告的版本；最好不要改动 |
 
 从 2.15.0 起，账户邮件以每位用户的语言发送（未选择时为西班牙语）。

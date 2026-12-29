@@ -1,5 +1,5 @@
 {
- "badge": "v2.21.1 · released and signed",
+ "badge": "v2.22.0 · released and signed",
  "h1a": "Double-entry personal accounting.",
  "h1b": "Never in the red.",
  "lead": "Every euro has two sides: where it comes from and where it goes. If <strong>debit = credit</strong>, you will never be in the red without knowing it. Simple to start, rigorous to keep up.",
@@ -158,9 +158,9 @@
  "n_title": "Latest versions.",
  "n_lead": "A quick look at what has changed. The full history is in the CHANGELOG.",
  "news": [
+  "Manage user accounts: the first account of each installation is an administrator and can see the others, give the role to another one, create a link to change a forgotten password and turn off two-step verification. The shortcuts remember the accounts you use. In Galician, months and dates no longer appear in another language. Your data does not change.",
   "Fix: if the theme or the window width changed while you were typing in a field, the first click on a button in a list, such as “Edit” in the journal, did nothing. Now it responds the first time. Your data does not change.",
-  "Getting started: the first time, a nine-step tour teaches you to use NeverRed with your own books; afterwards it stays in your account menu. When you add an account to your books you can set its opening balance. On iPhone, tall dialogs now fit on the screen. Your data does not change.",
-  "Two-step verification: on top of the password, a code from your phone, which is also needed before deleting your data or your account. You turn it on by scanning a QR code. It is optional on your computer and mandatory on public servers. Your data does not change."
+  "Getting started: the first time, a nine-step tour teaches you to use NeverRed with your own books; afterwards it stays in your account menu. When you add an account to your books you can set its opening balance. On iPhone, tall dialogs now fit on the screen. Your data does not change."
  ],
  "see_release": "See the release →",
  "all_title": "Everything new",

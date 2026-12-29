@@ -21,6 +21,11 @@ Session dans un cookie `HttpOnly` ; pour les scripts, `Authorization: Bearer` e
     <p>Consulter ses sessions et les renouveler pour fermer les autres.</p>
     <span aria-hidden="true">Voir les endpoints →</span>
   </a>
+  <a class="doc-card" href="#administracion">
+    <h3>Administration</h3>
+    <p>Comptes de l’installation : liste, rôle, mot de passe et vérification en deux étapes.</p>
+    <span aria-hidden="true">Voir les endpoints →</span>
+  </a>
   <a class="doc-card" href="#contabilidad">
     <h3>Comptabilité</h3>
     <p>Lecture et enregistrement des comptes, écritures, budgets et récurrentes.</p>
@@ -58,8 +63,8 @@ Session dans un cookie `HttpOnly` ; pour les scripts, `Authorization: Bearer` e
 | POST | `/api/reset-request` | `{email}` envoie un lien de récupération (1 h) ; à un compte non confirmé, le lien pour le créer |
 | POST | `/api/reset-confirm` | `{token, new}` termine la récupération |
 | POST | `/api/demo` | Crée ta propre démo temporaire (`user.demo: true`) et ouvre une session, sans inscription ; elle est effacée au bout de 4 h. `503` s’il y en a trop en même temps. `{lang}`, facultatif (2.18.0), est la langue de ses données |
-| DELETE | `/api/account` | `{current, code}` : supprime l’utilisateur et toutes ses données (sans trace non plus dans le journal interne d’événements) |
-| GET | `/api/me` | Utilisateur courant + `last_export` (dernière sauvegarde manuelle). `user.remember` (2.17.0) vaut `false` si la connexion s’est faite sans « Se souvenir de moi ». `user.tour` (2.21.0) est l’étape de la visite « Premiers pas » : `0` pas commencée, `-1` terminée ou quittée |
+| DELETE | `/api/account` | `{current, code}` : supprime l’utilisateur et toutes ses données (sans trace non plus dans le journal interne d’événements). `409` s’il est le seul administrateur et qu’il y a d’autres comptes (2.22.0) |
+| GET | `/api/me` | Utilisateur courant + `last_export` (dernière sauvegarde manuelle). `user.remember` (2.17.0) vaut `false` si la connexion s’est faite sans « Se souvenir de moi ». `user.tour` (2.21.0) est l’étape de la visite « Premiers pas » : `0` pas commencée, `-1` terminée ou quittée. `user.admin` (2.22.0) vaut `true` si le compte est administrateur ; sinon, il est absent |
 | PUT | `/api/me` | `{name}` change le nom du compte (de 1 à 40 caractères) ; `{lang}` (2.15.0), la langue de l’interface et des e-mails : `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` ou `ru` (400 avec une autre) ; `{tour}` (2.21.0), l’étape de la visite, un entier de -1 à 99 |
 
 `code` n’est nécessaire que si le compte utilise la vérification en deux étapes (2.20.0) : c’est un code de l’application ou un code de récupération, et il ne sert qu’une fois. S’il manque ou s’il est faux, la réponse est `403` avec `code: "second_factor"` (`429` après trop d’échecs) ; si c’est le mot de passe qui est faux, `403` sans `code`. Sur un serveur public, tant qu’elle n’est pas activée, presque tout répond `403` avec `code: "second_factor_required"`.
@@ -70,6 +75,17 @@ Session dans un cookie `HttpOnly` ; pour les scripts, `Authorization: Bearer` e
 |---|---|---|
 | GET | `/api/sessions` | Tes sessions. `device` (2.18.0) est leur navigateur et leur système, comme `Firefox · Windows`, ou `""` s’ils sont inconnus |
 | POST | `/api/sessions/rotate` | Ferme les autres sessions |
+
+## Administration {#administracion}
+
+Depuis la 2.22.0 et seulement pour les comptes administrateurs : les autres reçoivent `403` avec `code: "admin"`. `current` et `code` sont ceux de la personne qui administre.
+
+| Méthode | Route | Description |
+|---|---|---|
+| GET | `/api/admin/accounts?after=<id>` | Comptes de l’installation, du plus ancien au plus récent et par 20 → `200 {accounts: [{id, name, email, admin, first, second_factor, book_bytes, history_bytes}], next, book_max}`. `next` est le `after` de la page suivante, ou `null` ; `book_max`, le quota (`0` = sans quota). Les démos et les inscriptions non confirmées n’y figurent pas |
+| POST | `/api/admin/accounts/<id>/role` | `{admin, current, code}` donne (`true`) ou retire (`false`) le rôle. `409` si c’est le premier compte ou le seul administrateur |
+| POST | `/api/admin/accounts/<id>/reset` | `{current, code}` crée un lien à usage unique pour choisir un mot de passe → `200 {sent: true}` s’il a été envoyé par e-mail (`502` en cas d’échec) ou `200 {link, expires_at}` si le serveur n’a pas d’e-mail |
+| POST | `/api/admin/accounts/<id>/second-factor-off` | `{current, code}` désactive la vérification en deux étapes de ce compte (`409` s’il ne l’utilise pas) |
 
 ## Comptabilité {#contabilidad}
 

@@ -21,6 +21,11 @@ description: HTTP エンドポイント、セッションによる認証、マ�
     <p>自分のセッションの確認と、ほかのセッションを終了するためのローテーション。</p>
     <span aria-hidden="true">エンドポイントを見る →</span>
   </a>
+  <a class="doc-card" href="#administracion">
+    <h3>管理</h3>
+    <p>インストール内のアカウント：一覧、役割、パスワード、2段階認証。</p>
+    <span aria-hidden="true">エンドポイントを見る →</span>
+  </a>
   <a class="doc-card" href="#contabilidad">
     <h3>帳簿</h3>
     <p>勘定、仕訳、予算、定期仕訳の読み込みと保存。</p>
@@ -58,8 +63,8 @@ description: HTTP エンドポイント、セッションによる認証、マ�
 | POST | `/api/reset-request` | `{email}` に再設定リンク（1 時間）を送信。未確認のアカウントには作成用のリンクを送信 |
 | POST | `/api/reset-confirm` | `{token, new}` で再設定を完了 |
 | POST | `/api/demo` | 登録なしで自分専用の一時的なデモ（`user.demo: true`）を作成し、セッションを開始。4 時間後に削除されます。同時に多すぎる場合は `503`。`{lang}`（任意、2.18.0）はデータの言語です |
-| DELETE | `/api/account` | `{current, code}`：ユーザーとそのすべてのデータを削除（内部のイベントログにも痕跡を残しません） |
-| GET | `/api/me` | 現在のユーザー + `last_export`（最後の手動バックアップ）。`user.remember`（2.17.0）は「次回もログイン状態を保持」なしでログインした場合に `false`。`user.tour`（2.21.0）はガイド「はじめに」のステップ：`0` は未開始、`-1` は完了または途中で終了 |
+| DELETE | `/api/account` | `{current, code}`：ユーザーとそのすべてのデータを削除（内部のイベントログにも痕跡を残しません）。唯一の管理者で、ほかにアカウントがある場合は `409`（2.22.0） |
+| GET | `/api/me` | 現在のユーザー + `last_export`（最後の手動バックアップ）。`user.remember`（2.17.0）は「次回もログイン状態を保持」なしでログインした場合に `false`。`user.tour`（2.21.0）はガイド「はじめに」のステップ：`0` は未開始、`-1` は完了または途中で終了。`user.admin`（2.22.0）は管理者のアカウントで `true`、それ以外では含まれません |
 | PUT | `/api/me` | `{name}` でアカウント名を変更（1〜40 文字）。`{lang}`（2.15.0）でインターフェースとメールの言語：`es`、`gl`、`en`、`pt`、`de`、`fr`、`it`、`ja`、`zh`、`ru`（それ以外は 400）。`{tour}`（2.21.0）でガイドのステップ（-1〜99 の整数） |
 
 `code` は、アカウントが2段階認証（2.20.0）を使っている場合にだけ必要です。認証アプリのコードかリカバリーコードで、1 回だけ使えます。ない場合や正しくない場合は `code: "second_factor"` 付きの `403`（失敗が多すぎると `429`）、パスワードが違う場合は `code` なしの `403` を返します。公開サーバーでは、有効にするまでほとんどの操作が `code: "second_factor_required"` 付きの `403` になります。
@@ -70,6 +75,17 @@ description: HTTP エンドポイント、セッションによる認証、マ�
 |---|---|---|
 | GET | `/api/sessions` | 自分のセッション。`device`（2.18.0）はブラウザとシステム（例：`Firefox · Windows`）。不明なら `""` |
 | POST | `/api/sessions/rotate` | ほかのセッションを終了 |
+
+## 管理 {#administracion}
+
+2.22.0 から。管理者のアカウント専用で、それ以外には `403` と `code: "admin"` を返します。`current` と `code` は管理者自身のものです。
+
+| メソッド | パス | 説明 |
+|---|---|---|
+| GET | `/api/admin/accounts?after=<id>` | インストール内のアカウントを古い順に 20 件ずつ → `200 {accounts: [{id, name, email, admin, first, second_factor, book_bytes, history_bytes}], next, book_max}`。`next` は次のページの `after`、または `null`。`book_max` は容量の上限（`0` = なし）。デモと未確認の登録は含まれません |
+| POST | `/api/admin/accounts/<id>/role` | `{admin, current, code}` で役割を付与（`true`）または解除（`false`）。最初のアカウントまたは唯一の管理者の場合は `409` |
+| POST | `/api/admin/accounts/<id>/reset` | `{current, code}` でパスワードを選ぶための 1 回限りのリンクを作成 → メールで送信した場合は `200 {sent: true}`（失敗した場合は `502`）、サーバーにメールがない場合は `200 {link, expires_at}` |
+| POST | `/api/admin/accounts/<id>/second-factor-off` | `{current, code}` でそのアカウントの2段階認証を解除（使っていない場合は `409`） |
 
 ## 帳簿 {#contabilidad}
 

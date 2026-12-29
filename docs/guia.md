@@ -128,7 +128,7 @@ Arriba hay cuatro pestañas: **Inicio**, **Contabilidad**, **Presupuestos** y **
 
 ## Inicio {#inicio}
 
-Vista general: accesos rápidos (nuevo asiento, sueldo, gasto, transferencia) y, debajo, los avisos de copia y de presupuesto. Después, los indicadores (patrimonio neto, activo, pasivo y resultado del mes) con su cambio frente al mes anterior; el resultado se compara con el mes anterior hasta el mismo día. Debajo, el gráfico de ingresos vs gastos (6 meses) con la tasa de ahorro del mes, **¿En qué se va el dinero?** (el gasto del mes por categoría, con una raya en la media de los tres meses anteriores hasta el mismo día), y, al final, los últimos asientos, con su debe y su haber y un botón **Editar** en cada uno, junto a la ecuación fundamental en vivo con la explicación de la doble partida. Si llevas más de 30 días sin exportar copia, verás un recordatorio con botón directo (Exportar cuenta como hecha).
+Vista general: accesos rápidos (nuevo asiento, sueldo, gasto, transferencia) y, debajo, los avisos de copia y de presupuesto. Después, los indicadores (patrimonio neto, activo, pasivo y resultado del mes) con su cambio frente al mes anterior; el resultado se compara con el mes anterior hasta el mismo día. Debajo, el gráfico de ingresos vs gastos (6 meses) con la tasa de ahorro del mes, **¿En qué se va el dinero?** (el gasto del mes por categoría, con una raya en la media de los tres meses anteriores hasta el mismo día), y, al final, los últimos asientos, con su debe y su haber y un botón **Editar** en cada uno, junto a la ecuación fundamental en vivo con la explicación de la doble partida. Si llevas más de 30 días sin exportar copia, verás un recordatorio con botón directo (Exportar cuenta como hecha). Desde la 2.22.0, los accesos rápidos proponen las cuentas de número más pequeño (570 y 700, 600 y 570…) y recuerdan en ese navegador las que uses al guardar (sin **Recuérdame**, hasta que cierres la página).
 
 ## Diario {#diario}
 
@@ -168,9 +168,11 @@ Todo se calcula en tu navegador: nada se guarda ni se envía.
 
 ## Tu cuenta {#tu-cuenta}
 
-El botón con tu nombre, arriba a la derecha, abre el menú de tu cuenta. Arriba del todo, **Primeros pasos** repite el [recorrido](#primeros-pasos). En **Cuenta**: cambiar tu nombre o tu contraseña, la [verificación en dos pasos](#dos-pasos), el idioma, ver las sesiones activas, con el navegador y el sistema de cada una (y cerrar las demás), la telemetría y, en la app de escritorio, **Buscar actualizaciones al abrir**. En **Datos**: exportar, importar, el historial y la moneda. Aparte y en rojo, **Acciones que borran datos**: borrar todo o eliminar tu cuenta con todos sus datos. **Salir** cierra la sesión. El menú se cierra con Escape o tocando fuera. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no puede enviarlo: sigue los pasos del [apartado siguiente](#recuperar-sin-correo).
+El botón con tu nombre, arriba a la derecha, abre el menú de tu cuenta. Arriba del todo, **Primeros pasos** repite el [recorrido](#primeros-pasos). En **Cuenta**: cambiar tu nombre o tu contraseña, la [verificación en dos pasos](#dos-pasos), el idioma, ver las sesiones activas, con el navegador y el sistema de cada una (y cerrar las demás), la telemetría y, en la app de escritorio, **Buscar actualizaciones al abrir**. Si tu cuenta es administradora, también [**Administrar cuentas**](#administrar-cuentas). En **Datos**: exportar, importar, el historial y la moneda. Aparte y en rojo, **Acciones que borran datos**: borrar todo o eliminar tu cuenta con todos sus datos. **Salir** cierra la sesión. El menú se cierra con Escape o tocando fuera. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no puede enviarlo: sigue los pasos del [apartado siguiente](#recuperar-sin-correo).
 
 ## Recuperar la contraseña sin correo {#recuperar-sin-correo}
+
+Si otra cuenta de esa instalación es administradora, puede crearte el enlace en [Administrar cuentas](#administrar-cuentas) (desde la 2.22.0). Si no, sigue estos pasos.
 
 La app de escritorio no puede enviar correos, pero desde la 2.18.0 puede escribir el enlace en un fichero de tu equipo:
 
@@ -206,7 +208,19 @@ Sin el móvil, entra con un código de recuperación: cuando se te pida el códi
 2. Entra con tu contraseña, que no cambia.
 3. Cierra NeverRed y ábrela como siempre. Puedes activarla otra vez en el menú de tu cuenta.
 
-Si NeverRed está en un servidor, pídeselo a quien lo administra. **¿Olvidaste tu contraseña?** no la quita.
+Si NeverRed está en un servidor, pídeselo a quien lo administra: desde la 2.22.0 la quita en [Administrar cuentas](#administrar-cuentas). **¿Olvidaste tu contraseña?** no la quita.
+
+## Administrar cuentas {#administrar-cuentas}
+
+Desde la 2.22.0, la primera cuenta de cada instalación es **administradora** (si ya había varias, la más antigua). En el menú de su cuenta tiene **Administrar cuentas**: la lista de todas, con su nombre, su correo, el espacio que ocupan y si usan la verificación en dos pasos. De la contabilidad de los demás no ve nada más. En cada cuenta puede:
+
+- **Hacer administradora** o **Hacer normal**. A la primera no se le puede quitar el rol.
+- **Restablecer contraseña**: crea un enlace para elegir otra, que vale una hora y una sola vez. Si el servidor envía correos, le llega a esa persona; si no, como en la app de escritorio, se enseña para que se lo des tú.
+- **Quitar la verificación** en dos pasos a quien se ha quedado sin el móvil y sin los códigos.
+
+Cada cambio pide la contraseña de quien lo hace, y su código si usa la verificación. Si hay correo, se avisa a la otra persona. La única cuenta administradora no se puede eliminar mientras haya otras.
+
+Si tienes un servidor, mira en Despliegue [qué hacer con la primera cuenta]({{ '/despliegue/' | relative_url }}#primera-cuenta).
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 

@@ -21,6 +21,11 @@ Sesión en cookie `HttpOnly`; para scripts tamén se acepta `Authorization: Bear
     <p>Consulta das sesións propias e rotación para pechar as demais.</p>
     <span aria-hidden="true">Ver endpoints →</span>
   </a>
+  <a class="doc-card" href="#administracion">
+    <h3>Administración</h3>
+    <p>Contas da instalación: lista, rol, contrasinal e verificación en dous pasos.</p>
+    <span aria-hidden="true">Ver endpoints →</span>
+  </a>
   <a class="doc-card" href="#contabilidad">
     <h3>Contabilidade</h3>
     <p>Lectura e gardado de contas, asentos, orzamentos e recorrentes.</p>
@@ -58,8 +63,8 @@ Sesión en cookie `HttpOnly`; para scripts tamén se acepta `Authorization: Bear
 | POST | `/api/reset-request` | `{email}` envía unha ligazón de recuperación (1 h); a unha conta sen confirmar, a ligazón para creala |
 | POST | `/api/reset-confirm` | `{token, new}` completa a recuperación |
 | POST | `/api/demo` | Crea unha demo propia e temporal (`user.demo: true`) e abre sesión, sen rexistro; bórrase ás 4 h. `503` se hai demasiadas á vez. `{lang}`, opcional (2.18.0), é o idioma dos seus datos |
-| DELETE | `/api/account` | `{current, code}`: borra o usuario e todos os seus datos (tamén sen rastro no rexistro interno de eventos) |
-| GET | `/api/me` | Usuario actual + `last_export` (última copia manual). `user.remember` (2.17.0) é `false` se se entrou sen «Lémbrame». `user.tour` (2.21.0) é o paso do percorrido «Primeiros pasos»: `0` sen empezar, `-1` rematado ou deixado |
+| DELETE | `/api/account` | `{current, code}`: borra o usuario e todos os seus datos (tamén sen rastro no rexistro interno de eventos). `409` se é a única administradora e hai máis contas (2.22.0) |
+| GET | `/api/me` | Usuario actual + `last_export` (última copia manual). `user.remember` (2.17.0) é `false` se se entrou sen «Lémbrame». `user.tour` (2.21.0) é o paso do percorrido «Primeiros pasos»: `0` sen empezar, `-1` rematado ou deixado. `user.admin` (2.22.0) é `true` se a conta é administradora; se non o é, non aparece |
 | PUT | `/api/me` | `{name}` cambia o nome da conta (de 1 a 40 caracteres); `{lang}` (2.15.0), o idioma da interface e dos correos: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` ou `ru` (400 con outro); `{tour}` (2.21.0), o paso do percorrido, un enteiro de -1 a 99 |
 
 `code` só fai falta se a conta usa a verificación en dous pasos (2.20.0): é un código da aplicación ou un de recuperación, e vale unha soa vez. Se falta ou non vale, a resposta é `403` con `code: "second_factor"` (`429` tras demasiados fallos); se o que falla é o contrasinal, `403` sen `code`. Nun servidor público, ata que se activa, case todo responde `403` con `code: "second_factor_required"`.
@@ -70,6 +75,17 @@ Sesión en cookie `HttpOnly`; para scripts tamén se acepta `Authorization: Bear
 |---|---|---|
 | GET | `/api/sessions` | Sesións propias. `device` (2.18.0) é o seu navegador e o seu sistema, como `Firefox · Windows`, ou `""` se non se sabe |
 | POST | `/api/sessions/rotate` | Pecha as outras sesións |
+
+## Administración {#administracion}
+
+Desde a 2.22.0 e só para contas administradoras: ás demais respóndenlles `403` con `code: "admin"`. `current` e `code` son os de quen administra.
+
+| Método | Ruta | Descrición |
+|---|---|---|
+| GET | `/api/admin/accounts?after=<id>` | Contas da instalación, da máis antiga á máis nova e de 20 en 20 → `200 {accounts: [{id, name, email, admin, first, second_factor, book_bytes, history_bytes}], next, book_max}`. `next` é o `after` da páxina seguinte, ou `null`; `book_max`, a cota (`0` = sen cota). Non saen as demos nin os rexistros sen confirmar |
+| POST | `/api/admin/accounts/<id>/role` | `{admin, current, code}` dá (`true`) ou quita (`false`) o rol. `409` se é a primeira conta ou a única administradora |
+| POST | `/api/admin/accounts/<id>/reset` | `{current, code}` crea unha ligazón dun só uso para escoller contrasinal → `200 {sent: true}` se se enviou por correo (`502` se falla) ou `200 {link, expires_at}` se o servidor non ten correo |
+| POST | `/api/admin/accounts/<id>/second-factor-off` | `{current, code}` quita a esa conta a verificación en dous pasos (`409` se non a usa) |
 
 ## Contabilidade {#contabilidad}
 

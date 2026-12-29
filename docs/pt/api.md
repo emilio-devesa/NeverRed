@@ -21,6 +21,11 @@ Sessão em cookie `HttpOnly`; para scripts também se aceita `Authorization: Bea
     <p>Consultar as próprias sessões e rodá-las para terminar as outras.</p>
     <span aria-hidden="true">Ver endpoints →</span>
   </a>
+  <a class="doc-card" href="#administracion">
+    <h3>Administração</h3>
+    <p>Contas da instalação: lista, função, palavra-passe e verificação em dois passos.</p>
+    <span aria-hidden="true">Ver endpoints →</span>
+  </a>
   <a class="doc-card" href="#contabilidad">
     <h3>Contabilidade</h3>
     <p>Leitura e gravação de contas, lançamentos, orçamentos e recorrentes.</p>
@@ -58,8 +63,8 @@ Sessão em cookie `HttpOnly`; para scripts também se aceita `Authorization: Bea
 | POST | `/api/reset-request` | `{email}` envia uma ligação de recuperação (1 h); a uma conta por confirmar, a ligação para a criar |
 | POST | `/api/reset-confirm` | `{token, new}` conclui a recuperação |
 | POST | `/api/demo` | Cria uma demo própria e temporária (`user.demo: true`) e abre sessão, sem registo; é apagada ao fim de 4 h. `503` se houver demasiadas ao mesmo tempo. `{lang}`, opcional (2.18.0), é o idioma dos seus dados |
-| DELETE | `/api/account` | `{current, code}`: elimina o utilizador e todos os seus dados (também sem rasto no registo interno de eventos) |
-| GET | `/api/me` | Utilizador atual + `last_export` (última cópia manual). `user.remember` (2.17.0) é `false` se se entrou sem «Lembrar-me». `user.tour` (2.21.0) é o passo da visita «Primeiros passos»: `0` por começar, `-1` terminada ou abandonada |
+| DELETE | `/api/account` | `{current, code}`: elimina o utilizador e todos os seus dados (também sem rasto no registo interno de eventos). `409` se é a única administradora e há mais contas (2.22.0) |
+| GET | `/api/me` | Utilizador atual + `last_export` (última cópia manual). `user.remember` (2.17.0) é `false` se se entrou sem «Lembrar-me». `user.tour` (2.21.0) é o passo da visita «Primeiros passos»: `0` por começar, `-1` terminada ou abandonada. `user.admin` (2.22.0) é `true` se a conta é administradora; se não é, não aparece |
 | PUT | `/api/me` | `{name}` muda o nome da conta (de 1 a 40 caracteres); `{lang}` (2.15.0), o idioma da interface e dos emails: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` ou `ru` (400 com outro); `{tour}` (2.21.0), o passo da visita, um inteiro de -1 a 99 |
 
 `code` só é preciso se a conta usa a verificação em dois passos (2.20.0): é um código da aplicação ou um de recuperação, e só serve uma vez. Se faltar ou não servir, a resposta é `403` com `code: "second_factor"` (`429` após demasiadas falhas); se o que falha é a palavra-passe, `403` sem `code`. Num servidor público, até ser ativada, quase tudo responde `403` com `code: "second_factor_required"`.
@@ -70,6 +75,17 @@ Sessão em cookie `HttpOnly`; para scripts também se aceita `Authorization: Bea
 |---|---|---|
 | GET | `/api/sessions` | As próprias sessões. `device` (2.18.0) é o seu navegador e o seu sistema, como `Firefox · Windows`, ou `""` se não se souber |
 | POST | `/api/sessions/rotate` | Termina as outras sessões |
+
+## Administração {#administracion}
+
+Desde a 2.22.0 e só para contas administradoras: às outras respondem `403` com `code: "admin"`. `current` e `code` são os de quem administra.
+
+| Método | Caminho | Descrição |
+|---|---|---|
+| GET | `/api/admin/accounts?after=<id>` | Contas da instalação, da mais antiga à mais recente e de 20 em 20 → `200 {accounts: [{id, name, email, admin, first, second_factor, book_bytes, history_bytes}], next, book_max}`. `next` é o `after` da página seguinte, ou `null`; `book_max`, a quota (`0` = sem quota). Não aparecem as demos nem os registos por confirmar |
+| POST | `/api/admin/accounts/<id>/role` | `{admin, current, code}` dá (`true`) ou retira (`false`) a função. `409` se é a primeira conta ou a única administradora |
+| POST | `/api/admin/accounts/<id>/reset` | `{current, code}` cria uma ligação de uso único para escolher a palavra-passe → `200 {sent: true}` se foi enviada por email (`502` se falhar) ou `200 {link, expires_at}` se o servidor não tem email |
+| POST | `/api/admin/accounts/<id>/second-factor-off` | `{current, code}` desativa a verificação em dois passos dessa conta (`409` se não a usa) |
 
 ## Contabilidade {#contabilidad}
 

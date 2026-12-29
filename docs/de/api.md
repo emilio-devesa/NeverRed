@@ -21,6 +21,11 @@ Sitzung im `HttpOnly`-Cookie; für Skripte wird auch `Authorization: Bearer` akz
     <p>Eigene Sitzungen abfragen und rotieren, um die anderen zu beenden.</p>
     <span aria-hidden="true">Endpunkte ansehen →</span>
   </a>
+  <a class="doc-card" href="#administracion">
+    <h3>Verwaltung</h3>
+    <p>Konten der Installation: Liste, Rolle, Passwort und Bestätigung in zwei Schritten.</p>
+    <span aria-hidden="true">Endpunkte ansehen →</span>
+  </a>
   <a class="doc-card" href="#contabilidad">
     <h3>Buchhaltung</h3>
     <p>Konten, Buchungen, Budgets und wiederkehrende Buchungen lesen und speichern.</p>
@@ -58,8 +63,8 @@ Sitzung im `HttpOnly`-Cookie; für Skripte wird auch `Authorization: Bearer` akz
 | POST | `/api/reset-request` | `{email}` sendet einen Wiederherstellungslink (1 h); an ein unbestätigtes Konto den Link zum Erstellen |
 | POST | `/api/reset-confirm` | `{token, new}` schließt die Wiederherstellung ab |
 | POST | `/api/demo` | Legt eine eigene, vorübergehende Demo an (`user.demo: true`) und öffnet eine Sitzung, ohne Registrierung; sie wird nach 4 h gelöscht. `503`, wenn es zu viele gleichzeitig gibt. `{lang}`, optional (2.18.0), ist die Sprache ihrer Daten |
-| DELETE | `/api/account` | `{current, code}`: löscht den Nutzer und alle seine Daten (auch spurlos im internen Ereignisprotokoll) |
-| GET | `/api/me` | Aktueller Nutzer + `last_export` (letzte manuelle Sicherung). `user.remember` (2.17.0) ist `false`, wenn die Anmeldung ohne „Beim nächsten Mal an mich erinnern“ erfolgte. `user.tour` (2.21.0) ist der Schritt des Rundgangs „Erste Schritte“: `0` nicht begonnen, `-1` abgeschlossen oder beendet |
+| DELETE | `/api/account` | `{current, code}`: löscht den Nutzer und alle seine Daten (auch spurlos im internen Ereignisprotokoll). `409`, wenn es der einzige Administrator ist und es weitere Konten gibt (2.22.0) |
+| GET | `/api/me` | Aktueller Nutzer + `last_export` (letzte manuelle Sicherung). `user.remember` (2.17.0) ist `false`, wenn die Anmeldung ohne „Beim nächsten Mal an mich erinnern“ erfolgte. `user.tour` (2.21.0) ist der Schritt des Rundgangs „Erste Schritte“: `0` nicht begonnen, `-1` abgeschlossen oder beendet. `user.admin` (2.22.0) ist `true`, wenn das Konto Administrator ist; sonst fehlt es |
 | PUT | `/api/me` | `{name}` ändert den Namen des Kontos (1 bis 40 Zeichen); `{lang}` (2.15.0) die Sprache der Oberfläche und der E-Mails: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` oder `ru` (400 bei anderen); `{tour}` (2.21.0) den Schritt des Rundgangs, eine ganze Zahl von -1 bis 99 |
 
 `code` ist nur nötig, wenn das Konto die Bestätigung in zwei Schritten nutzt (2.20.0): ein Code aus der App oder ein Wiederherstellungscode, der einmal gilt. Fehlt er oder ist er falsch, lautet die Antwort `403` mit `code: "second_factor"` (`429` nach zu vielen Fehlversuchen); ist das Passwort falsch, `403` ohne `code`. Auf einem öffentlichen Server antwortet fast alles mit `403` und `code: "second_factor_required"`, bis sie eingeschaltet ist.
@@ -70,6 +75,17 @@ Sitzung im `HttpOnly`-Cookie; für Skripte wird auch `Authorization: Bearer` akz
 |---|---|---|
 | GET | `/api/sessions` | Eigene Sitzungen. `device` (2.18.0) nennt Browser und System, etwa `Firefox · Windows`, oder `""`, wenn sie unbekannt sind |
 | POST | `/api/sessions/rotate` | Beendet die anderen Sitzungen |
+
+## Verwaltung {#administracion}
+
+Seit 2.22.0 und nur für Administratorkonten: Alle anderen erhalten `403` mit `code: "admin"`. `current` und `code` sind die der Person, die verwaltet.
+
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| GET | `/api/admin/accounts?after=<id>` | Konten der Installation, vom ältesten zum neuesten, je 20 → `200 {accounts: [{id, name, email, admin, first, second_factor, book_bytes, history_bytes}], next, book_max}`. `next` ist das `after` der nächsten Seite oder `null`; `book_max` das Kontingent (`0` = ohne). Demos und unbestätigte Registrierungen erscheinen nicht |
+| POST | `/api/admin/accounts/<id>/role` | `{admin, current, code}` gibt (`true`) oder entzieht (`false`) die Rolle. `409`, wenn es das erste Konto oder der einzige Administrator ist |
+| POST | `/api/admin/accounts/<id>/reset` | `{current, code}` erstellt einen einmaligen Link zum Wählen eines Passworts → `200 {sent: true}`, wenn er per E-Mail gesendet wurde (`502`, wenn das scheitert), oder `200 {link, expires_at}`, wenn der Server keine E-Mail hat |
+| POST | `/api/admin/accounts/<id>/second-factor-off` | `{current, code}` schaltet für dieses Konto die Bestätigung in zwei Schritten aus (`409`, wenn es sie nicht nutzt) |
 
 ## Buchhaltung {#contabilidad}
 

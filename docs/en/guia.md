@@ -132,7 +132,7 @@ At the top there are four tabs: **Home**, **Bookkeeping**, **Budgets** and **Too
 
 ## Home {#inicio}
 
-An overview: shortcuts (new entry, salary, expense, transfer) and, below them, the backup and budget alerts. Then the indicators (net worth, assets, liabilities and the month's result) with their change from the previous month; the result is compared with the previous month up to the same day. Below, the income vs expenses chart (6 months) with the month's savings rate, **Where does the money go?** (the month's spending by category, with a mark at the average of the three previous months up to the same day), and, at the end, the latest entries, each with its debit and credit and an **Edit** button, next to the live accounting equation with an explanation of double entry. If you have gone more than 30 days without exporting a backup, you will see a reminder with a direct button (exporting counts as done).
+An overview: shortcuts (new entry, salary, expense, transfer) and, below them, the backup and budget alerts. Then the indicators (net worth, assets, liabilities and the month's result) with their change from the previous month; the result is compared with the previous month up to the same day. Below, the income vs expenses chart (6 months) with the month's savings rate, **Where does the money go?** (the month's spending by category, with a mark at the average of the three previous months up to the same day), and, at the end, the latest entries, each with its debit and credit and an **Edit** button, next to the live accounting equation with an explanation of double entry. If you have gone more than 30 days without exporting a backup, you will see a reminder with a direct button (exporting counts as done). Since 2.22.0, the shortcuts suggest the accounts with the lowest numbers (570 and 700, 600 and 570…) and remember in that browser the ones you use when you save (without **Remember me next time**, until you close the page).
 
 ## Journal {#diario}
 
@@ -172,9 +172,11 @@ Everything is calculated in your browser: nothing is saved or sent.
 
 ## Your account {#tu-cuenta}
 
-The button with your name, at the top right, opens your account menu. At the very top, **Getting started** repeats the [tour](#primeros-pasos). Under **Account**: change your name or password, [two-step verification](#dos-pasos), the language, see active sessions, with the browser and system of each one (and sign out the others), telemetry and, in the desktop app, **Check for updates when opening**. Under **Data**: export, import, history and the currency. Separately and in red, **Actions that delete data**: delete everything or delete your account with all its data. **Sign out** ends the session. The menu closes with Escape or by tapping outside it. Forgot your password? The recovery link from the sign-in screen arrives by email, and only if the server has SMTP configured (`NEVERRED_SMTP_*`, see [Deployment]({{ '/en/despliegue/' | relative_url }}#variables)). The desktop app cannot send it: follow the steps in the [next section](#recuperar-sin-correo).
+The button with your name, at the top right, opens your account menu. At the very top, **Getting started** repeats the [tour](#primeros-pasos). Under **Account**: change your name or password, [two-step verification](#dos-pasos), the language, see active sessions, with the browser and system of each one (and sign out the others), telemetry and, in the desktop app, **Check for updates when opening**. If your account is an administrator, also [**Manage user accounts**](#administrar-cuentas). Under **Data**: export, import, history and the currency. Separately and in red, **Actions that delete data**: delete everything or delete your account with all its data. **Sign out** ends the session. The menu closes with Escape or by tapping outside it. Forgot your password? The recovery link from the sign-in screen arrives by email, and only if the server has SMTP configured (`NEVERRED_SMTP_*`, see [Deployment]({{ '/en/despliegue/' | relative_url }}#variables)). The desktop app cannot send it: follow the steps in the [next section](#recuperar-sin-correo).
 
 ## Recover your password without email {#recuperar-sin-correo}
+
+If another account in that installation is an administrator, it can create the link for you in [Manage user accounts](#administrar-cuentas) (since 2.22.0). If not, follow these steps.
 
 The desktop app cannot send emails, but since 2.18.0 it can write the link to a file on your computer:
 
@@ -210,7 +212,19 @@ Without your phone, sign in with a recovery code: when you are asked for the cod
 2. Sign in with your password, which does not change.
 3. Quit NeverRed and open it as usual. You can turn it on again in your account menu.
 
-If NeverRed is on a server, ask whoever runs it. **Forgot your password?** does not turn it off.
+If NeverRed is on a server, ask whoever runs it: since 2.22.0 they can turn it off in [Manage user accounts](#administrar-cuentas). **Forgot your password?** does not turn it off.
+
+## Manage user accounts {#administrar-cuentas}
+
+Since 2.22.0, the first account of each installation is an **administrator** (if there were several already, the oldest one). Its account menu has **Manage user accounts**: the list of all of them, with their name, email, the space they take up and whether they use two-step verification. It shows nothing else about other people’s books. For each account, an administrator can:
+
+- **Make administrator** or **Make standard**. The first account cannot lose the role.
+- **Reset password**: creates a link to choose a new one, which works for one hour and only once. If the server sends emails, it goes to that person; if not, as in the desktop app, it is shown so that you can pass it on.
+- **Turn off verification** in two steps for someone who has lost both their phone and their codes.
+
+Every change asks for the password of the person making it, and their code if they use two-step verification. If email is set up, the other person is told. The only administrator account cannot be deleted while there are others.
+
+If you run a server, see [what to do with the first account]({{ '/en/despliegue/' | relative_url }}#primera-cuenta) in Deployment.
 
 ## Sync across devices {#sincronizacion-entre-dispositivos}
 

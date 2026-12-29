@@ -32,7 +32,7 @@ description: Docker, VPS mit Python, Umgebungsvariablen und Sicherungen.
 
 ## Docker {#docker}
 
-Das Image baut und veröffentlicht der Release-Workflow zu jedem Tag (`ghcr.io/emilio-devesa/neverred:2.21.1`, außerdem `:2.21` und `:latest`). Du kannst auch die mitgelieferte `compose.yaml` nutzen: `docker compose up -d --build`. Die Datenbank bleibt im Volume erhalten.
+Das Image baut und veröffentlicht der Release-Workflow zu jedem Tag (`ghcr.io/emilio-devesa/neverred:2.22.0`, außerdem `:2.22` und `:latest`). Du kannst auch die mitgelieferte `compose.yaml` nutzen: `docker compose up -d --build`. Die Datenbank bleibt im Volume erhalten.
 
 Seit 2.19.0 läuft das Image auch auf `arm64` (Raspberry Pi und ARM-Server mit 64-Bit-System). Mit `compose.yaml` darf der Container außerdem nur in `/data` und `/tmp` schreiben und belegt höchstens 512 MB Speicher (`mem_limit`): Liegen die Sicherungen oder der Schlüssel in einem anderen Ordner, binde ihn als Volume ein.
 
@@ -41,6 +41,10 @@ Das Beispiel lauscht nur auf deinem Rechner. Für den Zugriff von einem anderen 
 ## Klassischer VPS {#vps}
 
 Liefere immer über **HTTPS** aus: hinter Caddy mit automatischem TLS (Beispiel in `Caddyfile`) oder mit direktem TLS über `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`.
+
+## Das erste Konto {#primera-cuenta}
+
+Seit 2.22.0 ist das erste angelegte Konto der Administrator, und die Rolle kann ihm nicht entzogen werden: Lege es selbst an, bevor du jemandem die Adresse gibst. Ist auf einem Server, den du schon hattest, das älteste nicht deins, starte ihn einmal mit `NEVERRED_ADMIN` und der E-Mail-Adresse deines Kontos; das erste bleibt ebenfalls Administrator. [Was es kann]({{ '/de/guia/' | relative_url }}#administrar-cuentas).
 
 ## Umgebungsvariablen {#variables}
 
@@ -66,9 +70,10 @@ Liefere immer über **HTTPS** aus: hinter Caddy mit automatischem TLS (Beispiel 
 | `NEVERRED_REGISTER_PER_IP_DAY` | `5` | Neue Konten pro IP und Tag mit `NEVERRED_VERIFY_EMAIL=1` (`0` = kein Limit). Erhöhe es, wenn viele Nutzer dieselbe IP teilen |
 | `NEVERRED_USER_MAX_BYTES` | `0` (5 MB mit `NEVERRED_VERIFY_EMAIL=1`) | Maximale Größe des Buchs jedes Nutzers. Ein Speichern darüber wird nur abgelehnt, wenn es das Buch wachsen lässt |
 | `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | Seit 2.17.0: MB, die der Versionsverlauf des ganzen Servers belegen darf (`0` = ohne Grenze). Darüber werden die ältesten Versionen des Nutzers entfernt, der am meisten belegt, nie die letzte eines Nutzers |
-| `NEVERRED_INACTIVE_DAYS` | `0` (nie) | Tage ohne Anmeldung, nach denen per E-Mail gewarnt wird; das Konto wird 30 Tage später gelöscht, wenn sich niemand anmeldet |
+| `NEVERRED_INACTIVE_DAYS` | `0` (nie) | Tage ohne Anmeldung, nach denen per E-Mail gewarnt wird; das Konto wird 30 Tage später gelöscht, wenn sich niemand anmeldet. Gilt nicht für Administratoren (2.22.0) |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` neben der Datenbank | Schlüssel, der in der Datenbank die Alpha-Vantage-Schlüssel und seit 2.20.0 die der Bestätigung in zwei Schritten verschlüsselt. Bewahre ihn außerhalb des Volumes der Sicherungen auf und sichere ihn getrennt: Ohne ihn hilft beim Anmelden nur ein Wiederherstellungscode |
 | `NEVERRED_2FA_OFF` | — | Seit 2.20.0 die E-Mail-Adresse des Kontos, dessen Bestätigung in zwei Schritten beim Start ausgeschaltet wird. Entferne die Variable danach. [Wann du sie brauchst]({{ '/de/guia/' | relative_url }}#sin-movil) |
+| `NEVERRED_ADMIN` | — | Seit 2.22.0 die E-Mail-Adresse des Kontos, das beim Start Administrator wird, wenn das erste nicht deins ist. Entferne die Variable danach. [Das erste Konto](#primera-cuenta) |
 | `NEVERRED_VERSION` | (aus `backend/config.py`) | Überschreibt die Version, die `/api/health` meldet; besser nicht anfassen |
 
 Seit 2.15.0 gehen die E-Mails des Kontos in der Sprache jedes Nutzers hinaus (auf Spanisch, wenn er keine gewählt hat).

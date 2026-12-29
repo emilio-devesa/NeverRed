@@ -132,7 +132,7 @@ In alto ci sono quattro schede: **Home**, **Contabilità**, **Budget** e **Strum
 
 ## Home {#inicio}
 
-Panoramica: scorciatoie (nuova scrittura, stipendio, spesa, trasferimento) e, sotto, gli avvisi di backup e di budget. Poi gli indicatori (patrimonio netto, attività, passività e risultato del mese) con la variazione rispetto al mese precedente; il risultato si confronta con il mese precedente fino allo stesso giorno. Sotto, il grafico entrate vs uscite (6 mesi) con il tasso di risparmio del mese, **Dove vanno i soldi?** (la spesa del mese per categoria, con un segno sulla media dei tre mesi precedenti fino allo stesso giorno), e, in fondo, le ultime scritture, ognuna con dare e avere e un pulsante **Modifica**, accanto all’equazione contabile dal vivo con la spiegazione della partita doppia. Se non esporti un backup da più di 30 giorni, vedrai un promemoria con un pulsante diretto (esportare conta come fatto).
+Panoramica: scorciatoie (nuova scrittura, stipendio, spesa, trasferimento) e, sotto, gli avvisi di backup e di budget. Poi gli indicatori (patrimonio netto, attività, passività e risultato del mese) con la variazione rispetto al mese precedente; il risultato si confronta con il mese precedente fino allo stesso giorno. Sotto, il grafico entrate vs uscite (6 mesi) con il tasso di risparmio del mese, **Dove vanno i soldi?** (la spesa del mese per categoria, con un segno sulla media dei tre mesi precedenti fino allo stesso giorno), e, in fondo, le ultime scritture, ognuna con dare e avere e un pulsante **Modifica**, accanto all’equazione contabile dal vivo con la spiegazione della partita doppia. Se non esporti un backup da più di 30 giorni, vedrai un promemoria con un pulsante diretto (esportare conta come fatto). Dalla 2.22.0, le scorciatoie propongono i conti con il numero più piccolo (570 e 700, 600 e 570…) e ricordano in questo browser quelli che usi quando salvi (senza **Ricordami la prossima volta**, finché non chiudi la pagina).
 
 ## Giornale {#diario}
 
@@ -172,9 +172,11 @@ Tutto si calcola nel tuo browser: non si salva né si invia nulla.
 
 ## Il tuo account {#tu-cuenta}
 
-Il pulsante con il tuo nome, in alto a destra, apre il menu del tuo account. In cima, **Primi passi** ripete il [tour](#primeros-pasos). In **Conto**: cambiare nome o password, la [verifica in due passaggi](#dos-pasos), la lingua, vedere le sessioni attive, con il browser e il sistema di ciascuna (e chiudere le altre), la telemetria e, nell’app desktop, **Cerca aggiornamenti all’apertura**. In **Dati**: esportare, importare, la cronologia e la valuta. A parte e in rosso, le **Azioni che cancellano dati**: cancellare tutto o eliminare il tuo account con tutti i suoi dati. **Esci** chiude la sessione. Il menu si chiude con Esc o toccando fuori. Password dimenticata? Il link di recupero della schermata di accesso arriva per email, e solo se il server ha SMTP configurato (`NEVERRED_SMTP_*`, vedi [Distribuzione]({{ '/it/despliegue/' | relative_url }}#variables)). L’app desktop non può inviarlo: segui i passaggi della [sezione seguente](#recuperar-sin-correo).
+Il pulsante con il tuo nome, in alto a destra, apre il menu del tuo account. In cima, **Primi passi** ripete il [tour](#primeros-pasos). In **Conto**: cambiare nome o password, la [verifica in due passaggi](#dos-pasos), la lingua, vedere le sessioni attive, con il browser e il sistema di ciascuna (e chiudere le altre), la telemetria e, nell’app desktop, **Cerca aggiornamenti all’apertura**. Se il tuo account è amministratore, anche [**Gestisci gli account**](#administrar-cuentas). In **Dati**: esportare, importare, la cronologia e la valuta. A parte e in rosso, le **Azioni che cancellano dati**: cancellare tutto o eliminare il tuo account con tutti i suoi dati. **Esci** chiude la sessione. Il menu si chiude con Esc o toccando fuori. Password dimenticata? Il link di recupero della schermata di accesso arriva per email, e solo se il server ha SMTP configurato (`NEVERRED_SMTP_*`, vedi [Distribuzione]({{ '/it/despliegue/' | relative_url }}#variables)). L’app desktop non può inviarlo: segui i passaggi della [sezione seguente](#recuperar-sin-correo).
 
 ## Recuperare la password senza e-mail {#recuperar-sin-correo}
+
+Se un altro account di questa installazione è amministratore, può crearti il link in [Gestisci gli account](#administrar-cuentas) (dalla 2.22.0). Altrimenti, segui questi passaggi.
 
 L’app desktop non può inviare email, ma dalla 2.18.0 può scrivere il link in un file del tuo computer:
 
@@ -210,7 +212,19 @@ Senza il telefono, entra con un codice di recupero: quando ti viene chiesto il c
 2. Entra con la tua password, che non cambia.
 3. Chiudi NeverRed e aprila come sempre. Puoi riattivarla nel menu del tuo account.
 
-Se NeverRed è su un server, chiedi a chi lo amministra. **Hai dimenticato la password?** non la toglie.
+Se NeverRed è su un server, chiedi a chi lo amministra: dalla 2.22.0 può toglierla in [Gestisci gli account](#administrar-cuentas). **Hai dimenticato la password?** non la toglie.
+
+## Gestisci gli account {#administrar-cuentas}
+
+Dalla 2.22.0, il primo account di ogni installazione è **amministratore** (se ce n’erano già diversi, il più vecchio). Nel menu del suo account trova **Gestisci gli account**: l’elenco di tutti, con nome, email, spazio occupato e se usano la verifica in due passaggi. Della contabilità degli altri non vede altro. Per ogni account può:
+
+- **Rendi amministratore** o **Rendi normale**. Al primo non si può togliere il ruolo.
+- **Reimposta password**: crea un link per sceglierne un’altra, che vale un’ora e una sola volta. Se il server invia email, arriva a quella persona; altrimenti, come nell’app desktop, viene mostrato perché glielo dia tu.
+- **Togli la verifica** in due passaggi a chi è rimasto senza telefono e senza codici.
+
+Ogni modifica chiede la password di chi la fa, e il suo codice se usa la verifica. Se l’email è configurata, l’altra persona viene avvisata. L’unico account amministratore non si può eliminare finché ce ne sono altri.
+
+Se hai un server, guarda in Distribuzione [che cosa fare con il primo account]({{ '/it/despliegue/' | relative_url }}#primera-cuenta).
 
 ## Sincronizzazione tra dispositivi {#sincronizacion-entre-dispositivos}
 

@@ -1,5 +1,5 @@
 {
- "badge": "v2.21.1 · veröffentlicht und signiert",
+ "badge": "v2.22.0 · veröffentlicht und signiert",
  "h1a": "Private Buchhaltung mit doppelter Buchführung.",
  "h1b": "Nie im Minus.",
  "lead": "Jeder Euro hat zwei Seiten: woher er kommt und wohin er geht. Wenn <strong>Soll = Haben</strong>, rutschst du nie ins Minus, ohne es zu merken. Einfach für den Anfang, gründlich auf Dauer.",
@@ -158,9 +158,9 @@
  "n_title": "Neueste Versionen.",
  "n_lead": "Ein kurzer Überblick über die Änderungen. Der vollständige Verlauf steht im CHANGELOG.",
  "news": [
+  "Benutzerkonten verwalten: Das erste Konto jeder Installation ist Administrator und kann die anderen sehen, einem weiteren die Rolle geben, einen Link zum Ändern eines vergessenen Passworts erstellen und die Bestätigung in zwei Schritten ausschalten. Die Schnellzugriffe merken sich die Konten, die du verwendest. Auf Galicisch erscheinen Monate und Datumsangaben nicht mehr in einer anderen Sprache. Deine Daten ändern sich nicht.",
   "Korrektur: Änderte sich das Design oder die Breite des Fensters, während du in ein Feld geschrieben hast, blieb der erste Klick auf eine Schaltfläche in einer Liste, etwa „Bearbeiten“ im Journal, ohne Wirkung. Jetzt reagiert sie sofort. Deine Daten ändern sich nicht.",
-  "Erste Schritte: Beim ersten Mal zeigt dir ein Rundgang in neun Schritten, wie du NeverRed mit deinem eigenen Buch benutzt; danach findest du ihn im Menü deines Kontos. Wenn du ein Konto in deinem Buch anlegst, kannst du seinen Anfangssaldo angeben. Auf dem iPhone passen hohe Dialoge jetzt auf den Bildschirm. Deine Daten ändern sich nicht.",
-  "Bestätigung in zwei Schritten: zusätzlich zum Passwort ein Code von deinem Handy, der auch vor dem Löschen der Daten oder des Kontos verlangt wird. Zum Einschalten scannst du einen QR-Code. Auf deinem Computer ist sie freiwillig, auf öffentlichen Servern Pflicht. Deine Daten ändern sich nicht."
+  "Erste Schritte: Beim ersten Mal zeigt dir ein Rundgang in neun Schritten, wie du NeverRed mit deinem eigenen Buch benutzt; danach findest du ihn im Menü deines Kontos. Wenn du ein Konto in deinem Buch anlegst, kannst du seinen Anfangssaldo angeben. Auf dem iPhone passen hohe Dialoge jetzt auf den Bildschirm. Deine Daten ändern sich nicht."
  ],
  "see_release": "Release ansehen →",
  "all_title": "Alle Neuigkeiten",

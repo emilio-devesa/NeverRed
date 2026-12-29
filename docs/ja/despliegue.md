@@ -32,7 +32,7 @@ description: Docker、Python を使う VPS、環境変数、バックアップ�
 
 ## Docker {#docker}
 
-イメージはタグごとに Release ワークフローがビルドして公開します（`ghcr.io/emilio-devesa/neverred:2.21.1`、`:2.21` と `:latest` も）。付属の `compose.yaml` も使えます：`docker compose up -d --build`。データベースはボリュームに保持されます。
+イメージはタグごとに Release ワークフローがビルドして公開します（`ghcr.io/emilio-devesa/neverred:2.22.0`、`:2.22` と `:latest` も）。付属の `compose.yaml` も使えます：`docker compose up -d --build`。データベースはボリュームに保持されます。
 
 2.19.0 からは `arm64`（64 ビットのシステムを入れた Raspberry Pi や ARM サーバー）でも動きます。また、`compose.yaml` ではコンテナが書き込めるのは `/data` と `/tmp` だけで、メモリは最大 512 MB です（`mem_limit`）。バックアップや鍵を別のフォルダーに置く場合は、ボリュームとしてマウントしてください。
 
@@ -41,6 +41,10 @@ description: Docker、Python を使う VPS、環境変数、バックアップ�
 ## 一般的な VPS {#vps}
 
 必ず **HTTPS** で提供してください。自動 TLS の Caddy の背後（例は `Caddyfile`）か、`NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY` による直接 TLS です。
+
+## 最初のアカウント {#primera-cuenta}
+
+2.22.0 から、最初に作られたアカウントが管理者になり、その役割は外せません。アドレスを誰かに教える前に、自分で作成してください。以前からあるサーバーで、いちばん古いアカウントが自分のものでない場合は、`NEVERRED_ADMIN` に自分のアカウントのメールアドレスを指定して一度起動してください。最初のアカウントも管理者のままです。[管理者にできること]({{ '/ja/guia/' | relative_url }}#administrar-cuentas)。
 
 ## 環境変数 {#variables}
 
@@ -66,9 +70,10 @@ description: Docker、Python を使う VPS、環境変数、バックアップ�
 | `NEVERRED_REGISTER_PER_IP_DAY` | `5` | `NEVERRED_VERIFY_EMAIL=1` のとき、IP ごとの 1 日あたりの新規アカウント数（`0` = 制限なし）。多くのユーザーが同じ IP を共有する場合は増やしてください |
 | `NEVERRED_USER_MAX_BYTES` | `0`（`NEVERRED_VERIFY_EMAIL=1` では 5 MB） | 各ユーザーの帳簿の最大サイズ。超える保存は、帳簿が大きくなる場合にのみ拒否されます |
 | `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | 2.17.0 から：サーバー全体のバージョン履歴が使える容量（MB、`0` = 上限なし）。超えると、最も多く使っているユーザーの古いバージョンから削除されます。各ユーザーの最新のバージョンは残ります |
-| `NEVERRED_INACTIVE_DAYS` | `0`（なし） | ログインがない日数。過ぎるとメールで知らせ、その 30 日後までに誰もログインしなければアカウントを削除します |
+| `NEVERRED_INACTIVE_DAYS` | `0`（なし） | ログインがない日数。過ぎるとメールで知らせ、その 30 日後までに誰もログインしなければアカウントを削除します。管理者には適用されません（2.22.0） |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | データベースの隣の `secret.key` | データベース内の Alpha Vantage キーと、2.20.0 からは2段階認証の鍵を暗号化する鍵。バックアップのボリュームの外に保管し、別にコピーも取ってください。失うと、リカバリーコードでしかログインできません |
 | `NEVERRED_2FA_OFF` | — | 2.20.0 から。起動時に2段階認証を解除するアカウントのメールアドレス。使ったあとは変数を外してください。[使う場面]({{ '/ja/guia/' | relative_url }}#sin-movil) |
+| `NEVERRED_ADMIN` | — | 2.22.0 から。最初のアカウントが自分のものでないときに、起動時に管理者にするアカウントのメールアドレス。使ったあとは変数を外してください。[最初のアカウント](#primera-cuenta) |
 | `NEVERRED_VERSION` | （`backend/config.py` から） | `/api/health` が返すバージョンを上書き。触らないのが無難です |
 
 2.15.0 から、アカウントのメールは各ユーザーの言語で送られます（選んでいなければスペイン語）。

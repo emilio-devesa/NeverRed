@@ -130,7 +130,7 @@ Arriba hai catro lapelas: **Inicio**, **Contabilidade**, **Orzamentos** e **Ferr
 
 ## Inicio {#inicio}
 
-Vista xeral: atallos (novo asento, soldo, gasto, transferencia) e, debaixo, os avisos de copia e de orzamento. Despois, os indicadores (patrimonio neto, activo, pasivo e resultado do mes) coa súa variación fronte ao mes anterior; o resultado compárase co mes anterior ata o mesmo día. Debaixo, a gráfica de ingresos vs gastos (6 meses) coa taxa de aforro do mes, **En que se vai o diñeiro?** (o gasto do mes por categoría, cun trazo na media dos tres meses anteriores ata o mesmo día), e, ao final, os últimos asentos, co seu debe e o seu haber e un botón **Editar** en cada un, xunto á ecuación fundamental en directo coa explicación da partida dobre. Se levas máis de 30 días sen exportar unha copia, verás un recordatorio cun botón directo (exportar conta como feito).
+Vista xeral: atallos (novo asento, soldo, gasto, transferencia) e, debaixo, os avisos de copia e de orzamento. Despois, os indicadores (patrimonio neto, activo, pasivo e resultado do mes) coa súa variación fronte ao mes anterior; o resultado compárase co mes anterior ata o mesmo día. Debaixo, a gráfica de ingresos vs gastos (6 meses) coa taxa de aforro do mes, **En que se vai o diñeiro?** (o gasto do mes por categoría, cun trazo na media dos tres meses anteriores ata o mesmo día), e, ao final, os últimos asentos, co seu debe e o seu haber e un botón **Editar** en cada un, xunto á ecuación fundamental en directo coa explicación da partida dobre. Se levas máis de 30 días sen exportar unha copia, verás un recordatorio cun botón directo (exportar conta como feito). Desde a 2.22.0, os atallos propoñen as contas de número máis pequeno (570 e 700, 600 e 570…) e lembran neste navegador as que uses ao gardar (sen **Lémbrame a próxima vez**, ata que peches a páxina).
 
 ## Diario {#diario}
 
@@ -170,9 +170,11 @@ Todo se calcula no teu navegador: non se garda nin se envía nada.
 
 ## A túa conta {#tu-cuenta}
 
-O botón co teu nome, arriba á dereita, abre o menú da túa conta. Arriba de todo, **Primeiros pasos** repite o [percorrido](#primeros-pasos). En **Conta**: cambiar o nome ou o contrasinal, a [verificación en dous pasos](#dos-pasos), o idioma, ver as sesións activas, co navegador e o sistema de cada unha (e pechar as outras), a telemetría e, na app de escritorio, **Buscar actualizacións ao abrir**. En **Datos**: exportar, importar, o historial e a moeda. Á parte e en vermello, as **Accións que borran datos**: borrar todo ou eliminar a túa conta con todos os seus datos. **Saír** pecha a sesión. O menú péchase con Escape ou tocando fóra. Esqueciches o contrasinal? A ligazón de recuperación da pantalla de entrada chega por correo, e só se o servidor ten SMTP configurado (`NEVERRED_SMTP_*`, ver [Despregamento]({{ '/gl/despliegue/' | relative_url }}#variables)). A app de escritorio non pode enviala: sigue os pasos do [apartado seguinte](#recuperar-sin-correo).
+O botón co teu nome, arriba á dereita, abre o menú da túa conta. Arriba de todo, **Primeiros pasos** repite o [percorrido](#primeros-pasos). En **Conta**: cambiar o nome ou o contrasinal, a [verificación en dous pasos](#dos-pasos), o idioma, ver as sesións activas, co navegador e o sistema de cada unha (e pechar as outras), a telemetría e, na app de escritorio, **Buscar actualizacións ao abrir**. Se a túa conta é administradora, tamén [**Administrar contas**](#administrar-cuentas). En **Datos**: exportar, importar, o historial e a moeda. Á parte e en vermello, as **Accións que borran datos**: borrar todo ou eliminar a túa conta con todos os seus datos. **Saír** pecha a sesión. O menú péchase con Escape ou tocando fóra. Esqueciches o contrasinal? A ligazón de recuperación da pantalla de entrada chega por correo, e só se o servidor ten SMTP configurado (`NEVERRED_SMTP_*`, ver [Despregamento]({{ '/gl/despliegue/' | relative_url }}#variables)). A app de escritorio non pode enviala: sigue os pasos do [apartado seguinte](#recuperar-sin-correo).
 
 ## Recuperar o contrasinal sen correo {#recuperar-sin-correo}
+
+Se outra conta desa instalación é administradora, pode crearche a ligazón en [Administrar contas](#administrar-cuentas) (desde a 2.22.0). Se non, sigue estes pasos.
 
 A app de escritorio non pode enviar correos, pero desde a 2.18.0 pode escribir a ligazón nun ficheiro do teu equipo:
 
@@ -208,7 +210,19 @@ Sen o móbil, entra cun código de recuperación: cando se che pida o código, p
 2. Entra co teu contrasinal, que non cambia.
 3. Pecha NeverRed e ábrea coma sempre. Podes activala outra vez no menú da túa conta.
 
-Se NeverRed está nun servidor, pídello a quen o administra. **Esqueciches o contrasinal?** non a quita.
+Se NeverRed está nun servidor, pídello a quen o administra: desde a 2.22.0 quítaa en [Administrar contas](#administrar-cuentas). **Esqueciches o contrasinal?** non a quita.
+
+## Administrar contas {#administrar-cuentas}
+
+Desde a 2.22.0, a primeira conta de cada instalación é **administradora** (se xa había varias, a máis antiga). No menú da súa conta ten **Administrar contas**: a lista de todas, co seu nome, o seu correo, o espazo que ocupan e se usan a verificación en dous pasos. Da contabilidade dos demais non ve nada máis. En cada conta pode:
+
+- **Facer administradora** ou **Facer normal**. Á primeira non se lle pode quitar o rol.
+- **Restablecer contrasinal**: crea unha ligazón para escoller outro, que vale unha hora e unha soa vez. Se o servidor envía correos, chégalle a esa persoa; se non, como na app de escritorio, amósase para que lla deas ti.
+- **Quitar a verificación** en dous pasos a quen quedou sen o móbil e sen os códigos.
+
+Cada cambio pide o contrasinal de quen o fai, e o seu código se usa a verificación. Se hai correo, avísase á outra persoa. A única conta administradora non se pode eliminar mentres haxa outras.
+
+Se tes un servidor, mira en Despregamento [que facer coa primeira conta]({{ '/gl/despliegue/' | relative_url }}#primera-cuenta).
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 

@@ -32,7 +32,7 @@ description: Docker, VPS com Python, variáveis de ambiente e cópias de seguran
 
 ## Docker {#docker}
 
-A imagem é construída e publicada pelo workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.21.1`, também como `:2.21` e `:latest`). Também podes usar o `compose.yaml` incluído: `docker compose up -d --build`. A base de dados persiste no volume.
+A imagem é construída e publicada pelo workflow de Release a cada tag (`ghcr.io/emilio-devesa/neverred:2.22.0`, também como `:2.22` e `:latest`). Também podes usar o `compose.yaml` incluído: `docker compose up -d --build`. A base de dados persiste no volume.
 
 Desde a 2.19.0, a imagem também funciona em `arm64` (Raspberry Pi e servidores ARM, com um sistema de 64 bits). Além disso, com `compose.yaml` o contentor só pode escrever em `/data` e em `/tmp` e ocupa no máximo 512 MB de memória (`mem_limit`): se guardas as cópias ou a chave noutra pasta, monta-a como volume.
 
@@ -41,6 +41,10 @@ O exemplo só escuta no teu computador. Para lhe aceder a partir de outro, põe 
 ## VPS clássico {#vps}
 
 Serve sempre por **HTTPS**: atrás do Caddy com TLS automático (exemplo em `Caddyfile`) ou com TLS direto através de `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`.
+
+## A primeira conta {#primera-cuenta}
+
+Desde a 2.22.0, a primeira conta criada é a administradora e não se lhe pode retirar a função: cria-a tu antes de dar o endereço a alguém. Se num servidor que já tinhas a mais antiga não é a tua, arranca-o uma vez com `NEVERRED_ADMIN` e o email da tua conta; a primeira também continuará a sê-lo. [O que pode fazer]({{ '/pt/guia/' | relative_url }}#administrar-cuentas).
 
 ## Variáveis de ambiente {#variables}
 
@@ -66,9 +70,10 @@ Serve sempre por **HTTPS**: atrás do Caddy com TLS automático (exemplo em `Cad
 | `NEVERRED_REGISTER_PER_IP_DAY` | `5` | Contas novas por IP e dia com `NEVERRED_VERIFY_EMAIL=1` (`0` = sem limite). Aumenta-o se muitos utilizadores saírem pelo mesmo IP |
 | `NEVERRED_USER_MAX_BYTES` | `0` (5 MB com `NEVERRED_VERIFY_EMAIL=1`) | Tamanho máximo do livro de cada utilizador. Uma gravação que o ultrapasse só é recusada se fizer crescer o livro |
 | `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | Desde a 2.17.0, MB que o histórico de versões de todo o servidor pode ocupar (`0` = sem limite). Acima disso, removem-se as versões mais antigas de quem mais ocupa, nunca a última de ninguém |
-| `NEVERRED_INACTIVE_DAYS` | `0` (nunca) | Dias sem entrar após os quais se avisa por email; a conta é eliminada 30 dias depois se ninguém entrar |
+| `NEVERRED_INACTIVE_DAYS` | `0` (nunca) | Dias sem entrar após os quais se avisa por email; a conta é eliminada 30 dias depois se ninguém entrar. Não se aplica às administradoras (2.22.0) |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` junto à base de dados | Chave que cifra na base de dados as chaves da Alpha Vantage e, desde a 2.20.0, as da verificação em dois passos. Guarda-a fora do volume das cópias e faz uma cópia à parte: sem ela só se entra com um código de recuperação |
 | `NEVERRED_2FA_OFF` | — | Desde a 2.20.0, email da conta cuja verificação em dois passos é desativada ao arrancar. Retira a variável depois. [Quando usá-la]({{ '/pt/guia/' | relative_url }}#sin-movil) |
+| `NEVERRED_ADMIN` | — | Desde a 2.22.0, email da conta que passa a administradora ao arrancar, se a primeira não é a tua. Retira a variável depois. [A primeira conta](#primera-cuenta) |
 | `NEVERRED_VERSION` | (de `backend/config.py`) | Substitui a versão que `/api/health` indica; melhor não mexer |
 
 Desde a 2.15.0 os emails da conta saem no idioma de cada utilizador (em espanhol se não tiver escolhido nenhum).

@@ -32,7 +32,7 @@ description: Docker, a VPS with Python, environment variables and backups.
 
 ## Docker {#docker}
 
-The image is built and published by the Release workflow for every tag (`ghcr.io/emilio-devesa/neverred:2.21.1`, also as `:2.21` and `:latest`). You can also use the bundled `compose.yaml`: `docker compose up -d --build`. The database persists in the volume.
+The image is built and published by the Release workflow for every tag (`ghcr.io/emilio-devesa/neverred:2.22.0`, also as `:2.22` and `:latest`). You can also use the bundled `compose.yaml`: `docker compose up -d --build`. The database persists in the volume.
 
 Since 2.19.0 the image also runs on `arm64` (Raspberry Pi and ARM servers, with a 64-bit system). With `compose.yaml`, the container can only write to `/data` and `/tmp` and uses at most 512 MB of memory (`mem_limit`): if you keep the backups or the key in another folder, mount it as a volume.
 
@@ -41,6 +41,10 @@ The example only listens on your computer. To reach it from another one, put a p
 ## Classic VPS {#vps}
 
 Always serve it over **HTTPS**: behind Caddy with automatic TLS (example in `Caddyfile`) or with direct TLS through `NEVERRED_TLS_CERT`/`NEVERRED_TLS_KEY`.
+
+## The first account {#primera-cuenta}
+
+Since 2.22.0, the first account created is the administrator and cannot lose the role: create it yourself before giving anyone the address. If the oldest account on a server you already had is not yours, start it once with `NEVERRED_ADMIN` and your account’s email; the first one will remain an administrator too. [What it can do]({{ '/en/guia/' | relative_url }}#administrar-cuentas).
 
 ## Environment variables {#variables}
 
@@ -66,9 +70,10 @@ Always serve it over **HTTPS**: behind Caddy with automatic TLS (example in `Cad
 | `NEVERRED_REGISTER_PER_IP_DAY` | `5` | New accounts per IP and day with `NEVERRED_VERIFY_EMAIL=1` (`0` = no limit). Raise it if many users share the same IP |
 | `NEVERRED_USER_MAX_BYTES` | `0` (5 MB with `NEVERRED_VERIFY_EMAIL=1`) | Maximum size of each user's book. A save above it is rejected only if it makes the book grow |
 | `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | Since 2.17.0, MB the version history of the whole server may take up (`0` = no limit). Above that, the oldest versions of whoever uses the most are removed, never anyone's latest |
-| `NEVERRED_INACTIVE_DAYS` | `0` (never) | Days without signing in after which an email warning is sent; the account is deleted 30 days later if nobody signs in |
+| `NEVERRED_INACTIVE_DAYS` | `0` (never) | Days without signing in after which an email warning is sent; the account is deleted 30 days later if nobody signs in. Does not apply to administrators (2.22.0) |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` next to the database | Key that encrypts the Alpha Vantage keys in the database and, since 2.20.0, those of two-step verification. Keep it outside the backup volume and back it up separately: without it, only a recovery code lets you in |
 | `NEVERRED_2FA_OFF` | — | Since 2.20.0, email of the account whose two-step verification is turned off at start-up. Remove the variable afterwards. [When to use it]({{ '/en/guia/' | relative_url }}#sin-movil) |
+| `NEVERRED_ADMIN` | — | Since 2.22.0, email of the account that becomes an administrator at start-up, if the first one is not yours. Remove the variable afterwards. [The first account](#primera-cuenta) |
 | `NEVERRED_VERSION` | (from `backend/config.py`) | Overrides the version reported by `/api/health`; best left alone |
 
 Since 2.15.0 account emails go out in each user's language (Spanish if they have not chosen one).

@@ -133,7 +133,7 @@ Oben gibt es vier Tabs: **Start**, **Buchhaltung**, **Budgets** und **Werkzeuge*
 
 ## Start {#inicio}
 
-Überblick: Schnellzugriffe (neue Buchung, Gehalt, Ausgabe, Umbuchung) und darunter die Hinweise zu Sicherung und Budget. Danach die Kennzahlen (Reinvermögen, Vermögen, Verbindlichkeiten und Ergebnis des Monats) mit ihrer Veränderung zum Vormonat; das Ergebnis wird mit dem Vormonat bis zum selben Tag verglichen. Darunter das Diagramm Einnahmen und Ausgaben (6 Monate) mit der Sparquote des Monats, **Wohin geht das Geld?** (die Ausgaben des Monats nach Kategorie, mit einem Strich beim Durchschnitt der drei vorherigen Monate bis zum selben Tag), und ganz unten die letzten Buchungen, jede mit Soll und Haben und einer Taste **Bearbeiten**, neben der Bilanzgleichung live mit der Erklärung der doppelten Buchführung. Hast du seit mehr als 30 Tagen keine Sicherung exportiert, siehst du eine Erinnerung mit direkter Taste (Exportieren zählt als erledigt).
+Überblick: Schnellzugriffe (neue Buchung, Gehalt, Ausgabe, Umbuchung) und darunter die Hinweise zu Sicherung und Budget. Danach die Kennzahlen (Reinvermögen, Vermögen, Verbindlichkeiten und Ergebnis des Monats) mit ihrer Veränderung zum Vormonat; das Ergebnis wird mit dem Vormonat bis zum selben Tag verglichen. Darunter das Diagramm Einnahmen und Ausgaben (6 Monate) mit der Sparquote des Monats, **Wohin geht das Geld?** (die Ausgaben des Monats nach Kategorie, mit einem Strich beim Durchschnitt der drei vorherigen Monate bis zum selben Tag), und ganz unten die letzten Buchungen, jede mit Soll und Haben und einer Taste **Bearbeiten**, neben der Bilanzgleichung live mit der Erklärung der doppelten Buchführung. Hast du seit mehr als 30 Tagen keine Sicherung exportiert, siehst du eine Erinnerung mit direkter Taste (Exportieren zählt als erledigt). Seit 2.22.0 schlagen die Schnellzugriffe die Konten mit den kleinsten Nummern vor (570 und 700, 600 und 570 …) und merken sich in diesem Browser die, die du beim Speichern verwendest (ohne **Beim nächsten Mal an mich erinnern** nur, bis du die Seite schließt).
 
 ## Journal {#diario}
 
@@ -173,9 +173,11 @@ Alles wird in deinem Browser berechnet: Nichts wird gespeichert oder gesendet.
 
 ## Dein Konto {#tu-cuenta}
 
-Die Taste mit deinem Namen oben rechts öffnet das Menü deines Kontos. Ganz oben wiederholt **Erste Schritte** den [Rundgang](#primeros-pasos). Unter **Konto**: Namen oder Passwort ändern, die [Bestätigung in zwei Schritten](#dos-pasos), die Sprache, aktive Sitzungen mit Browser und System ansehen (und die anderen beenden), die Telemetrie und in der Desktop-App **Beim Öffnen nach Updates suchen**. Unter **Daten**: Exportieren, Importieren, Verlauf und Währung. Abgesetzt und in Rot die **Aktionen, die Daten löschen**: alles löschen oder dein Konto mit allen Daten entfernen. **Abmelden** beendet die Sitzung. Das Menü schließt sich mit Escape oder einem Tipp daneben. Passwort vergessen? Der Wiederherstellungslink von der Anmeldeseite kommt per E-Mail, und nur, wenn der Server SMTP eingerichtet hat (`NEVERRED_SMTP_*`, siehe [Betrieb]({{ '/de/despliegue/' | relative_url }}#variables)). Die Desktop-App kann ihn nicht senden: Folge den Schritten im [nächsten Abschnitt](#recuperar-sin-correo).
+Die Taste mit deinem Namen oben rechts öffnet das Menü deines Kontos. Ganz oben wiederholt **Erste Schritte** den [Rundgang](#primeros-pasos). Unter **Konto**: Namen oder Passwort ändern, die [Bestätigung in zwei Schritten](#dos-pasos), die Sprache, aktive Sitzungen mit Browser und System ansehen (und die anderen beenden), die Telemetrie und in der Desktop-App **Beim Öffnen nach Updates suchen**. Ist dein Konto Administrator, auch [**Benutzerkonten verwalten**](#administrar-cuentas). Unter **Daten**: Exportieren, Importieren, Verlauf und Währung. Abgesetzt und in Rot die **Aktionen, die Daten löschen**: alles löschen oder dein Konto mit allen Daten entfernen. **Abmelden** beendet die Sitzung. Das Menü schließt sich mit Escape oder einem Tipp daneben. Passwort vergessen? Der Wiederherstellungslink von der Anmeldeseite kommt per E-Mail, und nur, wenn der Server SMTP eingerichtet hat (`NEVERRED_SMTP_*`, siehe [Betrieb]({{ '/de/despliegue/' | relative_url }}#variables)). Die Desktop-App kann ihn nicht senden: Folge den Schritten im [nächsten Abschnitt](#recuperar-sin-correo).
 
 ## Passwort ohne E-Mail zurücksetzen {#recuperar-sin-correo}
+
+Ist ein anderes Konto dieser Installation Administrator, kann es dir den Link unter [Benutzerkonten verwalten](#administrar-cuentas) erstellen (seit 2.22.0). Sonst folge diesen Schritten.
 
 Die Desktop-App kann keine E-Mails senden, aber seit 2.18.0 kann sie den Link in eine Datei auf deinem Computer schreiben:
 
@@ -211,7 +213,19 @@ Ohne Handy meldest du dich mit einem Wiederherstellungscode an: Wenn der Code ve
 2. Melde dich mit deinem Passwort an, das sich nicht ändert.
 3. Beende NeverRed und öffne es wie gewohnt. Im Menü deines Kontos kannst du sie wieder einschalten.
 
-Läuft NeverRed auf einem Server, wende dich an die Person, die ihn verwaltet. **Passwort vergessen?** schaltet sie nicht aus.
+Läuft NeverRed auf einem Server, wende dich an die Person, die ihn verwaltet. Seit 2.22.0 kann sie die Bestätigung unter [Benutzerkonten verwalten](#administrar-cuentas) ausschalten. **Passwort vergessen?** schaltet sie nicht aus.
+
+## Benutzerkonten verwalten {#administrar-cuentas}
+
+Seit 2.22.0 ist das erste Konto jeder Installation **Administrator** (gab es schon mehrere, das älteste). In seinem Menü steht **Benutzerkonten verwalten**: die Liste aller Konten mit Name, E-Mail-Adresse, belegtem Speicherplatz und der Angabe, ob sie die Bestätigung in zwei Schritten nutzen. Von der Buchhaltung der anderen ist nichts weiter zu sehen. Für jedes Konto gibt es:
+
+- **Zum Administrator machen** oder **Zum Standardkonto machen**. Dem ersten Konto kann die Rolle nicht entzogen werden.
+- **Passwort zurücksetzen**: erstellt einen Link, um ein neues zu wählen. Er gilt eine Stunde und nur einmal. Sendet der Server E-Mails, bekommt ihn diese Person; sonst, wie in der Desktop-App, wird er angezeigt, damit du ihn weitergeben kannst.
+- **Bestätigung ausschalten**: für alle, die weder ihr Handy noch ihre Codes haben.
+
+Jede Änderung verlangt das Passwort der Person, die sie vornimmt, und ihren Code, wenn sie die Bestätigung nutzt. Ist E-Mail eingerichtet, wird die andere Person benachrichtigt. Das einzige Administratorkonto lässt sich nicht löschen, solange es andere Konten gibt.
+
+Betreibst du einen Server, lies unter Betrieb, [was beim ersten Konto zu tun ist]({{ '/de/despliegue/' | relative_url }}#primera-cuenta).
 
 ## Synchronisierung zwischen Geräten {#sincronizacion-entre-dispositivos}
 

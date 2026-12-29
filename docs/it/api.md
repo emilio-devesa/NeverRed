@@ -21,6 +21,11 @@ Sessione in un cookie `HttpOnly`; per gli script si accetta anche `Authorization
     <p>Consultare le proprie sessioni e ruotarle per chiudere le altre.</p>
     <span aria-hidden="true">Vedi gli endpoint →</span>
   </a>
+  <a class="doc-card" href="#administracion">
+    <h3>Amministrazione</h3>
+    <p>Account dell’installazione: elenco, ruolo, password e verifica in due passaggi.</p>
+    <span aria-hidden="true">Vedi gli endpoint →</span>
+  </a>
   <a class="doc-card" href="#contabilidad">
     <h3>Contabilità</h3>
     <p>Lettura e salvataggio di conti, scritture, budget e ricorrenti.</p>
@@ -58,8 +63,8 @@ Sessione in un cookie `HttpOnly`; per gli script si accetta anche `Authorization
 | POST | `/api/reset-request` | `{email}` invia un link di recupero (1 h); a un account non confermato, il link per crearlo |
 | POST | `/api/reset-confirm` | `{token, new}` completa il recupero |
 | POST | `/api/demo` | Crea una demo propria e temporanea (`user.demo: true`) e apre una sessione, senza registrazione; viene cancellata dopo 4 h. `503` se ce ne sono troppe contemporaneamente. `{lang}`, facoltativo (2.18.0), è la lingua dei suoi dati |
-| DELETE | `/api/account` | `{current, code}`: elimina l’utente e tutti i suoi dati (anche senza traccia nel registro interno degli eventi) |
-| GET | `/api/me` | Utente corrente + `last_export` (ultimo backup manuale). `user.remember` (2.17.0) vale `false` se si è entrati senza «Ricordami». `user.tour` (2.21.0) è il passo del tour «Primi passi»: `0` non iniziato, `-1` finito o lasciato |
+| DELETE | `/api/account` | `{current, code}`: elimina l’utente e tutti i suoi dati (anche senza traccia nel registro interno degli eventi). `409` se è l’unico amministratore e ci sono altri account (2.22.0) |
+| GET | `/api/me` | Utente corrente + `last_export` (ultimo backup manuale). `user.remember` (2.17.0) vale `false` se si è entrati senza «Ricordami». `user.tour` (2.21.0) è il passo del tour «Primi passi»: `0` non iniziato, `-1` finito o lasciato. `user.admin` (2.22.0) vale `true` se l’account è amministratore; altrimenti non compare |
 | PUT | `/api/me` | `{name}` cambia il nome dell’account (da 1 a 40 caratteri); `{lang}` (2.15.0), la lingua dell’interfaccia e delle email: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` o `ru` (400 con un’altra); `{tour}` (2.21.0), il passo del tour, un intero da -1 a 99 |
 
 `code` serve solo se l’account usa la verifica in due passaggi (2.20.0): è un codice dell’app o uno di recupero, e vale una sola volta. Se manca o non è valido, la risposta è `403` con `code: "second_factor"` (`429` dopo troppi errori); se è sbagliata la password, `403` senza `code`. Su un server pubblico, finché non viene attivata, quasi tutto risponde `403` con `code: "second_factor_required"`.
@@ -70,6 +75,17 @@ Sessione in un cookie `HttpOnly`; per gli script si accetta anche `Authorization
 |---|---|---|
 | GET | `/api/sessions` | Le proprie sessioni. `device` (2.18.0) è il loro browser e sistema, come `Firefox · Windows`, o `""` se non si sa |
 | POST | `/api/sessions/rotate` | Chiude le altre sessioni |
+
+## Amministrazione {#administracion}
+
+Dalla 2.22.0 e solo per gli account amministratore: gli altri ricevono `403` con `code: "admin"`. `current` e `code` sono quelli di chi amministra.
+
+| Metodo | Percorso | Descrizione |
+|---|---|---|
+| GET | `/api/admin/accounts?after=<id>` | Account dell’installazione, dal più vecchio al più nuovo e di 20 in 20 → `200 {accounts: [{id, name, email, admin, first, second_factor, book_bytes, history_bytes}], next, book_max}`. `next` è l’`after` della pagina successiva, o `null`; `book_max`, la quota (`0` = senza quota). Non compaiono le demo né le registrazioni non confermate |
+| POST | `/api/admin/accounts/<id>/role` | `{admin, current, code}` dà (`true`) o toglie (`false`) il ruolo. `409` se è il primo account o l’unico amministratore |
+| POST | `/api/admin/accounts/<id>/reset` | `{current, code}` crea un link monouso per scegliere la password → `200 {sent: true}` se è stato inviato per email (`502` se non riesce) o `200 {link, expires_at}` se il server non ha la posta |
+| POST | `/api/admin/accounts/<id>/second-factor-off` | `{current, code}` toglie a quell’account la verifica in due passaggi (`409` se non la usa) |
 
 ## Contabilità {#contabilidad}
 

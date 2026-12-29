@@ -21,6 +21,11 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
     <p>查看自己的会话，并轮换以结束其他会话。</p>
     <span aria-hidden="true">查看端点 →</span>
   </a>
+  <a class="doc-card" href="#administracion">
+    <h3>管理</h3>
+    <p>安装中的账户：列表、角色、密码和两步验证。</p>
+    <span aria-hidden="true">查看端点 →</span>
+  </a>
   <a class="doc-card" href="#contabilidad">
     <h3>记账</h3>
     <p>读取和保存账户、分录、预算和周期分录。</p>
@@ -58,8 +63,8 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 | POST | `/api/reset-request` | `{email}` 发送找回链接（1 小时）；对尚未确认的账户，发送用于创建账户的链接 |
 | POST | `/api/reset-confirm` | `{token, new}` 完成找回 |
 | POST | `/api/demo` | 无需注册，创建一个属于自己的临时演示（`user.demo: true`）并建立会话；4 小时后删除。同时存在过多时返回 `503`。`{lang}`（可选，2.18.0）为其数据的语言 |
-| DELETE | `/api/account` | `{current, code}`：删除用户及其所有数据（内部事件日志中也不留痕迹） |
-| GET | `/api/me` | 当前用户 + `last_export`（最近一次手动备份）。`user.remember`（2.17.0）：登录时未勾选“下次记住我”则为 `false`。`user.tour`（2.21.0）是“新手引导”的步骤：`0` 为未开始，`-1` 为已完成或已退出 |
+| DELETE | `/api/account` | `{current, code}`：删除用户及其所有数据（内部事件日志中也不留痕迹）。如果它是唯一的管理员且还有其他账户，则为 `409`（2.22.0） |
+| GET | `/api/me` | 当前用户 + `last_export`（最近一次手动备份）。`user.remember`（2.17.0）：登录时未勾选“下次记住我”则为 `false`。`user.tour`（2.21.0）是“新手引导”的步骤：`0` 为未开始，`-1` 为已完成或已退出。`user.admin`（2.22.0）：账户是管理员时为 `true`，否则不出现 |
 | PUT | `/api/me` | `{name}` 修改账户名称（1 到 40 个字符）；`{lang}`（2.15.0）修改界面和邮件的语言：`es`、`gl`、`en`、`pt`、`de`、`fr`、`it`、`ja`、`zh` 或 `ru`（其他值返回 400）；`{tour}`（2.21.0）为引导的步骤，-1 到 99 的整数 |
 
 只有当账户使用两步验证（2.20.0）时才需要 `code`：它是应用的验证码或恢复码，只能使用一次。如果缺少或不正确，返回带 `code: "second_factor"` 的 `403`（失败次数过多时返回 `429`）；如果是密码错误，返回不带 `code` 的 `403`。在公共服务器上，启用之前几乎所有请求都返回带 `code: "second_factor_required"` 的 `403`。
@@ -70,6 +75,17 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 |---|---|---|
 | GET | `/api/sessions` | 自己的会话。`device`（2.18.0）为其浏览器和系统，例如 `Firefox · Windows`；未知时为 `""` |
 | POST | `/api/sessions/rotate` | 结束其他会话 |
+
+## 管理 {#administracion}
+
+从 2.22.0 起，仅限管理员账户：其他账户会收到 `403` 和 `code: "admin"`。`current` 和 `code` 是管理员自己的。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/accounts?after=<id>` | 安装中的账户，从最早到最新，每页 20 个 → `200 {accounts: [{id, name, email, admin, first, second_factor, book_bytes, history_bytes}], next, book_max}`。`next` 是下一页的 `after`，或 `null`；`book_max` 是配额（`0` = 无配额）。不包括演示账户和未确认的注册 |
+| POST | `/api/admin/accounts/<id>/role` | `{admin, current, code}` 授予（`true`）或取消（`false`）角色。如果是第一个账户或唯一的管理员，则为 `409` |
+| POST | `/api/admin/accounts/<id>/reset` | `{current, code}` 创建一次性链接以设置密码 → 已通过邮件发送时为 `200 {sent: true}`（发送失败为 `502`），服务器没有邮件时为 `200 {link, expires_at}` |
+| POST | `/api/admin/accounts/<id>/second-factor-off` | `{current, code}` 关闭该账户的两步验证（未使用时为 `409`） |
 
 ## 记账 {#contabilidad}
 
