@@ -266,6 +266,7 @@ export function createBackup(ctx) {
         ctx.sync.conflict = null;
         ctx.sync.markSynced();
         try { localStorage.removeItem(STORAGE_KEY); } catch {}
+        ctx.store.forgetQuick();
         ctx.state = ctx.store.freshState('');
         ctx.save(); ctx.renderAll();
         await ctx.showAlert(t('Datos borrados. Se empieza de cero con el plan de cuentas base. Si te arrepientes, restaura la copia «Antes de borrar todo» desde «Historial de versiones».'), t('Borrar todo'));

@@ -115,6 +115,11 @@ export function createAuth(ctx) {
       localStorage.setItem(KNOWN_KEY, JSON.stringify(list.slice(0, 8)));
     } catch {}
   }
+  /** Olvida a alguien en este navegador: su acceso rápido y las cuentas que usó la última vez. */
+  function forgetUser({ id, email }) {
+    ctx.store.forgetQuick(id);
+    try { localStorage.setItem(KNOWN_KEY, JSON.stringify(knownUsers().filter(u => u.email !== email))); } catch {}
+  }
   function avatarSrc(name) {
     const ch = String(name || '?').trim().toLowerCase().normalize('NFC')[0] || '?';
     const file = /[a-zñ]/.test(ch) ? encodeURIComponent(ch) : 'default';
@@ -706,6 +711,7 @@ export function createAuth(ctx) {
       return;
     }
     try { localStorage.removeItem(ctx.store.userKey()); } catch {}
+    forgetUser(ctx.currentUser); // ni su nombre en la pantalla de acceso (U-80)
     endSession();
     await ctx.showAlert(t('Tu cuenta ha sido eliminada.'), t('Eliminar cuenta'));
   }
@@ -847,7 +853,8 @@ export function createAuth(ctx) {
     document.getElementById('knownList').addEventListener('click', ev => {
       const f = ev.target.closest('[data-forget]');
       if (f) {
-        try { localStorage.setItem(KNOWN_KEY, JSON.stringify(knownUsers().filter(u => u.email !== f.dataset.forget))); } catch {}
+        const u = knownUsers().find(x => x.email === f.dataset.forget);
+        if (u) forgetUser(u);
         renderKnown();
         return;
       }

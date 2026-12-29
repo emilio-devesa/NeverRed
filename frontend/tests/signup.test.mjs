@@ -333,6 +333,41 @@ test('S-61: sin «Recuérdame» no quedan el nombre ni el correo en el navegador
   assert.deepEqual(known(), []);
 });
 
+test('U-80: ni la cuenta eliminada ni la olvidada siguen en la pantalla de acceso', async () => {
+  const people = [{ id: 7, name: 'Ana', email: 'ana@t.local' }, { id: 8, name: 'Eva', email: 'eva@t.local' }];
+  const quick = JSON.stringify({ expense: ['a', 'b'] });
+  const page = () => {
+    disk.clear();
+    disk.set(KNOWN_KEY, JSON.stringify(people));
+    for (const u of people) disk.set('neverred_v1:quick:' + u.id, quick);
+    const { $, ctx, auth } = setup();
+    const quiet = new Proxy({}, { get: () => () => {} });
+    Object.assign(ctx, { dialogs: { ...ctx.dialogs, closeAll() {} }, sync: quiet, telemetry: quiet, history: quiet, csv: quiet,
+      views: new Proxy({}, { get: () => quiet }) });
+    ctx.store.currentUser = ctx.currentUser = { ...people[0], remember: true };
+    auth.bind();
+    return { $, ctx, left: () => [JSON.parse(disk.get(KNOWN_KEY)).map(u => u.name).join(), [...disk.keys()].filter(k => k.includes(':quick:')).join()] };
+  };
+  // Eliminada: no queda ni su nombre ni las cuentas que usaba.
+  const gone = page();
+  server({}, { '/api/account': () => [200, { ok: true }] });
+  await gone.$('btnDeleteAccount').handlers.click();
+  assert.match(gone.ctx.alerts.at(-1).message, /ha sido eliminada/);
+  assert.deepEqual(gone.left(), ['Eva', 'neverred_v1:quick:8']);
+  assert.doesNotMatch(gone.$('knownList').innerHTML, /Ana/);
+  // Si el servidor no la elimina, todo sigue igual.
+  const kept = page();
+  server({}, { '/api/account': () => [403, { error: 'La contraseña no es correcta.' }] });
+  await kept.$('btnDeleteAccount').handlers.click();
+  assert.deepEqual(kept.left(), ['Ana,Eva', 'neverred_v1:quick:7,neverred_v1:quick:8']);
+  // Olvidada con su ✕, sin haber entrado nadie.
+  const forgotten = page();
+  forgotten.ctx.store.currentUser = null;
+  forgotten.$('knownList').handlers.click({ target: { closest: sel => (sel === '[data-forget]' ? { dataset: { forget: 'eva@t.local' } } : null) } });
+  assert.deepEqual(forgotten.left(), ['Ana', 'neverred_v1:quick:7']);
+  disk.clear();
+});
+
 test('S-61: al caducar la sesión se borran las copias ya subidas, y solo esas', async () => {
   const copies = {
     'neverred_v1:7': '{"entries":[1]}', 'neverred_v1:nofit:7': '1',

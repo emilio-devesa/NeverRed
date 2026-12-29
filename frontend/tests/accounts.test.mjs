@@ -9,6 +9,7 @@ const { createAccountsView } = await import('../../js/views/accounts.mjs');
 const { createWelcome } = await import('../../js/data/welcome.mjs');
 const { BASE_ACCOUNTS } = await import('../../js/core/constants.mjs');
 const { payloadOf, validateDocument } = await import('../../js/core/document.mjs');
+const { createStore } = await import('../../js/core/store.mjs');
 
 const ledger = await import('../../js/views/ledger.mjs');
 
@@ -281,22 +282,122 @@ test('D-105: una cuenta borrada en otro equipo no se cambia por otra ni se desca
   assert.deepEqual(ctx.state.entries[0].lines, [line('comida', 10, 0), line('banco', 0, 10)]);
 });
 
-// ---- U-30, U-31: el plan base en otro idioma ----
+// ---- U-30, U-31 y U-77: las cuentas que se proponen ----
 /** Nombres sin nada en común con los españoles, como en japonés. */
 const foreign = () => BASE_ACCOUNTS.map(a => ({ ...a, id: 'c' + a.code, name: 'N' + a.code, archived: false }));
+const QUICK_IDS = ['btnNewEntry', 'btnQuickIncome', 'btnQuickExpense', 'btnQuickTransfer'];
 
-test('U-31: los accesos rápidos aciertan con la cuenta en cualquier idioma', () => {
-  const { $, ctx, created } = open({ accounts: foreign() });
-  const proposal = id => { $(id).click(); return created.slice(-2).map(tr => /value="(\w+)" selected/.exec(tr.innerHTML)[1]); };
-  assert.deepEqual(proposal('btnQuickIncome'), ['c572', 'c700']);
-  assert.deepEqual(proposal('btnQuickExpense'), ['c601', 'c572']);
-  assert.deepEqual(proposal('btnQuickTransfer'), ['c573', 'c572']);
-  // Sin cuenta de ahorro, nunca la misma en el debe y en el haber.
-  ctx.accById('c573').archived = true;
-  assert.deepEqual(proposal('btnQuickTransfer'), ['c570', 'c572']);
-  // Con un plan propio, sin esos códigos, sigue valiendo el nombre.
-  ctx.state.accounts = [account('caja', 'Activo'), account('naranja', 'Activo', { name: 'Ahorro naranja' }), account('norte', 'Activo', { name: 'Banco Norte' })];
-  assert.deepEqual(proposal('btnQuickTransfer'), ['naranja', 'norte']);
+/** Navegador que conserva `disk` de una visita a otra. `user`: quien ha entrado. */
+function visit(disk, state, user = { id: 7, name: 'Ana', email: 'ana@t.local', remember: true }) {
+  globalThis.localStorage = {
+    getItem: k => disk.get(k) ?? null, setItem: (k, v) => disk.set(k, String(v)), removeItem: k => disk.delete(k),
+  };
+  const page = open(state);
+  page.ctx.store = createStore({ baseAccounts: [], newId: page.ctx.uid });
+  page.ctx.store.currentUser = user;
+  /** Cuentas que propone un botón: la de la primera línea y la de la segunda. */
+  page.proposal = id => { page.$(id).click(); return page.created.slice(-2).map(tr => /value="(\w+)" selected/.exec(tr.innerHTML)?.[1] || ''); };
+  /** Lo abre, lo rellena y lo guarda. */
+  page.enter = (id, ...lines) => { page.$(id).click(); fillEntry(page.$, 'x', ...lines); submit(page.$, 'entryForm'); };
+  return page;
+}
+afterEach(() => { delete globalThis.localStorage; });
+
+test('U-77: los accesos rápidos proponen las cuentas de número más pequeño, en cualquier idioma', () => {
+  const { ctx, proposal } = visit(new Map(), { accounts: foreign().reverse() });
+  assert.deepEqual(QUICK_IDS.map(proposal), [['c570', 'c600'], ['c570', 'c700'], ['c600', 'c570'], ['c572', 'c570']]);
+  // Una archivada no se propone, y las dos líneas no llevan nunca la misma cuenta.
+  ctx.accById('c570').archived = ctx.accById('c600').archived = true;
+  assert.deepEqual(QUICK_IDS.map(proposal), [['c572', 'c601'], ['c572', 'c700'], ['c601', 'c572'], ['c573', 'c572']]);
+  // Por número y no como texto: 57 va delante de 570, 1000 detrás de 999 y lo que no es un número, al final.
+  const own = (...codes) => { ctx.state.accounts = [...codes.map(code => account('a' + code, 'Activo', { code })), account('g', 'Gasto')]; };
+  own('caja', '1000', '999', '');
+  assert.deepEqual(proposal('btnQuickTransfer'), ['a1000', 'a999']);
+  own('570', '57');
+  assert.deepEqual(proposal('btnQuickExpense'), ['g', 'a57']);
+  own('caja');
+  assert.deepEqual(proposal('btnQuickTransfer'), ['acaja', 'acaja'], 'con una sola cuenta no hay otra que proponer');
+  own();
+  assert.deepEqual(proposal('btnQuickIncome'), ['', '']);
+});
+
+test('U-77: sin importes inventados, y el 0,00 de ejemplo solo en el lado de cada cuenta', () => {
+  const { $, created, proposal } = visit(new Map(), { accounts: foreign() });
+  const hints = id => { proposal(id); return created.slice(-2).map(tr => [...tr.innerHTML.matchAll(/placeholder="([^"]*)" value="([^"]*)"/g)].map(m => m[1] + '|' + m[2])); };
+  assert.deepEqual(hints('btnNewEntry'), [['0,00|', '0,00|'], ['0,00|', '0,00|']]);
+  assert.equal($('entryDesc').value, '');
+  for (const [id, desc] of [['btnQuickIncome', 'Sueldo'], ['btnQuickExpense', 'Gasto'], ['btnQuickTransfer', 'Transferencia']]) {
+    assert.deepEqual(hints(id), [['0,00|', '|'], ['|', '0,00|']], id);
+    assert.equal($('entryDesc').value, desc);
+  }
+});
+
+test('U-77: cada acceso recuerda sus cuentas al guardar, también en otra visita', () => {
+  const disk = new Map(), first = visit(disk, { accounts: foreign() });
+  first.enter('btnQuickExpense', ['c602', 12, 0], ['c573', 0, 12]);
+  assert.deepEqual(first.proposal('btnQuickExpense'), ['c602', 'c573']);
+  // Los demás no cambian, y cerrar sin guardar no apunta nada.
+  assert.deepEqual(QUICK_IDS.map(first.proposal), [['c570', 'c600'], ['c570', 'c700'], ['c602', 'c573'], ['c572', 'c570']]);
+  // «+ Nuevo asiento», por posición: quien empieza por el haber lo vuelve a tener así.
+  first.enter('btnNewEntry2', ['c573', 0, 30], ['c602', 20, 0], ['c601', 10, 0]);
+  // Los otros, por el lado, aunque se hayan escrito al revés.
+  first.enter('btnQuickIncome', ['c700', 0, 900], ['c572', 900, 0]);
+  const second = visit(disk, { accounts: foreign() });
+  assert.deepEqual(QUICK_IDS.map(second.proposal), [['c573', 'c602'], ['c572', 'c700'], ['c602', 'c573'], ['c572', 'c570']]);
+  // Una cuenta que ya no está en uso se cambia sola; la otra se conserva.
+  second.ctx.accById('c602').archived = true;
+  second.ctx.state.accounts = second.ctx.state.accounts.filter(a => a.id !== 'c572');
+  assert.deepEqual(QUICK_IDS.map(second.proposal), [['c573', 'c600'], ['c570', 'c700'], ['c600', 'c573'], ['c573', 'c570']]);
+  // Cada persona tiene las suyas.
+  const other = visit(disk, { accounts: foreign() }, { id: 8, name: 'Eva', email: 'eva@t.local', remember: true });
+  assert.deepEqual(other.proposal('btnQuickExpense'), ['c600', 'c570']);
+});
+
+test('U-77: duplicar o corregir un asiento no cambia lo que se propone', async () => {
+  const disk = new Map(), { $, enter, proposal } = visit(disk, { accounts: foreign(), entries: [{ id: 'e1', n: 1, date: '2026-12-02', desc: 'Luz', lines: [line('c602', 7, 0), line('c573', 0, 7)] }], seq: 2 });
+  for (const dataset of [{ edit: 'e1' }, { dupe: 'e1' }]) {
+    enter('btnNewEntry', ['c570', 0, 1], ['c600', 1, 0]); // que lo de antes no se quede pegado
+    disk.clear();
+    await press($, 'diarioList', dataset);
+    fillEntry($, 'Luz', ['c602', 8, 0], ['c573', 0, 8]);
+    submit($, 'entryForm');
+    assert.equal(disk.size, 0, JSON.stringify(dataset));
+  }
+  assert.deepEqual(proposal('btnNewEntry'), ['c570', 'c600']);
+});
+
+test('U-77, S-61: sin «Recuérdame» o en la demo no se escribe nada en el navegador', async () => {
+  const { DEMO_EMAIL } = await import('../../js/core/constants.mjs');
+  for (const user of [{ id: 7, email: 'ana@t.local', remember: false }, { id: 9, email: DEMO_EMAIL }]) {
+    const disk = new Map(), page = visit(disk, { accounts: foreign() }, user);
+    page.enter('btnQuickExpense', ['c602', 12, 0], ['c573', 0, 12]);
+    assert.deepEqual(page.proposal('btnQuickExpense'), ['c602', 'c573'], 'mientras la página sigue abierta, sí');
+    assert.equal(disk.size, 0, user.email);
+    page.ctx.store.currentUser = null; // sale
+    page.ctx.store.currentUser = user;
+    assert.deepEqual(page.proposal('btnQuickExpense'), ['c600', 'c570'], 'y no pasa a la sesión siguiente');
+  }
+  // Al entrar sin marcarla se borra lo que hubiera de antes.
+  const disk = new Map();
+  visit(disk, { accounts: foreign() }).enter('btnQuickExpense', ['c602', 12, 0], ['c573', 0, 12]);
+  assert.deepEqual([...disk.keys()], ['neverred_v1:quick:7']);
+  const later = visit(disk, { accounts: foreign() }, { id: 7, email: 'ana@t.local', remember: false });
+  later.ctx.store.rememberSession();
+  assert.equal(disk.size, 0);
+});
+
+test('U-77: con el navegador lleno, bloqueado o estropeado se proponen las de siempre', () => {
+  const disk = new Map();
+  for (const broken of ['{', '"x"', '[]', 'null', '{"expense":"c602"}', '{"expense":[{"id":1},null]}']) {
+    disk.set('neverred_v1:quick:7', broken);
+    assert.deepEqual(visit(disk, { accounts: foreign() }).proposal('btnQuickExpense'), ['c600', 'c570'], broken);
+  }
+  const page = visit(new Map(), { accounts: foreign() });
+  const fail = () => { throw new Error('bloqueado'); };
+  Object.assign(globalThis.localStorage, { getItem: fail, setItem: fail, removeItem: fail });
+  page.enter('btnQuickExpense', ['c602', 12, 0], ['c573', 0, 12]);
+  assert.equal(page.ctx.state.entries.length, 1);
+  assert.deepEqual(page.proposal('btnQuickExpense'), ['c602', 'c573']);
 });
 
 test('U-30: el asiento de apertura va a sus cuentas en cualquier idioma', () => {
@@ -383,7 +484,25 @@ test('U-15, U-16: número, descripción y contrapartida, también de una archiva
   createLedgerView(ctx).render();
   assert.match($('mayorAccount').innerHTML, /<optgroup label="Archivadas"><option value="vieja">/);
   const body = $('mayorTable').querySelector('tbody').innerHTML;
-  assert.match(body, /<td>2026-12-01<\/td><td>7<\/td><td class="txt">Cuota<br \/><span[^>]*>banco<\/span><\/td>/);
+  assert.match(body, /<td>01\/12\/2026<\/td><td>7<\/td><td class="txt">Cuota<br \/><span[^>]*>banco<\/span><\/td>/);
+});
+
+test('U-79: el mayor se busca por la fecha como se ve y como se guarda', () => {
+  const { $ } = installDom();
+  const on = (id, date, desc) => ({ id, n: 1, date, desc, lines: [line('casa', 1, 0), line('banco', 0, 1)] });
+  const ctx = makeCtx({ accounts: accounts(), entries: [on('e1', '2026-11-30', 'Luz'), on('e2', '2026-12-05', 'Agua'), on('e3', '2026-12-30', 'Gas 2026')] });
+  $('mayorAccount').value = 'banco';
+  $('mayorAccount').options = [{ value: 'banco' }];
+  const view = ledger.createLedgerView(ctx);
+  const found = q => {
+    $('mayorSearch').value = q;
+    view.render();
+    return [...$('mayorTable').querySelector('tbody').innerHTML.matchAll(/class="txt">(\w+)/g)].map(m => m[1]);
+  };
+  assert.deepEqual(['30/11', '05/12/2026', '2026-12', '30/', 'agua', '/'].map(found), [['Luz'], ['Agua'], ['Agua', 'Gas'], ['Luz', 'Gas'], ['Agua'], []]);
+  NR.setLocaleText({ date: (y, m, d) => `${d}.${m}.${y}` });
+  assert.deepEqual(['30.12', '2026-12-30'].map(found), [['Gas'], ['Gas']]);
+  NR.setLocaleText();
 });
 
 test('D-76: el mayor pinta los últimos movimientos y conserva los saldos', () => {
@@ -434,7 +553,6 @@ test('U-45: la tabla de la gráfica de Inicio dice cada mes con su nombre y su a
 });
 
 test('D-134: Inicio se puede repintar antes de entrar, al cambiar el tema o el tamaño', async () => {
-  const { createStore } = await import('../../js/core/store.mjs');
   // Sin nada guardado y con un libro anterior a los usuarios, que no tenía presupuestos.
   for (const saved of [null, JSON.stringify({ user: { currency: 'EUR' }, accounts: accounts(), entries: [spend('e1', '2026-12-02', 700)], seq: 2 })]) {
     globalThis.localStorage = { getItem: k => (k === 'neverred_v1' ? saved : null), removeItem() {} };
@@ -444,7 +562,6 @@ test('D-134: Inicio se puede repintar antes de entrar, al cambiar el tema o el t
     assert.equal($('budgetAlertsCard').hidden, true);
     assert.equal(ctx.state.entries.length, saved ? 1 : 0);
   }
-  delete globalThis.localStorage;
 });
 
 test('Inicio: el aviso de presupuesto dice con palabras si está superado o cerca del límite', () => {

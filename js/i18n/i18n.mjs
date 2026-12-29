@@ -19,10 +19,18 @@ export const LANGS = {
   es: 'Español', gl: 'Galego', en: 'English', pt: 'Português', de: 'Deutsch',
   fr: 'Français', it: 'Italiano', ja: '日本語', zh: '中文（简体）', ru: 'Русский',
 };
-/** Región de cada idioma para `Intl` (números, fechas y meses). */
+/** Región de cada idioma para `Intl` (números, fechas y meses). Los navegadores basados en Chrome no
+ *  traen el gallego y pondrían su propio idioma: con la lista, el formato es entonces el de España (D-142). */
 export const LOCALES = {
-  es: 'es-ES', gl: 'gl-ES', en: 'en-GB', pt: 'pt-PT', de: 'de-DE',
+  es: 'es-ES', gl: ['gl-ES', 'es-ES'], en: 'en-GB', pt: 'pt-PT', de: 'de-DE',
   fr: 'fr-FR', it: 'it-IT', ja: 'ja-JP', zh: 'zh-CN', ru: 'ru-RU',
+};
+
+/** Los meses y las iniciales de los días, de lunes a domingo, en gallego: por lo mismo, no se piden a `Intl`. */
+export const GL = {
+  months: 'xaneiro febreiro marzo abril maio xuño xullo agosto setembro outubro novembro decembro'.split(' '),
+  short: 'xan feb mar abr maio xuño xul ago set out nov dec'.split(' '),
+  days: 'LMMXVSD',
 };
 export const DEFAULT_LANG = 'es';
 /** Elección guardada en este navegador (antes de iniciar sesión y sin red). */
@@ -60,6 +68,13 @@ export function t(es, params) {
     out = typeof v === 'string' ? v : (v && typeof v.other === 'string' ? v.other : es);
   }
   return fill(out, params);
+}
+
+/** Como `t`, para una palabra que en otro sitio tiene otra traducción (gettext pgettext): su clave en
+ *  las tablas es «texto (contexto)». */
+export function tp(es, context) {
+  const key = `${es} (${context})`, out = t(key);
+  return out === key ? es : out;
 }
 
 /** Texto que manda el servidor en `data[field]`. Si lleva datos dentro no está en

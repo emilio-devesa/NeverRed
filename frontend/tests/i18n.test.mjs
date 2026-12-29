@@ -1,11 +1,11 @@
 // Idiomas (2.15.0): tablas de traducción completas y coherentes, y el
 // comportamiento de t()/tn()/detectLang().
-import { describe, it, afterEach } from 'node:test';
+import { describe, it, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LANGS, LOCALES, detectLang, loadLang, serverText, t, tn, useTable, currentLang } from '../../js/i18n/i18n.mjs';
+import { LANGS, LOCALES, detectLang, loadLang, serverText, t, tn, tp, useTable, currentLang, currentLocale } from '../../js/i18n/i18n.mjs';
 import { createDomTranslator, createThemeLabel } from '../../js/i18n/dom.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -15,6 +15,8 @@ const TABLES = Object.fromEntries(LANG_CODES.map(c => [c, JSON.parse(read(`js/i1
 
 const PH = /\{\w+\}/g;
 const TAG = /<\/?\d+\/?>/g;
+// El mes, como lo pida cada idioma (D-143): {monthOf} es «de octubre» y {monthIn}, «en octubre».
+const asMonth = s => s.replace(/\{month(?:Of|In)\}/g, '{month}');
 const set = (s, re) => [...new Set(s.match(re) || [])].sort();
 const forms = v => (typeof v === 'string' ? [v] : Object.values(v));
 
@@ -32,9 +34,10 @@ function sourceFiles() {
 }
 const STR = String.raw`'((?:[^'\\\n]|\\.)*)'`;
 const ONE = new RegExp(String.raw`\b(?:t|N_)\(\s*` + STR, 'g');
+const CONTEXT = new RegExp(String.raw`\btp\(\s*` + STR + String.raw`,\s*` + STR, 'g');
 const TWO = new RegExp(String.raw`\btn\([^,]+,\s*` + STR + String.raw`,\s*` + STR, 'g');
 
-/** Claves literales de t('…'), N_('…') y tn(n, '…', '…') en el código del frontal. */
+/** Claves literales de t('…'), N_('…'), tp('…', '…') y tn(n, '…', '…') en el código del frontal. */
 function sourceKeys() {
   const unq = s => s.replace(/\\(.)/g, (m, c) => ({ n: '\n', "'": "'", '\\': '\\' }[c] ?? c));
   const keys = new Set();
@@ -42,6 +45,7 @@ function sourceKeys() {
     const src = read(f);
     for (const m of src.matchAll(ONE)) keys.add(unq(m[1]));
     for (const m of src.matchAll(TWO)) { keys.add(unq(m[1])); keys.add(unq(m[2])); }
+    for (const m of src.matchAll(CONTEXT)) keys.add(`${unq(m[1])} (${unq(m[2])})`);
   }
   return keys;
 }
@@ -59,7 +63,7 @@ describe('tablas de idioma', () => {
         assert.ok(typeof value === 'string' || (value && typeof value.other === 'string'), `${code}: ${key}`);
         for (const f of forms(value)) {
           assert.ok(f.trim(), `${code}: vacía ${key}`);
-          assert.deepEqual(set(f, PH), set(key, PH), `${code}: marcadores de «${key}»`);
+          assert.deepEqual(set(asMonth(f), PH), set(key, PH), `${code}: marcadores de «${key}»`);
           assert.deepEqual(set(f, TAG), set(key, TAG), `${code}: etiquetas de «${key}»`);
           assert.equal(f.match(/^\s*/)[0], key.match(/^\s*/)[0], `${code}: inicio de «${key}»`);
           assert.equal(f.match(/\s*$/)[0], key.match(/\s*$/)[0], `${code}: final de «${key}»`);
@@ -76,6 +80,7 @@ describe('tablas de idioma', () => {
   it('cada texto marcado en el código tiene traducción en todos los idiomas', () => {
     const keys = sourceKeys();
     assert.ok(keys.size > 500, `solo ${keys.size} claves: ¿ha cambiado el formato de t()?`);
+    assert.ok(keys.has('Gasto (concepto)'), 'tp() no se está mirando');
     for (const [code, table] of Object.entries(TABLES)) {
       const missing = [...keys].filter(k => !Object.hasOwn(table, k));
       assert.deepEqual(missing, [], `${code}: sin traducir`);
@@ -123,6 +128,115 @@ describe('tablas de idioma', () => {
         assert.ok(Object.hasOwn(table, k), `${code}: ${k}`);
       }
     }
+  });
+});
+
+/** Pone un idioma entero, como `app.js`: textos, meses y fechas. */
+async function speak(code) {
+  const { NR } = await import('./fake-dom.mjs'); // deja la lógica en globalThis.NR, que usa format.mjs
+  const format = await import('../../js/core/format.mjs');
+  useTable(code, TABLES[code] ?? null);
+  NR.setLocaleText(code === 'es' ? null : format.localeText(currentLocale(), t('Desde {d}'), t('Hasta {d}')));
+  return { NR, ...format };
+}
+
+/** Un navegador sin gallego, como los basados en Chrome: se lo salta y, si no se le pide otro, usa el suyo. */
+async function withoutGalician(run) {
+  const real = { DateTimeFormat: Intl.DateTimeFormat, NumberFormat: Intl.NumberFormat };
+  for (const [name, Real] of Object.entries(real)) {
+    Intl[name] = function (locales, options) {
+      const known = [locales].flat().filter(l => !/^gl\b/.test(l));
+      return new Real(known.length ? known : 'en-US', options);
+    };
+  }
+  try { await run(); } finally { Object.assign(Intl, real); }
+}
+
+describe('fechas y meses de cada idioma', () => {
+  afterEach(() => { useTable('es', null); globalThis.NR.setLocaleText(); mock.timers.reset(); });
+
+  it('D-142: el gallego no depende de los idiomas que traiga el navegador', () => withoutGalician(async () => {
+    const { NR, createFormat, dayInitial, fmtNum, monthText } = await speak('gl');
+    assert.equal(NR.monthLabel('2026-12'), 'Decembro de 2026');
+    assert.equal(monthText('2026-12'), 'decembro de 2026');
+    assert.equal(NR.MESES.join(' '), 'xaneiro febreiro marzo abril maio xuño xullo agosto setembro outubro novembro decembro');
+    assert.deepEqual(['2026-01', '2026-06', '2026-10'].map(NR.monthShort), ['xan', 'xuño', 'out']);
+    assert.equal(NR.fmtDateES('2026-12-29'), '29/12/2026');
+    assert.equal([0, 1, 2, 3, 4, 5, 6].map(dayInitial).join(''), 'LMMXVSD');
+    assert.equal(fmtNum(1234.5), '1.234,50');
+    assert.equal(createFormat(() => 'EUR').fmt(1234.5), '1.234,50\u00a0€');
+  }));
+
+  it('los demás idiomas toman los meses y los días de Intl', async () => {
+    for (const [code, month, days] of [['en', 'December 2026', 'MTWTFSS'], ['de', 'Dezember 2026', 'MDMDFSS'], ['fr', 'Décembre 2026', 'LMMJVSD'], ['ja', '2026年12月', '月火水木金土日']]) {
+      const { NR, dayInitial } = await speak(code);
+      assert.equal(NR.monthLabel('2026-12'), month);
+      assert.equal([0, 1, 2, 3, 4, 5, 6].map(dayInitial).join(''), days, code);
+    }
+    assert.equal((await speak('es')).dayInitial(2), 'X');
+  });
+
+  it('D-143: el mes solo lleva mayúscula en medio de una frase si el idioma la pide', async () => {
+    const expected = {
+      es: 'octubre de 2026', gl: 'outubro de 2026', en: 'October 2026', pt: 'outubro de 2026', de: 'Oktober 2026',
+      fr: 'octobre 2026', it: 'ottobre 2026', ja: '2026年10月', zh: '2026年10月', ru: 'октябрь 2026 г.',
+    };
+    for (const [code, text] of Object.entries(expected)) assert.equal((await speak(code)).monthText('2026-10').replace(/\u00a0/g, ' '), text, code);
+  });
+
+  it('D-143: el mes va como lo pide cada frase', async () => {
+    const all = async (code, form) => {
+      const { NR, monthForms } = await speak(code);
+      return NR.MESES.map(m => monthForms(m)[form]).join(', ');
+    };
+    assert.equal(await all('ru', 'monthOf'), 'января, февраля, марта, апреля, мая, июня, июля, августа, сентября, октября, ноября, декабря');
+    assert.equal(await all('ru', 'monthIn'), 'январе, феврале, марте, апреле, мае, июне, июле, августе, сентябре, октябре, ноябре, декабре');
+    assert.equal(await all('fr', 'monthOf'), 'de janvier, de février, de mars, d’avril, de mai, de juin, de juillet, d’août, de septembre, d’octobre, de novembre, de décembre');
+    assert.equal(await all('it', 'monthIn'), 'a gennaio, a febbraio, a marzo, ad aprile, a maggio, a giugno, a luglio, ad agosto, a settembre, a ottobre, a novembre, a dicembre');
+    assert.equal((await speak('ru')).monthForms('октябрь 2026 г.').monthOf, 'октября 2026 г.');
+    for (const code of ['es', 'gl', 'en', 'pt', 'de', 'ja', 'zh']) {
+      assert.equal(await all(code, 'monthOf'), await all(code, 'month'), code);
+      assert.equal(await all(code, 'monthIn'), await all(code, 'month'), code);
+    }
+  });
+
+  it('D-143: Inicio y el aviso de las plantillas dicen bien el mes', async () => {
+    const { account, installDom, line, makeCtx } = await import('./fake-dom.mjs');
+    const { createDashboardView } = await import('../../js/views/dashboard.mjs');
+    const { createJournalView } = await import('../../js/views/journal.mjs');
+    const move = (date, from, to, amount) => ({ id: date + from, n: 1, date, desc: 'x', lines: [line(to, amount, 0), line(from, 0, amount)] });
+    const accounts = [account('banco', 'Activo'), account('casa', 'Gasto'), account('sueldo', 'Ingreso')];
+    /** Los textos de una portada: patrimonio, resultado, ahorro y gráfico de gastos; y el de la plantilla. */
+    const page = async (code, today, last, ahead) => {
+      mock.timers.reset();
+      mock.timers.enable({ apis: ['Date'], now: new Date(today + 'T12:00:00') });
+      await speak(code);
+      const { $ } = installDom();
+      const ctx = makeCtx({ accounts,
+        entries: [move(last + '-02', 'sueldo', 'banco', 10), move(today, 'sueldo', 'banco', 40), move(today, 'banco', 'casa', 10)],
+        recurring: [{ id: 'r', desc: 'R', day: 1, lastRun: ahead, lines: move(today, 'banco', 'casa', 10).lines }] });
+      createDashboardView(ctx).render();
+      const journal = createJournalView(ctx);
+      journal.bind();
+      ctx.answers.confirm = false;
+      await $('btnRunRecurring').click();
+      const label = /aria-label="([^"]*)"/.exec($('spendBox').innerHTML)[1];
+      const delta = id => $(id).innerHTML.replace(/^.*<\/span> [\d.,]+ € /, '');
+      return [delta('kpiNetDelta'), delta('kpiResultDelta'), $('savingsRate').textContent, label, ctx.confirms[0].message.split('\n').find(l => l.includes('R'))]
+        .map(s => s.replace(/[\u00a0\u202f]/g, ' '));
+    };
+    assert.deepEqual(await page('es', '2026-10-16', '2026-09', '2026-08'), [
+      'más que a fin de septiembre', 'más que en septiembre hasta el día 16', 'Tasa de ahorro de octubre: 75 % de los ingresos.',
+      'Gasto de octubre por categoría: casa 10,00 €', '· R: 2 meses, desde septiembre de 2026']);
+    assert.deepEqual(await page('ru', '2026-10-16', '2026-09', '2026-08'), [
+      'больше, чем на конец сентября', 'больше, чем в сентябре до 16-го числа', 'Норма сбережений за октябрь: 75 % доходов.',
+      'Расходы за октябрь по категориям: casa 10,00 €', '· R: 2 месяца, с сентября 2026 г.']);
+    assert.deepEqual(await page('fr', '2026-10-16', '2026-09', '2026-08'), [
+      'de plus qu’à fin septembre', 'de plus qu’en septembre jusqu’au jour 16', 'Taux d’épargne d’octobre : 75 % des revenus.',
+      'Dépenses d’octobre par catégorie : casa 10,00 €', '· R : 2 mois, depuis septembre 2026']);
+    assert.deepEqual(await page('it', '2026-09-16', '2026-08', '2026-07'), [
+      'in più rispetto a fine agosto', 'in più rispetto ad agosto fino al giorno 16', 'Tasso di risparmio di settembre: 75% delle entrate.',
+      'Spesa di settembre per categoria: casa 10,00 €', '· R: 2 mesi, da agosto 2026']);
   });
 });
 
@@ -229,7 +343,7 @@ describe('t() y tn()', () => {
     assert.deepEqual(notes('ru', 3), ['У 3 проводок не было описания.']);
 
     const { $ } = installDom();
-    useTable('en', TABLES.en);
+    await speak('en');
     assert.equal(snapshotSize(1536 * 1024), '1.5 MB');
     const entries = [{ id: 'e1', n: 1, date: '2026-12-01', desc: 'Rent', lines: [line('a', 1, 0), line('b', 0, 1)] }];
     const tpl = (id, lastRun) => ({ id, desc: id, day: 1, lines: entries[0].lines, lastRun });
@@ -240,7 +354,7 @@ describe('t() y tn()', () => {
     $('entryLines').querySelectorAll = sel => (sel === 'tr' ? [{ querySelector: () => cell, querySelectorAll: () => [cell, cell] }] : []);
     journal.bind();
     journal.render();
-    assert.match($('recurringList').innerHTML, />generated 2026-11<[\s\S]*>pending</);
+    assert.match($('recurringList').innerHTML, />generated: November 2026<[\s\S]*>pending</); // U-78
     await $('diarioList').handlers.click({ target: { dataset: { dupe: 'e1' } } });
     assert.equal($('entryDesc').value, 'Rent (copy)');
     assert.deepEqual([...new Set(labels)], ['Account, line 1', 'Debit, line 1', 'Credit, line 1', 'Remove line 1']);

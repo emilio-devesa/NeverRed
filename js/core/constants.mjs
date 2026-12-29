@@ -55,17 +55,14 @@ export const OLD_CAPITAL_NAMES = ['初期元本', '初始本金'];
  *  toman el siguiente libre (U-43). */
 export const FIRST_CODE = { Activo: 570, Pasivo: 520, Patrimonio: 101, Ingreso: 700, Gasto: 600 };
 
-/** Cuentas del plan base que buscan el asistente y los accesos rápidos: código,
- *  tipo y palabra del nombre. Manda el código, porque el nombre cambia con el
- *  idioma (U-30, U-31); la palabra sirve a quien lleva sus propios códigos. */
+/** Cuentas del plan base que buscan el asistente y el saldo inicial: código, tipo y
+ *  palabra del nombre. Manda el código, porque el nombre cambia con el idioma
+ *  (U-30); la palabra sirve a quien lleva sus propios códigos. */
 export const ACCOUNT_ROLES = {
   cash: ['570', 'Activo', 'efectivo'],
   bank: ['572', 'Activo', 'banco'],
-  savings: ['573', 'Activo', 'ahorro'],
   card: ['520', 'Pasivo', 'tarjeta'],
   capital: ['101', 'Patrimonio', 'capital'],
-  salary: ['700', 'Ingreso', 'sueldo'],
-  food: ['601', 'Gasto', 'comida'],
 };
 
 /** Demo: desde la 2.14 cada visitante tiene una cuenta temporal propia en

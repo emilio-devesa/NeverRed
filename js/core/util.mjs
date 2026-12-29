@@ -20,6 +20,12 @@ export function byCode(a, b) {
   return String(a.name ?? '').localeCompare(String(b.name ?? ''), 'es');
 }
 
+/** Orden por el número del código, de menor a mayor; los que no son un número, detrás (U-77). */
+export function byNumber(a, b) {
+  const [x, y] = [a, b].map(acc => { const n = parseFloat(acc.code); return Number.isNaN(n) ? Infinity : n; });
+  return x === y ? byCode(a, b) : (x < y ? -1 : 1);
+}
+
 /** Fecha local, no UTC: entre las 00:00 y las 02:00 (España) toISOString()
  *  devolvía el día anterior y podía crear asientos en el mes equivocado. */
 export function todayISO() {
@@ -154,6 +160,23 @@ export function paintList(box, html, gone) {
   const to = (own < 0 && now[at]) || same || now[Math.min(at, now.length - 1)] || box;
   if (to !== same) to.tabIndex = -1;
   to.focus();
+}
+
+/** Cambia el contenido de una caja con tablas desplegables sin rehacer las que siguen ahí: se quedan
+ *  abiertas, con el foco, y un clic a medio dar en ellas no se pierde (U-76). Lo demás es siempre nuevo. */
+export function paintBox(box, html) {
+  const next = document.createElement('template');
+  next.innerHTML = html;
+  const tags = el => [...el.children].map(c => c.tagName).join();
+  const merge = (old, now, swap) => {
+    if (tags(old) !== tags(now)) { old.replaceChildren(...now.childNodes); return; }
+    const was = [...old.children];
+    [...now.children].forEach((el, i) => swap(was[i], el));
+  };
+  merge(box, next.content, (was, el) => {
+    if (el.tagName !== 'DETAILS') was.replaceWith(el);
+    else merge(was, el, (a, b) => { if (a.outerHTML !== b.outerHTML) a.replaceWith(b); });
+  });
 }
 
 /** Da a la hoja de estilo, en la variable `name`, el alto de algo que flota sobre la página, para que
