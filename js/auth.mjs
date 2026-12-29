@@ -433,6 +433,7 @@ export function createAuth(ctx) {
     if (ctx.currentUser && !keepLocal) { try { localStorage.removeItem(ctx.store.userKey()); } catch {} }
     if (!keepLocal) ctx.store.clearOfflinePending();
     ctx.sync.reset();
+    ctx.tour.end(preserveLocal === true);
     ctx.telemetry.reset(); // los eventos sin enviar de esta sesión se descartan
     ctx.history.reset(); // metadatos de versiones del usuario anterior
     ctx.store.forgetSession();
@@ -678,6 +679,7 @@ export function createAuth(ctx) {
       ctx.sync.showConflict(t('Tienes cambios guardados sin conexión. Elige qué copia conservar.'));
       ctx.sync.setSync('conflict');
     }
+    ctx.tour.enter(welcome); // detrás de todo lo anterior: espera a que se cierre
   }
 
   async function deleteAccount() {

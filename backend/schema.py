@@ -325,6 +325,11 @@ def init_db():
         if col not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
             con.execute("ALTER TABLE users ADD COLUMN %s %s" % (col, ddl))
             con.commit()
+    # Migración (2.21.0): paso del recorrido de primeros pasos (N-19). 0 = sin empezar;
+    # -1 = terminado o dejado, y ya no se abre solo.
+    if "tour" not in [r[1] for r in con.execute("PRAGMA table_info(user_flags)")]:
+        con.execute("ALTER TABLE user_flags ADD COLUMN tour INTEGER NOT NULL DEFAULT 0")
+        con.commit()
     # Sin actividad conocida (cuentas anteriores a 2.14.0, o una migración
     # interrumpida) cuenta desde ahora: nadie recibe el aviso de inactividad
     # por haber actualizado. Las cuentas sin confirmar tienen su propia limpieza.

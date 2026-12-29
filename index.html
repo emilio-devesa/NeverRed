@@ -44,6 +44,7 @@
   <link rel="modulepreload" href="js/ui/settings.mjs" />
   <link rel="modulepreload" href="js/ui/twofactor.mjs" />
   <link rel="modulepreload" href="js/ui/qr.mjs" />
+  <link rel="modulepreload" href="js/ui/tour.mjs" />
   <link rel="modulepreload" href="js/auth.mjs" />
   <link rel="modulepreload" href="js/core/document.mjs" />
   <link rel="modulepreload" href="js/ui/charts.mjs" />
@@ -164,6 +165,7 @@
         <summary class="btn ghost" title="Tu cuenta, tus datos y salir"><span class="sr-only">Tu cuenta: </span><span id="accountName"></span></summary>
         <div class="menu-list">
           <p class="menu-head" id="userEmail" title="Usuario actual"></p>
+          <button class="btn ghost" id="btnTour" type="button">Primeros pasos</button>
           <div class="menu-group" role="group" aria-labelledby="menuAccountLabel">
             <p class="menu-label" id="menuAccountLabel" data-i18n-key="Cuenta (de usuario)">Cuenta</p>
             <button class="btn ghost" id="btnRename" type="button">Cambiar nombre</button>
@@ -361,7 +363,7 @@
       <!-- INFORMES -->
       <section id="view-informes" class="view sub" role="tabpanel" aria-labelledby="tab-informes">
         <div class="toolbar"><h2>Informes</h2></div>
-        <div class="grid-2">
+        <div class="grid-2" id="reportsTop">
           <div class="card">
             <h3>Balance general</h3>
             <div id="balanceBox"></div>
@@ -579,10 +581,31 @@
     <p class="footer-meta legal-links" hidden><a href="condiciones.html" target="_blank" rel="noopener">Condiciones</a> · <a href="privacidad.html" target="_blank" rel="noopener">Privacidad</a></p>
   </footer>
 
+  <!-- Recorrido de primeros pasos (N-19): js/ui/tour.mjs lo rellena y lo coloca. No es modal: lo
+       que señala está fuera de la ficha. -->
+  <div id="tour" class="tour" hidden>
+    <div id="tourHole" class="tour-hole"></div>
+    <div id="tourCard" class="tour-card" role="dialog" aria-labelledby="tourTitle">
+      <p class="muted small" id="tourCount"></p>
+      <h3 id="tourTitle" tabindex="-1"></h3>
+      <p id="tourText"></p>
+      <p class="tour-act" id="tourAct"></p>
+      <p class="tour-done" id="tourDone" role="status"></p>
+      <p class="muted small" id="tourFoot"></p>
+      <div class="modal-actions">
+        <button class="btn ghost" id="btnTourBack" type="button">Atrás</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="btnTourNext" type="button">Siguiente</button>
+      </div>
+      <button class="linklike" id="btnTourLeave" type="button">Dejar el recorrido</button>
+    </div>
+  </div>
+
   <!-- MODAL ASIENTO -->
   <div class="modal-backdrop" id="entryModal" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="entryTitle" aria-describedby="entryHelp">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="entryTitle" aria-describedby="entryTour entryHelp">
       <h3 id="entryTitle">Nuevo asiento</h3>
+      <p class="tour-note" id="entryTour" hidden></p>
       <p class="muted small" id="entryHelp">Un asiento necesita al menos 2 líneas y <strong>Total debe = Total haber</strong>.</p>
       <form id="entryForm" novalidate>
       <div class="form-grid">
@@ -607,8 +630,9 @@
 
   <!-- MODAL CUENTA -->
   <div class="modal-backdrop" id="accountModal" hidden>
-    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="accountTitle" aria-describedby="accountTour">
       <h3 id="accountTitle">Nueva cuenta</h3>
+      <p class="tour-note" id="accountTour" hidden></p>
       <form id="accountForm" novalidate>
       <div class="form-grid">
         <label class="span2">Nombre<input type="text" id="accName" placeholder="Ej. Banco BBVA" maxlength="60" aria-describedby="accError" /></label>

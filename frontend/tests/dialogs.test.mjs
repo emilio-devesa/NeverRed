@@ -286,6 +286,58 @@ test('U-27: Tab da la vuelta dentro del diálogo aunque el navegador salte boton
   assert.equal(document.activeElement.id, 'entryDesc', 'el foco perdido no vuelve al diálogo');
 });
 
+/** Página en árbol para el recorrido: `[id, …hijos]`. */
+function pageDom(tree) {
+  const page = trapDom();
+  const { $ } = page;
+  const build = ([id, ...kids]) => {
+    const el = Object.assign($(id), { children: kids.map(build), tabIndex: 0, offsetParent: {}, focus() { document.activeElement = this; } });
+    el.contains = other => el === other || el.children.some(k => k.contains(other));
+    const all = () => el.children.flatMap(k => [k, ...k.querySelectorAll()]);
+    el.querySelectorAll = () => all().filter(k => /^(btn|inp)/.test(k.id));
+    el.matches = sel => (id.startsWith('btn') && sel.includes('button')) || (id.startsWith('inp') && sel.includes('input'));
+    el.scrollIntoView = () => { el.seen = true; };
+    return el;
+  };
+  document.body = Object.assign(build(tree), { isConnected: false });
+  document.activeElement = document.body;
+  const inert = () => Object.keys(Object.fromEntries(['topbar', 'btnTab', 'btnOther', 'main', 'viewA', 'btnA', 'btnB', 'list', 'footer', 'entryModal', 'tourCard', 'updateNotice']
+    .filter(id => 'inert' in $(id).attributes).map(id => [id, 1])));
+  return { ...page, inert };
+}
+const PAGE = ['body', ['topbar', ['btnTab'], ['btnOther']], ['main', ['viewA', ['btnA'], ['btnB'], ['list', ['inpLimit']]]], ['updateNotice'], ['footer'], ['entryModal'], ['tourCard', ['btnBack'], ['btnNext']]];
+
+test('N-19: el recorrido deja usable solo lo señalado, y un diálogo lo aparta y lo devuelve', () => {
+  const { $, dialogs, inert } = pageDom(PAGE);
+  dialogs.setSpotlight([$('btnA'), $('tourCard')]);
+  assert.deepEqual(inert(), ['topbar', 'btnB', 'list', 'footer', 'entryModal'], 'ni el aviso de versión ni sus antecesores');
+  dialogs.openModal($('entryModal'));
+  assert.deepEqual(inert(), ['topbar', 'main'], 'el diálogo que se abre no puede estar apagado');
+  dialogs.closeModal($('entryModal'));
+  assert.deepEqual(inert(), ['topbar', 'btnB', 'list', 'footer', 'entryModal']);
+  dialogs.setSpotlight([$('btnTab'), $('tourCard')]); // ahora, algo de la cabecera
+  assert.deepEqual(inert(), ['btnOther', 'main', 'footer', 'entryModal']);
+  dialogs.setSpotlight(null);
+  assert.deepEqual(inert(), [], 'la página se queda bloqueada');
+});
+
+test('N-19: Tab va de lo señalado a la ficha y vuelve, aunque sea una pestaña sin elegir', () => {
+  const { $, dialogs, tab } = pageDom(PAGE);
+  $('btnTab').tabIndex = -1; // las pestañas sin elegir solo se alcanzan con las flechas
+  dialogs.setSpotlight([$('btnTab'), $('tourCard')]);
+  const order = [];
+  for (let i = 0; i < 4; i++) { assert.ok(tab()); order.push(document.activeElement.id); }
+  assert.deepEqual(order, ['btnTab', 'btnBack', 'btnNext', 'btnTab']);
+  tab(true);
+  assert.equal(document.activeElement.id, 'btnNext');
+  dialogs.setSpotlight([$('list'), $('tourCard')]);
+  tab();
+  assert.deepEqual([document.activeElement.id, $('inpLimit').seen, $('btnNext').seen], ['inpLimit', true, undefined], 'en el iPhone, la casilla queda bajo la ficha');
+  dialogs.setSpotlight(null);
+  assert.equal(tab(), false, 'sin recorrido, el Tab es del navegador');
+});
+
+
 test('U-27: el aviso de actualización entra en el recorrido mientras se ve', () => {
   const { $, dialogs, tab, entry, notice } = trapDom();
   dialogs.openModal(entry);

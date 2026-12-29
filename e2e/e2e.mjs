@@ -51,6 +51,14 @@ async function skipSecondFactor(cdp) {
   await cdp.evaluate('document.getElementById("btnFactorStop").click()');
 }
 
+/** N-19: tras los diálogos de una cuenta nueva empieza el recorrido de primeros pasos. Aquí se deja. */
+async function leaveTour(cdp) {
+  await cdp.waitFor('!document.getElementById("tour").hidden', 'recorrido de primeros pasos');
+  await cdp.evaluate('document.getElementById("btnTourLeave").click()');
+  assert(await cdp.evaluate('document.getElementById("tour").hidden && !document.querySelector("[inert]")'),
+    'al dejar el recorrido la página sigue bloqueada');
+}
+
 /** Binario de navegador: entorno, rutas habituales y caché de Playwright. */
 function findBrowser() {
   if (process.env.NEVERRED_CHROME) {
@@ -511,6 +519,7 @@ async function savingScenarios(cdp, app, dataDir) {
   await cdp.waitFor(visible('consentModal'), 'consentimiento');
   assert(await js('document.activeElement.id') === 'consentTitle', 'el foco propone una respuesta al consentimiento');
   await js('document.getElementById("btnConsentNo").click()');
+  await leaveTour(cdp);
   await synced();
   data = await onServer();
   assert(data.entries.length === 1 && data.entries[0].lines.length === 3, 'falta el asiento de apertura');
@@ -825,6 +834,7 @@ async function offlineScenario(cdp, stopServer, startServerAgain) {
   await js('document.getElementById("btnSkipWelcome").click()');
   await cdp.waitFor('!document.getElementById("consentModal").hidden', 'consentimiento');
   await js('document.getElementById("btnConsentNo").click()');
+  await leaveTour(cdp);
   await addEntry('Con conexión');
   await badge('sincronizado', 'primer guardado');
 
@@ -1055,6 +1065,143 @@ async function secondFactorScenario(cdp) {
   cdp.errors = cdp.errors.filter(text => !denied.test(text));
 }
 
+/** N-19: el recorrido de primeros pasos entero con el teclado, cortado a medias por una recarga.
+ *  Empieza y acaba en la pantalla de acceso. */
+async function tourScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  const press = async (key, code, text) => {
+    for (const type of ['keyDown', 'keyUp']) {
+      await cdp.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, ...(text && type === 'keyDown' ? { text } : {}) });
+    }
+  };
+  const enter = () => press('Enter', 13, '\r');
+  const focused = () => js('document.activeElement.id || document.activeElement.tagName');
+  /** Va con Tab hasta `id`, como mucho en doce pasos, y lo pulsa. */
+  const use = async id => {
+    for (let i = 0; i < 12 && await focused() !== id; i++) await press('Tab', 9);
+    assert(await focused() === id, `con Tab no se llega a ${id}: ${await focused()}`);
+    await enter();
+  };
+  const at = async (n, target) => {
+    await cdp.waitFor(`!document.getElementById("tour").hidden && document.getElementById("tourCount").textContent === "Paso ${n} de 9"
+      && document.querySelector(".tour-target")?.matches("${target}")`, `paso ${n} del recorrido, en ${target}`);
+    assert(await focused() === 'tourTitle', `el paso ${n} no lleva el foco a su título: ${await focused()}`);
+    for (const el of ['document.getElementById("btnTourNext")', ...(/tab-|btn|summary/.test(target) ? ['document.querySelector(".tour-target")'] : [])]) {
+      assert(await uncovered(el), `en el paso ${n} no se puede pulsar ${el}`);
+    }
+  };
+  const next = async () => { await sleep(500); await use('btnTourNext'); }; // recién llegado, el botón espera medio segundo
+  const uncovered = el => js(`(() => { const el = ${el}, r = el.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return el === top || el.contains(top); })()`);
+  const size = (width, height) => cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  const fill = (values, form) => js(`(() => {
+    for (const [sel, value] of ${JSON.stringify(values)}) {
+      const el = document.querySelector(sel);
+      el.value = value;
+      el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    }
+    document.getElementById('${form}').requestSubmit();
+  })()`);
+
+  await js(`(() => {
+    document.getElementById('tabRegister').click();
+    for (const [id, value] of Object.entries({ regName: 'Nueva', regEmail: 'nueva-${Date.now()}@neverred.test', regPassword: ${JSON.stringify(PASSWORD)} })) document.getElementById(id).value = value;
+    document.getElementById('formRegister').requestSubmit();
+  })()`);
+  await skipSecondFactor(cdp);
+  for (const [modal, button] of [['welcomeModal', 'btnSkipWelcome'], ['consentModal', 'btnConsentNo']]) {
+    await cdp.waitFor(`!document.getElementById("${modal}").hidden`, modal);
+    await sleep(200);
+    assert(await js('document.getElementById("tour").hidden'), `el recorrido no espera a ${modal}`);
+    await js(`document.getElementById("${button}").click()`);
+  }
+
+  // Cuentas. Solo responde lo señalado: ni otra pestaña con el ratón, ni nada más con Tab.
+  await at(1, '#tab-contabilidad');
+  const [x, y] = await js('(() => { const r = document.getElementById("tab-presupuestos").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()');
+  for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  assert(await js('document.getElementById("view-inicio").classList.contains("active")'), 'se puede pulsar lo que está oscurecido');
+  const order = [];
+  for (let i = 0; i < 4; i++) { await press('Tab', 9); order.push(await focused()); }
+  assert(order.join() === 'tab-contabilidad,btnTourNext,btnTourLeave,tab-contabilidad', `con Tab se sale de lo señalado: ${order}`);
+  await use('tab-contabilidad');
+  await at(1, '#tab-cuentas');
+  await use('tab-cuentas');
+  await at(1, '#btnNewAccount');
+  await use('btnNewAccount');
+  assert(await js('document.getElementById("tour").hidden && !document.getElementById("accountTour").hidden && document.activeElement.id === "accName"'),
+    'el diálogo de la cuenta no sale explicado');
+  await fill([['#accName', 'Coche'], ['#accOpening', '8500']], 'accountForm');
+  await cdp.waitFor('document.getElementById("tourDone").textContent === "✓ Hecho"', 'cuenta creada');
+
+  // Categoría de gasto: pasa sola al paso siguiente.
+  await at(2, '#btnNewAccount');
+  await use('btnNewAccount');
+  await fill([['#accType', 'Gasto'], ['#accName', 'Mascota']], 'accountForm');
+  await at(3, '#tab-diario');
+
+  // Una recarga a medias: sigue en el mismo paso. Lo que queda, en la ventana de un zoom del 400 %.
+  await size(320, 256);
+  await js('window.antes = true');
+  await cdp.send('Page.reload');
+  await cdp.waitFor('!window.antes && document.readyState === "complete" && document.getElementById("authOverlay")?.hidden === true', 'nueva entrada');
+  await at(3, '#tab-contabilidad');
+  await use('tab-contabilidad');
+  await at(3, '#btnNewEntry2');
+  await use('btnNewEntry2');
+  await fill([['#entryDesc', 'Veterinario'], ['#entryLines tr:nth-child(1) td:nth-child(2) input', '45.50'], ['#entryLines tr:nth-child(2) td:nth-child(3) input', '45.50']], 'entryForm');
+
+  // Diario, Mayor e Informes: solo se leen.
+  await at(4, '.entry');
+  assert(await js('document.querySelector(".entry.tour-target").textContent.includes("Veterinario")'), 'no señala el asiento recién creado');
+  for (const [n, view, target] of [[5, 'mayor', '#view-mayor'], [6, 'informes', '#reportsTop'], [7, 'presupuestos', '#budgetsBox']]) {
+    await next();
+    await at(n, `#tab-${view}`);
+    if (n === 6) { // al girar el móvil, lo señalado sigue a mano y lo que hay que hacer se lee sin deslizar la ficha
+      await size(320, 568);
+      await js('window.scrollTo(0, 0)');
+      await sleep(200);
+      await size(568, 320);
+      await sleep(200);
+      assert(await uncovered('document.querySelector(".tour-target")'), 'al girar el móvil, la ficha tapa lo señalado');
+      assert(await js('document.getElementById("tourAct").getBoundingClientRect().bottom <= document.querySelector(".tour-card .modal-actions").getBoundingClientRect().top + 4'),
+        'con la ventana baja no se ve lo que hay que hacer');
+      await size(320, 256);
+    }
+    await use(`tab-${view}`);
+    await at(n, target);
+  }
+
+  // Presupuestos: mientras se escribe no pasa de paso ni se lleva el foco, y la ficha no tapa ninguna casilla.
+  await press('Tab', 9);
+  await cdp.send('Input.insertText', { text: '300' });
+  await press('Tab', 9);
+  await sleep(1500);
+  assert(await js('document.getElementById("tourDone").textContent === "✓ Hecho" && document.activeElement === document.querySelectorAll("#budgetsBox input")[1]'),
+    `poner un límite pierde el foco: ${await focused()}`);
+  while (await js('document.activeElement.matches("#budgetsBox input")')) {
+    assert(await uncovered('document.activeElement'), 'la ficha tapa la casilla que tiene el foco');
+    await press('Tab', 9);
+  }
+  await use('btnTourNext');
+  await at(8, '#tab-herramientas');
+  await use('tab-herramientas');
+  await at(8, '#view-herramientas');
+  await next();
+
+  // Otras opciones: el menú de la cuenta. Al terminar no queda nada.
+  await at(9, 'summary');
+  await press('Tab', 9);
+  await enter();
+  await at(9, '.menu-list');
+  await next();
+  assert(await js('document.getElementById("tour").hidden && !document.querySelector("[inert], .tour-target") && document.activeElement.matches("#accountMenu summary")'),
+    'al terminar el recorrido queda algo en la página');
+  await cdp.waitFor('fetch("/api/me").then(r => r.json()).then(d => d.user.tour === -1)', 'recorrido terminado, en la cuenta');
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await js('document.getElementById("btnLogout").click()');
+  await cdp.waitFor('!document.getElementById("authOverlay").hidden', 'salida tras el recorrido');
+}
+
 /**
  * Registro del servicio público (S-51): primero solo el correo y, al abrir el
  * enlace, el nombre, la contraseña y las condiciones. Usa su propio servidor.
@@ -1205,16 +1352,19 @@ async function run() {
       quiet = await cdp.evaluate(closeFirstRun) ? quiet + 1 : 0;
       await sleep(100);
     }
+    await leaveTour(cdp);
     // Con un diálogo abierto el fondo es inerte (U-27); cerrados, ya no.
     assert(!await cdp.evaluate('document.querySelector("main").hasAttribute("inert")'),
       'main sigue inerte tras entrar');
 
-    // U-08: saltarse la bienvenida es definitivo, aunque no haya asientos.
+    // U-08 y N-19: saltarse la bienvenida es definitivo, aunque no haya asientos. Dejar el recorrido, también.
     await cdp.send('Page.reload');
     await sleep(300);
     await cdp.waitFor('document.readyState === "complete" && document.getElementById("authOverlay")?.hidden === true',
       'nueva entrada sin asientos');
+    await sleep(300);
     assert(await cdp.evaluate('document.getElementById("welcomeModal").hidden'), 'la bienvenida reaparece');
+    assert(await cdp.evaluate('document.getElementById("tour").hidden'), 'el recorrido reaparece');
 
     await cdp.evaluate(`(() => {
       window.e2eClick = id => {
@@ -1365,6 +1515,7 @@ async function run() {
     await cdp.evaluate('document.getElementById("linkReset").click()');
     assert(await onTop(cdp, 'resetModal'), 'recuperar la contraseña queda tapado por el acceso');
     await cdp.evaluate('document.getElementById("btnCancelReset").click()');
+    await tourScenario(cdp);
 
     const errors = consoleErrors(cdp);
     assert(errors.length === 0, `errores de consola:\n${errors.join('\n')}`);

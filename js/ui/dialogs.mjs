@@ -4,6 +4,14 @@
 import { setFieldError } from '../core/util.mjs';
 import { t } from '../i18n/i18n.mjs';
 
+/** Lo que cuelga de `root` sin contener nada de `keep`, cuanto más arriba en el árbol mejor. */
+function outside(root, keep) {
+  return [...root.children].flatMap(el => {
+    if (keep.includes(el)) return [];
+    return keep.some(k => el.contains(k)) ? outside(el, keep) : [el];
+  });
+}
+
 export function createDialogs() {
   const authOverlay = document.getElementById('authOverlay');
   const modalReturnFocus = new WeakMap();
@@ -11,6 +19,8 @@ export function createDialogs() {
   let current = null;            // diálogo abierto: {modal, prepare, resolve}
   const waiting = [];            // los que han llegado mientras tanto
   let later = null;              // {modal, focus}: se abre cuando no quede ninguno
+  let spotlight = null;          // lo único que se puede usar durante el recorrido (N-19)
+  let dimmed = [];               // lo que ha quedado inerte por él
 
   function openModal(modal) {
     if (!modal) return;
@@ -73,7 +83,22 @@ export function createDialogs() {
   function openDialogs() {
     return [...document.querySelectorAll('.modal-backdrop, .auth-overlay')].filter(m => !m.hidden);
   }
-  function syncInert() { setBackgroundInert(openDialogs().length > 0); }
+  function syncInert() {
+    for (const el of dimmed) el.removeAttribute('inert');
+    dimmed = [];
+    const open = openDialogs().length > 0;
+    setBackgroundInert(open);
+    if (open || !spotlight) return;
+    dimmed = outside(document.body, [...spotlight, document.getElementById('updateNotice')]);
+    for (const el of dimmed) el.setAttribute('inert', '');
+  }
+
+  /** Recorrido de primeros pasos (N-19): solo se puede usar lo que hay en `scopes`, en ese
+   *  orden con el Tab, y el aviso de versión. Con `null`, todo. Un diálogo abierto manda. */
+  function setSpotlight(scopes) {
+    spotlight = scopes;
+    syncInert();
+  }
 
   /** Registra un modal para que Escape lo cierre (además de los diálogos). */
   function registerModal(...modals) {
@@ -210,29 +235,35 @@ export function createDialogs() {
     }).then(ok => { if (ok === true) close(top); });
   });
 
-  // Trampa de foco: el Tab recorre solo el diálogo de encima y, si está a la
-  // vista, el aviso de actualización (U-27). Se mueve a mano porque Safari, por
-  // defecto, salta botones y enlaces: nunca llegaba al último y el foco se iba.
+  // Trampa de foco: el Tab recorre solo el diálogo de encima (o lo que señala el
+  // recorrido) y, si está a la vista, el aviso de actualización (U-27). Se mueve a mano
+  // porque Safari, por defecto, salta botones y enlaces: nunca llegaba al último y el foco se iba.
   const TABBABLE = 'button, input, select, textarea, a[href], summary, [tabindex]';
   document.addEventListener('keydown', e => {
     if (e.key !== 'Tab' || e.ctrlKey || e.metaKey) return;
     // El último visible en el DOM es el que está encima (el acceso va primero).
     const open = openDialogs().pop();
-    if (!open) return;
+    const own = open ? [open] : spotlight;
+    if (!own) return;
     const notice = document.getElementById('updateNotice');
-    const scopes = notice && !notice.hidden ? [open, notice] : [open];
-    const f = scopes.flatMap(s => [...s.querySelectorAll(TABBABLE)])
-      .filter(el => !el.disabled && el.tabIndex >= 0 && el.offsetParent !== null);
+    const scopes = notice && !notice.hidden ? [...own, notice] : own;
+    // Lo señalado puede ser el propio botón, y una pestaña sin elegir tiene tabindex=-1.
+    const itself = el => !open && el.matches(TABBABLE);
+    const f = scopes.flatMap(s => [...(itself(s) ? [s] : []), ...[...s.querySelectorAll(TABBABLE)].filter(el => el.tabIndex >= 0)])
+      .filter(el => !el.disabled && el.offsetParent !== null);
     if (!f.length) return;
     e.preventDefault();
     const i = f.indexOf(document.activeElement);
     const step = e.shiftKey ? -1 : 1;
-    f[i < 0 ? (e.shiftKey ? f.length - 1 : 0) : (i + step + f.length) % f.length].focus();
+    const to = f[i < 0 ? (e.shiftKey ? f.length - 1 : 0) : (i + step + f.length) % f.length];
+    to.focus();
+    // El iPhone no desliza la página hasta la casilla enfocada por código: quedaría bajo la ficha.
+    if (!open && to.matches('input, select')) to.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   });
 
   return {
     authOverlay, msgModal, confirmModal, promptModal,
-    openModal, openWhenFree, closeModal, closeAll, setBackgroundInert, registerModal, guardModal,
+    openModal, openWhenFree, closeModal, closeAll, openDialogs, setBackgroundInert, setSpotlight, registerModal, guardModal,
     showAlert, showConfirm, showPrompt, closeDialog,
   };
 }

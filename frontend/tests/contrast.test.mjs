@@ -110,6 +110,18 @@ for (const [index, name] of [[0, 'oscuro'], [1, 'claro']]) {
   });
 }
 
+test('N-19: lo que señala el recorrido se distingue de lo oscurecido en los dos temas', () => {
+  const shade = Number(CSS.match(/\.tour-hole \{[^}]*rgba\(0, 0, 0, (\.\d+)\)/)[1]);
+  const dark = hex => '#' + rgb(hex).map(c => Math.round(c * (1 - shade)).toString(16).padStart(2, '0')).join('');
+  for (const index of [0, 1]) {
+    const vars = { ...parseVars(rootBlocks()[0]), ...parseVars(rootBlocks()[index]) };
+    const bg = resolve(vars, '--bg');
+    // En el tema claro lo dice la luz; en el oscuro, que ya lo es, el contorno.
+    const seen = Math.max(contrast(bg, dark(bg)), contrast(resolve(vars, '--accent'), dark(bg)));
+    assert.ok(seen >= 3, `${seen.toFixed(2)}:1`);
+  }
+});
+
 test('los textos usan tokens semánticos, no colores fijos', () => {
   assert.ok(!/[\s;{]color:\s*#[0-9a-fA-F]{3,8}/.test(CSS),
     'hay un color de texto fijo; usa una variable semántica');

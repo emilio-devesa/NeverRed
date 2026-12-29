@@ -72,7 +72,7 @@ export function makeCtx(state, extra = {}) {
     showPrompt: async () => ctx.answers.prompt ?? 'clave',
     save: () => { ctx.saves++; }, renderAll() {}, switchTab() {}, endSession() {},
     track: (e, p) => { ctx.tracked.push([e, p]); },
-    views: {}, backup: { renderBackupReminder() {} },
+    views: {}, backup: { renderBackupReminder() {} }, tour: { enter() {}, end() {} },
     get twofactor() { return (this.realTwoFactor ??= createTwoFactor(ctx)); },
     ...extra,
   };

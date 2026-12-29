@@ -31,6 +31,7 @@ import { createHistory } from './js/data/history.mjs';
 import { createWelcome } from './js/data/welcome.mjs';
 import { createSettings } from './js/ui/settings.mjs';
 import { createTwoFactor } from './js/ui/twofactor.mjs';
+import { createTour } from './js/ui/tour.mjs';
 import { createAuth } from './js/auth.mjs';
 
 // Identificador de esta carcasa (assets del frontal), independiente de la
@@ -141,6 +142,7 @@ ctx.twofactor = createTwoFactor(ctx);
 ctx.auth = createAuth(ctx);
 ctx.history = createHistory(ctx);
 ctx.language = createLanguage(ctx, { applyLanguage });
+ctx.tour = createTour(ctx);
 
 // Registro de vistas: el orden no importa; solo se pinta la activa.
 nav.register('inicio', () => ctx.views.dashboard.render());
@@ -168,6 +170,7 @@ ctx.backup.bind();
 ctx.history.bind();
 ctx.welcome.bind();
 ctx.language.bind();
+ctx.tour.bind();
 ctx.auth.bind();
 ctx.auth.boot();
 

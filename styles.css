@@ -237,7 +237,7 @@ input, select {
 }
 input:focus, select:focus, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* Fila que recibe el foco al quitar la que lo tenía (U-36). */
-main [tabindex="-1"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main [tabindex="-1"]:focus-visible, .tour-card h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--red); }
 input[readonly] { background: none; color: var(--muted); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
@@ -278,6 +278,9 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color:
   .entry:hover .entry-actions, .entry:focus-within .entry-actions { opacity: 1; pointer-events: auto; }
   .entry .entry-actions .btn { border-color: transparent; }
   .entry .entry-actions .btn:hover { border-color: var(--line); }
+  /* El recorrido habla de ellos: en el asiento que señala van dentro, como en las táctiles (N-19). */
+  .entry.tour-target .entry-actions { position: static; margin-top: 8px; padding: 0; border: 0; box-shadow: none; opacity: 1; pointer-events: auto; }
+  .entry.tour-target .entry-actions .btn { border-color: var(--line); }
 }
 .rec-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
 .rec-head h3 { margin: 0; }
@@ -410,6 +413,30 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 .qr { display: grid; place-items: center; margin: 12px 0; }
 .codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 16px; margin: 12px 0; padding: 12px; list-style: none; background: var(--panel2); border-radius: 10px; font: 14px/1.6 ui-monospace, monospace; }
 .copyable { -webkit-user-select: all; user-select: all; }
+
+/* ---------------- Primeros pasos ---------------- */
+/* Recorrido (N-19). La sombra del hueco oscurece el resto de la página, que queda inerte
+   (dialogs.mjs); por eso la capa deja pasar los clics. Va por debajo de los diálogos. */
+.tour { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+.tour-hole { position: absolute; border-radius: 12px; outline: 3px solid var(--accent); box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .6); }
+.tour-card {
+  position: absolute; width: min(380px, calc(100vw - 24px)); max-height: 60vh; max-height: 60dvh; overflow: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; padding: 14px 16px 0; pointer-events: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+}
+.tour-card > * { grid-column: 1 / -1; margin: 0; }
+/* «Dejar el recorrido» se ve arriba, a la altura del número de paso, y es lo último con Tab. */
+.tour-card #tourCount { grid-area: 1 / 1; align-self: center; }
+.tour-card .linklike { grid-area: 1 / 2; }
+/* Si no cabe entera (`tight`), primero lo que hay que hacer. La explicación se desliza y los
+   botones se ven siempre. */
+.tour-card.tight #tourText, .tour-card.tight #tourFoot { order: 1; }
+.tour-card .modal-actions { order: 2; position: sticky; bottom: 0; padding: 4px 0 14px; background: var(--panel); }
+@media (max-width: 720px) and (max-height: 480px) { .tour-card { width: min(620px, calc(100vw - 24px)); } } /* móvil apaisado */
+.tour-act, .tour-done { font-weight: 700; }
+.tour-done { color: var(--green-text); }
+.tour-done:empty { display: none; }
+.tour-note { margin: 0 0 12px; padding: 10px 12px; border-left: 3px solid var(--accent); border-radius: 8px; background: var(--panel2); font-size: 14px; }
 
 /* ---------------- Avisos ---------------- */
 /* Aviso de versión nueva (D-92): por encima de los diálogos, porque suele

@@ -138,6 +138,14 @@ def send_verification(con, user, now):
         config.VERIFY_TTL, *mail.lang_args(_row_lang(user)))).start()
 
 
+def _flags(user_id):
+    """Su última exportación y el paso del recorrido de primeros pasos (N-19)."""
+    con = db()
+    row = con.execute("SELECT last_export, tour FROM user_flags WHERE user_id = ?", (user_id,)).fetchone()
+    con.close()
+    return dict(row) if row else {"last_export": 0, "tour": 0}
+
+
 class AuthRoutes:
     def _open_session(self, code, row, remember=True, **extra):
         """Abre la sesión y responde con ella (y con `extra`). Sin «Recuérdame» dura como
@@ -146,7 +154,8 @@ class AuthRoutes:
         days = config.SESSION_DAYS if remember else 1
         token = self._new_session(row["id"], days)
         self._set_session_cookie(token, days if remember else 0)
-        self._send_json(code, {"token": token, "user": dict(public_user(row), remember=days > 1), **extra})
+        user = dict(public_user(row), remember=days > 1, tour=_flags(row["id"])["tour"])
+        self._send_json(code, {"token": token, "user": user, **extra})
 
     def _api_register(self):
         if not config.REGISTRATION_ENABLED:
@@ -392,17 +401,14 @@ class AuthRoutes:
         user = self._auth_user(pending=True)
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
-        con = db()
-        row = con.execute("SELECT last_export FROM user_flags WHERE user_id = ?",
-                          (user["id"],)).fetchone()
-        con.close()
+        flags = _flags(user["id"])
         self._send_json(200, {
-            "user": dict(public_user(user), remember=user["session_seconds"] > 86400),
-            "last_export": row["last_export"] if row else 0})
+            "user": dict(public_user(user), remember=user["session_seconds"] > 86400, tour=flags["tour"]),
+            "last_export": flags["last_export"]})
 
     def _api_rename(self):
-        """Cambia el nombre de la cuenta (N-9) o su idioma (2.15.0). El correo
-        no se cambia aquí. Sin `name`, solo cambia el idioma."""
+        """Cambia el nombre de la cuenta (N-9), su idioma (2.15.0) o el paso del
+        recorrido (N-19): lo que venga en el cuerpo. El correo no se cambia aquí."""
         user = self._auth_user(pending=True)
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
@@ -412,8 +418,11 @@ class AuthRoutes:
         lang = body.get("lang")
         if lang is not None and not _lang(lang):
             return self._send_json(400, {"error": "Idioma no disponible."})
+        tour = body.get("tour")
+        if tour is not None and (type(tour) is not int or not -1 <= tour <= 99):
+            return self._send_json(400, {"error": "Cuerpo inválido."})
         name = body.get("name")
-        if name is not None or lang is None:
+        if name is not None or (lang is None and tour is None):
             name = name.strip() if isinstance(name, str) else ""
             if not name or len(name) > 40:
                 return self._send_json(400, {"error": "El nombre debe tener entre 1 y 40 caracteres."})
@@ -422,6 +431,9 @@ class AuthRoutes:
             con.execute("UPDATE users SET name = ? WHERE id = ?", (name, user["id"]))
         if lang is not None:
             con.execute("UPDATE users SET lang = ? WHERE id = ?", (lang, user["id"]))
+        if tour is not None:
+            con.execute("INSERT INTO user_flags (user_id, tour) VALUES (?,?) "
+                        "ON CONFLICT(user_id) DO UPDATE SET tour=excluded.tour", (user["id"], tour))
         con.commit()
         row = con.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
         con.close()
