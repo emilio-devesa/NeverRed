@@ -36,7 +36,7 @@ export function createDashboardView(ctx) {
     el.innerHTML = `<span aria-hidden="true">${arrow}</span> ${ctx.esc(text)}`;
   }
 
-  function drawChart() {
+  function repaintCharts() {
     // A7: el lienzo mide lo que su hueco, para que la letra no encoja en el móvil.
     const cv = document.getElementById('chartFlow');
     const W = chartWidth(cv.parentElement, 600, 300), H = W < 420 ? 220 : 260;
@@ -179,7 +179,7 @@ export function createDashboardView(ctx) {
     const rec = [...ctx.state.entries].sort((a, b) => NR.compareEntries(b, a)).slice(0, 5);
     document.getElementById('recentList').innerHTML = rec.length ? rec.map(recentRow).join('')
       : `<p class="muted">${t('Aún no hay asientos. Crea el primero con “+ Nuevo asiento”.')}</p>`;
-    drawChart();
+    repaintCharts();
     renderSpend();
     renderBudgetAlerts();
     ctx.backup.renderBackupReminder(); // con el primer asiento ya hay algo que copiar
@@ -192,5 +192,5 @@ export function createDashboardView(ctx) {
     document.getElementById('btnRecentDiario').addEventListener('click', () => ctx.switchTab('diario'));
   }
 
-  return { render, bind, renderBudgetAlerts, last6Months };
+  return { render, repaintCharts, bind, renderBudgetAlerts, last6Months };
 }

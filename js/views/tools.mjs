@@ -451,16 +451,20 @@ export function createToolsView(ctx) {
   const drawn = {}; // últimos datos de cada lienzo, para repintarlo
   /** Al cambiar de tema o de ancho, los lienzos no se repintan solos. Los que no se ven no tienen
    *  ancho: se dibujaban con la letra a la mitad y así salían al volver (U-63). */
-  function repaintCharts() {
+  function repaintCanvases() {
     for (const args of Object.values(drawn)) {
       const cv = document.getElementById(args[0]);
       if (!cv.hidden && cv.parentElement?.clientWidth) drawStackedBars(...args);
     }
   }
+  function repaintCharts() {
+    for (const { symbol } of marketTickers) if (marketDrawn[symbol]) paintTickerChart(symbol, marketSeries[symbol]);
+    repaintCanvases();
+  }
 
   function render() {
     renderMarket();
-    repaintCharts();
+    repaintCanvases();
   }
 
   function drawStackedBars(canvasId, rows, cA, cB, legendA, legendB) {
@@ -688,5 +692,5 @@ export function createToolsView(ctx) {
       () => ({ month: '', amount: '' }), calcYield);
   }
 
-  return { render, bind, resetMarket, resetSimulators };
+  return { render, repaintCharts, bind, resetMarket, resetSimulators };
 }

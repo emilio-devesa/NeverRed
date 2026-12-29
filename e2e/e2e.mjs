@@ -834,6 +834,20 @@ async function focusScenario(cdp) {
   const focused = (sel, i) => js(`document.activeElement === document.querySelectorAll(${JSON.stringify(sel)})[${i}]`);
   const where = () => js('(() => { const el = document.activeElement; return `${el.tagName} ${el.id || el.className} ${JSON.stringify({ ...el.dataset })}`; })()');
   const system = features => cdp.send('Emulation.setEmulatedMedia', { features: Object.entries(features).map(([name, value]) => ({ name, value })) });
+  const resize = width => cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 600, deviceScaleFactor: 1, mobile: false });
+  // Como una persona: el puntero pasa por el asiento, que entonces enseña sus botones, aprieta y suelta una décima después.
+  const click = async sel => {
+    const [over, at] = await js(`(() => {
+      const el = document.querySelector(${JSON.stringify(sel)});
+      el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      return [el.closest('.entry') || el, el].map(x => { const r = x.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    })()`);
+    const button = { button: 'left', clickCount: 1 };
+    for (const [event, point] of [['mouseMoved', over], ['mouseMoved', at], ['mousePressed', { ...at, ...button }], ['mouseReleased', { ...at, ...button }]]) {
+      await cdp.send('Input.dispatchMouseEvent', { type: event, ...point });
+      await sleep(100);
+    }
+  };
 
   // 60 asientos este mes: el diario enseña 50.
   await js(`fetch('/api/data').then(r => r.json()).then(({ data }) => {
@@ -876,7 +890,7 @@ async function focusScenario(cdp) {
     assert(await focused('#budgetsBox input', i) && await js(`document.activeElement.value === '${limit}' && !document.activeElement.validity.badInput`),
       `tras el aviso no se vuelve a la casilla con su límite: ${await where()}`);
   }
-  // D-140: si el sistema cambia de tema mientras se escribe un límite, los gráficos esperan y no se pierde lo escrito.
+  // D-140: si el sistema cambia de tema mientras se escribe un límite, no se pierde lo escrito.
   await js('document.querySelector("#budgetsBox input").focus()');
   await type('125');
   for (const scheme of ['dark', 'light']) await system({ 'prefers-color-scheme': scheme });
@@ -886,10 +900,41 @@ async function focusScenario(cdp) {
   await tab();
   assert(await focused('#budgetsBox input', 1) && await js('document.querySelector("#budgetsBox .budget-row").textContent.includes("125,00")'), `el límite no se guarda tras cambiar el tema: ${await where()}`);
 
+  // D-141: el tema y el ancho solo repintan los gráficos. Si la lista se rehace a medio pulsar, el navegador no envía el clic.
+  await js('document.getElementById("tab-diario").click()');
+  const theme = async () => { for (const scheme of ['dark', 'light']) await system({ 'prefers-color-scheme': scheme }); };
+  for (const [what, change] of [['el tema', theme], ['el ancho', () => resize(1100)]]) {
+    await js('document.getElementById("searchDiario").focus()');
+    await type('Foco');
+    await change();
+    await sleep(280); // el ancho se atiende 200 ms después
+    await click('#diarioList [data-edit]');
+    assert(!await js('document.getElementById("entryModal").hidden'), `si ${what} cambia mientras se busca, el primer clic en «Editar» se pierde`);
+    await press('Escape', 27);
+  }
+  await js('(() => { const box = document.getElementById("searchDiario"); box.value = ""; box.dispatchEvent(new Event("input")); })()');
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 }); // fuera de los gráficos, que marcan el punto más cercano
+  const charts = view => js(`[...document.querySelectorAll('#view-${view} :is(canvas, svg[role="img"])')].map(el => (el.getContext ? el.toDataURL() : el.outerHTML)).join()`);
+  for (const [i, view] of VIEWS.entries()) {
+    const open = `document.getElementById('tab-${view}').click()`;
+    await js(`${open}; window.e2eControls = [...document.querySelectorAll('main :is(button, input, select, textarea)')]`);
+    const before = await charts(view);
+    await system({ 'prefers-color-scheme': i % 2 ? 'light' : 'dark' });
+    await resize(i % 2 ? 1100 : 500);
+    await sleep(280);
+    const lost = await js(`e2eControls.filter(el => !el.isConnected).map(el => el.id || JSON.stringify({ ...el.dataset })).join(', ')`);
+    assert(!lost, `en ${view}, cambiar el tema y el ancho rehace ${lost}`);
+    const after = await charts(view);
+    await js(open);
+    assert(after === await charts(view), `en ${view}, los gráficos no quedan como al volver a entrar`);
+    assert((after !== before) === ['inicio', 'mayor', 'informes'].includes(view), `en ${view}, los gráficos ${after === before ? 'no se repintan' : 'cambian'}`);
+  }
+  await system({});
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+
   // Cuentas: el clic cae en el dibujo del lápiz, y archivar no pierde el sitio.
-  await js('document.getElementById("tab-cuentas").click(); document.querySelector("[data-acc-edit] svg").scrollIntoView({ block: "center" })');
-  const [x, y] = await js('(() => { const r = document.querySelector("[data-acc-edit] svg").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()');
-  for (const event of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type: event, x, y, button: 'left', clickCount: 1 });
+  await js('document.getElementById("tab-cuentas").click()');
+  await click('[data-acc-edit] svg');
   assert(!await js('document.getElementById("accountModal").hidden'), 'el dibujo del icono no responde al clic');
   await press('Escape', 27);
   const used = '#accountsList [data-acc-del][aria-label^="Archivar"]';

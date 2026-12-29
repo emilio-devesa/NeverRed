@@ -250,9 +250,14 @@ test('1, 4, 8, 10, 14 y 17: contraste, móvil, flechas, repintado y pestañas', 
   assert.match(CSS, /\.budget-pace \{[^}]*background: #0e1116; box-shadow: 0 0 0 1px #fff;/);
   assert.match(CSS, /\.budget-bar\.none \{ display: none; \}/);
   assert.match(read('js/views/dashboard.mjs'), /<span aria-hidden="true">\$\{arrow\}<\/span>/);
+  // 10: al cambiar el tema o el ancho se repintan los gráficos, sin rehacer la vista (D-140 y D-141).
   const app = read('app.js');
-  assert.match(app, /if \(busy\(\)\) \{ repaintPending = true; return; \}/);
-  assert.match(app, /document\.addEventListener\('focusin', \(\) => \{ if \(repaintPending\)/);
+  const drawing = fs.readdirSync(new URL('../../js/views/', import.meta.url)).sort().filter(f => /chartWidth\(|themeColor\(/.test(read('js/views/' + f)));
+  assert.deepEqual(drawing, ['dashboard.mjs', 'ledger.mjs', 'reports.mjs', 'tools.mjs']);
+  for (const view of drawing.map(f => f.replace('.mjs', ''))) {
+    assert.ok(app.includes(`() => ctx.views.${view}.render(), () => ctx.views.${view}.repaintCharts());`), view);
+  }
+  assert.equal(app.split('nav.repaintCharts()').length, 3, 'con el tema y con el ancho');
   assert.match(read('js/core/util.mjs'), /el\.style\.opacity = el\.dataset\.o;/);
   assert.doesNotMatch(read('js/views/reports.mjs'), /\.style\.opacity/);
   assert.match(CSS, /\.tabs\.more-right \{ mask-image:/);

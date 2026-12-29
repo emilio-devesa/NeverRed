@@ -255,12 +255,17 @@ export function createReportsView(ctx) {
     box.querySelector('svg').addEventListener('click', say);
   }
 
-  function render() {
+  /** Los que se dibujan al ancho de su hueco. */
+  function repaintCharts() {
     renderAssets();
     renderLiab();
-    renderWaterfall(wfMonth);
     renderSavings();
     renderHeat();
+  }
+
+  function render() {
+    repaintCharts();
+    renderWaterfall(wfMonth);
     const tot = ctx.totalsByAccount();
     let td = 0, th = 0;
     document.getElementById('trialTable').querySelector('tbody').innerHTML = ctx.state.accounts
@@ -326,5 +331,5 @@ export function createReportsView(ctx) {
     document.getElementById('wfToday').addEventListener('click', () => setWf(NR.currentMonth()));
   }
 
-  return { render, reset, bind, lineSVG: assetsSVG, bindReadout };
+  return { render, repaintCharts, reset, bind, lineSVG: assetsSVG, bindReadout };
 }

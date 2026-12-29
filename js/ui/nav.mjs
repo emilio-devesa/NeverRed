@@ -40,13 +40,15 @@ export function createNav({ track }) {
   const mainTabs = [...document.querySelectorAll('.tabs .tab')];
   const subTabs = [...document.querySelectorAll('#view-contabilidad [role="tab"]')];
 
-  function register(name, render) { views.set(name, render); }
+  /** `charts`, solo en las vistas con gráficos: los repinta sin rehacer lo demás. */
+  function register(name, render, charts) { views.set(name, { render, charts }); }
   function renderView(name) {
-    const fn = views.get(name);
-    if (fn) fn();
+    const view = views.get(name);
+    if (view) view.render();
   }
   // Repinta solo la vista visible: las ocultas se actualizan al entrar.
   function renderAll() { renderView(activeView); }
+  function repaintCharts() { views.get(activeView)?.charts?.(); }
   /** Abre una vista por su nombre; las de Contabilidad, dentro de ella. */
   function switchTab(name) {
     const tab = document.querySelector(`[role="tab"][data-view="${name}"]`);
@@ -118,7 +120,7 @@ export function createNav({ track }) {
   }
 
   return {
-    register, renderView, renderAll, switchTab, bind,
+    register, renderView, renderAll, repaintCharts, switchTab, bind,
     get activeView() { return activeView; },
   };
 }
