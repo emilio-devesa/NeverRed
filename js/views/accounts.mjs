@@ -2,7 +2,7 @@
 import { NR } from '../core/nr.mjs';
 import { AMOUNT_HELP, isAmountText } from '../core/document.mjs';
 import { applyDynamicStyles, paintList, setFieldError } from '../core/util.mjs';
-import { BASE_ACCOUNTS, FIRST_CODE } from '../core/constants.mjs';
+import { BASE_ACCOUNTS, FIRST_CODE, OLD_CAPITAL_NAMES } from '../core/constants.mjs';
 import { fmtPct } from '../core/format.mjs';
 import { openingLines } from '../data/welcome.mjs';
 import { t, tn } from '../i18n/i18n.mjs';
@@ -272,7 +272,8 @@ export function createAccountsView(ctx) {
       // Las del plan base, en el idioma actual; una que ya esté con su nombre
       // en español (o en el idioma actual) no se duplica.
       BASE_ACCOUNTS.forEach(a => {
-        if (existing.has(a.code + '|' + a.name) || existing.has(a.code + '|' + t(a.name))) return;
+        const names = [a.name, t(a.name), ...(a.code === '101' ? OLD_CAPITAL_NAMES : [])];
+        if (names.some(name => existing.has(a.code + '|' + name))) return;
         ctx.state.accounts.push({ id: ctx.uid(), ...a, name: t(a.name), archived: false });
       });
       ctx.save(); ctx.renderAll();

@@ -1120,5 +1120,6 @@
 "Cuánto debes hoy. Se guarda como un asiento contra «{account}».": "Quanto devi oggi. Si salva come scrittura in contropartita di «{account}».",
 "El saldo sale de los asientos de la cuenta. Para corregirlo, cámbialos en el diario.": "Il saldo deriva dalle scritture del conto. Per correggerlo, modificale nel giornale.",
 "Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "Per indicare un saldo iniziale serve un conto di patrimonio netto, come «Capitale iniziale». Crealo prima.",
-"Saldo inicial: {name}": "Saldo iniziale: {name}"
+"Saldo inicial: {name}": "Saldo iniziale: {name}",
+"Capital inicial (de una inversión)": "Capitale iniziale"
 }

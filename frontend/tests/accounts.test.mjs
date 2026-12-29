@@ -466,6 +466,23 @@ test('los selectores de cuentas se ordenan por código: asiento, mayor e importa
   assert.deepEqual(order($('csvBank').innerHTML), ['caja', 'banco', 'ahorro']);
 });
 
+test('U-53: restablecer el plan base no duplica la cuenta de capital con el nombre que tuvo', async ctx => {
+  const { readFileSync } = await import('node:fs');
+  const { useTable } = await import('../../js/i18n/i18n.mjs');
+  ctx.after(() => useTable('es', null));
+  for (const [code, old] of [['ja', '初期元本'], ['zh', '初始本金']]) {
+    useTable(code, JSON.parse(readFileSync(new URL(`../../js/i18n/${code}.json`, import.meta.url), 'utf8')));
+    const { $, ctx } = open({ accounts: [account('c101', 'Patrimonio', { code: '101', name: old })] });
+    await $('btnReset').handlers.click();
+    assert.equal(ctx.state.accounts.length, BASE_ACCOUNTS.length, code);
+    assert.deepEqual(ctx.state.accounts.filter(a => a.code === '101').map(a => a.name), [old], 'el nombre guardado es del usuario');
+    // Sin ella, vuelve con el nombre de ahora.
+    const other = open({ accounts: [] });
+    await other.$('btnReset').handlers.click();
+    assert.notEqual(other.ctx.state.accounts.find(a => a.code === '101').name, old);
+  }
+});
+
 /* ---------- N-20: saldo inicial de una cuenta ---------- */
 const basePlan = () => BASE_ACCOUNTS.map(a => ({ ...a, id: 'c' + a.code, archived: false }));
 const pickType = ($, type) => { $('accType').value = type; $('accType').handlers.change(); };

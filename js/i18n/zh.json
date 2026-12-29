@@ -107,7 +107,7 @@
 "Al final del periodo": "期末",
 "Frecuencia de las aportaciones": "定投频率",
 "Aportación periódica": "定期投入",
-"Capital inicial": "初始本金",
+"Capital inicial": "初始资本",
 "Interés compuesto con aportaciones periódicas. Los resultados se actualizan al cambiar cualquier dato. Todo se calcula en tu navegador; nada se guarda ni se envía.": "带定期投入的复利计算。修改任何数据后结果会立即更新。所有计算都在你的浏览器中完成，不保存也不发送任何内容。",
 "Simulador de rendimientos": "投资模拟器",
 "Resultados del préstamo": "贷款结果",
@@ -1119,6 +1119,7 @@
 "Cuánto hay hoy en la cuenta o, si es un bien, cuánto vale. Se guarda como un asiento contra «{account}».": "账户中今天的金额；如果是实物资产，则为其价值。将保存为与“{account}”对应的分录。",
 "Cuánto debes hoy. Se guarda como un asiento contra «{account}».": "你今天欠的金额。将保存为与“{account}”对应的分录。",
 "El saldo sale de los asientos de la cuenta. Para corregirlo, cámbialos en el diario.": "余额由该账户的分录得出。如需更正，请在日记账中修改分录。",
-"Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "要填写期初余额，需要一个所有者权益账户，例如“初始本金”。请先创建它。",
-"Saldo inicial: {name}": "期初余额：{name}"
+"Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "要填写期初余额，需要一个所有者权益账户，例如“初始资本”。请先创建它。",
+"Saldo inicial: {name}": "期初余额：{name}",
+"Capital inicial (de una inversión)": "初始本金"
 }

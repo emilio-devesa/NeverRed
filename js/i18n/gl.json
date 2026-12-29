@@ -1120,5 +1120,6 @@
 "Cuánto debes hoy. Se guarda como un asiento contra «{account}».": "Canto debes hoxe. Gárdase como un asento contra «{account}».",
 "El saldo sale de los asientos de la cuenta. Para corregirlo, cámbialos en el diario.": "O saldo sae dos asentos da conta. Para corrixilo, cámbiaos no diario.",
 "Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "Para poñer un saldo inicial cómpre unha conta de patrimonio, como «Capital inicial». Créaa antes.",
-"Saldo inicial: {name}": "Saldo inicial: {name}"
+"Saldo inicial: {name}": "Saldo inicial: {name}",
+"Capital inicial (de una inversión)": "Capital inicial"
 }

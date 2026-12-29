@@ -1120,5 +1120,6 @@
 "Cuánto debes hoy. Se guarda como un asiento contra «{account}».": "Wie viel du heute schuldest. Wird als Buchung gegen „{account}“ gespeichert.",
 "El saldo sale de los asientos de la cuenta. Para corregirlo, cámbialos en el diario.": "Der Saldo ergibt sich aus den Buchungen des Kontos. Um ihn zu korrigieren, ändere sie im Journal.",
 "Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "Für einen Anfangssaldo brauchst du ein Eigenkapitalkonto, zum Beispiel „Startkapital“. Lege es zuerst an.",
-"Saldo inicial: {name}": "Anfangssaldo: {name}"
+"Saldo inicial: {name}": "Anfangssaldo: {name}",
+"Capital inicial (de una inversión)": "Startkapital"
 }

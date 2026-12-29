@@ -1245,5 +1245,6 @@
 "Cuánto debes hoy. Se guarda como un asiento contra «{account}».": "Сколько вы должны сегодня. Сохраняется проводкой в корреспонденции со счётом «{account}».",
 "El saldo sale de los asientos de la cuenta. Para corregirlo, cámbialos en el diario.": "Сальдо складывается из проводок счёта. Чтобы исправить его, измените их в журнале.",
 "Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "Чтобы указать начальное сальдо, нужен счёт капитала, например «Начальный капитал». Сначала создайте его.",
-"Saldo inicial: {name}": "Начальное сальдо: {name}"
+"Saldo inicial: {name}": "Начальное сальдо: {name}",
+"Capital inicial (de una inversión)": "Начальный капитал"
 }

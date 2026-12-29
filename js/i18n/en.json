@@ -1120,5 +1120,6 @@
 "Cuánto debes hoy. Se guarda como un asiento contra «{account}».": "How much you owe today. Saved as an entry against “{account}”.",
 "El saldo sale de los asientos de la cuenta. Para corregirlo, cámbialos en el diario.": "The balance comes from the account’s entries. To correct it, change them in the journal.",
 "Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "To set an opening balance you need an equity account, such as “Initial capital”. Create it first.",
-"Saldo inicial: {name}": "Opening balance: {name}"
+"Saldo inicial: {name}": "Opening balance: {name}",
+"Capital inicial (de una inversión)": "Initial capital"
 }

@@ -107,7 +107,7 @@
 "Al final del periodo": "期間の終わり",
 "Frecuencia de las aportaciones": "積立の頻度",
 "Aportación periódica": "定期積立額",
-"Capital inicial": "初期元本",
+"Capital inicial": "元入金",
 "Interés compuesto con aportaciones periódicas. Los resultados se actualizan al cambiar cualquier dato. Todo se calcula en tu navegador; nada se guarda ni se envía.": "定期積立による複利計算。どの値を変えても結果はすぐ更新されます。計算はすべてブラウザー内で行われ、保存も送信もされません。",
 "Simulador de rendimientos": "運用シミュレーター",
 "Resultados del préstamo": "ローンの結果",
@@ -1119,6 +1119,7 @@
 "Cuánto hay hoy en la cuenta o, si es un bien, cuánto vale. Se guarda como un asiento contra «{account}».": "この勘定に今日ある金額、物の場合はその価値。「{account}」を相手勘定とする仕訳として保存されます。",
 "Cuánto debes hoy. Se guarda como un asiento contra «{account}».": "今日の借入残高。「{account}」を相手勘定とする仕訳として保存されます。",
 "El saldo sale de los asientos de la cuenta. Para corregirlo, cámbialos en el diario.": "残高はこの勘定の仕訳から計算されます。修正するには、仕訳帳で仕訳を変更してください。",
-"Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "期首残高を入力するには、「初期元本」のような純資産の勘定が必要です。先に作成してください。",
-"Saldo inicial: {name}": "期首残高：{name}"
+"Para poner un saldo inicial hace falta una cuenta de patrimonio, como «Capital inicial». Créala antes.": "期首残高を入力するには、「元入金」のような純資産の勘定が必要です。先に作成してください。",
+"Saldo inicial: {name}": "期首残高：{name}",
+"Capital inicial (de una inversión)": "初期元本"
 }
