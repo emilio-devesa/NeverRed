@@ -240,7 +240,8 @@ input:focus, select:focus, button:focus-visible, summary:focus-visible { outline
 main [tabindex="-1"]:focus-visible, .tour-card h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--red); }
 input[readonly] { background: none; color: var(--muted); }
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+/* minmax(0, …): con 1fr a secas, una lista con un nombre de cuenta largo o el campo del archivo CSV ensanchan el diálogo (U-57). */
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
 .form-grid .span2 { grid-column: span 2; }
 .form-grid p { margin: 0; }
 label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
@@ -309,6 +310,9 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color:
 .acc-row .code { color: var(--muted); font-size: 12px; font-family: monospace; min-width: 44px; }
 .acc-row .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .acc-row .bal { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Vista previa del CSV: un concepto largo y sin espacios se parte, y la fecha no (U-57). */
+#csvPreview .code { flex: none; }
+#csvPreview .code + span { overflow-wrap: anywhere; }
 .acc-actions { display: inline-flex; gap: 6px; flex-shrink: 0; }
 .btn.icon { padding: 4px 8px; line-height: 1.2; }
 /* Iconos de trazo en lugar de emojis: siguen el color del texto y el tema. */
@@ -396,6 +400,7 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 .modal {
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
   padding: 20px; width: min(720px, 100%); max-height: 90vh; overflow: auto;
+  max-height: 90dvh; /* en el iPhone, `vh` cuenta también lo que tapa la barra de Safari (U-54) */
 }
 .modal.small { width: min(440px, 100%); }
 /* Los que pueden salir con la pantalla de acceso delante. El resto queda por
@@ -406,9 +411,10 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 .lines td:nth-child(2), .lines td:nth-child(3) { width: 130px; }
 .consent-text p { margin: 0 0 8px; }
 .consent-text ul { margin: 0 0 8px; padding-left: 20px; }
-/* Verificación en dos pasos (N-10). Los tres botones de los códigos no caben en un móvil. */
-#factorModal .modal-actions { flex-wrap: wrap; }
-#factorModal .modal-actions .primary { margin-left: auto; }
+/* Los tres botones del asiento y de los códigos de recuperación no caben en una fila en el móvil (U-55). */
+#entryModal .modal-actions, #factorModal .modal-actions { flex-wrap: wrap; }
+#entryModal .modal-actions .primary, #factorModal .modal-actions .primary { margin-left: auto; }
+/* Verificación en dos pasos (N-10) */
 .factor-options { display: grid; gap: 8px; }
 .qr { display: grid; place-items: center; margin: 12px 0; }
 .codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 16px; margin: 12px 0; padding: 12px; list-style: none; background: var(--panel2); border-radius: 10px; font: 14px/1.6 ui-monospace, monospace; }
@@ -524,7 +530,7 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
   .grid-2 { grid-template-columns: 1fr; }
   .kpis { grid-template-columns: repeat(2, 1fr); }
   .mayor-head { grid-template-columns: 1fr; }
-  .form-grid { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
   .form-grid .span2 { grid-column: span 1; }
   .budget-row { grid-template-columns: 1fr; }
   .budget-bar.none { display: none; }
@@ -578,13 +584,17 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
    líneas: uno debajo de otro se leen mejor y ocupan menos alto. */
 @media (max-width: 359px) {
   .kpis { grid-template-columns: 1fr; }
+  .table.lines input { padding: 9px 6px; } /* cabe un millón con céntimos */
 }
 /* Móvil: en el asiento, la cuenta ocupa su propia fila; si no, el selector
    quedaba en dos cifras y no se sabía qué cuenta era (U-27). Cabecera, líneas
    y total comparten la rejilla para que Debe y Haber sigan alineados. */
 @media (max-width: 520px) {
   .table.lines, .table.lines thead, .table.lines tbody, .table.lines tfoot { display: block; }
-  .table.lines tr { display: grid; grid-template-columns: 1fr 1fr 2.75rem; align-items: center; }
+  /* Debe y Haber se reparten el ancho que haya: con los 130 px fijos de la tabla
+     había que deslizar de lado. Un total muy largo pasa de línea (U-55). */
+  .table.lines tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.75rem; align-items: center; }
+  .table.lines td { width: auto; overflow-wrap: break-word; }
   .table.lines tr > :first-child { grid-column: 1 / -1; }
   .table.lines tr > * { border: 0; }
   .table.lines tbody tr, .table.lines tfoot tr { border-top: 1px solid var(--line); }

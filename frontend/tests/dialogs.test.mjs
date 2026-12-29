@@ -270,6 +270,22 @@ test('U-27: con un diálogo abierto el fondo es inerte y vuelve al cerrarlo', ()
   assert.ok(background.every(el => !('inert' in el.attributes)));
 });
 
+test('U-56: al cerrar un diálogo que se abrió solo, el foco va a la página sin moverla', () => {
+  const { $, dialogs } = open();
+  const calls = [];
+  const watch = id => Object.assign($(id), { isConnected: true, offsetParent: {}, focus: o => calls.push([id, !!(o && o.preventScroll)]) });
+  const main = watch('main');
+  // Recién creada la cuenta no hay nada enfocado; con la sesión ya iniciada, el foco está en la página.
+  // Si lo abre un botón, vuelve a él, y ahí sí se lleva a la vista.
+  for (const from of [document.body, main, watch('btnCsv')]) {
+    document.activeElement = from;
+    dialogs.openModal($('csvModal'));
+    document.activeElement = document.body;
+    dialogs.closeModal($('csvModal'));
+  }
+  assert.deepEqual(calls, [['main', true], ['main', true], ['btnCsv', false]]);
+});
+
 test('U-27: Tab da la vuelta dentro del diálogo aunque el navegador salte botones', () => {
   const { $, dialogs, tab, entry } = trapDom();
   assert.equal(tab(), false, 'sin diálogo, el Tab es del navegador');
@@ -337,6 +353,14 @@ test('N-19: Tab va de lo señalado a la ficha y vuelve, aunque sea una pestaña 
   assert.equal(tab(), false, 'sin recorrido, el Tab es del navegador');
 });
 
+test('U-54: en el iPhone, un diálogo o la ficha del recorrido miden lo que se ve de la ventana', () => {
+  const css = readFileSync(new URL('../../styles.css', import.meta.url), 'utf8');
+  for (const [name, share] of [['modal', 90], ['tour-card', 60]]) {
+    const [, rule] = css.match(new RegExp(`\\n\\.${name} \\{([^}]*)\\}`));
+    // Con `vh` cuenta lo que tapa la barra de Safari. Se queda delante, para navegadores sin `dvh`.
+    assert.deepEqual(rule.match(/max-height: [^;]+/g), [`max-height: ${share}vh`, `max-height: ${share}dvh`], name);
+  }
+});
 
 test('U-27: el aviso de actualización entra en el recorrido mientras se ve', () => {
   const { $, dialogs, tab, entry, notice } = trapDom();

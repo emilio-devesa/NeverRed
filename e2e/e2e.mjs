@@ -574,13 +574,12 @@ async function importScenario(cdp) {
     return text;
   };
   // Bytes de Windows-1252, como los exportan muchos bancos.
-  const csv = [...'Fecha;Concepto;Importe\r\n01/02/2026;Nómina febrero;1.500,00\r\n02/02/2026;"Café; bar";-2,50\r\n30/02/2026;Imposible;-5,00']
-    .map(c => c.charCodeAt(0));
-  const pick = async () => {
+  const csv = 'Fecha;Concepto;Importe\r\n01/02/2026;Nómina febrero;1.500,00\r\n02/02/2026;"Café; bar";-2,50\r\n30/02/2026;Imposible;-5,00';
+  const pick = async (text = csv) => {
     await js('document.getElementById("tab-diario").click(); document.getElementById("btnCsv").click()');
     await js(`(() => {
       const dt = new DataTransfer();
-      dt.items.add(new File([new Uint8Array(${JSON.stringify(csv)})], 'banco.csv', { type: 'text/csv' }));
+      dt.items.add(new File([new Uint8Array(${JSON.stringify([...text].map(c => c.charCodeAt(0)))})], 'banco.csv', { type: 'text/csv' }));
       const input = document.getElementById('csvFileInput');
       input.files = dt.files;
       input.dispatchEvent(new Event('change'));
@@ -591,6 +590,16 @@ async function importScenario(cdp) {
   const before = (await onServer()).entries.length;
   const copies = () => js('fetch("/api/data/snapshots").then(r => r.json()).then(d => d.snapshots.filter(s => s.reason === "import").length)');
   const copiesBefore = await copies();
+
+  // U-57: ni un concepto sin espacios, como los de muchas transferencias, ni un nombre de cuenta largo ensanchan el diálogo.
+  const long = 'TRANSFERENCIA/ES7621000418450200051332REF0000000000123456789CONCEPTO';
+  await pick(`03/02/2026;${long};-1,00\r\n04/02/2026;${long};-2,00`);
+  const extra = () => js(`(() => { const modal = document.querySelector('#csvModal .modal'); return modal.scrollWidth - modal.clientWidth; })()`);
+  assert(await extra() <= 0, `con un concepto largo, el diálogo del CSV obliga a deslizar de lado ${await extra()} px`);
+  await js(`document.getElementById('csvBank').options[0].textContent = '${long}'`);
+  assert(await extra() <= 0, `con un nombre de cuenta largo, el diálogo del CSV obliga a deslizar de lado ${await extra()} px`);
+  await js('document.getElementById("btnCancelCsv").click()');
+
   await pick();
   const text = await preview();
   assert(text.includes('3 filas leídas') && text.includes('Nómina febrero') && text.includes('línea 4'), 'vista previa incompleta: ' + text);
@@ -718,6 +727,18 @@ async function interfaceScenario(cdp) {
     const r = JSON.parse(box);
     assert(r.left >= 0 && r.right <= width, `el menú de la cuenta se sale en ${width} px: ${box}`);
     await js('document.getElementById("accountMenu").open = false');
+    // Y ningún diálogo obliga a deslizar de lado (U-57). Se destapan uno a uno, sin abrirlos.
+    const dialogs = await js(`(() => {
+      const wide = [];
+      for (const backdrop of document.querySelectorAll('.modal-backdrop[hidden]')) {
+        const modal = backdrop.querySelector('.modal');
+        backdrop.hidden = false;
+        if (modal.scrollWidth > modal.clientWidth) wide.push(backdrop.id + ' ' + (modal.scrollWidth - modal.clientWidth) + ' px');
+        backdrop.hidden = true;
+      }
+      return wide.join(', ');
+    })()`);
+    assert(!dialogs, `en ${width} px hay que deslizar de lado: ${dialogs}`);
   }
   // Y en una ventana baja, con la cabecera fija, se llega a su última opción (U-50).
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 600, deviceScaleFactor: 1, mobile: false });
@@ -1112,7 +1133,13 @@ async function tourScenario(cdp) {
     await cdp.waitFor(`!document.getElementById("${modal}").hidden`, modal);
     await sleep(200);
     assert(await js('document.getElementById("tour").hidden'), `el recorrido no espera a ${modal}`);
-    await js(`document.getElementById("${button}").click()`);
+    // U-56: al cerrarse, la página no se mueve. Se mira justo entonces: después, el recorrido la lleva arriba.
+    const y = await js(`new Promise(done => {
+      const modal = document.getElementById("${modal}");
+      new MutationObserver(() => { if (modal.hidden) done(scrollY); }).observe(modal, { attributes: true });
+      document.getElementById("${button}").click();
+    })`);
+    assert(y === 0, `al cerrar ${modal}, la página se mueve sola ${y} px`);
   }
 
   // Cuentas. Solo responde lo señalado: ni otra pestaña con el ratón, ni nada más con Tab.
@@ -1148,6 +1175,30 @@ async function tourScenario(cdp) {
   await use('tab-contabilidad');
   await at(3, '#btnNewEntry2');
   await use('btnNewEntry2');
+  // U-55: ni en el móvil más estrecho hay que deslizar de lado, con un importe largo y los botones en cualquier idioma.
+  const wide = await js(`(async () => {
+    const modal = document.querySelector('#entryModal .modal'), bad = [];
+    for (const cell of ['tr:nth-child(1) td:nth-child(2)', 'tr:nth-child(2) td:nth-child(3)']) {
+      const input = modal.querySelector('#entryLines ' + cell + ' input');
+      input.value = '12345678.90';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const [debit, credit] = [...modal.querySelectorAll('tfoot td.num')].map(td => {
+      const range = document.createRange();
+      range.selectNodeContents(td);
+      return range.getBoundingClientRect();
+    });
+    if (debit.right >= credit.left) bad.push('un total pisa al otro');
+    const buttons = [...modal.querySelectorAll('.modal-actions .btn')], texts = buttons.map(b => b.textContent);
+    for (const lang of ['es', 'gl', 'en', 'pt', 'de', 'fr', 'it', 'ja', 'zh', 'ru']) {
+      const table = lang === 'es' ? {} : await (await fetch('js/i18n/' + lang + '.json')).json();
+      buttons.forEach((b, i) => { b.textContent = table[texts[i]] ?? texts[i]; });
+      if (modal.scrollWidth > modal.clientWidth) bad.push(lang + ', ' + (modal.scrollWidth - modal.clientWidth) + ' px de lado');
+    }
+    buttons.forEach((b, i) => { b.textContent = texts[i]; });
+    return bad.join(' · ');
+  })()`);
+  assert(!wide, `a 320 px, el asiento no cabe: ${wide}`);
   await fill([['#entryDesc', 'Veterinario'], ['#entryLines tr:nth-child(1) td:nth-child(2) input', '45.50'], ['#entryLines tr:nth-child(2) td:nth-child(3) input', '45.50']], 'entryForm');
 
   // Diario, Mayor e Informes: solo se leen.

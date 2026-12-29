@@ -59,15 +59,15 @@ export function createDialogs() {
     const menu = back && back.closest ? back.closest('details') : null;
     if (menu && !menu.open) back = menu.querySelector('summary') || back;
     // No devolver el foco a algo que ya no se ve (p. ej. el propio login): en
-    // ese caso se enfoca el contenido principal.
+    // ese caso se enfoca el contenido principal, sin mover la página hasta él (U-56).
+    const main = document.getElementById('main');
     if (back && back.isConnected && back.offsetParent !== null) {
-      back.focus();
+      back.focus({ preventScroll: back === main });
       return;
     }
     const active = document.activeElement;
     if (!active || active === document.body || modal.contains(active)) {
-      const main = document.getElementById('main');
-      if (main) main.focus();
+      if (main) main.focus({ preventScroll: true });
     }
   }
 
