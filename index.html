@@ -45,6 +45,7 @@
   <link rel="modulepreload" href="js/ui/twofactor.mjs" />
   <link rel="modulepreload" href="js/ui/qr.mjs" />
   <link rel="modulepreload" href="js/ui/tour.mjs" />
+  <link rel="modulepreload" href="js/ui/admin.mjs" />
   <link rel="modulepreload" href="js/auth.mjs" />
   <link rel="modulepreload" href="js/core/document.mjs" />
   <link rel="modulepreload" href="js/ui/charts.mjs" />
@@ -173,6 +174,7 @@
             <button class="btn ghost" id="btnFactor" type="button">Verificación en dos pasos</button>
             <button class="btn ghost" id="btnSessions" type="button">Sesiones</button>
             <button class="btn ghost" id="btnTelemetry" type="button">Telemetría</button>
+            <button class="btn ghost" id="btnAdmin" type="button" hidden>Administrar cuentas</button>
             <label class="menu-lang">Idioma <select id="langSelect" data-lang-select></select></label>
             <label class="check menu-lang" id="updatesOption" hidden>Buscar actualizaciones al abrir <input type="checkbox" id="updatesToggle" /></label>
           </div>
@@ -824,6 +826,37 @@
         <button class="btn ghost" id="btnCloseSessions">Cerrar</button>
         <span class="spacer"></span>
         <button class="btn primary" id="btnRotateSessions">Cerrar las demás</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ADMINISTRAR CUENTAS (solo administradores, N-21) -->
+  <div class="modal-backdrop" id="adminModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="adminTitle" aria-describedby="adminHelp">
+      <h3 id="adminTitle" tabindex="-1">Administrar cuentas</h3>
+      <p class="muted small" id="adminHelp">Cuentas de esta instalación, de la más antigua a la más nueva. De la contabilidad de cada una solo se ve cuánto ocupa.</p>
+      <div id="adminList" class="list" role="list"></div>
+      <p id="adminStatus" class="muted small" role="status"></p>
+      <p id="adminError" class="error" role="alert"></p>
+      <div class="modal-actions">
+        <button class="btn" type="button" id="btnAdminMore" hidden>Ver más</button>
+        <span class="spacer"></span>
+        <button class="btn ghost" type="button" id="btnCloseAdmin">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ENLACE PARA ELEGIR CONTRASEÑA (el servidor no puede enviar correos) -->
+  <div class="modal-backdrop" id="adminLinkModal" hidden>
+    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="adminLinkTitle" aria-describedby="adminLinkHelp">
+      <h3 id="adminLinkTitle">Enlace para elegir contraseña</h3>
+      <p id="adminLinkHelp"></p>
+      <label>Enlace<input type="text" id="adminLink" readonly /></label>
+      <p class="small" id="adminLinkNote" role="status"></p>
+      <div class="modal-actions">
+        <button class="btn" type="button" id="btnCopyLink">Copiar</button>
+        <span class="spacer"></span>
+        <button class="btn ghost" type="button" id="btnCloseLink">Cerrar</button>
       </div>
     </div>
   </div>

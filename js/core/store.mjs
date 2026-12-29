@@ -139,8 +139,8 @@ export function createStore({ baseAccounts, newId }) {
   function rememberSession() {
     if (!currentUser) return;
     if (forgets()) { forgetSession(); forgetQuick(); return; }
-    const { id, name, email } = currentUser;
-    try { localStorage.setItem(LAST_KEY, JSON.stringify({ id, name, email, at: Date.now() })); } catch {}
+    const { id, name, email, admin } = currentUser;
+    try { localStorage.setItem(LAST_KEY, JSON.stringify({ id, name, email, admin, at: Date.now() })); } catch {}
   }
   function forgetSession() { try { localStorage.removeItem(LAST_KEY); } catch {} }
   /** Quién puede abrir su copia sin servidor (U-39): quien entró aquí con
@@ -150,7 +150,7 @@ export function createStore({ baseAccounts, newId }) {
       const last = JSON.parse(localStorage.getItem(LAST_KEY) || 'null');
       if (!last || !(Math.abs(Date.now() - last.at) < OFFLINE_DAYS * 86400000)) return null;
       if (!localStorage.getItem(STORAGE_KEY + ':' + last.id)) return null;
-      return { id: last.id, name: last.name, email: last.email, remember: true };
+      return { id: last.id, name: last.name, email: last.email, ...(last.admin && { admin: true }), remember: true };
     } catch { return null; }
   }
 

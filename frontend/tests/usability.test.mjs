@@ -132,14 +132,16 @@ test('U-10: el límite usa la divisa de la contabilidad', () => {
 
 test('U-10: eliminar la cuenta solo culpa a la contraseña con un 403', async () => {
   globalThis.location ??= { search: '' };
-  for (const [status, expected] of [[403, /contraseña no es correcta/], [500, /servidor ha fallado.*500/], [429, /servidor ha fallado.*429/],
-    [401, /sesión ha caducado/], [0, /Sin conexión/]]) {
+  // U-82: con otro motivo, el que da el servidor; un fallo suyo no dice si la cuenta sigue ahí.
+  for (const [status, expected, error] of [[403, /contraseña no es correcta/], [500, /servidor ha fallado.*500/, 'Error interno.'],
+    [429, /^Demasiados intentos/, 'Demasiados intentos. Espera unos minutos.'], [409, /^Tu cuenta es la única administradora/, 'Tu cuenta es la única administradora.'],
+    [413, /servidor ha fallado.*413/], [401, /sesión ha caducado/], [0, /Sin conexión/]]) {
     const { $ } = installDom();
     const ctx = makeCtx();
     let ended = 0;
     ctx.dialogs = { registerModal() {}, authOverlay: $('authOverlay') };
     ctx.store = { userKey: () => 'x' };
-    globalThis.fetch = async () => { if (!status) throw new TypeError('corte'); return { ok: false, status, json: async () => ({}) }; };
+    globalThis.fetch = async () => { if (!status) throw new TypeError('corte'); return { ok: false, status, json: async () => ({ error }) }; };
     const auth = createAuth(ctx);
     ctx.endSession = () => { ended++; };
     auth.bind();

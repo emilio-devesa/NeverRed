@@ -104,6 +104,7 @@ export function createAuth(ctx) {
     document.getElementById('accountName').textContent = !user ? '' : demo ? t('Demo temporal') : (user.name ? personName(user.name) : user.email);
     document.getElementById('userEmail').textContent = !user ? '' : demo ? t('Cuenta temporal de demostración') : user.email;
     document.getElementById('btnFactor').hidden = !!demo; // sin contraseña no hay nada que proteger
+    document.getElementById('btnAdmin').hidden = !(user && user.admin);
   }
 
   function rememberKnown(user) {
@@ -441,6 +442,7 @@ export function createAuth(ctx) {
     ctx.tour.end(preserveLocal === true);
     ctx.telemetry.reset(); // los eventos sin enviar de esta sesión se descartan
     ctx.history.reset(); // metadatos de versiones del usuario anterior
+    ctx.admin.reset(); // ni las cuentas de los demás
     ctx.store.forgetSession();
     ctx.currentUser = null;
     ctx.state = ctx.store.freshState(''); // que el siguiente usuario no vea ni herede nada
@@ -695,7 +697,7 @@ export function createAuth(ctx) {
         { title: t('Eliminar cuenta'), ok: t('Eliminar'), okClass: 'btn danger' },
         proof => fetch(ctx.api('/api/account'), { method: 'DELETE', headers: ctx.authHeaders(), body: JSON.stringify(proof) }));
       if (!answer) return;
-      const { res } = answer;
+      const { res, data } = answer;
       if (res.status === 401) {
         ctx.endSession(true);
         await ctx.showAlert(t('Tu sesión ha caducado y no se ha eliminado nada. Vuelve a entrar e inténtalo de nuevo.'), t('Eliminar cuenta'));
@@ -703,7 +705,8 @@ export function createAuth(ctx) {
       }
       if (!res.ok) {
         await ctx.showAlert(res.status === 403 ? t('No se pudo eliminar: la contraseña no es correcta.')
-          : t('El servidor ha fallado (error {code}) y no consta que la cuenta se haya eliminado. Inténtalo de nuevo.', { code: res.status }), t('Eliminar cuenta'));
+          : (res.status < 500 && t(data.error))
+          || t('El servidor ha fallado (error {code}) y no consta que la cuenta se haya eliminado. Inténtalo de nuevo.', { code: res.status }), t('Eliminar cuenta'));
         return;
       }
     } catch {

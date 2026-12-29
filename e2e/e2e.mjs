@@ -1348,6 +1348,82 @@ c.commit()`, path.join(dataDir, 'neverred.db')]);
   await js('window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }');
 }
 
+/** N-21: la primera cuenta administra las demás: da el rol, quita la verificación en dos pasos y
+ *  saca un enlace para elegir contraseña. Todo con el teclado. */
+async function adminScenario(cdp, app, dataDir) {
+  const js = expr => cdp.evaluate(expr);
+  const send = async (method, route, body, token) => {
+    const headers = { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) };
+    const res = await fetch(`${app}api/${route}`, { method, headers, ...(body && { body: JSON.stringify(body) }) });
+    return { status: res.status, ...await res.json() };
+  };
+  const post = (route, body) => send('POST', route, body);
+  const press = async (key, code, text) => {
+    for (const type of ['keyDown', 'keyUp']) {
+      await cdp.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, ...(text && type === 'keyDown' ? { text } : {}) });
+    }
+  };
+  const email = 'luis@e2e.local';
+  const luis = await post('register', { name: 'Luis', email, password: PASSWORD });
+  assert(luis.status === 201, 'no se crea otra cuenta');
+  assert((await send('GET', 'admin/accounts', null, luis.token)).status === 403 && !('admin' in luis.user), 'una cuenta normal puede ver las demás');
+  execFileSync('python3', ['-c', `
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1], timeout=10)
+c.execute("UPDATE users SET totp_secret = 'x' WHERE name = 'Luis'")
+c.executemany("INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, '', 1)",
+              [("Persona %d" % i, "p%d@e2e.local" % i) for i in range(21)])
+c.commit()`, path.join(dataDir, 'neverred.db')]);
+  const total = await js('fetch("/api/admin/accounts?after=0").then(r => r.json()).then(d => d.accounts.length)');
+  assert(total === 20, `la primera página trae ${total} cuentas`);
+
+  await js('document.getElementById("accountMenu").open = true');
+  await js('document.getElementById("btnAdmin").focus()');
+  await press('Enter', 13, '\r');
+  const count = 'document.querySelectorAll("#adminList .acc-row").length';
+  await cdp.waitFor(`${count} === 20`, 'las veinte primeras cuentas');
+  const first = await js('document.querySelector("#adminList .acc-row").textContent');
+  assert(first.includes('(tú)') && first.includes('primera cuenta'), `la primera fila no es la de quien administra: ${first}`);
+  await js('document.getElementById("btnAdminMore").focus()');
+  await press('Enter', 13, '\r');
+  await cdp.waitFor(`${count} > 20 && document.getElementById("btnAdminMore").hidden`, 'las demás cuentas');
+  assert(await js('document.activeElement === document.querySelectorAll("#adminList .acc-row")[20]'), 'el foco no va a la primera cuenta nueva');
+
+  const row = `[...document.querySelectorAll('#adminList .acc-row')].find(el => el.textContent.includes('${email}'))`;
+  /** Un botón de la fila de Luis, y la contraseña de quien administra. */
+  const act = async (what, result) => {
+    await js(`${row}.querySelector('[data-admin="${what}"]').focus()`);
+    await press('Enter', 13, '\r');
+    await cdp.waitFor('!document.getElementById("promptModal").hidden', `pregunta de «${what}»`);
+    assert(await onTop(cdp, 'promptModal'), 'la pregunta queda tapada por el panel');
+    await cdp.send('Input.insertText', { text: PASSWORD });
+    await press('Enter', 13, '\r');
+    await cdp.waitFor(`!document.getElementById('${result}').hidden`, `resultado de «${what}»`);
+  };
+  const back = what => js(`document.activeElement === (${row}.querySelector('[data-admin="${what}"]') || ${row})`);
+  await act('role', 'msgModal');
+  await press('Enter', 13, '\r');
+  assert(await js(`${row}.querySelector('.badge').textContent`) === 'Administradora' && await back('role'), 'el rol no cambia en su fila');
+  await act('second-factor-off', 'msgModal');
+  await press('Enter', 13, '\r');
+  assert(await back('second-factor-off'), 'el foco se pierde al desaparecer su botón');
+  await act('reset', 'adminLinkModal');
+  const link = await js('document.getElementById("adminLink").value');
+  assert(link.startsWith(`${app}#reset=`), 'el enlace no lleva a esta dirección');
+  await press('Escape', 27);
+  assert(await js('document.getElementById("adminLinkModal").hidden && !document.getElementById("adminLink").value') && await back('reset'),
+    'el enlace se queda en la página o el foco se pierde');
+  const confirm = { token: link.split('#reset=')[1], new: PASSWORD + '-nueva' };
+  const used = [(await post('reset-confirm', confirm)).status, (await post('reset-confirm', confirm)).status];
+  assert(used.join() === '200,400', `el enlace no vale exactamente una vez: ${used}`);
+  const { user, token } = await post('login', { email, password: confirm.new });
+  assert(user?.admin === true, 'Luis no entra solo con la contraseña nueva, o no es administradora');
+  assert((await send('DELETE', 'account', { current: confirm.new }, token)).status === 200, 'Luis no puede eliminar su cuenta');
+  await press('Escape', 27);
+  assert(await js('document.getElementById("adminModal").hidden && !document.getElementById("adminList").innerHTML && document.activeElement === document.querySelector("#accountMenu summary")'),
+    'el panel no se cierra del todo');
+}
+
 /** N-10: el servicio público no deja entrar sin la verificación en dos pasos. Se activa, se
  *  vuelve a entrar con la contraseña y un código, y se borra el libro con otro. */
 async function secondFactorScenario(cdp) {
@@ -2170,6 +2246,7 @@ async function run() {
       '!document.getElementById("diarioList").textContent.includes("E2E asiento")',
       'el diario refleja la versión restaurada');
 
+    await adminScenario(cdp, app, dataDir); // dentro está la primera cuenta
     await savingScenarios(cdp, app, dataDir);
     await archivedScenario(cdp);
     await openingScenario(cdp);
