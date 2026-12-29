@@ -13,8 +13,13 @@
   --panel2: #1f2631;
   --text: #eef2f7;
   --muted: #a8b3c2;
+  /* Texto de ejemplo de una casilla: lo justo para leerse (4,5:1), para que no parezca un dato ya escrito (U-73). */
+  --placeholder: #8391a3;
   --line: #2a3340;
+  /* Lo que delimita una casilla o marca lo elegido: 3:1 o más con lo que tiene alrededor (U-72). */
+  --line-strong: #687689;
   --green: #22c55e;
+  --green-strong: var(--green);
   --red: #ef4444;
   --accent: #38bdf8;
   --radius: 14px;
@@ -42,8 +47,13 @@
   --panel2: #eef2f6;
   --text: #111827;
   --muted: #3f4a5a;
-  /* Más oscuro que el fondo de los campos: sin esto, sus bordes no se veían. */
+  --placeholder: #5f6e83;
+  /* Más oscuro que el fondo de los botones: sin esto, sus bordes no se veían. */
   --line: #d5dce5;
+  --line-strong: #7c8a9c;
+  --green-strong: #15803d;
+  /* Más oscuro que en el otro tema: el recuadro del foco no llegaba a 3:1 (U-71). */
+  --accent: #027dbd;
   --topbar: #fff;
   --green-text: #14532d;
   --red-text: #991b1b;
@@ -101,6 +111,10 @@ canvas { width: 100%; height: auto; background: var(--panel2); border-radius: 10
   padding: 8px 12px; border-radius: 999px; cursor: pointer; font-size: 14px;
 }
 .tab.active, .tab:hover { color: var(--text); background: var(--panel2); border-color: var(--line); }
+.tab.active { border-color: var(--line-strong); }
+/* El contraste alto de Windows pone el mismo borde a todas, también a las que no lo tienen: sin esto
+   no se sabía cuál era la elegida (U-72). */
+@media (forced-colors: active) { .tab:not(.active), .subtab:not(.active) { border-color: Canvas; } }
 .top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 #accountName { display: inline-block; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .badge { font-size: 12px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); }
@@ -249,16 +263,18 @@ details.small > summary { padding: 3px 0; cursor: pointer; }
 .toolbar-row select { max-width: 100%; }
 label.inline-field { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; }
 input, select {
-  background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+  background: var(--panel2); color: var(--text); border: 1px solid var(--line-strong);
   padding: 9px 10px; border-radius: 10px; font-size: 14px;
 }
+::placeholder { color: var(--placeholder); opacity: 1; }
 /* Con menos de 16 px, el iPhone amplía la página al escribir en una casilla y la deja cortada por los
    lados (U-65). Las listas no: siguen igual, para que quepan los nombres de cuenta. */
 @media (pointer: coarse) { input { font-size: 16px; } input::placeholder { font-size: 14px; } }
 input:focus, select:focus, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* Fila que recibe el foco al quitar la que lo tenía (U-36). */
 main [tabindex="-1"]:focus-visible, .tour-card h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--red); }
+/* El rojo tiene casi la misma luz que el borde normal: además del color, cambia el grosor (U-72). */
+input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
 input[readonly] { background: none; color: var(--muted); }
 /* minmax(0, …): con 1fr a secas, una lista con un nombre de cuenta largo o el campo del archivo CSV ensanchan el diálogo (U-57). */
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
@@ -401,22 +417,23 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 
 /* ---------------- Herramientas ---------------- */
 .subtab { background: transparent; }
-.subtab.active { background: var(--green-bg); border-color: var(--green); color: var(--green-text); font-weight: 600; }
+.subtab.active { background: var(--green-bg); border-color: var(--green-strong); color: var(--green-text); font-weight: 600; }
 .ticker-card { margin-top: 12px; }
 .ticker-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ticker-head strong a { color: var(--text); text-decoration: underline dotted; }
 .ticker-head strong a:hover { text-decoration: underline; }
 .drag-handle { cursor: grab; color: var(--muted); user-select: none; }
 .ticker-card.dragging { opacity: .5; }
-.ticker-card.drop-before { box-shadow: 0 -3px 0 var(--green); }
-.ticker-card.drop-after { box-shadow: 0 3px 0 var(--green); }
+.ticker-card.drop-before { box-shadow: 0 -3px 0 var(--green-strong); }
+.ticker-card.drop-after { box-shadow: 0 3px 0 var(--green-strong); }
 .ticker-chart { margin-top: 8px; }
 .ticker-readout { min-height: 1.2em; margin-top: 4px; }
 /* A5: datos a la izquierda y resultados a la derecha, que se quedan a la
    vista mientras se baja por un formulario largo, debajo de la cabecera. Para eso, su tarjeta no
-   puede deslizarse por su cuenta (U-69). */
+   puede deslizarse por su cuenta (U-69). Su alto es el que deja libre `scroll-padding`: así, el
+   recuadro del foco se ve entero. */
 .sim-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-.sim-out { position: sticky; top: calc(var(--header-height, 71px) + 9px); max-height: calc(100vh - var(--header-height, 71px) - 25px); overflow-y: auto; }
+.sim-out { position: sticky; top: calc(var(--header-height, 71px) + 9px); max-height: calc(100vh - var(--header-height, 71px) - 34px); overflow-y: auto; }
 @media (min-width: 1001px) { .card:has(> .sim-layout) { overflow: visible; } }
 .sim-out .error:empty { margin: 0; }
 .sim-out:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
@@ -552,7 +569,7 @@ html.served #authFileWarn { display: none; }
 .auth-form { display: flex; flex-direction: column; gap: 10px; }
 .auth-form .btn { margin-top: 4px; }
 label.check { flex-direction: row; align-items: center; gap: 8px; cursor: pointer; }
-label.check input { width: auto; padding: 0; background: none; border: none; accent-color: var(--green); }
+label.check input { width: auto; padding: 0; background: none; border: none; box-shadow: none; accent-color: var(--green-strong); }
 .known-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; }
 .known-row .who { flex: 1; min-width: 0; }
 .known-row .who small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; }
@@ -632,7 +649,8 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
   html { scroll-padding-top: 0; }
   /* Pestañas en una sola fila que se desliza (U-23). */
   .tabs { order: 3; flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
-  .tabs .tab:focus-visible { outline-offset: -2px; } /* la fila recorta lo que sobresale (U-70) */
+  /* Por dentro, porque la fila recorta lo que sobresale (U-70), y con 3 px: el primero tapa su borde (U-72). */
+  .tabs .tab:focus-visible { outline-width: 3px; outline-offset: -3px; }
   /* Si quedan pestañas fuera, el borde se difumina: así se ve que la fila se
      desliza (nav.mjs pone las clases según el scroll). */
   .tabs.more-right { mask-image: linear-gradient(to right, #000 82%, transparent); }
@@ -705,4 +723,23 @@ label.check input { width: auto; padding: 0; background: none; border: none; acc
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
+}
+/* El contraste alto de Windows quita los fondos, los degradados y las sombras, y con ellos se perdían las
+ * barras, las muestras de color, lo que oscurece el recorrido y las marcas de error y de arrastre. Los
+ * gráficos conservan los colores de sus datos; los demás salen de la paleta de Windows, que puede ser
+ * oscura con el tema claro, o al revés (U-74). */
+@media (forced-colors: active) {
+  .assets-chart, .heatmap, .hbar-track, .heat-swatch, .legend-chip i, .budget-bar, .dot, .tour-hole {
+    forced-color-adjust: none;
+    --text: CanvasText; --muted: CanvasText; --green-text: CanvasText; --red-text: CanvasText;
+    --line: CanvasText; --accent: CanvasText; --panel2: Canvas;
+    --green: CanvasText; --warn: CanvasText; --red: CanvasText; --red-bg: Canvas;
+  }
+  /* Las rayas de fondo, más flojas que los datos; la del mes, separada de las de un límite superado. */
+  .assets-chart line { stroke-opacity: .5; }
+  .budget-pace { background: CanvasText; box-shadow: 0 0 0 2px Canvas; }
+  input[aria-invalid="true"]:not(:focus, [type="checkbox"]), select[aria-invalid="true"]:not(:focus) { outline: 2px solid CanvasText; }
+  /* Lo que engorda el borde lo pierde el relleno: nada se mueve. */
+  .ticker-card.drop-before { border-top-width: 3px; padding-top: 14px; }
+  .ticker-card.drop-after { border-bottom-width: 3px; padding-bottom: 14px; }
 }

@@ -491,7 +491,10 @@ La interfaz se revisa contra **WCAG 2.1 AA/AAA** con comprobaciones estáticas y
 manuales:
 
 - **Contraste**: `frontend/tests/contrast.test.mjs` lee las variables de los dos
-  temas (`:root` y `:root[data-theme="light"]`) y exige 7:1 en texto y estados.
+  temas (`:root` y `:root[data-theme="light"]`) y exige 7:1 en texto y estados,
+  4,5:1 en el texto de ejemplo de las casillas, y 3:1 en el recuadro del foco, el
+  borde de las casillas y lo que marca lo elegido. Con el contraste alto de Windows
+  (`forced-colors`), que ninguna barra ni muestra de color desaparezca.
 - **Tema**: sigue al del sistema; el botón del sol o la luna (cabecera, acceso
   y páginas legales) cambia al otro y lo recuerda en ese navegador. Volver a
   elegir el del sistema deja de fijarlo (`lib/theme.js`).

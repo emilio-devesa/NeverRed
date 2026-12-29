@@ -172,8 +172,10 @@ export function chartWidth(el, max = 640, min = 300) {
 }
 
 /** Valor actual de una variable de color de `styles.css`: un lienzo no
- *  entiende `var()` y un color fijo no se lee en los dos temas (U-17). */
+ *  entiende `var()` y un color fijo no se lee en los dos temas (U-17). Con el
+ *  contraste alto de Windows, el de las letras de la página (U-74). */
 export function themeColor(name) {
+  if (globalThis.matchMedia?.('(forced-colors: active)').matches) return getComputedStyle(document.body).color;
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 

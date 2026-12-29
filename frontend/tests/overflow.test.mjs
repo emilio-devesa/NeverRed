@@ -208,7 +208,11 @@ test('U-68: el foco del teclado no se queda debajo de la cabecera fija ni del av
 });
 
 test('U-69: los resultados de los simuladores siguen a la vista al bajar por el formulario', () => {
-  assert.match(CSS, /\.sim-out \{ position: sticky; top: calc\(var\(--header-height, 71px\) \+ 9px\); max-height: calc\(100vh - var\(--header-height, 71px\) - 25px\); overflow-y: auto; \}/);
+  const rule = CSS.match(/\.sim-out \{ position: sticky; top: calc\(var\(--header-height, 71px\) \+ 9px\); max-height: calc\(100vh - var\(--header-height, 71px\) - (\d+)px\); overflow-y: auto; \}/);
+  assert.ok(rule);
+  // Al llegar con Tab caben, con su recuadro, en lo que dejan libre la cabecera y el margen de abajo (U-68).
+  const [, over, under] = CSS.match(/html \{ scroll-padding: calc\([^+]*\+ (\d+)px\) 0 calc\([^+]*\+ (\d+)px\);/).map(Number);
+  assert.ok(Number(rule[1]) >= over + under, `${rule[1]} < ${over} + ${under}`);
   // Una tarjeta que se desliza por su cuenta anula ese «sticky»; en estrecho, sin él, sí puede.
   assert.match(CSS, /@media \(min-width: 1001px\) \{ \.card:has\(> \.sim-layout\) \{ overflow: visible; \} \}/);
   assert.match(CSS, /@media \(max-width: 1000px\) \{(?:[^{}]*\{[^{}]*\})*?\s*\.sim-out \{ position: static;/);
@@ -216,7 +220,7 @@ test('U-69: los resultados de los simuladores siguen a la vista al bajar por el 
 });
 
 test('U-70: la fila de pestañas, que se desliza en estrecho, no recorta el anillo del foco', () => {
-  assert.match(CSS, /\.tabs \{ order: 3; flex-wrap: nowrap; overflow-x: auto;[^}]*\}\s*\.tabs \.tab:focus-visible \{ outline-offset: -2px; \}/);
+  assert.match(CSS, /\.tabs \{ order: 3; flex-wrap: nowrap; overflow-x: auto;[^}]*\}\s*(?:\/\*[^*]*\*\/\s*)?\.tabs \.tab:focus-visible \{ outline-width: 3px; outline-offset: -3px; \}/);
 });
 
 test('las medidas que da publishHeight() no pisan ningún color ni medida del tema', () => {

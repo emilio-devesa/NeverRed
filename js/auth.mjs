@@ -934,7 +934,7 @@ export function createAuth(ctx) {
           setFieldError(err, t(data.error) || t('No se pudo pedir el enlace. Inténtalo más tarde.'));
           return;
         }
-        err.style.color = 'var(--green)';
+        err.style.color = 'var(--green-text)';
         err.textContent = t('Si el correo está registrado, recibirás el enlace en unos minutos.');
       } catch { setFieldError(err, t('Sin conexión con el servidor.')); }
     });

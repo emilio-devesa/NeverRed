@@ -176,9 +176,7 @@ ctx.auth.boot();
 
 // Los gráficos en lienzo llevan el color del tema con el que se pintaron (U-17):
 // lib/theme.js avisa al cambiar el sistema o al pulsar el botón de tema.
-document.addEventListener('neverred-theme', () => {
-  nav.renderAll();
-});
+document.addEventListener('neverred-theme', repaint);
 // Los gráficos se dibujan al ancho de su hueco (A7): al cambiar el de la
 // ventana se repintan. Solo el ancho: en el móvil el teclado cambia el alto.
 // Con un diálogo abierto o escribiendo en un campo de la vista, repintar

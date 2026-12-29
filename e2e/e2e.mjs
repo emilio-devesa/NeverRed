@@ -760,6 +760,58 @@ async function interfaceScenario(cdp) {
   await js('document.getElementById("tab-inicio").click()');
 }
 
+/** Se ejecuta en la página: lo que en los controles de `root` no llega a 3:1 con lo que tiene detrás
+ *  (WCAG 1.4.11). El recuadro del foco, que además mide 2 px o más (U-71); y el borde de las casillas y
+ *  de las pestañas elegidas y el color de las casillas marcadas (U-72). Los enlaces los pinta el navegador.
+ *  Y, a 4,5:1, el texto de ejemplo (U-73). Con el contraste alto de Windows, también lo que dibujan los
+ *  gráficos en HTML y SVG, y sus letras a 4,5:1 (U-74). */
+function faintMarks(root) {
+  const rgba = text => { const [r, g, b, a = 1] = text.match(/[\d.]+/g).map(Number); return [r, g, b, a]; };
+  const light = color => color.slice(0, 3).map(v => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+  // Lo translúcido se ve sobre la primera capa opaca.
+  const behind = el => {
+    const layers = [];
+    for (let p = el; p && layers.at(-1)?.[3] !== 1; p = p.parentElement) layers.push(rgba(getComputedStyle(p).backgroundColor));
+    return layers.reduceRight((under, [r, g, b, a]) => [r, g, b].map((v, i) => v * a + under[i] * (1 - a)));
+  };
+  const ratio = (color, under) => { const [a, b] = [rgba(color), under].map(light).sort((x, y) => y - x); return a / b; };
+  const found = new Set(), forced = matchMedia('(forced-colors: active)').matches;
+  let seen = 0;
+  for (const el of root.querySelectorAll('button, input, select, summary, [tabindex="0"]')) {
+    if (el.disabled || !el.getClientRects().length) continue;
+    el.focus({ preventScroll: true });
+    if (document.activeElement !== el) continue;
+    seen += 1;
+    const name = el.id || el.className || el.tagName, style = getComputedStyle(el), inside = parseFloat(style.outlineOffset) < 0;
+    const ring = ratio(style.outlineColor, behind(inside ? el : el.parentElement));
+    // Por dentro, lo que tapa el borde del propio control apenas cambia: no cuenta.
+    const thick = parseFloat(style.outlineWidth) - (inside ? parseFloat(style.borderTopWidth) : 0);
+    if (style.outlineStyle !== 'solid' || thick < 2 || ring < 3) found.add(`el foco de ${name} (${ring.toFixed(2)}:1, ${thick} px)`);
+    if (el.placeholder) {
+      const { color, opacity } = getComputedStyle(el, '::placeholder'), text = ratio(color, behind(el));
+      if (text < 4.5 || opacity !== '1') found.add(`el texto de ejemplo de ${name} (${text.toFixed(2)}:1)`);
+    }
+    const check = el.type === 'checkbox';
+    if (check && forced) continue; // la pinta el navegador
+    if (!check && !el.matches('input, select, [role="tab"][aria-selected="true"]')) continue;
+    const edge = Math.min(...(check ? [el.parentElement] : [el, el.parentElement]).map(x => ratio(check ? style.accentColor : style.borderTopColor, behind(x))));
+    if (!check && style.borderTopStyle !== 'solid' || edge < 3) found.add(`${check ? 'la marca' : 'el borde'} de ${name} (${edge.toFixed(2)}:1)`);
+  }
+  if (!seen) found.add('ningún control que mirar');
+  if (forced) for (const el of root.querySelectorAll('.hbar-track > *, .legend-chip i, .heat-swatch, .budget-bar > *, .dot, .assets-chart :is(text, line, path, rect), .heatmap :is(text, rect)')) {
+    if (!el.getClientRects().length) continue;
+    // Basta con que se vea el relleno, el borde o la sombra. Un área translúcida la delimita su línea.
+    const style = getComputedStyle(el), svg = el.closest('svg');
+    if (svg && style.stroke === 'none' && style.fillOpacity !== '1') continue;
+    const drawn = svg ? [style.fill, style.stroke] : [style.backgroundColor, style.backgroundImage, style.boxShadow, parseFloat(style.borderTopWidth) ? style.borderTopColor : ''];
+    const best = Math.max(0, ...drawn.flatMap(x => x.match(/rgba?\([^)]+\)/) ?? []).filter(color => rgba(color)[3]).map(color => ratio(color, behind((svg || el).parentElement))));
+    if (best < (el.tagName === 'text' ? 4.5 : 3)) found.add(`${el.getAttribute('class') || el.tagName} (${best.toFixed(2)}:1)`);
+    if (el.matches('.heatmap rect:not([fill-opacity])') && ratio(style.fill, behind(svg.parentElement)) > 1.5) found.add('un día sin gasto parece el de más gasto');
+  }
+  return [...found];
+}
+
 /** U-28 y U-36: con teclado y ratón de verdad, el foco no se pierde al repintar
  *  y el dibujo de un icono también es su botón. */
 async function focusScenario(cdp) {
@@ -773,6 +825,7 @@ async function focusScenario(cdp) {
   const type = async text => { await js('document.activeElement.select()'); await cdp.send('Input.insertText', { text }); };
   const focused = (sel, i) => js(`document.activeElement === document.querySelectorAll(${JSON.stringify(sel)})[${i}]`);
   const where = () => js('(() => { const el = document.activeElement; return `${el.tagName} ${el.id || el.className} ${JSON.stringify({ ...el.dataset })}`; })()');
+  const system = features => cdp.send('Emulation.setEmulatedMedia', { features: Object.entries(features).map(([name, value]) => ({ name, value })) });
 
   // 60 asientos este mes: el diario enseña 50.
   await js(`fetch('/api/data').then(r => r.json()).then(({ data }) => {
@@ -815,6 +868,15 @@ async function focusScenario(cdp) {
     assert(await focused('#budgetsBox input', i) && await js(`document.activeElement.value === '${limit}' && !document.activeElement.validity.badInput`),
       `tras el aviso no se vuelve a la casilla con su límite: ${await where()}`);
   }
+  // D-140: si el sistema cambia de tema mientras se escribe un límite, los gráficos esperan y no se pierde lo escrito.
+  await js('document.querySelector("#budgetsBox input").focus()');
+  await type('125');
+  for (const scheme of ['dark', 'light']) await system({ 'prefers-color-scheme': scheme });
+  await sleep(100);
+  assert(await focused('#budgetsBox input', 0) && await js('document.activeElement.value') === '125', `al cambiar el tema del sistema se pierde el límite a medio escribir: ${await where()}`);
+  await system({});
+  await tab();
+  assert(await focused('#budgetsBox input', 1) && await js('document.querySelector("#budgetsBox .budget-row").textContent.includes("125,00")'), `el límite no se guarda tras cambiar el tema: ${await where()}`);
 
   // Cuentas: el clic cae en el dibujo del lápiz, y archivar no pierde el sitio.
   await js('document.getElementById("tab-cuentas").click(); document.querySelector("[data-acc-edit] svg").scrollIntoView({ block: "center" })');
@@ -856,6 +918,94 @@ async function focusScenario(cdp) {
     const style = getComputedStyle(document.activeElement), [tab, row] = [document.activeElement, document.querySelector('.tabs')].map(el => el.getBoundingClientRect());
     return document.activeElement.id === 'tab-contabilidad' && style.outlineStyle === 'solid' && tab.top - parseFloat(style.outlineWidth) - parseFloat(style.outlineOffset) >= row.top - .5;
   })()`), 'la fila de pestañas recorta el anillo del foco');
+  // U-71 y U-72: en los dos temas, el recuadro del foco, las casillas y lo elegido se distinguen de lo que tienen
+  // detrás: vistas, menú, avisos y diálogos. Primero a 320 px, donde las pestañas llevan el recuadro por dentro.
+  // U-74: y con el contraste alto de Windows, con la paleta contraria al tema, también las barras y las líneas.
+  for (const [width, ...looks] of [[320, ['light'], ['dark']], [1280, ['light'], ['dark'], ['light', 'dark'], ['dark', 'light']]]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 600, deviceScaleFactor: 1, mobile: false });
+    for (const [theme, palette] of looks) {
+      await system(palette ? { 'forced-colors': 'active', 'prefers-color-scheme': palette } : {});
+      const faint = await js(`(() => {
+        const faintMarks = ${faintMarks}, page = document.documentElement, was = page.dataset.theme, menu = document.getElementById('accountMenu'), found = [];
+        const look = (where, root) => found.push(...faintMarks(root).map(x => where + ': ' + x));
+        page.dataset.theme = '${theme}';
+        for (const id of ${JSON.stringify([...VIEWS.map(view => 'tab-' + view), 'subtab-prestamos', 'subtab-rendimientos'])}) {
+          document.getElementById(id).click();
+          look(id, document.getElementById('main'));
+        }
+        look('cabecera', document.querySelector('.topbar'));
+        menu.open = true;
+        look('menú', menu);
+        menu.open = false;
+        document.getElementById('authOverlay').classList.remove('booting'); // si no, tarda medio segundo en verse
+        for (const el of document.querySelectorAll('#conflictBar, #offlineBar, #updateNotice, #authOverlay, .modal-backdrop')) {
+          const parts = [el, ...el.querySelectorAll('[hidden]')].filter(part => part.hidden); // con cada uno de sus pasos
+          for (const part of parts) part.hidden = false;
+          look(el.id, el);
+          for (const part of parts) part.hidden = true;
+        }
+        page.dataset.theme = was;
+        return found;
+      })()`);
+      assert(!faint.length, `con el tema ${theme}${palette ? ` y una paleta de contraste ${palette}` : ''}, a ${width} px, no se distingue: ${faint.join(', ')}`);
+    }
+  }
+  const missing = await js(`['.hbar-fill', '.wf-zero', '.legend-chip i', '.heat-swatch', '.budget-bar .fill', '.budget-pace', '.dot', '.assets-chart text', '.heatmap rect'].filter(sel => !document.querySelector('main ' + sel)).join()`);
+  assert(!missing, `no se ha mirado ${missing}`);
+  // Al activarlo con la app abierta, los lienzos se repintan con las letras de esa paleta, no con las del tema elegido.
+  await js(`(() => {
+    const { prototype } = CanvasRenderingContext2D, { fillText } = prototype;
+    window.e2eInks = new Set();
+    prototype.fillText = function (...args) { e2eInks.add(this.fillStyle); return fillText.apply(this, args); };
+    window.e2eTheme = localStorage.getItem('neverred_theme');
+    localStorage.setItem('neverred_theme', 'light');
+    document.getElementById('tab-inicio').click();
+  })()`);
+  await system({ 'prefers-color-scheme': 'dark' });
+  await sleep(100);
+  await js('e2eInks.clear()');
+  await system({ 'prefers-color-scheme': 'dark', 'forced-colors': 'active' });
+  await cdp.waitFor('e2eInks.size > 0', 'los lienzos repintados con el contraste alto');
+  const [inks, letters] = await js(`(() => { const g = document.createElement('canvas').getContext('2d'); g.fillStyle = getComputedStyle(document.body).color; return [[...e2eInks].join(), g.fillStyle]; })()`);
+  assert(inks === letters, `con el contraste alto, un lienzo escribe con ${inks} en vez de ${letters}`);
+  // El error de una casilla y el sitio donde cae un valor de Mercado, que se marcaban con una sombra: se ven y no mueven nada.
+  await js(`document.getElementById('tab-herramientas').click(); document.getElementById('subtab-mercado').click(); document.activeElement.blur();
+    document.getElementById('marketList').innerHTML = '<div class="card ticker-card">Valor</div>'.repeat(3); document.getElementById('marketSymbol').scrollIntoView({ block: 'center' })`);
+  // Solo el elemento: en la cabecera puede cambiar otra cosa, como el aviso de guardado.
+  const picture = async (el, change) => {
+    await js(change);
+    await sleep(100);
+    const clip = await js(`(() => { const box = document.querySelector('${el}').getBoundingClientRect(); return { x: box.x + scrollX - 8, y: box.y + scrollY - 8, width: box.width + 16, height: box.height + 16, scale: 1 }; })()`);
+    return [(await cdp.send('Page.captureScreenshot', { format: 'png', clip })).data, await js(`[...document.querySelectorAll('#sub-mercado :is(input, button, .card)')].map(el => { const text = document.createRange(); text.selectNodeContents(el); return Math.round(text.getBoundingClientRect().top * 10); }).join()`)];
+  };
+  for (const [what, el, name, value] of [['el error de una casilla', '#marketSymbol', 'aria-invalid', 'true'],
+    ...['before', 'after'].map(side => ['dónde cae un valor de Mercado', '#marketList .card:nth-child(2)', 'class', `card ticker-card drop-${side}`])]) {
+    const set = text => `document.querySelector('${el}').setAttribute('${name}', '${text}')`;
+    const off = set(name === 'class' ? 'card ticker-card' : 'false');
+    const [plain, marked, again] = [await picture(el, off), await picture(el, set(value)), await picture(el, off)];
+    assert(plain[0] === again[0] && plain[0] !== marked[0], `con el contraste alto no se ve ${what}`);
+    assert(plain[1] === marked[1], `al marcar ${what} se mueve la página`);
+  }
+  await js(`e2eTheme ? localStorage.setItem('neverred_theme', e2eTheme) : localStorage.removeItem('neverred_theme')`);
+  // Y la sección y la subsección elegidas son las únicas con borde.
+  const [chosen, framed] = await js(`(() => {
+    const color = (el, side) => getComputedStyle(el)[side], bar = document.querySelector('.topbar');
+    const tabs = [...document.querySelectorAll('.tabs .tab, #view-herramientas .subtab')];
+    return [tab => tab.getAttribute('aria-selected') === 'true', tab => color(tab, 'borderTopColor') !== color(bar, 'backgroundColor')]
+      .map(is => tabs.filter(is).map(tab => tab.id).join());
+  })()`);
+  assert(framed === chosen, `con el contraste alto no se sabe cuál es la sección elegida: ${framed}`);
+  await system({});
+  // U-69: también se ve entero en los resultados de un simulador, más altos que la ventana con su tabla abierta.
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 600, deviceScaleFactor: 1, mobile: false });
+  await js('document.getElementById("tab-herramientas").click(); document.getElementById("subtab-prestamos").click(); document.getElementById("loanDetails").open = true; document.getElementById("btnLoanCalc").focus()');
+  await tab();
+  const cut = await js(`(() => {
+    const el = document.activeElement, box = el.getBoundingClientRect(), { outlineWidth, outlineOffset } = getComputedStyle(el);
+    if (!el.matches('.sim-out') || el.scrollHeight <= el.clientHeight) return 'el caso no se reproduce';
+    return Math.max(document.querySelector('.topbar').getBoundingClientRect().bottom - box.top, box.bottom - innerHeight) + parseFloat(outlineWidth) + parseFloat(outlineOffset);
+  })()`);
+  assert(cut <= 0, `al recuadro del foco de los resultados del simulador le falta un lado: ${cut}`);
   await cdp.send('Emulation.clearDeviceMetricsOverride');
   await cdp.waitFor('document.getElementById("syncBadge").textContent === "✓ sincronizado"', 'sincronizado', 20000);
   await js('document.getElementById("tab-inicio").click()');
@@ -1188,6 +1338,10 @@ async function tourScenario(cdp) {
 
   // Cuentas. Solo responde lo señalado: ni otra pestaña con el ratón, ni nada más con Tab.
   await at(1, '#tab-contabilidad');
+  // U-74: el contraste alto de Windows quita las sombras, pero el resto de la página sigue oscurecido.
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
+  assert(await js('getComputedStyle(document.querySelector(".tour-hole")).boxShadow !== "none"'), 'con el contraste alto, el recorrido no oscurece nada');
+  await cdp.send('Emulation.setEmulatedMedia', { features: [] });
   const [x, y] = await js('(() => { const r = document.getElementById("tab-presupuestos").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()');
   for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
   assert(await js('document.getElementById("view-inicio").classList.contains("active")'), 'se puede pulsar lo que está oscurecido');
