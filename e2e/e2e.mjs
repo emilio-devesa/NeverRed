@@ -1001,6 +1001,8 @@ async function focusScenario(cdp) {
   await system({});
   // U-69: también se ve entero en los resultados de un simulador, más altos que la ventana con su tabla abierta.
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 600, deviceScaleFactor: 1, mobile: false });
+  // Con una letra ancha, como la de Linux, la cabecera pasa a dos filas; la app mide su alto en el fotograma siguiente.
+  await cdp.waitFor('innerWidth === 1024 && document.documentElement.style.getPropertyValue("--header-height") === document.querySelector(".topbar").offsetHeight + "px"', 'alto de la cabecera', 5000);
   await js('document.getElementById("tab-herramientas").click(); document.getElementById("subtab-prestamos").click(); document.getElementById("loanDetails").open = true; document.getElementById("btnLoanCalc").focus()');
   await tab();
   const cut = await js(`(() => {
