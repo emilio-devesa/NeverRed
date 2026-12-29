@@ -106,6 +106,22 @@ accesso o nel menu del tuo account → **Lingua**, e il tuo account la ricorda s
 tutti i dispositivi e per le email. Numeri, date e mesi seguono la lingua scelta.
 I tuoi conti e le tue scritture non vengono tradotti: sono i tuoi dati.
 
+## Primi passi {#primeros-pasos}
+
+Dalla 2.21.0, la prima volta che entri con un account nuovo, un tour in nove passi ti insegna a usare NeverRed con il tuo libro. Una scheda dice che cosa fare, indica dove e oscura il resto:
+
+1. I tuoi conti e i loro saldi iniziali.
+2. Le tue categorie di spesa.
+3. Una scrittura tra due o più conti.
+4. Il libro giornale.
+5. Il libro mastro.
+6. I report.
+7. I budget.
+8. Il mercato e i simulatori.
+9. Le altre opzioni, nel menu del tuo account.
+
+Ciò che aggiungi si salva nel tuo libro e, una volta salvato, il tour va al passo successivo. **Salta il passo** ne salta uno; **Esci dal tour** o Esc lo chiudono. Se si interrompe, la volta dopo riprende da dove era, anche su un altro dispositivo; se esci, non si riapre da solo. Per ripeterlo, o se usavi già NeverRed, scegli **Primi passi** nel [menu del tuo account](#tu-cuenta).
+
 ## L’idea in 30 secondi {#la-idea-en-30-segundos}
 
 Ogni movimento si registra **due volte** per lo stesso importo: una in **dare** e una in **avere**. Esempio: ricevi 1.500 € → `Dare: Banca 1.500` / `Avere: Stipendi 1.500`. Se qualcosa non quadra, NeverRed non ti lascia salvare. Ogni importo ammette due decimali e al massimo 9.999.999.999.999,99.
@@ -130,7 +146,7 @@ Movimenti e saldo progressivo di ogni conto, con la sua natura (**dare**: Attivi
 
 ## Conti {#cuentas}
 
-Il tuo piano dei conti in 5 tipi. Crea, modifica o archivia conti: archiviare nasconde il conto dagli elenchi a discesa, ma il suo saldo conta comunque in tutti i report. Se modifichi o duplichi una scrittura che usa un conto archiviato, lo conserva e appare segnato come “archiviato”.
+Il tuo piano dei conti in 5 tipi. Crea, modifica o archivia conti: archiviare nasconde il conto dagli elenchi a discesa, ma il suo saldo conta comunque in tutti i report. Se modifichi o duplichi una scrittura che usa un conto archiviato, lo conserva e appare segnato come “archiviato”. Dalla 2.21.0, quando crei un conto di attività o di passività puoi indicare il suo **saldo iniziale**: quanto c’è o quanto devi oggi. Si salva come una scrittura con la data di oggi in contropartita di “Capitale iniziale”. Se il conto non ha ancora movimenti, puoi indicarlo anche modificandolo.
 
 ## Report {#informes}
 
@@ -156,7 +172,7 @@ Tutto si calcola nel tuo browser: non si salva né si invia nulla.
 
 ## Il tuo account {#tu-cuenta}
 
-Il pulsante con il tuo nome, in alto a destra, apre il menu del tuo account. In **Conto**: cambiare nome o password, la [verifica in due passaggi](#dos-pasos), la lingua, vedere le sessioni attive, con il browser e il sistema di ciascuna (e chiudere le altre), la telemetria e, nell’app desktop, **Cerca aggiornamenti all’apertura**. In **Dati**: esportare, importare, la cronologia e la valuta. A parte e in rosso, le **Azioni che cancellano dati**: cancellare tutto o eliminare il tuo account con tutti i suoi dati. **Esci** chiude la sessione. Il menu si chiude con Esc o toccando fuori. Password dimenticata? Il link di recupero della schermata di accesso arriva per email, e solo se il server ha SMTP configurato (`NEVERRED_SMTP_*`, vedi [Distribuzione]({{ '/it/despliegue/' | relative_url }}#variables)). L’app desktop non può inviarlo: segui i passaggi della [sezione seguente](#recuperar-sin-correo).
+Il pulsante con il tuo nome, in alto a destra, apre il menu del tuo account. In cima, **Primi passi** ripete il [tour](#primeros-pasos). In **Conto**: cambiare nome o password, la [verifica in due passaggi](#dos-pasos), la lingua, vedere le sessioni attive, con il browser e il sistema di ciascuna (e chiudere le altre), la telemetria e, nell’app desktop, **Cerca aggiornamenti all’apertura**. In **Dati**: esportare, importare, la cronologia e la valuta. A parte e in rosso, le **Azioni che cancellano dati**: cancellare tutto o eliminare il tuo account con tutti i suoi dati. **Esci** chiude la sessione. Il menu si chiude con Esc o toccando fuori. Password dimenticata? Il link di recupero della schermata di accesso arriva per email, e solo se il server ha SMTP configurato (`NEVERRED_SMTP_*`, vedi [Distribuzione]({{ '/it/despliegue/' | relative_url }}#variables)). L’app desktop non può inviarlo: segui i passaggi della [sezione seguente](#recuperar-sin-correo).
 
 ## Recuperare la password senza e-mail {#recuperar-sin-correo}
 

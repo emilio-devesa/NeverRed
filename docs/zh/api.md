@@ -59,8 +59,8 @@ description: HTTP 端点、基于会话的认证、行情、遥测和响应码�
 | POST | `/api/reset-confirm` | `{token, new}` 完成找回 |
 | POST | `/api/demo` | 无需注册，创建一个属于自己的临时演示（`user.demo: true`）并建立会话；4 小时后删除。同时存在过多时返回 `503`。`{lang}`（可选，2.18.0）为其数据的语言 |
 | DELETE | `/api/account` | `{current, code}`：删除用户及其所有数据（内部事件日志中也不留痕迹） |
-| GET | `/api/me` | 当前用户 + `last_export`（最近一次手动备份）。`user.remember`（2.17.0）：登录时未勾选“下次记住我”则为 `false` |
-| PUT | `/api/me` | `{name}` 修改账户名称（1 到 40 个字符）；`{lang}`（2.15.0）修改界面和邮件的语言：`es`、`gl`、`en`、`pt`、`de`、`fr`、`it`、`ja`、`zh` 或 `ru`（其他值返回 400） |
+| GET | `/api/me` | 当前用户 + `last_export`（最近一次手动备份）。`user.remember`（2.17.0）：登录时未勾选“下次记住我”则为 `false`。`user.tour`（2.21.0）是“新手引导”的步骤：`0` 为未开始，`-1` 为已完成或已退出 |
+| PUT | `/api/me` | `{name}` 修改账户名称（1 到 40 个字符）；`{lang}`（2.15.0）修改界面和邮件的语言：`es`、`gl`、`en`、`pt`、`de`、`fr`、`it`、`ja`、`zh` 或 `ru`（其他值返回 400）；`{tour}`（2.21.0）为引导的步骤，-1 到 99 的整数 |
 
 只有当账户使用两步验证（2.20.0）时才需要 `code`：它是应用的验证码或恢复码，只能使用一次。如果缺少或不正确，返回带 `code: "second_factor"` 的 `403`（失败次数过多时返回 `429`）；如果是密码错误，返回不带 `code` 的 `403`。在公共服务器上，启用之前几乎所有请求都返回带 `code: "second_factor_required"` 的 `403`。
 

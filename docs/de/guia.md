@@ -107,6 +107,22 @@ merkt sie sich auf allen deinen Geräten und für die E-Mails. Zahlen, Datumsang
 und Monate folgen der gewählten Sprache. Deine Konten und Buchungen werden
 nicht übersetzt: Das sind deine Daten.
 
+## Erste Schritte {#primeros-pasos}
+
+Seit 2.21.0 zeigt dir ein Rundgang in neun Schritten, wie du NeverRed mit deinem eigenen Buch benutzt, wenn du dich zum ersten Mal mit einem neuen Konto anmeldest. Eine Karte sagt, was zu tun ist, zeigt, wo, und dunkelt den Rest ab:
+
+1. Deine Konten und ihre Anfangssalden.
+2. Deine Ausgabenkategorien.
+3. Eine Buchung zwischen zwei oder mehr Konten.
+4. Das Journal.
+5. Das Hauptbuch.
+6. Die Berichte.
+7. Die Budgets.
+8. Der Markt und die Rechner.
+9. Die übrigen Optionen im Menü deines Kontos.
+
+Was du anlegst, wird in deinem Buch gespeichert, und danach geht der Rundgang zum nächsten Schritt weiter. Mit **Überspringen** lässt du einen Schritt aus, mit **Rundgang beenden** oder Escape hörst du auf. Wird er unterbrochen, geht er beim nächsten Mal an derselben Stelle weiter, auch auf einem anderen Gerät; beendest du ihn, öffnet er sich nicht mehr von selbst. Um ihn zu wiederholen, oder wenn du NeverRed schon benutzt hast, wähle **Erste Schritte** im [Menü deines Kontos](#tu-cuenta).
+
 ## Die Idee in 30 Sekunden {#la-idea-en-30-segundos}
 
 Jede Bewegung wird **zweimal** mit demselben Betrag erfasst: einmal im **Soll** und einmal im **Haben**. Beispiel: Du bekommst 1.500 € → `Soll: Bank 1.500` / `Haben: Gehälter 1.500`. Geht etwas nicht auf, lässt NeverRed dich nicht speichern. Jeder Betrag erlaubt zwei Nachkommastellen und höchstens 9.999.999.999.999,99.
@@ -131,7 +147,7 @@ Bewegungen und laufender Saldo jedes Kontos, mit seiner Natur (**Soll**: Vermög
 
 ## Konten {#cuentas}
 
-Dein Kontenplan in 5 Arten. Lege Konten an, bearbeite oder archiviere sie: Archivieren blendet das Konto in den Auswahllisten aus, sein Saldo zählt aber in allen Berichten weiter. Bearbeitest oder duplizierst du eine Buchung mit einem archivierten Konto, bleibt es erhalten und wird als „archiviert“ markiert.
+Dein Kontenplan in 5 Arten. Lege Konten an, bearbeite oder archiviere sie: Archivieren blendet das Konto in den Auswahllisten aus, sein Saldo zählt aber in allen Berichten weiter. Bearbeitest oder duplizierst du eine Buchung mit einem archivierten Konto, bleibt es erhalten und wird als „archiviert“ markiert. Seit 2.21.0 kannst du beim Anlegen eines Vermögens- oder Verbindlichkeitskontos seinen **Anfangssaldo** angeben: wie viel heute da ist oder wie viel du heute schuldest. Er wird als Buchung mit dem heutigen Datum gegen „Startkapital“ gespeichert. Hat das Konto noch keine Buchungen, kannst du ihn auch beim Bearbeiten angeben.
 
 ## Berichte {#informes}
 
@@ -157,7 +173,7 @@ Alles wird in deinem Browser berechnet: Nichts wird gespeichert oder gesendet.
 
 ## Dein Konto {#tu-cuenta}
 
-Die Taste mit deinem Namen oben rechts öffnet das Menü deines Kontos. Unter **Konto**: Namen oder Passwort ändern, die [Bestätigung in zwei Schritten](#dos-pasos), die Sprache, aktive Sitzungen mit Browser und System ansehen (und die anderen beenden), die Telemetrie und in der Desktop-App **Beim Öffnen nach Updates suchen**. Unter **Daten**: Exportieren, Importieren, Verlauf und Währung. Abgesetzt und in Rot die **Aktionen, die Daten löschen**: alles löschen oder dein Konto mit allen Daten entfernen. **Abmelden** beendet die Sitzung. Das Menü schließt sich mit Escape oder einem Tipp daneben. Passwort vergessen? Der Wiederherstellungslink von der Anmeldeseite kommt per E-Mail, und nur, wenn der Server SMTP eingerichtet hat (`NEVERRED_SMTP_*`, siehe [Betrieb]({{ '/de/despliegue/' | relative_url }}#variables)). Die Desktop-App kann ihn nicht senden: Folge den Schritten im [nächsten Abschnitt](#recuperar-sin-correo).
+Die Taste mit deinem Namen oben rechts öffnet das Menü deines Kontos. Ganz oben wiederholt **Erste Schritte** den [Rundgang](#primeros-pasos). Unter **Konto**: Namen oder Passwort ändern, die [Bestätigung in zwei Schritten](#dos-pasos), die Sprache, aktive Sitzungen mit Browser und System ansehen (und die anderen beenden), die Telemetrie und in der Desktop-App **Beim Öffnen nach Updates suchen**. Unter **Daten**: Exportieren, Importieren, Verlauf und Währung. Abgesetzt und in Rot die **Aktionen, die Daten löschen**: alles löschen oder dein Konto mit allen Daten entfernen. **Abmelden** beendet die Sitzung. Das Menü schließt sich mit Escape oder einem Tipp daneben. Passwort vergessen? Der Wiederherstellungslink von der Anmeldeseite kommt per E-Mail, und nur, wenn der Server SMTP eingerichtet hat (`NEVERRED_SMTP_*`, siehe [Betrieb]({{ '/de/despliegue/' | relative_url }}#variables)). Die Desktop-App kann ihn nicht senden: Folge den Schritten im [nächsten Abschnitt](#recuperar-sin-correo).
 
 ## Passwort ohne E-Mail zurücksetzen {#recuperar-sin-correo}
 

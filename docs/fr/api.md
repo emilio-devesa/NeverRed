@@ -59,8 +59,8 @@ Session dans un cookie `HttpOnly` ; pour les scripts, `Authorization: Bearer` e
 | POST | `/api/reset-confirm` | `{token, new}` termine la récupération |
 | POST | `/api/demo` | Crée ta propre démo temporaire (`user.demo: true`) et ouvre une session, sans inscription ; elle est effacée au bout de 4 h. `503` s’il y en a trop en même temps. `{lang}`, facultatif (2.18.0), est la langue de ses données |
 | DELETE | `/api/account` | `{current, code}` : supprime l’utilisateur et toutes ses données (sans trace non plus dans le journal interne d’événements) |
-| GET | `/api/me` | Utilisateur courant + `last_export` (dernière sauvegarde manuelle). `user.remember` (2.17.0) vaut `false` si la connexion s’est faite sans « Se souvenir de moi » |
-| PUT | `/api/me` | `{name}` change le nom du compte (de 1 à 40 caractères) ; `{lang}` (2.15.0), la langue de l’interface et des e-mails : `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` ou `ru` (400 avec une autre) |
+| GET | `/api/me` | Utilisateur courant + `last_export` (dernière sauvegarde manuelle). `user.remember` (2.17.0) vaut `false` si la connexion s’est faite sans « Se souvenir de moi ». `user.tour` (2.21.0) est l’étape de la visite « Premiers pas » : `0` pas commencée, `-1` terminée ou quittée |
+| PUT | `/api/me` | `{name}` change le nom du compte (de 1 à 40 caractères) ; `{lang}` (2.15.0), la langue de l’interface et des e-mails : `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` ou `ru` (400 avec une autre) ; `{tour}` (2.21.0), l’étape de la visite, un entier de -1 à 99 |
 
 `code` n’est nécessaire que si le compte utilise la vérification en deux étapes (2.20.0) : c’est un code de l’application ou un code de récupération, et il ne sert qu’une fois. S’il manque ou s’il est faux, la réponse est `403` avec `code: "second_factor"` (`429` après trop d’échecs) ; si c’est le mot de passe qui est faux, `403` sans `code`. Sur un serveur public, tant qu’elle n’est pas activée, presque tout répond `403` avec `code: "second_factor_required"`.
 

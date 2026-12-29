@@ -102,6 +102,22 @@ el de tu navegador; lo cambias en el acceso o en el menú de tu cuenta →
 correos. Los números, las fechas y los meses siguen el idioma elegido. Tus
 cuentas y asientos no se traducen: son tus datos.
 
+## Primeros pasos {#primeros-pasos}
+
+Desde la 2.21.0, la primera vez que entras con una cuenta nueva, un recorrido de nueve pasos te enseña a usar NeverRed con tu propio libro. Una ficha dice qué hacer, señala dónde y oscurece el resto:
+
+1. Tus cuentas y sus saldos iniciales.
+2. Tus categorías de gasto.
+3. Un asiento entre dos cuentas o más.
+4. El libro diario.
+5. El libro mayor.
+6. Los informes.
+7. Los presupuestos.
+8. El mercado y los simuladores.
+9. Las demás opciones, en el menú de tu cuenta.
+
+Lo que añadas se guarda en tu libro, y al guardarlo el recorrido pasa al paso siguiente. Puedes **Saltar paso** o **Dejar el recorrido**, también con Escape. Si se corta, la próxima vez sigue donde iba, también en otro dispositivo; si lo dejas, no vuelve a salir solo. Para repetirlo, o si ya usabas NeverRed, elige **Primeros pasos** en el [menú de tu cuenta](#tu-cuenta).
+
 ## La idea en 30 segundos {#la-idea-en-30-segundos}
 
 Cada movimiento se registra **dos veces** por el mismo importe: un **debe** y un **haber**. Ejemplo: cobras 1.500 € → `Debe: Banco 1.500` / `Haber: Sueldos 1.500`. Si algo no cuadra, NeverRed no te deja guardarlo. Cada importe admite dos decimales y un máximo de 9.999.999.999.999,99.
@@ -126,7 +142,7 @@ Movimientos y saldo acumulado de cada cuenta, con su naturaleza (**deudora**: Ac
 
 ## Cuentas {#cuentas}
 
-Tu plan de cuentas en 5 familias. Crea, edita o archiva cuentas: archivar oculta la cuenta de los desplegables, pero su saldo sigue contando en todos los informes. Si editas o duplicas un asiento que usa una cuenta archivada, la conserva y aparece marcada como «archivada».
+Tu plan de cuentas en 5 familias. Crea, edita o archiva cuentas: archivar oculta la cuenta de los desplegables, pero su saldo sigue contando en todos los informes. Si editas o duplicas un asiento que usa una cuenta archivada, la conserva y aparece marcada como «archivada». Desde la 2.21.0, al crear una cuenta de activo o de pasivo puedes poner su **saldo inicial**: cuánto hay o cuánto debes hoy. Se guarda como un asiento con fecha de hoy contra «Capital inicial». Si la cuenta aún no tiene movimientos, también puedes ponerlo al editarla.
 
 ## Informes {#informes}
 
@@ -152,7 +168,7 @@ Todo se calcula en tu navegador: nada se guarda ni se envía.
 
 ## Tu cuenta {#tu-cuenta}
 
-El botón con tu nombre, arriba a la derecha, abre el menú de tu cuenta. En **Cuenta**: cambiar tu nombre o tu contraseña, la [verificación en dos pasos](#dos-pasos), el idioma, ver las sesiones activas, con el navegador y el sistema de cada una (y cerrar las demás), la telemetría y, en la app de escritorio, **Buscar actualizaciones al abrir**. En **Datos**: exportar, importar, el historial y la moneda. Aparte y en rojo, **Acciones que borran datos**: borrar todo o eliminar tu cuenta con todos sus datos. **Salir** cierra la sesión. El menú se cierra con Escape o tocando fuera. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no puede enviarlo: sigue los pasos del [apartado siguiente](#recuperar-sin-correo).
+El botón con tu nombre, arriba a la derecha, abre el menú de tu cuenta. Arriba del todo, **Primeros pasos** repite el [recorrido](#primeros-pasos). En **Cuenta**: cambiar tu nombre o tu contraseña, la [verificación en dos pasos](#dos-pasos), el idioma, ver las sesiones activas, con el navegador y el sistema de cada una (y cerrar las demás), la telemetría y, en la app de escritorio, **Buscar actualizaciones al abrir**. En **Datos**: exportar, importar, el historial y la moneda. Aparte y en rojo, **Acciones que borran datos**: borrar todo o eliminar tu cuenta con todos sus datos. **Salir** cierra la sesión. El menú se cierra con Escape o tocando fuera. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no puede enviarlo: sigue los pasos del [apartado siguiente](#recuperar-sin-correo).
 
 ## Recuperar la contraseña sin correo {#recuperar-sin-correo}
 

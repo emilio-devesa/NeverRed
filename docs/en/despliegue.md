@@ -32,7 +32,7 @@ description: Docker, a VPS with Python, environment variables and backups.
 
 ## Docker {#docker}
 
-The image is built and published by the Release workflow for every tag (`ghcr.io/emilio-devesa/neverred:2.20.0`, also as `:2.20` and `:latest`). You can also use the bundled `compose.yaml`: `docker compose up -d --build`. The database persists in the volume.
+The image is built and published by the Release workflow for every tag (`ghcr.io/emilio-devesa/neverred:2.21.0`, also as `:2.21` and `:latest`). You can also use the bundled `compose.yaml`: `docker compose up -d --build`. The database persists in the volume.
 
 Since 2.19.0 the image also runs on `arm64` (Raspberry Pi and ARM servers, with a 64-bit system). With `compose.yaml`, the container can only write to `/data` and `/tmp` and uses at most 512 MB of memory (`mem_limit`): if you keep the backups or the key in another folder, mount it as a volume.
 

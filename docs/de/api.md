@@ -59,8 +59,8 @@ Sitzung im `HttpOnly`-Cookie; für Skripte wird auch `Authorization: Bearer` akz
 | POST | `/api/reset-confirm` | `{token, new}` schließt die Wiederherstellung ab |
 | POST | `/api/demo` | Legt eine eigene, vorübergehende Demo an (`user.demo: true`) und öffnet eine Sitzung, ohne Registrierung; sie wird nach 4 h gelöscht. `503`, wenn es zu viele gleichzeitig gibt. `{lang}`, optional (2.18.0), ist die Sprache ihrer Daten |
 | DELETE | `/api/account` | `{current, code}`: löscht den Nutzer und alle seine Daten (auch spurlos im internen Ereignisprotokoll) |
-| GET | `/api/me` | Aktueller Nutzer + `last_export` (letzte manuelle Sicherung). `user.remember` (2.17.0) ist `false`, wenn die Anmeldung ohne „Beim nächsten Mal an mich erinnern“ erfolgte |
-| PUT | `/api/me` | `{name}` ändert den Namen des Kontos (1 bis 40 Zeichen); `{lang}` (2.15.0) die Sprache der Oberfläche und der E-Mails: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` oder `ru` (400 bei anderen) |
+| GET | `/api/me` | Aktueller Nutzer + `last_export` (letzte manuelle Sicherung). `user.remember` (2.17.0) ist `false`, wenn die Anmeldung ohne „Beim nächsten Mal an mich erinnern“ erfolgte. `user.tour` (2.21.0) ist der Schritt des Rundgangs „Erste Schritte“: `0` nicht begonnen, `-1` abgeschlossen oder beendet |
+| PUT | `/api/me` | `{name}` ändert den Namen des Kontos (1 bis 40 Zeichen); `{lang}` (2.15.0) die Sprache der Oberfläche und der E-Mails: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` oder `ru` (400 bei anderen); `{tour}` (2.21.0) den Schritt des Rundgangs, eine ganze Zahl von -1 bis 99 |
 
 `code` ist nur nötig, wenn das Konto die Bestätigung in zwei Schritten nutzt (2.20.0): ein Code aus der App oder ein Wiederherstellungscode, der einmal gilt. Fehlt er oder ist er falsch, lautet die Antwort `403` mit `code: "second_factor"` (`429` nach zu vielen Fehlversuchen); ist das Passwort falsch, `403` ohne `code`. Auf einem öffentlichen Server antwortet fast alles mit `403` und `code: "second_factor_required"`, bis sie eingeschaltet ist.
 

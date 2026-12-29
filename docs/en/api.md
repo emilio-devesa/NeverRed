@@ -59,8 +59,8 @@ Session in an `HttpOnly` cookie; scripts can also use `Authorization: Bearer`. C
 | POST | `/api/reset-confirm` | `{token, new}` completes the recovery |
 | POST | `/api/demo` | Creates your own temporary demo (`user.demo: true`) and opens a session, without signing up; it is deleted after 4 h. `503` if there are too many at once. `{lang}`, optional (2.18.0), is the language of its data |
 | DELETE | `/api/account` | `{current, code}`: deletes the user and all their data (also without a trace in the internal event log) |
-| GET | `/api/me` | Current user + `last_export` (last manual backup). `user.remember` (2.17.0) is `false` if you signed in without “Remember me” |
-| PUT | `/api/me` | `{name}` changes the account name (1 to 40 characters); `{lang}` (2.15.0), the language of the interface and emails: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` or `ru` (400 with any other) |
+| GET | `/api/me` | Current user + `last_export` (last manual backup). `user.remember` (2.17.0) is `false` if you signed in without “Remember me”. `user.tour` (2.21.0) is the step of the “Getting started” tour: `0` not started, `-1` finished or left |
+| PUT | `/api/me` | `{name}` changes the account name (1 to 40 characters); `{lang}` (2.15.0), the language of the interface and emails: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` or `ru` (400 with any other); `{tour}` (2.21.0), the step of the tour, an integer from -1 to 99 |
 
 `code` is only needed if the account uses two-step verification (2.20.0): it is a code from the app or a recovery code, and it works once. If it is missing or wrong, the response is `403` with `code: "second_factor"` (`429` after too many failures); if the password is wrong, `403` without `code`. On a public server, until it is turned on, almost everything responds `403` with `code: "second_factor_required"`.
 

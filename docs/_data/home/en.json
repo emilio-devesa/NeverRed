@@ -1,5 +1,5 @@
 {
- "badge": "v2.20.0 · released and signed",
+ "badge": "v2.21.0 · released and signed",
  "h1a": "Double-entry personal accounting.",
  "h1b": "Never in the red.",
  "lead": "Every euro has two sides: where it comes from and where it goes. If <strong>debit = credit</strong>, you will never be in the red without knowing it. Simple to start, rigorous to keep up.",
@@ -158,9 +158,9 @@
  "n_title": "Latest versions.",
  "n_lead": "A quick look at what has changed. The full history is in the CHANGELOG.",
  "news": [
+  "Getting started: the first time, a nine-step tour teaches you to use NeverRed with your own books; afterwards it stays in your account menu. When you add an account to your books you can set its opening balance. On iPhone, tall dialogs now fit on the screen. Your data does not change.",
   "Two-step verification: on top of the password, a code from your phone, which is also needed before deleting your data or your account. You turn it on by scanning a QR code. It is optional on your computer and mandatory on public servers. Your data does not change.",
-  "The Docker image now also runs on ARM, such as a Raspberry Pi, and the container starts without extra permissions. The server rejects large requests from anyone who has not signed in. On Linux, if Python is missing something, the app says what to install. Your data does not change.",
-  "If the server does not respond, you carry on with the copy in your browser without typing your password, if you signed in with “Remember me”. There are 147 currencies, and your bank’s CSV is recognised in all ten languages. On the desktop, messages appear in your language and you choose whether it checks for updates. Your data does not change."
+  "The Docker image now also runs on ARM, such as a Raspberry Pi, and the container starts without extra permissions. The server rejects large requests from anyone who has not signed in. On Linux, if Python is missing something, the app says what to install. Your data does not change."
  ],
  "see_release": "See the release →",
  "all_title": "Everything new",

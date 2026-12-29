@@ -104,6 +104,22 @@ o do teu navegador; muda-lo no ecrã de entrada ou no menu da tua conta →
 emails. Os números, as datas e os meses seguem o idioma escolhido. As tuas
 contas e os teus lançamentos não se traduzem: são os teus dados.
 
+## Primeiros passos {#primeros-pasos}
+
+Desde a 2.21.0, da primeira vez que entras com uma conta nova, uma visita de nove passos ensina-te a usar o NeverRed com o teu próprio livro. Uma ficha diz o que fazer, indica onde e escurece o resto:
+
+1. As tuas contas e os seus saldos iniciais.
+2. As tuas categorias de gasto.
+3. Um lançamento entre duas ou mais contas.
+4. O diário.
+5. O razão geral.
+6. Os relatórios.
+7. Os orçamentos.
+8. O mercado e os simuladores.
+9. As outras opções, no menu da tua conta.
+
+O que adicionares fica guardado no teu livro e, ao guardá-lo, a visita avança para o passo seguinte. Podes **Saltar passo** ou **Sair da visita**, também com Escape. Se for interrompida, da próxima vez continua onde ia, também noutro dispositivo; se saíres, não volta a abrir sozinha. Para a repetir, ou se já usavas o NeverRed, escolhe **Primeiros passos** no [menu da tua conta](#tu-cuenta).
+
 ## A ideia em 30 segundos {#la-idea-en-30-segundos}
 
 Cada movimento regista-se **duas vezes** pelo mesmo montante: uma a **débito** e outra a **crédito**. Exemplo: recebes 1500 € → `Débito: Banco 1500` / `Crédito: Ordenados 1500`. Se algo não bater certo, o NeverRed não te deixa guardar. Cada montante admite duas casas decimais e no máximo 9 999 999 999 999,99.
@@ -128,7 +144,7 @@ Movimentos e saldo acumulado de cada conta, com a sua natureza (**devedora**: At
 
 ## Contas {#cuentas}
 
-O teu plano de contas em 5 tipos. Cria, edita ou arquiva contas: arquivar esconde a conta das listas pendentes, mas o seu saldo continua a contar em todos os relatórios. Se editares ou duplicares um lançamento que usa uma conta arquivada, ela mantém-se e aparece marcada como “arquivada”.
+O teu plano de contas em 5 tipos. Cria, edita ou arquiva contas: arquivar esconde a conta das listas pendentes, mas o seu saldo continua a contar em todos os relatórios. Se editares ou duplicares um lançamento que usa uma conta arquivada, ela mantém-se e aparece marcada como “arquivada”. Desde a 2.21.0, ao criar uma conta de ativo ou de passivo podes indicar o seu **saldo inicial**: quanto há ou quanto deves hoje. Guarda-se como um lançamento com a data de hoje contra “Capital inicial”. Se a conta ainda não tiver movimentos, também o podes indicar ao editá-la.
 
 ## Relatórios {#informes}
 
@@ -154,7 +170,7 @@ Tudo se calcula no teu navegador: nada se guarda nem se envia.
 
 ## A tua conta {#tu-cuenta}
 
-O botão com o teu nome, em cima à direita, abre o menu da tua conta. Em **Conta**: mudar o nome ou a palavra-passe, a [verificação em dois passos](#dos-pasos), o idioma, ver as sessões ativas, com o navegador e o sistema de cada uma (e terminar as outras), a telemetria e, na app de computador, **Procurar atualizações ao abrir**. Em **Dados**: exportar, importar, o histórico e a moeda. À parte e a vermelho, as **Ações que apagam dados**: apagar tudo ou eliminar a tua conta com todos os seus dados. **Sair** termina a sessão. O menu fecha-se com Escape ou tocando fora. Esqueceste a palavra-passe? A ligação de recuperação do ecrã de entrada chega por email, e só se o servidor tiver SMTP configurado (`NEVERRED_SMTP_*`, ver [Implementação]({{ '/pt/despliegue/' | relative_url }}#variables)). A app de computador não a pode enviar: segue os passos da [secção seguinte](#recuperar-sin-correo).
+O botão com o teu nome, em cima à direita, abre o menu da tua conta. No topo, **Primeiros passos** repete a [visita](#primeros-pasos). Em **Conta**: mudar o nome ou a palavra-passe, a [verificação em dois passos](#dos-pasos), o idioma, ver as sessões ativas, com o navegador e o sistema de cada uma (e terminar as outras), a telemetria e, na app de computador, **Procurar atualizações ao abrir**. Em **Dados**: exportar, importar, o histórico e a moeda. À parte e a vermelho, as **Ações que apagam dados**: apagar tudo ou eliminar a tua conta com todos os seus dados. **Sair** termina a sessão. O menu fecha-se com Escape ou tocando fora. Esqueceste a palavra-passe? A ligação de recuperação do ecrã de entrada chega por email, e só se o servidor tiver SMTP configurado (`NEVERRED_SMTP_*`, ver [Implementação]({{ '/pt/despliegue/' | relative_url }}#variables)). A app de computador não a pode enviar: segue os passos da [secção seguinte](#recuperar-sin-correo).
 
 ## Recuperar a palavra-passe sem e-mail {#recuperar-sin-correo}
 

@@ -32,7 +32,7 @@ description: Docker, VPS с Python, переменные окружения и �
 
 ## Docker {#docker}
 
-Образ собирает и публикует workflow Release для каждого тега (`ghcr.io/emilio-devesa/neverred:2.20.0`, а также `:2.20` и `:latest`). Можно использовать и входящий в комплект `compose.yaml`: `docker compose up -d --build`. База данных хранится в томе.
+Образ собирает и публикует workflow Release для каждого тега (`ghcr.io/emilio-devesa/neverred:2.21.0`, а также `:2.21` и `:latest`). Можно использовать и входящий в комплект `compose.yaml`: `docker compose up -d --build`. База данных хранится в томе.
 
 С версии 2.19.0 образ работает и на `arm64` (Raspberry Pi и серверы ARM с 64-битной системой). Кроме того, с `compose.yaml` контейнер может писать только в `/data` и `/tmp` и занимает не больше 512 МБ памяти (`mem_limit`): если резервные копии или ключ лежат в другой папке, подключите её как том.
 

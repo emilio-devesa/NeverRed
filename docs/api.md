@@ -57,8 +57,8 @@ Sesión en cookie `HttpOnly`; para scripts también se acepta `Authorization: Be
 | POST | `/api/reset-confirm` | `{token, new}` completa la recuperación |
 | POST | `/api/demo` | Crea una demo temporal propia (`user.demo: true`) y abre sesión, sin registro; se borra a las 4 h. `503` si hay demasiadas a la vez. `{lang}`, opcional (2.18.0), es el idioma de sus datos |
 | DELETE | `/api/account` | `{current, code}`: elimina el usuario y todos sus datos (también sin rastro en el registro interno de eventos) |
-| GET | `/api/me` | Usuario actual + `last_export` (última copia manual). `user.remember` (2.17.0) es `false` si se entró sin «Recuérdame» |
-| PUT | `/api/me` | `{name}` cambia el nombre de la cuenta (de 1 a 40 caracteres); `{lang}` (2.15.0), el idioma de la interfaz y de los correos: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` o `ru` (400 con otro) |
+| GET | `/api/me` | Usuario actual + `last_export` (última copia manual). `user.remember` (2.17.0) es `false` si se entró sin «Recuérdame». `user.tour` (2.21.0) es el paso del recorrido «Primeros pasos»: `0` sin empezar, `-1` terminado o dejado |
+| PUT | `/api/me` | `{name}` cambia el nombre de la cuenta (de 1 a 40 caracteres); `{lang}` (2.15.0), el idioma de la interfaz y de los correos: `es`, `gl`, `en`, `pt`, `de`, `fr`, `it`, `ja`, `zh` o `ru` (400 con otro); `{tour}` (2.21.0), el paso del recorrido, un entero de -1 a 99 |
 
 `code` solo hace falta si la cuenta usa la verificación en dos pasos (2.20.0): es un código de la aplicación o uno de recuperación, y vale una sola vez. Si falta o no vale, la respuesta es `403` con `code: "second_factor"` (`429` tras demasiados fallos); si lo que falla es la contraseña, `403` sin `code`. En un servidor público, hasta que se activa, casi todo responde `403` con `code: "second_factor_required"`.
 

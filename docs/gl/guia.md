@@ -104,6 +104,22 @@ do teu navegador; cámbialo na pantalla de entrada ou no menú da túa conta →
 correos. Os números, as datas e os meses seguen o idioma escollido. As túas
 contas e os teus asentos non se traducen: son os teus datos.
 
+## Primeiros pasos {#primeros-pasos}
+
+Desde a 2.21.0, a primeira vez que entras cunha conta nova, un percorrido de nove pasos ensínache a usar NeverRed co teu propio libro. Unha ficha di que facer, sinala onde e escurece o resto:
+
+1. As túas contas e os seus saldos iniciais.
+2. As túas categorías de gasto.
+3. Un asento entre dúas contas ou máis.
+4. O libro diario.
+5. O libro maior.
+6. Os informes.
+7. Os orzamentos.
+8. O mercado e os simuladores.
+9. As demais opcións, no menú da túa conta.
+
+O que engadas gárdase no teu libro, e ao gardalo o percorrido pasa ao paso seguinte. Podes **Saltar paso** ou **Deixar o percorrido**, tamén con Escape. Se se corta, a próxima vez segue onde ía, tamén noutro dispositivo; se o deixas, non volve saír só. Para repetilo, ou se xa usabas NeverRed, escolle **Primeiros pasos** no [menú da túa conta](#tu-cuenta).
+
 ## A idea en 30 segundos {#la-idea-en-30-segundos}
 
 Cada movemento anótase **dúas veces** polo mesmo importe: unha no **debe** e outra no **haber**. Exemplo: cobras 1.500 € → `Debe: Banco 1.500` / `Haber: Soldos 1.500`. Se algo non cadra, NeverRed non te deixa gardar. Cada importe admite dous decimais e como máximo 9.999.999.999.999,99.
@@ -128,7 +144,7 @@ Movementos e saldo acumulado de cada conta, coa súa natureza (**debedora**: Act
 
 ## Contas {#cuentas}
 
-O teu plan de contas en 5 tipos. Crea, edita ou arquiva contas: arquivar oculta a conta dos despregables, pero o seu saldo segue contando en todos os informes. Se editas ou duplicas un asento que usa unha conta arquivada, consérvaa e aparece marcada como “arquivada”.
+O teu plan de contas en 5 tipos. Crea, edita ou arquiva contas: arquivar oculta a conta dos despregables, pero o seu saldo segue contando en todos os informes. Se editas ou duplicas un asento que usa unha conta arquivada, consérvaa e aparece marcada como “arquivada”. Desde a 2.21.0, ao crear unha conta de activo ou de pasivo podes poñer o seu **saldo inicial**: canto hai ou canto debes hoxe. Gárdase como un asento con data de hoxe contra “Capital inicial”. Se a conta aínda non ten movementos, tamén podes poñelo ao editala.
 
 ## Informes {#informes}
 
@@ -154,7 +170,7 @@ Todo se calcula no teu navegador: non se garda nin se envía nada.
 
 ## A túa conta {#tu-cuenta}
 
-O botón co teu nome, arriba á dereita, abre o menú da túa conta. En **Conta**: cambiar o nome ou o contrasinal, a [verificación en dous pasos](#dos-pasos), o idioma, ver as sesións activas, co navegador e o sistema de cada unha (e pechar as outras), a telemetría e, na app de escritorio, **Buscar actualizacións ao abrir**. En **Datos**: exportar, importar, o historial e a moeda. Á parte e en vermello, as **Accións que borran datos**: borrar todo ou eliminar a túa conta con todos os seus datos. **Saír** pecha a sesión. O menú péchase con Escape ou tocando fóra. Esqueciches o contrasinal? A ligazón de recuperación da pantalla de entrada chega por correo, e só se o servidor ten SMTP configurado (`NEVERRED_SMTP_*`, ver [Despregamento]({{ '/gl/despliegue/' | relative_url }}#variables)). A app de escritorio non pode enviala: sigue os pasos do [apartado seguinte](#recuperar-sin-correo).
+O botón co teu nome, arriba á dereita, abre o menú da túa conta. Arriba de todo, **Primeiros pasos** repite o [percorrido](#primeros-pasos). En **Conta**: cambiar o nome ou o contrasinal, a [verificación en dous pasos](#dos-pasos), o idioma, ver as sesións activas, co navegador e o sistema de cada unha (e pechar as outras), a telemetría e, na app de escritorio, **Buscar actualizacións ao abrir**. En **Datos**: exportar, importar, o historial e a moeda. Á parte e en vermello, as **Accións que borran datos**: borrar todo ou eliminar a túa conta con todos os seus datos. **Saír** pecha a sesión. O menú péchase con Escape ou tocando fóra. Esqueciches o contrasinal? A ligazón de recuperación da pantalla de entrada chega por correo, e só se o servidor ten SMTP configurado (`NEVERRED_SMTP_*`, ver [Despregamento]({{ '/gl/despliegue/' | relative_url }}#variables)). A app de escritorio non pode enviala: sigue os pasos do [apartado seguinte](#recuperar-sin-correo).
 
 ## Recuperar o contrasinal sen correo {#recuperar-sin-correo}
 

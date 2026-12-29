@@ -107,6 +107,22 @@ dans le menu de ton compte → **Langue**, et ton compte la retient sur tous tes
 appareils et pour les e-mails. Les nombres, les dates et les mois suivent la
 langue choisie. Tes comptes et tes écritures ne sont pas traduits : ce sont tes données.
 
+## Premiers pas {#primeros-pasos}
+
+Depuis la 2.21.0, la première fois que tu te connectes avec un nouveau compte, une visite en neuf étapes t’apprend à utiliser NeverRed avec ton propre livre. Une fiche dit quoi faire, montre où et assombrit le reste :
+
+1. Tes comptes et leurs soldes initiaux.
+2. Tes catégories de dépense.
+3. Une écriture entre deux comptes ou plus.
+4. Le journal.
+5. Le grand livre.
+6. Les rapports.
+7. Les budgets.
+8. Le marché et les simulateurs.
+9. Les autres options, dans le menu de ton compte.
+
+Ce que tu ajoutes est enregistré dans ton livre, puis la visite passe à l’étape suivante. Tu peux **Passer l’étape** ou **Quitter la visite**, aussi avec Échap. Si elle est interrompue, elle reprend la fois suivante là où elle en était, même sur un autre appareil ; si tu la quittes, elle ne s’ouvre plus toute seule. Pour la refaire, ou si tu utilisais déjà NeverRed, choisis **Premiers pas** dans le [menu de ton compte](#tu-cuenta).
+
 ## L’idée en 30 secondes {#la-idea-en-30-segundos}
 
 Chaque mouvement est enregistré **deux fois** pour le même montant : un **débit** et un **crédit**. Exemple : tu touches 1 500 € → `Débit : Banque 1 500` / `Crédit : Salaires 1 500`. Si quelque chose ne s’équilibre pas, NeverRed ne te laisse pas enregistrer. Chaque montant accepte deux décimales et au maximum 9 999 999 999 999,99.
@@ -131,7 +147,7 @@ Mouvements et solde cumulé de chaque compte, avec sa nature (**débitrice** : 
 
 ## Comptes {#cuentas}
 
-Ton plan de comptes en 5 familles. Crée, modifie ou archive des comptes : archiver masque le compte des listes déroulantes, mais son solde compte toujours dans tous les rapports. Si tu modifies ou dupliques une écriture qui utilise un compte archivé, elle le conserve et il apparaît marqué « archivé ».
+Ton plan de comptes en 5 familles. Crée, modifie ou archive des comptes : archiver masque le compte des listes déroulantes, mais son solde compte toujours dans tous les rapports. Si tu modifies ou dupliques une écriture qui utilise un compte archivé, elle le conserve et il apparaît marqué « archivé ». Depuis la 2.21.0, en créant un compte d’actif ou de passif, tu peux indiquer son **solde initial** : combien il y a ou combien tu dois aujourd’hui. Il est enregistré comme une écriture à la date du jour en contrepartie de « Capital initial ». Si le compte n’a pas encore de mouvements, tu peux aussi l’indiquer en le modifiant.
 
 ## Rapports {#informes}
 
@@ -157,7 +173,7 @@ Tout est calculé dans ton navigateur : rien n’est enregistré ni envoyé.
 
 ## Ton compte {#tu-cuenta}
 
-Le bouton à ton nom, en haut à droite, ouvre le menu de ton compte. Dans **Compte** : changer ton nom ou ton mot de passe, la [vérification en deux étapes](#dos-pasos), la langue, voir les sessions actives, avec le navigateur et le système de chacune (et fermer les autres), la télémétrie et, dans l’app de bureau, **Chercher les mises à jour à l’ouverture**. Dans **Données** : exporter, importer, l’historique et la devise. À part et en rouge, les **Actions qui effacent des données** : tout effacer ou supprimer ton compte avec toutes ses données. **Quitter** ferme la session. Le menu se ferme avec Échap ou en touchant à côté. Mot de passe oublié ? Le lien de récupération de l’écran de connexion arrive par e-mail, et seulement si le serveur a un SMTP configuré (`NEVERRED_SMTP_*`, voir [Déploiement]({{ '/fr/despliegue/' | relative_url }}#variables)). L’app de bureau ne peut pas l’envoyer : suis les étapes de la [section suivante](#recuperar-sin-correo).
+Le bouton à ton nom, en haut à droite, ouvre le menu de ton compte. Tout en haut, **Premiers pas** relance la [visite](#primeros-pasos). Dans **Compte** : changer ton nom ou ton mot de passe, la [vérification en deux étapes](#dos-pasos), la langue, voir les sessions actives, avec le navigateur et le système de chacune (et fermer les autres), la télémétrie et, dans l’app de bureau, **Chercher les mises à jour à l’ouverture**. Dans **Données** : exporter, importer, l’historique et la devise. À part et en rouge, les **Actions qui effacent des données** : tout effacer ou supprimer ton compte avec toutes ses données. **Quitter** ferme la session. Le menu se ferme avec Échap ou en touchant à côté. Mot de passe oublié ? Le lien de récupération de l’écran de connexion arrive par e-mail, et seulement si le serveur a un SMTP configuré (`NEVERRED_SMTP_*`, voir [Déploiement]({{ '/fr/despliegue/' | relative_url }}#variables)). L’app de bureau ne peut pas l’envoyer : suis les étapes de la [section suivante](#recuperar-sin-correo).
 
 ## Récupérer le mot de passe sans e-mail {#recuperar-sin-correo}
 

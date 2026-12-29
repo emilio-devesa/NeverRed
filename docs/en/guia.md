@@ -106,6 +106,22 @@ on all your devices and for emails. Numbers, dates and months follow the
 chosen language. Your accounts and entries are not translated: they are your
 data.
 
+## Getting started {#primeros-pasos}
+
+Since 2.21.0, the first time you sign in with a new account, a nine-step tour teaches you to use NeverRed with your own books. A card says what to do, points to where and dims the rest:
+
+1. Your accounts and their opening balances.
+2. Your expense categories.
+3. An entry between two or more accounts.
+4. The journal.
+5. The ledger.
+6. The reports.
+7. The budgets.
+8. The market and the simulators.
+9. The other options, in your account menu.
+
+What you add is saved in your books, and once it is saved the tour moves on to the next step. You can **Skip step** or **Leave the tour**, also with Escape. If it is interrupted, it carries on from the same step next time, on another device too; if you leave it, it does not open by itself again. To repeat it, or if you already used NeverRed, choose **Getting started** in [your account menu](#tu-cuenta).
+
 ## The idea in 30 seconds {#la-idea-en-30-segundos}
 
 Every movement is recorded **twice** for the same amount: a **debit** and a **credit**. Example: you are paid €1,500 → `Debit: Bank 1,500` / `Credit: Salaries 1,500`. If something does not balance, NeverRed will not let you save it. Each amount accepts two decimals and a maximum of 9,999,999,999,999.99.
@@ -130,7 +146,7 @@ Movements and running balance of each account, with its nature (**debit**: Asset
 
 ## Accounts {#cuentas}
 
-Your chart of accounts in 5 families. Create, edit or archive accounts: archiving hides the account from the drop-downs, but its balance still counts in every report. If you edit or duplicate an entry that uses an archived account, it keeps it and shows it marked as "archived".
+Your chart of accounts in 5 families. Create, edit or archive accounts: archiving hides the account from the drop-downs, but its balance still counts in every report. If you edit or duplicate an entry that uses an archived account, it keeps it and shows it marked as "archived". Since 2.21.0, when you create an asset or liability account you can set its **opening balance**: how much there is or how much you owe today. It is saved as an entry dated today against "Initial capital". If the account has no transactions yet, you can also set it when editing the account.
 
 ## Reports {#informes}
 
@@ -156,7 +172,7 @@ Everything is calculated in your browser: nothing is saved or sent.
 
 ## Your account {#tu-cuenta}
 
-The button with your name, at the top right, opens your account menu. Under **Account**: change your name or password, [two-step verification](#dos-pasos), the language, see active sessions, with the browser and system of each one (and sign out the others), telemetry and, in the desktop app, **Check for updates when opening**. Under **Data**: export, import, history and the currency. Separately and in red, **Actions that delete data**: delete everything or delete your account with all its data. **Sign out** ends the session. The menu closes with Escape or by tapping outside it. Forgot your password? The recovery link from the sign-in screen arrives by email, and only if the server has SMTP configured (`NEVERRED_SMTP_*`, see [Deployment]({{ '/en/despliegue/' | relative_url }}#variables)). The desktop app cannot send it: follow the steps in the [next section](#recuperar-sin-correo).
+The button with your name, at the top right, opens your account menu. At the very top, **Getting started** repeats the [tour](#primeros-pasos). Under **Account**: change your name or password, [two-step verification](#dos-pasos), the language, see active sessions, with the browser and system of each one (and sign out the others), telemetry and, in the desktop app, **Check for updates when opening**. Under **Data**: export, import, history and the currency. Separately and in red, **Actions that delete data**: delete everything or delete your account with all its data. **Sign out** ends the session. The menu closes with Escape or by tapping outside it. Forgot your password? The recovery link from the sign-in screen arrives by email, and only if the server has SMTP configured (`NEVERRED_SMTP_*`, see [Deployment]({{ '/en/despliegue/' | relative_url }}#variables)). The desktop app cannot send it: follow the steps in the [next section](#recuperar-sin-correo).
 
 ## Recover your password without email {#recuperar-sin-correo}
 

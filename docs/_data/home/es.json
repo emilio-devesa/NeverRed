@@ -1,5 +1,5 @@
 {
- "badge": "v2.20.0 · publicada y firmada",
+ "badge": "v2.21.0 · publicada y firmada",
  "h1a": "Contabilidad personal por partida doble.",
  "h1b": "Nunca en rojo.",
  "lead": "Cada euro tiene dos caras: de dónde viene y a dónde va. Si <strong>debe = haber</strong>, nunca estarás en rojo sin saberlo. Simple para empezar, rigurosa para mantener.",
@@ -158,9 +158,9 @@
  "n_title": "Últimas versiones.",
  "n_lead": "Un repaso rápido a lo que ha cambiado. El historial completo está en el CHANGELOG.",
  "news": [
+  "Primeros pasos: la primera vez, un recorrido de nueve pasos te enseña a usar NeverRed con tu propio libro; después lo tienes en el menú de tu cuenta. Al añadir una cuenta a tu libro puedes poner su saldo inicial. En el iPhone, los diálogos altos ya caben en la pantalla. Tus datos no cambian.",
   "Verificación en dos pasos: además de la contraseña, un código de tu móvil, que también se pide antes de borrar los datos o la cuenta. Se activa escaneando un código QR. Es opcional en tu equipo y obligatoria en los servidores públicos. Tus datos no cambian.",
-  "La imagen de Docker vale también para ARM, como una Raspberry Pi, y el contenedor arranca sin permisos de más. El servidor rechaza las peticiones grandes de quien no ha entrado. En Linux, si a Python le falta algo, la app dice qué instalar. Tus datos no cambian.",
-  "Si el servidor no responde, sigues con la copia de tu navegador sin escribir la contraseña, si entraste con «Recuérdame». Hay 147 monedas y el CSV del banco se reconoce en los diez idiomas. En el escritorio, los avisos salen en tu idioma y puedes elegir si busca actualizaciones. Tus datos no cambian."
+  "La imagen de Docker vale también para ARM, como una Raspberry Pi, y el contenedor arranca sin permisos de más. El servidor rechaza las peticiones grandes de quien no ha entrado. En Linux, si a Python le falta algo, la app dice qué instalar. Tus datos no cambian."
  ],
  "see_release": "Ver la release →",
  "all_title": "Todas las novedades",
