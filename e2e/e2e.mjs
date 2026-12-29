@@ -834,6 +834,13 @@ async function focusScenario(cdp) {
   const focused = (sel, i) => js(`document.activeElement === document.querySelectorAll(${JSON.stringify(sel)})[${i}]`);
   const where = () => js('(() => { const el = document.activeElement; return `${el.tagName} ${el.id || el.className} ${JSON.stringify({ ...el.dataset })}`; })()');
   const system = features => cdp.send('Emulation.setEmulatedMedia', { features: Object.entries(features).map(([name, value]) => ({ name, value })) });
+  // Dos cambios seguidos pueden caer en el mismo fotograma, y entonces el navegador no avisa de ninguno: se espera a que la app aplique cada tema.
+  const theme = async () => {
+    for (const scheme of ['dark', 'light']) {
+      await system({ 'prefers-color-scheme': scheme });
+      await cdp.waitFor(`document.documentElement.dataset.theme === '${scheme}'`, `el tema ${scheme} del sistema`);
+    }
+  };
   const resize = width => cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 600, deviceScaleFactor: 1, mobile: false });
   // Como una persona: el puntero pasa por el asiento, que entonces enseña sus botones, aprieta y suelta una décima después.
   const click = async sel => {
@@ -893,7 +900,7 @@ async function focusScenario(cdp) {
   // D-140: si el sistema cambia de tema mientras se escribe un límite, no se pierde lo escrito.
   await js('document.querySelector("#budgetsBox input").focus()');
   await type('125');
-  for (const scheme of ['dark', 'light']) await system({ 'prefers-color-scheme': scheme });
+  await theme();
   await sleep(100);
   assert(await focused('#budgetsBox input', 0) && await js('document.activeElement.value') === '125', `al cambiar el tema del sistema se pierde el límite a medio escribir: ${await where()}`);
   await system({});
@@ -902,7 +909,6 @@ async function focusScenario(cdp) {
 
   // D-141: el tema y el ancho solo repintan los gráficos. Si la lista se rehace a medio pulsar, el navegador no envía el clic.
   await js('document.getElementById("tab-diario").click()');
-  const theme = async () => { for (const scheme of ['dark', 'light']) await system({ 'prefers-color-scheme': scheme }); };
   for (const [what, change] of [['el tema', theme], ['el ancho', () => resize(1100)]]) {
     await js('document.getElementById("searchDiario").focus()');
     await type('Foco');
