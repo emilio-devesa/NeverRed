@@ -1,5 +1,5 @@
 {
- "badge": "v2.21.0 · publicada e assinada",
+ "badge": "v2.21.1 · publicada e assinada",
  "h1a": "Contabilidade pessoal por partidas dobradas.",
  "h1b": "Nunca no vermelho.",
  "lead": "Cada euro tem duas faces: de onde vem e para onde vai. Se <strong>débito = crédito</strong>, nunca estarás no vermelho sem saberes. Simples para começar, rigorosa para manter.",
@@ -158,9 +158,9 @@
  "n_title": "Últimas versões.",
  "n_lead": "Um resumo rápido do que mudou. O histórico completo está no CHANGELOG.",
  "news": [
+  "Correção: se o tema ou a largura da janela mudava enquanto escrevias num campo, o primeiro clique num botão de uma lista, como “Editar” no diário, não fazia nada. Agora responde à primeira. Os teus dados não mudam.",
   "Primeiros passos: da primeira vez, uma visita de nove passos ensina-te a usar o NeverRed com o teu próprio livro; depois fica no menu da tua conta. Ao adicionar uma conta ao teu livro podes indicar o seu saldo inicial. No iPhone, as janelas altas já cabem no ecrã. Os teus dados não mudam.",
-  "Verificação em dois passos: além da palavra-passe, um código do teu telemóvel, que também é pedido antes de apagar os dados ou a conta. Ativa-se lendo um código QR. É opcional no teu computador e obrigatória nos servidores públicos. Os teus dados não mudam.",
-  "A imagem Docker também funciona em ARM, como um Raspberry Pi, e o contentor arranca sem permissões a mais. O servidor rejeita os pedidos grandes de quem não iniciou sessão. No Linux, se faltar algo ao Python, a app diz o que instalar. Os teus dados não mudam."
+  "Verificação em dois passos: além da palavra-passe, um código do teu telemóvel, que também é pedido antes de apagar os dados ou a conta. Ativa-se lendo um código QR. É opcional no teu computador e obrigatória nos servidores públicos. Os teus dados não mudam."
  ],
  "see_release": "Ver a release →",
  "all_title": "Todas as novidades",

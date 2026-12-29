@@ -37,8 +37,8 @@ description: Codestruktur, Tests und Release-Prozess von NeverRed.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>1007 Tests</h3>
-    <p>472 Backend-Tests, 482 Frontend-Tests und 53 im Windows-Selbsttest. CI bei Push auf <code>main</code> und die Entwicklungszweige sowie bei Pull Requests.</p>
+    <h3>1010 Tests</h3>
+    <p>472 Backend-Tests, 485 Frontend-Tests und 53 im Windows-Selbsttest. CI bei Push auf <code>main</code> und die Entwicklungszweige sowie bei Pull Requests.</p>
   </article>
 </div>
 
@@ -53,7 +53,7 @@ Ohne Abhängigkeiten von Dritten: Python-Stdlib im Backend und reines JS im Fron
   - `server.py` — HTTP-Server (Handler, Routentabelle, Sitzungen) und Start
   - `routes_auth.py`, `routes_twofactor.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — Routen für Konto, Bestätigung in zwei Schritten, Daten, Markt und Telemetrie
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — Begrenzung der Versuche, Audit-Protokoll und E-Mails des Kontos in der Sprache jedes Nutzers
-  - `config.py` — Pfade, Verzeichnisse und die **einzige Version** (derzeit `2.21.0`)
+  - `config.py` — Pfade, Verzeichnisse und die **einzige Version** (derzeit `2.21.1`)
   - `schema.py` — SQLite-Verbindung (WAL, FKs), Schema und Migrationen
   - `auth.py` — Passwörter (PBKDF2) und Nutzer
   - `twofactor.py` — Bestätigung in zwei Schritten: TOTP- und Wiederherstellungscodes (seit 2.20.0)

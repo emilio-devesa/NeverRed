@@ -32,7 +32,7 @@ description: Docker、使用 Python 的 VPS、环境变量和备份。
 
 ## Docker {#docker}
 
-镜像由 Release 工作流在每个标签上构建并发布（`ghcr.io/emilio-devesa/neverred:2.21.0`，也有 `:2.21` 和 `:latest`）。也可以使用附带的 `compose.yaml`：`docker compose up -d --build`。数据库保存在卷中。
+镜像由 Release 工作流在每个标签上构建并发布（`ghcr.io/emilio-devesa/neverred:2.21.1`，也有 `:2.21` 和 `:latest`）。也可以使用附带的 `compose.yaml`：`docker compose up -d --build`。数据库保存在卷中。
 
 从 2.19.0 起，镜像也支持 `arm64`（安装 64 位系统的 Raspberry Pi 和 ARM 服务器）。此外，使用 `compose.yaml` 时，容器只能写入 `/data` 和 `/tmp`，最多占用 512 MB 内存（`mem_limit`）：如果把备份或密钥放在其他文件夹，请将其挂载为卷。
 

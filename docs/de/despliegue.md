@@ -32,7 +32,7 @@ description: Docker, VPS mit Python, Umgebungsvariablen und Sicherungen.
 
 ## Docker {#docker}
 
-Das Image baut und veröffentlicht der Release-Workflow zu jedem Tag (`ghcr.io/emilio-devesa/neverred:2.21.0`, außerdem `:2.21` und `:latest`). Du kannst auch die mitgelieferte `compose.yaml` nutzen: `docker compose up -d --build`. Die Datenbank bleibt im Volume erhalten.
+Das Image baut und veröffentlicht der Release-Workflow zu jedem Tag (`ghcr.io/emilio-devesa/neverred:2.21.1`, außerdem `:2.21` und `:latest`). Du kannst auch die mitgelieferte `compose.yaml` nutzen: `docker compose up -d --build`. Die Datenbank bleibt im Volume erhalten.
 
 Seit 2.19.0 läuft das Image auch auf `arm64` (Raspberry Pi und ARM-Server mit 64-Bit-System). Mit `compose.yaml` darf der Container außerdem nur in `/data` und `/tmp` schreiben und belegt höchstens 512 MB Speicher (`mem_limit`): Liegen die Sicherungen oder der Schlüssel in einem anderen Ordner, binde ihn als Volume ein.
 
