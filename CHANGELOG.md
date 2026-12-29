@@ -1,5 +1,73 @@
 # NeverRed — Historial de cambios
 
+## v2.21.0 — Primeros pasos
+No cambia lo que ya tengas apuntado, el formato de los datos ni la telemetría. La base de
+datos añade una columna, el paso del recorrido de cada cuenta; si vuelves a la 2.20.0, esa
+versión la ignora.
+
+- **Primeros pasos:** la primera vez, un recorrido de nueve pasos enseña a usar NeverRed
+  con tu propio libro: tus cuentas y sus saldos, las categorías de gasto, un asiento, el
+  libro diario, el mayor, los informes, los presupuestos, el mercado y los simuladores, y
+  el menú de tu cuenta. Una ficha dice qué hacer, señala dónde y oscurece el resto.
+  - Empieza solo en las cuentas nuevas, después de la bienvenida. Si ya usabas NeverRed, y
+    en la demo, está en el menú con tu nombre → **Primeros pasos**.
+  - Cuando guardas lo que pide un paso, pasa al siguiente. Cualquiera se puede saltar, y
+    el recorrido se deja con «Dejar el recorrido» o con Escape.
+  - Si se corta, sigue donde iba, también en otro equipo. Si lo dejas, no vuelve a salir solo.
+  - Se maneja también con el teclado, con lector de pantalla y desde el móvil.
+- **Saldo inicial de una cuenta:** al crear una cuenta de activo o de pasivo, o al editar
+  una sin movimientos, puedes poner cuánto hay o cuánto debes hoy. Se guarda como un
+  asiento con fecha de hoy contra «Capital inicial».
+- **Japonés y chino:** la cuenta «Capital inicial» se llamaba como el capital de una
+  inversión. Quien ya la tiene la conserva con su nombre, y «Restablecer plan base» no la
+  repite.
+- **iPhone:** un diálogo alto, como un asiento de varias líneas, se salía de la ventana y
+  cortaba el botón de guardar. Al escribir en una casilla, la página se ampliaba y se
+  quedaba así; al girar el móvil, parte del texto cambiaba de tamaño.
+- **Móviles estrechos:** el diálogo del asiento obligaba a deslizar de lado y, en varios
+  idiomas, cortaba el botón de guardar. En las listas de cuentas, plantillas, versiones y
+  cuentas recordadas se partían los nombres y los saldos, sobre todo en alemán, ruso,
+  japonés y chino.
+- **Textos largos:** un concepto o un nombre de cuenta sin espacios ensanchaba la página,
+  también en el ordenador. Ahora pasa a otra línea.
+- **Importes grandes:** se salían de su sitio o se partían en Inicio, en los asientos, en el
+  Mayor, en los informes y en los ejes de los gráficos. Ahora se ven enteros; con once
+  cifras o más, alguna tabla se desliza dentro de su tarjeta.
+- **Tablas anchas:** las de datos de los informes y de los simuladores arrastraban toda su
+  tarjeta. Ahora se deslizan solas, también con las flechas del teclado. En el móvil, el
+  balance de comprobación se lee en tarjetas, como el Mayor.
+- **Simuladores:** los resultados se quedan a la vista mientras bajas por un formulario
+  largo. La 2.14.3 ya lo anunciaba, pero no funcionaba. Además, si cambiabas el tema o el
+  ancho desde otra vista, al volver los gráficos salían con la letra a la mitad.
+- **Aviso de versión nueva:** tapaba el final de la página, con los enlaces a las condiciones
+  y a la privacidad, y el botón de guardar de un diálogo alto.
+- **Teclado:** al volver atrás con Mayús+Tab, el botón o la casilla de turno podía quedar
+  debajo de la cabecera. En una ventana estrecha, o con mucho zoom, el recuadro que señala
+  las pestañas salía cortado; también el de los resultados de los simuladores, con su tabla
+  abierta. En el tema claro, ese recuadro apenas se distinguía del fondo: ahora es de un
+  azul más oscuro, con un contraste de más de 3:1 en toda la app.
+- **Contraste:** el borde de las casillas y el de la sección elegida en la cabecera casi no
+  se distinguían del fondo. Ahora se ven bien en los dos temas, y una casilla con un error
+  tiene el borde más grueso, además de rojo. Los textos de ejemplo de las casillas, como
+  «Ej. Nómina enero», se leen mejor. En el tema claro, también el aviso que sale al pedir el
+  enlace para cambiar la contraseña, las casillas marcadas y dónde va a caer un valor de
+  Mercado al arrastrarlo.
+- **Contraste alto de Windows:** desaparecían las barras de los presupuestos y de los gastos,
+  los colores de las leyendas y las marcas de un error y de dónde cae un valor de Mercado, y
+  no se sabía en qué sección estabas. Si el tema de NeverRed era el contrario al de Windows,
+  los rótulos de los gráficos apenas se leían. Ahora se ve todo, con los colores que hayas
+  elegido en Windows; los gráficos conservan los de sus datos.
+- **Cambio automático de tema:** si el sistema pasaba al modo claro u oscuro mientras
+  escribías un límite en Presupuestos, se perdía lo escrito. Ahora espera a que termines.
+- **Importar un CSV:** en el móvil, el diálogo obligaba a deslizar de lado y cortaba las
+  listas de cuentas. Con conceptos o nombres de cuenta largos, también en el ordenador.
+- **Al cerrar un diálogo,** la página podía moverse sola y perder el sitio, sobre todo en
+  el iPhone. Ahora se queda donde estaba.
+- **API:** `GET /api/me` y las respuestas que abren sesión añaden `user.tour`, el paso del
+  recorrido; `PUT /api/me` lo cambia con `{tour}`.
+- **Textos legales:** la política de privacidad dice que se guarda por qué paso vas. No se
+  vuelve a pedir que la aceptes.
+
 ## v2.20.0 — Verificación en dos pasos
 No cambia la contabilidad, el formato de los datos ni la telemetría. La base de datos
 añade una tabla, la de los códigos de recuperación, y tres columnas en la de usuarios.
