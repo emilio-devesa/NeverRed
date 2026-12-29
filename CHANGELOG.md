@@ -1,5 +1,15 @@
 # NeverRed — Historial de cambios
 
+## v2.21.1 — El primer clic cuenta
+Corrige un fallo de la interfaz. No cambia lo que ya tengas apuntado, el formato de los
+datos, la base de datos ni la telemetría.
+
+- **Botones que no respondían a la primera:** si el tema o el ancho de la ventana cambiaba
+  mientras escribías en un campo, el primer clic en un botón de una lista no hacía nada y
+  había que repetirlo. Pasaba, por ejemplo, con «Editar» y «Eliminar» en el diario después
+  de buscar, y con los valores de Mercado. Ahora el tema y el ancho solo vuelven a dibujar
+  los gráficos, y el primer clic funciona.
+
 ## v2.21.0 — Primeros pasos
 No cambia lo que ya tengas apuntado, el formato de los datos ni la telemetría. La base de
 datos añade una columna, el paso del recorrido de cada cuenta; si vuelves a la 2.20.0, esa
