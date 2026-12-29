@@ -5,20 +5,62 @@
 - La demo compartida de 2.13 y anteriores (contraseña pública) se borra.
 - Con NEVERRED_INACTIVE_DAYS, las cuentas sin entrar ese tiempo reciben un
   aviso por correo y se borran INACTIVE_GRACE días después si nadie entra
-  (D-94). Sin aviso enviado no se borra nada.
+  (D-94). Sin aviso enviado no se borra nada. Las administradoras, nunca.
 - El historial de versiones de todo el servidor se recorta a su tope.
 
-Usa el mismo borrado que «Eliminar mi cuenta» (schema.erase_user).
+Usa el mismo borrado que «Eliminar mi cuenta» (schema.erase_user). Aquí están
+también las reglas de los administradores (N-21): siempre queda alguno.
 """
+import os
 import time
 
 import config
 import mail
+from auditlog import audit
 from demo import DEMO_DOMAIN, DEMO_EMAIL
-from schema import db, erase_user
+from schema import REAL_ACCOUNT_SQL, db, erase_user
 
+ONLY_ADMIN = {"error": "Tu cuenta es la única administradora. Antes, haz administradora a "
+                       "otra en «Administrar cuentas»."}
 SWEEP_EVERY = 600
 HISTORY_EVERY = 6  # una de cada seis pasadas: medirlo obliga a leerlo entero
+
+
+def other_admin(con, user_id):
+    """¿Hay algún administrador más?"""
+    return con.execute("SELECT 1 FROM users WHERE admin > 0 AND id != ?",
+                       (user_id,)).fetchone() is not None
+
+
+def needed_admin(con, user_id):
+    """¿Dejaría a otras cuentas sin administrador borrar esta? Si no hay ninguna otra,
+    se puede: la próxima que se cree será la primera."""
+    if other_admin(con, user_id):
+        return False
+    return con.execute("SELECT 1 FROM users WHERE id = ? AND admin > 0 AND EXISTS"
+                       " (SELECT 1 FROM users WHERE id != ? AND " + REAL_ACCOUNT_SQL + ")",
+                       (user_id, user_id)).fetchone() is not None
+
+
+def name_admin():
+    """Al arrancar: hace administradora a la cuenta de NEVERRED_ADMIN. Es para un servidor
+    compartido cuya primera cuenta no es la de quien lo gestiona: esta variable solo la
+    puede poner quien tiene el equipo."""
+    email = os.environ.get("NEVERRED_ADMIN", "").strip().lower()
+    if not email:
+        return
+    con = db()
+    try:
+        row = con.execute("SELECT id, admin FROM users WHERE email = ? AND " + REAL_ACCOUNT_SQL,
+                          (email,)).fetchone()
+        if row is not None and not row["admin"]:
+            con.execute("UPDATE users SET admin = 1 WHERE id = ?", (row["id"],))
+            con.commit()
+            audit("admin_on", row["id"], "arranque")
+    finally:
+        con.close()
+    print("[neverred] NEVERRED_ADMIN: %s Quita la variable antes de volver a arrancar." % (
+        "esa cuenta es administradora." if row is not None else "no hay ninguna cuenta con ese correo."))
 
 
 def _lock(con):
@@ -62,7 +104,7 @@ def sweep_inactive(con, now=None, send=None):
     while True:
         _lock(con)
         row = con.execute(
-            "SELECT id, email FROM users WHERE email_verified = 1 AND last_active > 0"
+            "SELECT id, email FROM users WHERE email_verified = 1 AND admin = 0 AND last_active > 0"
             " AND last_active <= ? AND inactive_warned > last_active AND inactive_warned <= ?"
             " LIMIT 1", (cutoff, now - grace)).fetchone()
         if row is None:
@@ -74,7 +116,7 @@ def sweep_inactive(con, now=None, send=None):
     # Aviso: inactiva y sin avisar desde su última actividad. Las demos tienen
     # su propia caducidad.
     due = con.execute(
-        "SELECT id, email, lang FROM users WHERE email_verified = 1 AND last_active > 0"
+        "SELECT id, email, lang FROM users WHERE email_verified = 1 AND admin = 0 AND last_active > 0"
         " AND last_active <= ? AND inactive_warned <= last_active AND email NOT LIKE ?"
         " ORDER BY last_active LIMIT ?",
         (cutoff, "%@" + DEMO_DOMAIN, INACTIVE_BATCH)).fetchall()

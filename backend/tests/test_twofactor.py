@@ -589,7 +589,10 @@ class ServidorPublicoTest(Base):
         free = {"/api/health", "/api/register", "/api/login", "/api/login/code", "/api/logout", "/api/reset-request",
                 "/api/reset-confirm", "/api/verify", "/api/ping", "/api/demo", "/api/me", "/api/terms", "/api/account",
                 "/api/second-factor", "/api/second-factor/setup", "/api/second-factor/enable"}
-        for method, path in sorted(server.Handler.ROUTES):
+        routes = list(server.Handler.ROUTES) + [
+            (method, pattern.pattern.strip("^$").replace(r"(\d{1,18})", "1"))
+            for method, pattern, _ in server.Handler.PATTERN_ROUTES]
+        for method, path in sorted(routes):
             if path not in free:
                 st, data = self.call(method, path, None if method == "GET" else {}, token)
                 self.assertEqual((st, data.get("code")), (403, "second_factor_required"), "%s %s" % (method, path))

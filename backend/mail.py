@@ -58,6 +58,19 @@ def _send_reset_email(to, link, lang="es"):
     _send(to, subject, text, "recuperación")
 
 
+def _send_admin_reset_email(to, link, lang="es"):
+    """El mismo enlace, cuando lo ha pedido quien administra (N-21)."""
+    subject, text = mail_i18n.message("admin_reset", lang, ttl=ttl_text(RESET_TTL, lang), link=link)
+    _send(to, subject, text, "recuperación")
+
+
+def _send_admin_notice(to, kind, link, lang="es"):
+    """Lo que un administrador ha cambiado en la cuenta (N-21): `kind` es admin_on,
+    admin_off o second_factor_off."""
+    subject, text = mail_i18n.message(kind, lang, link=link)
+    _send(to, subject, text, "aviso de la cuenta")
+
+
 def _send_verify_email(to, link, ttl, lang="es"):
     """Enlace para confirmar el correo de una cuenta nueva (S-44)."""
     subject, text = mail_i18n.message("verify", lang, ttl=ttl_text(ttl, lang), link=link)

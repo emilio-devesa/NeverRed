@@ -32,6 +32,7 @@ from email.errors import FirstHeaderLineIsContinuationDefect, MissingHeaderBodyS
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, urlsplit
 
+import accounts
 import backup
 import config
 import mail
@@ -43,6 +44,7 @@ from config import BASE_DIR, DB_PATH, SHELL, VERSION  # BASE_DIR se re-exporta p
 from demo import DEMO_DOMAIN, DEMO_EMAIL, DEMO_NAME  # noqa: F401 - para tests
 from money import parse_json, parse_json_exact
 from ratelimit import client_key, ping_limited, rate_limited, rate_refund
+from routes_admin import AdminRoutes
 from routes_auth import AuthRoutes
 from routes_data import (  # SNAPSHOT_INTERVAL y _last_valid_snapshot: para tests
     SNAPSHOT_INTERVAL,
@@ -308,7 +310,7 @@ class _HeaderLines:
         return line
 
 
-class Handler(AuthRoutes, TwoFactorRoutes, DataRoutes, MarketRoutes, TelemetryRoutes,
+class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes, TelemetryRoutes,
               StaticMixin, BaseHTTPRequestHandler):
     server_version = "NeverRed/" + VERSION
     # Sin «Python/x.y» en Server: no aporta y sí revela el entorno
@@ -825,6 +827,7 @@ class Handler(AuthRoutes, TwoFactorRoutes, DataRoutes, MarketRoutes, TelemetryRo
         ("GET", "/api/sessions"): "_api_sessions",
         ("GET", "/api/me"): "_api_me",
         ("GET", "/api/second-factor"): "_api_second_factor",
+        ("GET", "/api/admin/accounts"): "_api_admin_accounts",
         ("GET", "/api/data"): "_api_get_data",
         ("GET", "/api/data/snapshots"): "_api_snapshots",
         ("GET", "/api/diagnose"): "_api_diagnose",
@@ -867,10 +870,15 @@ class Handler(AuthRoutes, TwoFactorRoutes, DataRoutes, MarketRoutes, TelemetryRo
         ("DELETE", "/api/market/key"): "_api_market_key_del",
         ("DELETE", "/api/market/tickers"): "_api_market_del",
     }
-    # Rutas con un número de versión: el manejador lo recibe como entero.
+    # Rutas con el número de una versión o de una cuenta: el manejador lo recibe como
+    # entero. Con más cifras no cabría en SQLite (D-145).
     PATTERN_ROUTES = (
-        ("GET", re.compile(r"^/api/data/snapshots/(\d+)/download$"), "_api_snapshot_download"),
-        ("POST", re.compile(r"^/api/data/snapshots/(\d+)/restore$"), "_api_snapshot_restore"),
+        ("GET", re.compile(r"^/api/data/snapshots/(\d{1,18})/download$"), "_api_snapshot_download"),
+        ("POST", re.compile(r"^/api/data/snapshots/(\d{1,18})/restore$"), "_api_snapshot_restore"),
+        ("POST", re.compile(r"^/api/admin/accounts/(\d{1,18})/role$"), "_api_admin_role"),
+        ("POST", re.compile(r"^/api/admin/accounts/(\d{1,18})/reset$"), "_api_admin_reset"),
+        ("POST", re.compile(r"^/api/admin/accounts/(\d{1,18})/second-factor-off$"),
+         "_api_admin_second_factor_off"),
     )
 
     def _dispatch(self, method):
@@ -1119,6 +1127,7 @@ def main():
     secretbox.check(config.SECOND_FACTOR_REQUIRED)
     init_db()
     twofactor.check_start()
+    accounts.name_admin()
     for p in (DB_PATH, DB_PATH + "-wal", DB_PATH + "-shm", DB_PATH + "-journal"):
         try:
             if os.path.isfile(p):
@@ -1151,8 +1160,7 @@ def main():
         print("[neverred] Copias automáticas diarias activas (se conservan 14).")
     # Demos y cuentas sin confirmar caducan (S-44, S-48); la primera pasada
     # borra también la demo compartida de versiones anteriores.
-    from accounts import sweep_loop
-    threading.Thread(target=sweep_loop, daemon=True).start()
+    threading.Thread(target=accounts.sweep_loop, daemon=True).start()
     if TELEMETRY_SINK:
         threading.Thread(target=forward_loop, daemon=True).start()
         print("[neverred] Forward de telemetría activo hacia %s." % TELEMETRY_SINK)

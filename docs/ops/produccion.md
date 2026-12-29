@@ -22,6 +22,8 @@
 - [ ] Vigilancia de `/api/health` (sección 5).
 - [ ] Contacto de soporte y abusos publicado en las páginas legales, y el
       procedimiento de incidentes (sección 7) a mano.
+- [ ] **Tu cuenta, la primera.** La primera que se confirma es la administradora y no se
+      le puede quitar el rol: créala antes de dar la dirección a nadie.
 
 ## 2. Configuración
 
@@ -87,6 +89,26 @@ Las dos carpetas tienen que ser del usuario 1000, el del contenedor:
   abiertos por defecto. La demo crea cuentas temporales de 4 horas, como mucho
   1000 a la vez.
 
+### Administradores
+
+Desde la 2.22.0, la cuenta más antigua es administradora. En su menú, **Administrar
+cuentas** enseña todas (nombre, correo, espacio que ocupan y si usan la verificación en dos
+pasos) y permite elegir quién más administra, enviar un enlace para cambiar la contraseña y
+quitar la verificación. No enseña la contabilidad de nadie.
+
+- Todas las administradoras pueden lo mismo, también quitarse el rol entre ellas, salvo a la
+  primera. Cuantas menos, mejor: quien se haga con una puede quitar la verificación a
+  cualquier cuenta, y entonces basta con su contraseña o con su correo.
+- Si la más antigua no es la tuya, añade `NEVERRED_ADMIN=<correo>` al `.env`, repite
+  `docker compose up -d`, busca `NEVERRED_ADMIN` en `docker compose logs` y borra la línea.
+  La primera sigue siendo administradora mientras exista.
+- Cada cambio pide la contraseña y el código de quien lo hace, avisa por correo a la otra
+  persona y queda en la tabla `audit_log` 90 días (`admin_on`, `admin_off`, `admin_reset` y
+  `2fa_off`, con el número de quien lo hizo).
+- Las administradoras no se borran por inactividad.
+- **Volver a una versión anterior a la 2.22.0** quita el panel mientras tanto. Los roles se
+  conservan.
+
 ### Verificación en dos pasos
 
 Es obligatoria: quien se registra la activa antes de entrar, y las cuentas anteriores a la
@@ -101,10 +123,12 @@ guardar; lo que tuvieran sin subir sigue en su navegador.
   1. Comprobar que lo pide su titular con algo más que el correo de la cuenta: quien lo
      controle puede cambiar también la contraseña, y la verificación es lo único que lo
      frena. Por ejemplo, el nombre de la cuenta y desde qué navegador entra.
-  2. Añadir `NEVERRED_2FA_OFF=<correo>` al `.env`, `docker compose up -d` y buscar en
-     `docker compose logs` la línea `verificación en dos pasos quitada`.
-  3. Borrar la línea del `.env` y repetir `docker compose up -d`. Al entrar tendrá que
-     activarla de nuevo.
+  2. En **Administrar cuentas**, buscar la suya y pulsar **Quitar la verificación**. Al
+     entrar tendrá que activarla de nuevo.
+  3. Si la que se ha quedado fuera es la única administradora: añadir
+     `NEVERRED_2FA_OFF=<correo>` al `.env`, `docker compose up -d`, buscar en
+     `docker compose logs` la línea `verificación en dos pasos quitada`, borrar la línea del
+     `.env` y repetir `docker compose up -d`.
 - **Volver a una versión anterior a la 2.20.0** deja las cuentas sin ella mientras tanto:
   esa versión no pide el código.
 

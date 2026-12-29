@@ -6,6 +6,7 @@ import time
 
 import secretbox
 from config import DB_PATH
+from demo import DEMO_DOMAIN, DEMO_EMAIL
 
 # Versión del texto de consentimiento de telemetría. Subirla vuelve a preguntar
 # a quien aceptó uno anterior: solo si cambia qué se envía, a quién o cómo.
@@ -24,6 +25,17 @@ USER_TABLES = ("user_data", "data_snapshots", "sessions", "password_resets",
                "telemetry_consent", "telemetry_events", "telemetry_milestones")
 # audit_log no se borra: se anonimiza y conserva el recuento de hechos.
 USER_TABLES_KEPT = ("audit_log",)
+
+
+# Cuentas de personas: ni demos ni registros sin confirmar.
+REAL_ACCOUNT_SQL = "email_verified = 1 AND email != '%s' AND email NOT LIKE '%%@%s'" % (
+    DEMO_EMAIL, DEMO_DOMAIN)
+# Rol de cada cuenta (N-21), en users.admin: 0, normal; 1, administradora; 2, la primera
+# de la instalación, que lo es siempre.
+FIRST_ADMIN = 2
+# El de una cuenta que nace. Va dentro del propio INSERT o UPDATE: de dos altas a la vez,
+# solo una encuentra la instalación sin administrador.
+NEW_ADMIN_SQL = "CASE WHEN EXISTS (SELECT 1 FROM users WHERE admin > 0) THEN 0 ELSE 2 END"
 
 
 def etag_of(data):
@@ -325,6 +337,16 @@ def init_db():
         if col not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
             con.execute("ALTER TABLE users ADD COLUMN %s %s" % (col, ddl))
             con.commit()
+    # Migración (2.22.0): administradores (N-21). Si no hay ninguno, lo es la cuenta más
+    # antigua: al actualizar, o si una versión anterior borró al último. Va en cada
+    # arranque, así que también repara una migración cortada entre los dos pasos.
+    if "admin" not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
+        con.execute("ALTER TABLE users ADD COLUMN admin INTEGER NOT NULL DEFAULT 0")
+        con.commit()
+    con.execute("UPDATE users SET admin = ? WHERE id = (SELECT MIN(id) FROM users WHERE "
+                + REAL_ACCOUNT_SQL + ") AND NOT EXISTS (SELECT 1 FROM users WHERE admin > 0)",
+                (FIRST_ADMIN,))
+    con.commit()
     # Migración (2.21.0): paso del recorrido de primeros pasos (N-19). 0 = sin empezar;
     # -1 = terminado o dejado, y ya no se abre solo.
     if "tour" not in [r[1] for r in con.execute("PRAGMA table_info(user_flags)")]:

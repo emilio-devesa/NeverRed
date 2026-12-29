@@ -29,7 +29,7 @@ cp backend/server.py backend/auth.py backend/config.py backend/market.py \
   backend/telemetry_common.py backend/telemetry_forward.py \
   backend/integrity.py backend/money.py backend/validation.py backend/backup.py \
   backend/routes_auth.py backend/ratelimit.py backend/auditlog.py backend/mail.py backend/mail_i18n.py backend/accounts.py backend/secretbox.py \
-  backend/twofactor.py backend/routes_twofactor.py "$DIR/app/backend/"
+  backend/twofactor.py backend/routes_twofactor.py backend/routes_admin.py "$DIR/app/backend/"
 cp packaging/linux/AppRun packaging/linux/check-update.sh "$DIR/"
 cp packaging/update-common.sh "$DIR/"
 cp -R packaging/i18n "$DIR/i18n"
