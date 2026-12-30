@@ -9,6 +9,7 @@ REPO="emilio-devesa/NeverRed"
 RELEASE_PUBKEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBXSqPW7x7HSHNj8akFRTv2dX7dUq1ZGnxwO5x3yRkCM"
 SIGN_ID="neverred-release"
 SIGN_NS="neverred-update"
+PY=python3  # en macOS puede ser otro: lo elige Launcher.sh (D-163)
 
 # Idioma de las ventanas (U-51): el del sistema, si está en i18n/, o español, como la
 # app. En macOS no hay LANG cuando se abre con doble clic.
@@ -98,7 +99,7 @@ verify_sig() { # $1=fichero $2=url-de-su-.sig — 0=válido, 1=rechazado
 # en texto llano (sin Markdown). $1 = sufijo del activo (.dmg o .AppImage).
 # Lee el JSON por stdin. plain_notes es la misma que en update_run.py.
 release_eval() {
-  RELEASE_SUFFIX="$1" python3 -c '
+  RELEASE_SUFFIX="$1" "$PY" -c '
 import json, os, re, sys
 
 def plain_notes(md, limit=1500):
@@ -158,7 +159,7 @@ print(body)
 
 # ¿La versión remota es mayor que la local? Imprime 1 o 0.
 version_newer() { # $1=remota $2=local
-  REMOTE="$1" LOCAL="$2" python3 -c '
+  REMOTE="$1" LOCAL="$2" "$PY" -c '
 import os
 def v(s):
     return [int(x) for x in s.lstrip("v").split(".") if x.isdigit()]

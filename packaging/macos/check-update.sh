@@ -1,6 +1,6 @@
 #!/bin/sh
 # NeverRed — comprobación de actualizaciones (solo herramientas de macOS).
-# Uso: check-update.sh <dir-MacOS> <dir-datos> <proceso del icono del Dock>
+# Uso: check-update.sh <dir-MacOS> <dir-datos> <python> [proceso del icono del Dock]
 # Salida: 0 = seguir con el arranque normal; 42 = actualización instalada
 # (la nueva app ya se ha abierto, hay que salir sin arrancar nada).
 set -u
@@ -8,10 +8,10 @@ MACOS_DIR="$1"
 DATA="$2"
 # Funciones comunes (constantes de release, firma, descarga, versiones).
 . "$(dirname "$0")/update-common.sh" 2>/dev/null || exit 0
+PY="$3"
 
 [ "${NEVERRED_NO_UPDATE:-0}" = "1" ] && exit 0
 [ -f "$DATA/no_updates" ] && exit 0  # ajuste de la app: no buscar al abrir (U-50)
-command -v python3 >/dev/null 2>&1 || exit 0
 
 LOCAL="$(defaults read "$MACOS_DIR/../Info.plist" CFBundleShortVersionString 2>/dev/null || echo 0.0.0)"
 # Plazo corto: la app no se abre hasta que esto termina.
@@ -142,7 +142,7 @@ mark_skipped "$REMOTE"
 # Detiene el servidor viejo para que la app nueva arranque limpia, y cierra el icono del Dock:
 # con él, «open» daría la app por abierta y no arrancaría la nueva (U-94).
 if [ -f "$DATA/server.pid" ]; then stop_server "$DATA/server.pid"; fi
-[ -z "${3:-}" ] || kill "$3" 2>/dev/null
+[ -z "${4:-}" ] || kill "$4" 2>/dev/null
 sleep 1
 open "$TARGET"
 exit 42

@@ -1,6 +1,6 @@
 #!/bin/sh
 # NeverRed — lanzador macOS. Arranca el servidor (o lo reutiliza) y abre la app.
-# Sin dependencias: usa el python3 del sistema (solo stdlib) y el navegador.
+# Sin dependencias: usa el python3 que haya (solo stdlib) y el navegador.
 set -u
 # macOS 26 y anteriores toman por programa de Intel una app cuyo ejecutable es un guion y la abren
 # con Rosetta. El Info.plist les dice que no, pero en macOS 15 no vale para quien ya la había
@@ -45,10 +45,27 @@ SRV=
 trap 'kill $DOCK 2>/dev/null; [ -z "$SRV" ] || { kill $SRV 2>/dev/null; rm -f "$PIDF"; }' EXIT
 trap 'exit 0' TERM INT
 
+# El Python de Apple necesita sus herramientas de desarrollo: sin ellas existe, pero solo propone
+# instalarlas (W-11), así que se prueba el último. Los otros son los de python.org y Homebrew, que
+# el Finder no pone en el PATH: la app decía que faltaba Python recién instalado (D-163).
+elige_python() {
+  for PY in $(xcode-select -p >/dev/null 2>&1 && echo python3) \
+    /usr/local/bin/python3 /opt/homebrew/bin/python3 python3; do
+    "$PY" -c 'import sqlite3, ssl, sys; sys.exit(sys.version_info < (3, 7))' >/dev/null 2>&1 && return
+  done
+  return 1
+}
+if ! elige_python; then
+  avisa "$(msg python_title)" "$(msg python_macos)"
+  exit 1
+fi
+# El de python.org viene sin certificados raíz: se le dan los de macOS.
+case $PY in /*) export SSL_CERT_FILE="${SSL_CERT_FILE:-/etc/ssl/cert.pem}" ;; esac
+
 # Actualizaciones: si instala una nueva, ya reabre la app y salimos
 if [ -x "$HERE/check-update.sh" ]; then
   UPD=0
-  "$HERE/check-update.sh" "$HERE" "$DATA" $DOCK || UPD=$?
+  "$HERE/check-update.sh" "$HERE" "$DATA" "$PY" $DOCK || UPD=$?
   if [ "$UPD" -eq 42 ]; then exit 0; fi
 fi
 
@@ -58,13 +75,6 @@ if server_alive "$PIDF" && server_wait; then
 fi
 rm -f "$PIDF" "$DATA/server.port"
 
-if command -v python3 >/dev/null 2>&1; then PY=python3; else PY=/usr/bin/python3; fi
-# En un Mac sin las herramientas de desarrollo, /usr/bin/python3 existe pero no
-# funciona: sin esta prueba la app se cerraba sin decir nada (W-11).
-if ! "$PY" -c 'import sqlite3, ssl' >/dev/null 2>&1; then
-  avisa "$(msg python_title)" "$(msg python_macos)"
-  exit 1
-fi
 export NEVERRED_DB="$DATA/neverred.db" NEVERRED_DESKTOP_DIR="$DATA" HOST=127.0.0.1
 # Telemetría: destino por defecto inyectado al construir el paquete. En el
 # primer arranque se escribe telemetry.conf junto a los datos para que el

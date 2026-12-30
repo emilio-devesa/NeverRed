@@ -480,7 +480,7 @@ if [ -n "${out:-}" ]; then echo x > "$out"; else cat '%s/release.json'; fi""" % 
         env = dict(os.environ, PATH=str(tmp / "bin") + os.pathsep + os.environ["PATH"])
         env.pop("NEVERRED_NO_UPDATE", None)
         dock = subprocess.Popen(["/bin/sleep", "60"])
-        cmd = ["sh", str(macos / "check-update.sh"), str(macos), str(tmp / "datos"), str(dock.pid)]
+        cmd = ["sh", str(macos / "check-update.sh"), str(macos), str(tmp / "datos"), "python3", str(dock.pid)]
         code = subprocess.run(_with_dock(cmd, str(tmp), "install\n"), env=env, stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL, timeout=60).returncode
         self.assertEqual(code, 42)
@@ -552,7 +552,7 @@ echo "button returned:${BUTTON:-Más tarde}, gave up:false\"""")
                     LANGUAGE="", LC_ALL="", LANG="es_ES.UTF-8")
         full.update(env)
         full.pop("NEVERRED_NO_UPDATE", None)
-        cmd = ["sh", os.path.join(self.app, "check-update.sh"), self.app, self.data]
+        cmd = ["sh", os.path.join(self.app, "check-update.sh"), self.app, self.data, "python3"]
         code = subprocess.run(cmd if dock is None else _with_dock(cmd, self.tmp, dock), env=full,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode
         try:
@@ -754,6 +754,7 @@ class LauncherPortTest(unittest.TestCase):
         self.notes = os.path.join(self.tmp, "avisos")
         for name in ("zenity", "abre", "xdg-open"):
             self._script(name, 'echo "%s $*" >> "%s"' % (name, self.notes))
+        self._script("xcode-select", "exit 0")
         Path(self.tmp, "contesta").write_text("ok\n")
         self._dock("")
 
@@ -806,7 +807,8 @@ class LauncherPortTest(unittest.TestCase):
         text = (ROOT / "packaging" / source).read_text(encoding="utf-8")
         script = os.path.join(here, "lanzador")
         with open(script, "w", encoding="utf-8") as f:
-            f.write(text.replace("/usr/bin/open", "abre")
+            f.write(text.replace("/usr/bin/open", "abre").replace("/usr/local/bin/", self.tmp + "/python.org/")
+                    .replace("/opt/homebrew/bin/", self.tmp + "/homebrew/")
                     .replace("__NEVERRED_BUILD_SINK__", "https://build.example/t"))
         env = {"PATH": self.bin + os.pathsep + os.environ["PATH"], "LANG": "es_ES.UTF-8",
                "HOME": os.path.join(self.tmp, "casa"), "PYTHONDONTWRITEBYTECODE": "1",
@@ -1056,6 +1058,40 @@ class LauncherPortTest(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn(text, notes)
                 self.assertNotIn("no ha podido arrancar", notes)
+
+    def test_macos_usa_un_python_que_funcione(self):
+        """D-163: el Finder no pone en el PATH el Python de python.org, que es el que propone el
+        aviso, y la app seguía diciendo que faltaba. El de Apple, sin sus herramientas, solo
+        propone instalarlas. El actualizador usa el mismo que el servidor."""
+        with open(os.path.join(self.tmp, "release.json"), "w", encoding="utf-8") as f:
+            json.dump({"tag_name": "v2.10.0", "assets": [
+                {"browser_download_url": "https://x.invalid/NeverRed-macOS-2.10.0.dmg"}]}, f)
+        self._script("curl", "cat '%s/release.json'" % self.tmp)
+        self._script("defaults", "echo 2.10.1")
+        for name in ("python.org", "homebrew"):
+            os.mkdir(os.path.join(self.tmp, name))
+        server = "import os\nopen(%r, 'a').write('certificados=%%s\\n' %% os.environ.get('SSL_CERT_FILE'))" % self.notes
+        for tools, good, tried, certs in (
+                (0, ("apple", "python.org"), ["apple"], "None"),
+                (1, ("python.org", "homebrew"), ["apple", "python.org"], "/etc/ssl/cert.pem"),
+                (2, ("python.org", "homebrew"), ["python.org"], "/etc/ssl/cert.pem"),
+                (2, ("homebrew",), ["python.org", "homebrew"], "/etc/ssl/cert.pem"),
+                (2, (), ["python.org", "homebrew", "apple"], None)):
+            with self.subTest(tools=tools, good=good):
+                self._script("xcode-select", "exit %d" % (tools == 2))
+                for name, folder in (("apple", "bin"), ("python.org",) * 2, ("homebrew",) * 2):
+                    self._script("../%s/python3" % folder, 'echo "prueba %s" >> "%s"\n%s' % (
+                        name, self.notes, 'exec "%s" "$@"' % sys.executable if name in good else "exit 1"))
+                cmd, env, _ = self._install("macos", server)
+                shutil.copy(ROOT / "packaging/macos/check-update.sh", os.path.dirname(cmd[1]))
+                env.pop("SSL_CERT_FILE", None)
+                subprocess.run(cmd, env=env, timeout=40, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                notes = self._notes()
+                used = re.findall(r"(?m)^prueba (.+)$", notes)
+                # Elegido uno: las dos cuentas del actualizador y el servidor.
+                self.assertEqual(used, tried + tried[-1:] * 3 * bool(good), notes)
+                self.assertEqual(re.findall(r"(?m)^certificados=(.+)$", notes), [certs] * bool(good))
+                self.assertEqual("NeverRed necesita Python 3" in notes, not good, notes)
 
 
 if __name__ == "__main__":
