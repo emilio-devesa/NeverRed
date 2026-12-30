@@ -234,7 +234,8 @@ def ventanas_temporal(keep, root):  # TEMPORAL
     import ctypes
     from ctypes import wintypes
     u = ctypes.windll.user32
-    ps = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; "
+    ps = ("Add-Type -Namespace N -Name W -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();'; "
+          "[void][N.W]::SetProcessDPIAware(); Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; "
           "$i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); "
           "$g.CopyFromScreen($b.Left,$b.Top,0,0,$i.Size); $i.Save('SHOT',[System.Drawing.Imaging.ImageFormat]::Jpeg)")
     kind = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
