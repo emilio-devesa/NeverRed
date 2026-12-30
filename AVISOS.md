@@ -32,6 +32,9 @@ Cuatro iconos del panel (`ICONS`, en `backend/telemetry_sink.py`):
 | El sol y las flechas de repetir, de [Lucide](https://lucide.dev) | ISC |
 | El triángulo de aviso y la campana, de [Feather](https://feathericons.com) | MIT |
 
+El mapa del panel (`WORLD`, en el mismo archivo) sale de los contornos de
+[Natural Earth](https://www.naturalearthdata.com), que son de dominio público.
+
 ### Lucide
 
     ISC License

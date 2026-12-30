@@ -131,6 +131,26 @@ Por ser una categoría de datos nueva, `CONSENT_NOTICE` pasa a 3. Un monitor
 anterior acepta el lote, descarta estos eventos e ignora la cabecera.
 Despliega antes el monitor y el relay que los conocen.
 
+### El mapa
+
+Desde `monitor-v1.5.0` la sección empieza con un mapa del mundo que colorea cada
+país según sus instalaciones activas en el periodo, de frío (pocas) a caliente
+(muchas):
+
+- Lo dibuja el propio monitor, sin bibliotecas y sin pedir nada a nadie: los
+  contornos y los nombres están en `WORLD`, en `telemetry_sink.py`.
+- Hay hasta cinco colores, que se reparten entre 1 y el recuento del país que más
+  tiene. Los tramos crecen en proporción, para que ese país no deje a todos los
+  demás del mismo color. La leyenda dice cuántas instalaciones es cada uno, y la
+  lista de países usa los mismos colores.
+- Un país que casi no se vería, como Andorra, lleva además un punto si tiene alguna.
+- Lo que no se puede dibujar («Desconocido», la Antártida o un código que no es de
+  la ISO 3166) sale solo en la lista.
+- `backend/make_map.py` genera `WORLD` a partir de Natural Earth 5.1.2, que es de
+  dominio público. Las fronteras solo sirven para situar cada código: Crimea está en
+  Ucrania, y Chipre y Somalia, enteras. La proyección es Equal Earth, que conserva
+  las superficies.
+
 ## Emparejamiento asimétrico
 
 - Primer envío con consentimiento, con destino y sin token: la app genera
@@ -211,7 +231,8 @@ app ni en el contrato. Las fichas van ordenadas por utilidad:
   cuentas distintas en un día), cada instalación una vez con su último dato, y
   cuántas de servidor o Docker usan la aplicación web instalada.
 - **Idioma y país** (periodo, desde 2.15.0): idioma de la interfaz, y país
-  aproximado de las instalaciones activas. Dice cuántas no lo tienen todavía,
+  aproximado de las instalaciones activas, en un mapa del mundo (desde
+  `monitor-v1.5.0`) y en una lista. Dice cuántas no lo tienen todavía,
   de qué fecha es la tabla del relay, por qué no se ha podido renovar y qué
   país se da a tu red privada. El relay deja esos datos en
   `relay-state.json`, junto a los módulos, porque el monitor es otro proceso.

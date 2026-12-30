@@ -12,6 +12,8 @@ estos ficheros, con los autores, fechas y mensajes originales.
   Instala cada etiqueta `monitor-vX.Y.Z` firmada con la clave de release (ver
   «Actualización automática» en `docs/ops/telemetry.md`) y baja cada mes la
   tabla de países del relay.
+- `backend/make_map.py`: genera el mapa del mundo del panel. Solo hace falta
+  para cambiarlo, y no se instala.
 - `docs/ops/telemetry.md`: procedimiento, en su copia pública sin datos reales.
 
 Solo usa la biblioteca estándar de Python; el emparejamiento y la firma de
