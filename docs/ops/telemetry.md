@@ -147,7 +147,7 @@ Despliega antes el monitor y el relay que los conocen.
     loopback + Origin/Referer propios, anti CSRF web y anti DNS-rebinding):
 
     ```bash
-    CSRF=$(curl -s http://127.0.0.1:8140/api/sink-summary | python3 -c "import json,sys; print(json.load(sys.stdin)['csrf'])")
+    CSRF=$(curl -s http://127.0.0.1:8140/api/sink-csrf | python3 -c "import json,sys; print(json.load(sys.stdin)['csrf'])")
     curl -s -X POST http://127.0.0.1:8140/api/sink-identity \
       -H "Content-Type: application/json" \
       -d "{\"install_id\": \"...\",
@@ -371,6 +371,10 @@ loopback y `Origin`/`Referer` propio si el navegador los envía.
 El fichero no contiene tokens, pero sí `install_id` y claves públicas: es
 seudónimo, no anónimo, y debe guardarse como dato sensible.
 
+Desde `monitor-v1.5.0` se prepara fila a fila en un archivo temporal, así que no
+gasta más memoria cuantos más datos haya (`D-154`). Un millón de recuentos son
+unos 200 MB. Si no queda sitio en el disco, responde `507` y lo dice.
+
 ```bash
 curl -s http://127.0.0.1:8140/api/sink-export -o neverred-sink.json
 ```
@@ -400,23 +404,30 @@ Entradas admitidas, todas con token CSRF:
   fichero.
 
 Orden de defensas: loopback, `Host` de loopback, `Origin`/`Referer` propio y
-token CSRF (el token va en el formulario o en `X-CSRF-Token`). Límites: cuerpo
-de 8 MiB (`413` por encima), 200 000 lotes, 20 000 identidades y 20 000 filas
-de estadísticas. Un único campo inválido rechaza la copia entera con `400` y un
-mensaje concreto: la validación completa ocurre antes de abrir la transacción,
-y la escritura es `BEGIN IMMEDIATE` + rollback ante cualquier error.
+token CSRF (el token va en el formulario o en `X-CSRF-Token`). Un único campo
+inválido rechaza la copia entera con `400` y un mensaje concreto: la validación
+completa ocurre en tablas temporales antes de abrir la transacción, y la
+escritura es `BEGIN IMMEDIATE` + rollback ante cualquier error. Desde el panel,
+los avisos se leen en una página con un enlace para volver.
+
+Un fichero no tiene límite de tamaño: se lee por partes y necesita libre en el
+disco el triple de lo que ocupa. Hasta `monitor-v1.4.0` el límite era de 8 MiB,
+que con datos de varios años no bastaba para volver a importar la propia copia
+(`D-154`). Sí lo tienen lo que se pega (8 MiB) y cada fila (64 KiB). Un envío de
+más de 8 MiB tiene que llevar el token al principio: en `X-CSRF-Token` o, con
+`curl -F`, en el primer campo.
 
 ```bash
-CSRF=$(curl -s http://127.0.0.1:8140/api/sink-summary | python3 -c "import json,sys; print(json.load(sys.stdin)['csrf'])")
+CSRF=$(curl -s http://127.0.0.1:8140/api/sink-csrf | python3 -c "import json,sys; print(json.load(sys.stdin)['csrf'])")
 curl -s -X POST http://127.0.0.1:8140/api/sink-import \
   -H 'Content-Type: application/json' -H "X-CSRF-Token: $CSRF" \
-  --data-binary @neverred-sink.json
+  -T neverred-sink.json
 ```
 
 **Hardening del panel (desde `d0e69ab`, 2026-10-24):** el panel no tiene
-login, así que sus cinco rutas de control (panel, `/api/sink-summary`,
-`/api/sink-identity`, `/api/sink-export` y `/api/sink-import`) ejecutan tres
-defensas, por este orden:
+login, así que sus rutas de control (panel, `/api/sink-summary`,
+`/api/sink-csrf`, `/api/sink-identity`, `/api/sink-export`, `/api/sink-csv` y
+`/api/sink-import`) ejecutan tres defensas, por este orden:
 1. **Host e IP de origen de loopback obligatorios** — mata el DNS-rebinding
    (el rebinding pide por el dominio del atacante) y evita que un cliente de
    la red lea el panel aunque el sink se enlace a `0.0.0.0`;
@@ -430,7 +441,8 @@ defensas, por este orden:
    la defensa 1.
 3. **Token anti-CSRF** (TTL 1 h, no de un solo uso, tope 1000 activos) —
    lo emite el propio HTML del panel (campo oculto `name=csrf` en
-   approve/reject/revoke) y `/api/sink-summary`; el POST lo exige.
+   approve/reject/revoke), `/api/sink-csrf` y `/api/sink-summary`; el POST lo
+   exige.
 
 Además ambos servicios (app y monitor) mandan `Referrer-Policy:
 no-referrer` y `Permissions-Policy`

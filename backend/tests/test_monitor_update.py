@@ -226,6 +226,29 @@ class UpdaterTest(unittest.TestCase):
         Health.status = 200
         self.assertEqual(mu.run(self.cfg), "skipped-failed")
 
+    def test_waits_for_a_slow_panel(self):
+        """D-159: con los datos de años el panel tarda en responder, y no por eso está roto."""
+        class Page:
+            status = 200
+            __enter__ = lambda self: self
+            __exit__ = lambda self, *exc: None
+        now, asked = [1000.0], []
+
+        def urlopen(url, timeout):
+            asked.append(timeout)
+            now[0] += min(12, timeout)  # la página tarda 12 s
+            if timeout < 12:
+                raise OSError("timed out")
+            return Page()
+        with mock.patch.object(mu.urllib.request, "urlopen", urlopen), \
+                mock.patch.object(mu.time, "monotonic", lambda: now[0]), \
+                mock.patch.object(mu.time, "sleep", lambda s: now.__setitem__(0, now[0] + s)):
+            self.assertTrue(mu.healthy(mu.Config(health_urls=("http://a/",), health_timeout=30)))
+            self.assertEqual(asked, [30])
+            # El plazo es el de siempre: si nadie responde a tiempo, se vuelve atrás.
+            self.assertFalse(mu.healthy(mu.Config(health_urls=("http://a/",) * 3, health_timeout=30)))
+            self.assertLessEqual(now[0] - 1012, 32)
+
     def test_identical_modules_only_record_version(self):
         self.tag("monitor-v1.0.0")
         for n in mu.MODULES:

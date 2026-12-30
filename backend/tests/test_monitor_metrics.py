@@ -4,16 +4,22 @@ Ejecutar: python3 backend/tests/test_monitor_metrics.py
 """
 import datetime
 import os
+import shutil
 import sqlite3
 import sys
+import tempfile
 import unittest
 
-os.environ.setdefault("NEVERRED_SINK_DB", os.path.join(
-    __import__("tempfile").mkdtemp(prefix="nr-metrics-"), "sink.db"))
+_tmpdir = tempfile.mkdtemp()
+os.environ.setdefault("NEVERRED_SINK_DB", os.path.join(_tmpdir, "sink.db"))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import telemetry_sink as sink  # noqa: E402
 
 D = datetime.date
+
+
+def tearDownModule():
+    shutil.rmtree(_tmpdir, ignore_errors=True)
 
 
 def db(rows, stats=()):

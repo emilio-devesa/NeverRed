@@ -15,10 +15,14 @@ En cada beta, configura:
 Panel: http://localhost:8140/ (totales, picos, tartas y medias de reintentos).
 """
 import base64
+import codecs
 import csv
 import datetime
+import email.message
+import email.parser
 import hmac
 import io
+import itertools
 import json
 import math
 import os
@@ -151,7 +155,7 @@ _CSRF_MAX = 1000        # tope de tokens vivos (se podan los más viejos)
 _CSRF_LOCK = threading.Lock()
 _CSRF_TOKENS = {}       # token -> marca de emisión
 _CSRF_MSG = ("Token CSRF inválido o caducado. Recupera uno nuevo recargando "
-             "el panel o con GET /api/sink-summary.")
+             "el panel o con GET /api/sink-csrf.")
 
 
 def csrf_issue():
@@ -278,11 +282,11 @@ UPDATE_PROBLEMS = {
 # sube solo si cambia el contrato del JSON de forma incompatible.
 EXPORT_FORMAT = "neverred-sink"
 EXPORT_FORMAT_VERSION = 1
-# Importación: límites explícitos para no aceptar un fichero arbitrario.
-IMPORT_MAX_BYTES = 8 * 1024 * 1024
-IMPORT_MAX_BATCHES = 200_000
-IMPORT_MAX_IDENTITIES = 20_000
-IMPORT_MAX_STATS = 20_000
+CHUNK = 256 * 1024
+# Importación: la copia no tiene tope, porque se lee por partes (D-154). Lo tienen cada fila, o
+# cada campo que no es una lista, y lo que se pega sin fichero, que va en memoria.
+IMPORT_ROW_MAX = 64 * 1024
+IMPORT_PASTE_MAX = 8 * 1024 * 1024
 _IMPORT_STATUSES = ("pending", "approved", "rejected")
 _IMPORT_TS_MAX = 4 * 10 ** 9   # epoch con holgura (año ~2096)
 _IMPORT_HOUR_RE = re.compile(r"\A([01][0-9]|2[0-3])\Z")
@@ -514,6 +518,7 @@ THEMES = ("oscuro", "claro")
 
 # Iconos de trazo de 24×24, con el mismo estilo que las funciones de la web de
 # documentación. Son decorativos (aria-hidden): el texto de al lado dice lo mismo.
+# «alert» y «bell», de Feather (MIT); «sun» y «repeat», de Lucide (ISC): ver AVISOS.md.
 ICONS = {
     "users": "<circle cx=9 cy=8 r=4 /><path d='M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1'/>"
              "<path d='M16 3.5a4 4 0 0 1 0 8M19 14.5a6 6 0 0 1 3 5.5v1'/>",
@@ -1038,32 +1043,6 @@ def _sorted_identities(rows, mode, direction):
     return out
 
 
-def export_payload(con):
-    """Copia completa y determinista del monitor, sin tokens ni secretos."""
-    batches = con.execute(
-        "SELECT install_id, day, hour, event, count, version, platform,"
-        " updated_at FROM sink_batches"
-        " ORDER BY install_id, day, hour, event").fetchall()
-    identities = con.execute(
-        "SELECT install_id, pubkey, status, first_seen, updated_at"
-        " FROM sink_identities ORDER BY install_id").fetchall()
-    stats = con.execute(
-        "SELECT install_id, total_sends, total_fails, version, updated_at"
-        " FROM sink_stats ORDER BY install_id").fetchall()
-    return {
-        "format": EXPORT_FORMAT,
-        "format_version": EXPORT_FORMAT_VERSION,
-        "monitor_version": monitor_version(),
-        "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "counts": {"batches": len(batches),
-                   "identities": len(identities),
-                   "stats": len(stats)},
-        "batches": [dict(r) for r in batches],
-        "identities": [dict(r) for r in identities],
-        "stats": [dict(r) for r in stats],
-    }
-
-
 def _import_int(value, field, high=None):
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError("Campo inválido: %s." % field)
@@ -1080,172 +1059,313 @@ def _import_text(value, field, limit):
     return value
 
 
-def clean_import(payload):
-    """Valida la copia completa antes de escribir nada.
+def _clean_batch(n, row):
+    if not isinstance(row, dict):
+        raise ValueError("Lote inválido en la fila %d." % n)
+    iid = row.get("install_id")
+    if not isinstance(iid, str) or not _tc.INSTALL_ID_RE.match(iid):
+        raise ValueError("install_id inválido en el lote %d." % n)
+    day = row.get("day")
+    if not _tc._real_date(day):
+        raise ValueError("Fecha inválida en el lote %d." % n)
+    hour = row.get("hour")
+    if not isinstance(hour, str) or not _IMPORT_HOUR_RE.match(hour):
+        raise ValueError("Hora inválida en el lote %d." % n)
+    event = row.get("event")
+    if not isinstance(event, str) or event not in TELEMETRY_EVENTS:
+        raise ValueError("Evento no catalogado en el lote %d." % n)
+    count = _import_int(row.get("count"), "count", _tc.COUNT_MAX)
+    version = _import_text(row.get("version", ""), "version", 16)
+    platform = row.get("platform", "desconocida")
+    if not isinstance(platform, str):
+        raise ValueError("Plataforma inválida en el lote %d." % n)
+    return (iid, day, hour, event, count, version, _norm_platform(platform),
+            _import_int(row.get("updated_at", 0), "updated_at", _IMPORT_TS_MAX))
 
-    Devuelve tuplas listas para `INSERT OR IGNORE`; las identidades se
-    normalizan a `pending` aunque el fichero traiga otro estado.
-    """
-    if not isinstance(payload, dict):
-        raise ValueError("La copia no es un objeto JSON.")
-    if payload.get("format") != EXPORT_FORMAT:
-        raise ValueError("Formato de copia no reconocido.")
-    if payload.get("format_version") != EXPORT_FORMAT_VERSION or isinstance(
-            payload.get("format_version"), bool):
-        raise ValueError("Versión de formato de copia no soportada.")
-    for key, limit in (("batches", IMPORT_MAX_BATCHES),
-                       ("identities", IMPORT_MAX_IDENTITIES),
-                       ("stats", IMPORT_MAX_STATS)):
-        rows = payload.get(key)
-        if not isinstance(rows, list):
-            raise ValueError("Falta la lista %s." % key)
-        if len(rows) > limit:
-            raise ValueError("Demasiadas filas en %s." % key)
-    counts = payload.get("counts")
-    if counts is not None:
-        if not isinstance(counts, dict):
+
+def _clean_identity(n, row):
+    if not isinstance(row, dict):
+        raise ValueError("Identidad inválida en la fila %d." % n)
+    iid = row.get("install_id")
+    if not isinstance(iid, str) or not _tc.INSTALL_ID_RE.match(iid):
+        raise ValueError("install_id inválido en la identidad %d." % n)
+    pubkey = row.get("pubkey", "")
+    if not isinstance(pubkey, str) or (pubkey and not _tc.PUBKEY_RE.match(pubkey)):
+        raise ValueError("Clave pública inválida en la identidad %d." % n)
+    if row.get("status", "pending") not in _IMPORT_STATUSES:
+        raise ValueError("Estado inválido en la identidad %d." % n)
+    # Nunca se restaura approved/rejected: la aprobación es manual.
+    return (iid, pubkey, "pending",
+            _import_int(row.get("first_seen", 0), "first_seen", _IMPORT_TS_MAX),
+            _import_int(row.get("updated_at", 0), "updated_at", _IMPORT_TS_MAX))
+
+
+def _clean_stat(n, row):
+    if not isinstance(row, dict):
+        raise ValueError("Estadística inválida en la fila %d." % n)
+    iid = row.get("install_id")
+    if not isinstance(iid, str) or not _tc.INSTALL_ID_RE.match(iid):
+        raise ValueError("install_id inválido en las estadísticas %d." % n)
+    return (iid,
+            _import_int(row.get("total_sends", 0), "total_sends", 10 ** 12),
+            _import_int(row.get("total_fails", 0), "total_fails", 10 ** 12),
+            _import_text(row.get("version", ""), "version", 16),
+            _import_int(row.get("updated_at", 0), "updated_at", _IMPORT_TS_MAX))
+
+
+# Listas de la copia: {nombre: (tabla, columnas, comprobación de una fila)}.
+BACKUP = {
+    "batches": ("sink_batches", "install_id, day, hour, event, count, version, platform,"
+                " updated_at", _clean_batch),
+    "identities": ("sink_identities", "install_id, pubkey, status, first_seen, updated_at",
+                   _clean_identity),
+    "stats": ("sink_stats", "install_id, total_sends, total_fails, version, updated_at",
+              _clean_stat),
+}
+
+
+def write_backup(con, out):
+    """Copia completa y determinista del monitor, sin tokens ni secretos, escrita en `out` fila
+    a fila: con los datos de años ocupaba más de 1 GB de memoria (D-154)."""
+    con.execute("BEGIN")  # todo, del mismo instante
+    head = {"format": EXPORT_FORMAT,
+            "format_version": EXPORT_FORMAT_VERSION,
+            "monitor_version": monitor_version(),
+            "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "counts": {key: con.execute("SELECT COUNT(*) FROM " + table).fetchone()[0]
+                       for key, (table, _, _) in BACKUP.items()}}
+    out.write(json.dumps(head, ensure_ascii=False, indent=1)[:-2].encode("utf-8"))
+    for key, (table, columns, _) in BACKUP.items():
+        out.write((',\n "%s": [' % key).encode("utf-8"))
+        mark = "\n  "
+        for row in con.execute("SELECT %s FROM %s ORDER BY 1, 2, 3, 4" % (columns, table)):
+            out.write((mark + json.dumps(dict(row), ensure_ascii=False)).encode("utf-8"))
+            mark = ",\n  "
+        out.write(b"\n ]")
+    out.write(b"\n}\n")
+    con.rollback()
+
+
+class BackupReader:
+    """Lee y comprueba una copia fila a fila. `chunks` son sus bytes, por trozos."""
+    ERROR = "El archivo no es una copia del monitor, o está incompleto."
+    SPACES = re.compile(r"[ \t\n\r]*")
+
+    def __init__(self, chunks):
+        self.chunks, self.more = iter(chunks), True
+        self.decoder = codecs.getincrementaldecoder("utf-8-sig")()
+        self.text, self.at = "", 0
+        self.scan = json.JSONDecoder().raw_decode
+        self.fields, self.rows_read = {}, {}
+
+    def _fill(self):
+        chunk = next(self.chunks, None)
+        self.more = chunk is not None
+        try:
+            self.text = self.text[self.at:] + self.decoder.decode(chunk or b"", not self.more)
+        except UnicodeDecodeError:
+            raise ValueError(self.ERROR)
+        self.at = 0
+
+    def _peek(self):
+        """El siguiente carácter que no es un espacio; vacío al final."""
+        while True:
+            self.at = self.SPACES.match(self.text, self.at).end()
+            if self.at < len(self.text) or not self.more:
+                return self.text[self.at:self.at + 1]
+            self._fill()
+
+    def _mark(self, expected):
+        found = self._peek()
+        if not found or found not in expected:
+            raise ValueError(self.ERROR)
+        self.at += 1
+        return found
+
+    def _value(self):
+        self._peek()
+        while True:
+            try:
+                value, end = self.scan(self.text, self.at)
+                if end < len(self.text) or not self.more:  # si no, un número podría seguir
+                    self.at = end
+                    return value
+            except (ValueError, RecursionError):
+                if not self.more:
+                    raise ValueError(self.ERROR)
+            if len(self.text) - self.at > IMPORT_ROW_MAX:
+                raise ValueError(self.ERROR)
+            self._fill()
+
+    def rows(self):
+        """Da (lista, fila limpia). Al acabar, la copia entera es válida."""
+        if self._peek() != "{":
+            raise ValueError("La copia no es un objeto JSON.")
+        self._mark("{")
+        mark = "," if self._peek() != "}" else self._mark("}")
+        while mark == ",":
+            key = self._value()
+            if not isinstance(key, str) or key in self.fields or key in self.rows_read:
+                raise ValueError(self.ERROR)
+            self._mark(":")
+            if key in BACKUP:
+                yield from self._list(key)
+            else:
+                self.fields[key] = self._value()
+                self._check_format(key)
+            mark = self._mark(",}")
+        if self._peek():
+            raise ValueError(self.ERROR)
+        self._check_format("format")
+        self._check_format("format_version")
+        for key in BACKUP:
+            if key not in self.rows_read:
+                raise ValueError("Falta la lista %s." % key)
+        counts = self.fields.get("counts")
+        if counts is not None and not isinstance(counts, dict):
             raise ValueError("Contadores de copia inválidos.")
-        for key in ("batches", "identities", "stats"):
-            if key in counts and counts[key] != len(payload[key]):
-                raise ValueError("Los contadores de la copia no coinciden.")
+        if any(n != (counts or {}).get(key, n) for key, n in self.rows_read.items()):
+            raise ValueError("Los contadores de la copia no coinciden.")
 
-    batches = []
-    for n, row in enumerate(payload["batches"], 1):
-        if not isinstance(row, dict):
-            raise ValueError("Lote inválido en la fila %d." % n)
-        iid = row.get("install_id")
-        if not isinstance(iid, str) or not _tc.INSTALL_ID_RE.match(iid):
-            raise ValueError("install_id inválido en el lote %d." % n)
-        day = row.get("day")
-        if not _tc._real_date(day):
-            raise ValueError("Fecha inválida en el lote %d." % n)
-        hour = row.get("hour")
-        if not isinstance(hour, str) or not _IMPORT_HOUR_RE.match(hour):
-            raise ValueError("Hora inválida en el lote %d." % n)
-        event = row.get("event")
-        if not isinstance(event, str) or event not in TELEMETRY_EVENTS:
-            raise ValueError("Evento no catalogado en el lote %d." % n)
-        count = _import_int(row.get("count"), "count", _tc.COUNT_MAX)
-        version = _import_text(row.get("version", ""), "version", 16)
-        platform = row.get("platform", "desconocida")
-        if not isinstance(platform, str):
-            raise ValueError("Plataforma inválida en el lote %d." % n)
-        batches.append((iid, day, hour, event, count, version,
-                        _norm_platform(platform),
-                        _import_int(row.get("updated_at", 0), "updated_at",
-                                    _IMPORT_TS_MAX)))
+    def _check_format(self, key):
+        value = self.fields.get(key)
+        if key == "format" and value != EXPORT_FORMAT:
+            raise ValueError("Formato de copia no reconocido.")
+        if key == "format_version" and (value != EXPORT_FORMAT_VERSION or isinstance(value, bool)):
+            raise ValueError("Versión de formato de copia no soportada.")
 
-    identities = []
-    for n, row in enumerate(payload["identities"], 1):
-        if not isinstance(row, dict):
-            raise ValueError("Identidad inválida en la fila %d." % n)
-        iid = row.get("install_id")
-        if not isinstance(iid, str) or not _tc.INSTALL_ID_RE.match(iid):
-            raise ValueError("install_id inválido en la identidad %d." % n)
-        pubkey = row.get("pubkey", "")
-        if not isinstance(pubkey, str) or (pubkey and
-                                          not _tc.PUBKEY_RE.match(pubkey)):
-            raise ValueError("Clave pública inválida en la identidad %d." % n)
-        if row.get("status", "pending") not in _IMPORT_STATUSES:
-            raise ValueError("Estado inválido en la identidad %d." % n)
-        # Nunca se restaura approved/rejected: la aprobación es manual.
-        identities.append((iid, pubkey, "pending",
-                           _import_int(row.get("first_seen", 0), "first_seen",
-                                       _IMPORT_TS_MAX),
-                           _import_int(row.get("updated_at", 0), "updated_at",
-                                       _IMPORT_TS_MAX)))
-
-    stats = []
-    for n, row in enumerate(payload["stats"], 1):
-        if not isinstance(row, dict):
-            raise ValueError("Estadística inválida en la fila %d." % n)
-        iid = row.get("install_id")
-        if not isinstance(iid, str) or not _tc.INSTALL_ID_RE.match(iid):
-            raise ValueError("install_id inválido en las estadísticas %d." % n)
-        stats.append((iid,
-                      _import_int(row.get("total_sends", 0), "total_sends",
-                                  10 ** 12),
-                      _import_int(row.get("total_fails", 0), "total_fails",
-                                  10 ** 12),
-                      _import_text(row.get("version", ""), "version", 16),
-                      _import_int(row.get("updated_at", 0), "updated_at",
-                                  _IMPORT_TS_MAX)))
-    return {"batches": batches, "identities": identities, "stats": stats}
+    def _list(self, key):
+        if self._peek() != "[":
+            raise ValueError("Falta la lista %s." % key)
+        self._mark("[")
+        clean, n = BACKUP[key][2], 0
+        mark = "," if self._peek() != "]" else self._mark("]")
+        while mark == ",":
+            n += 1
+            yield key, clean(n, self._value())
+            mark = self._mark(",]")
+        self.rows_read[key] = n
 
 
-def _table_counts(con):
-    return {key: con.execute("SELECT COUNT(*) FROM %s" % key).fetchone()[0]
-            for key in ("sink_batches", "sink_identities", "sink_stats")}
+def stage_import(con, chunks):
+    """Comprueba la copia entera y deja sus filas en tablas temporales de `con`, que SQLite lleva
+    al disco. En las del monitor no se escribe nada. Devuelve los demás campos de la copia."""
+    insert = {}
+    for schema in ("main", "temp"):  # el SQLite de macOS llena antes 80 MB de memoria
+        con.execute("PRAGMA %s.cache_spill = 500" % schema)
+    for key, (table, columns, _) in BACKUP.items():
+        con.execute("CREATE TEMP TABLE new_%s AS SELECT %s FROM %s WHERE 0" % (key, columns, table))
+        insert[key] = "INSERT INTO new_%s VALUES (%s)" % (key, ",".join("?" * len(columns.split(","))))
+    reader = BackupReader(chunks)
+    for key, group in itertools.groupby(reader.rows(), lambda found: found[0]):
+        con.executemany(insert[key], (row for _, row in group))
+    con.commit()
+    return reader.fields
 
 
-def apply_import(con, data):
-    """Fusión aditiva y atómica: lo existente manda y nada se sobrescribe."""
+def apply_import(con):
+    """Añade lo que dejó stage_import, todo o nada: lo existente manda y no se sobrescribe."""
+    result = {"inserted": {}, "skipped": {}}
     con.execute("BEGIN IMMEDIATE")
     try:
-        before = _table_counts(con)
-        con.executemany(
-            "INSERT INTO sink_batches (install_id, day, hour, event,"
-            " count, version, platform, updated_at) VALUES (?,?,?,?,?,?,?,?)"
-            " ON CONFLICT DO NOTHING",
-            data["batches"])
-        con.executemany(
-            "INSERT INTO sink_identities (install_id, pubkey, status,"
-            " first_seen, updated_at) VALUES (?,?,?,?,?)"
-            " ON CONFLICT DO NOTHING",
-            data["identities"])
-        con.executemany(
-            "INSERT INTO sink_stats (install_id, total_sends,"
-            " total_fails, version, updated_at) VALUES (?,?,?,?,?)"
-            " ON CONFLICT DO NOTHING",
-            data["stats"])
-        after = _table_counts(con)
+        for key, (table, columns, _) in BACKUP.items():
+            total = con.execute("SELECT COUNT(*) FROM new_" + key).fetchone()[0]
+            added = con.execute("INSERT INTO %s (%s) SELECT %s FROM new_%s WHERE true"
+                                " ON CONFLICT DO NOTHING" % (table, columns, columns, key)).rowcount
+            result["inserted"][key], result["skipped"][key] = added, total - added
         con.commit()
     except Exception:
         con.rollback()
         raise
-    inserted = {"batches": after["sink_batches"] - before["sink_batches"],
-                "identities": after["sink_identities"] - before["sink_identities"],
-                "stats": after["sink_stats"] - before["sink_stats"]}
-    skipped = {key: len(data[key]) - inserted[key]
-               for key in ("batches", "identities", "stats")}
-    return {"inserted": inserted, "skipped": skipped}
+    return result
 
 
-def _multipart_fields(raw, ctype):
-    """Campos de un formulario multipart, en memoria y con tope de partes."""
-    if "\r" in ctype or "\n" in ctype:
-        return None
-    from email.parser import BytesParser
-    from email.policy import default as default_policy
+def _chunks(f, start, end):
+    """El trozo de `f` entre dos posiciones, por partes."""
+    while start < end:
+        f.seek(start)
+        chunk = f.read(min(CHUNK, end - start))
+        if not chunk:
+            return
+        start += len(chunk)
+        yield chunk
+
+
+def _find(f, what, start):
+    """Posición de `what` en `f` a partir de `start`, o -1."""
+    tail = b""
+    f.seek(start)
+    while True:
+        chunk = f.read(CHUNK)
+        if not chunk:
+            return -1
+        data = tail + chunk
+        at = data.find(what)
+        if at >= 0:
+            return start - len(tail) + at
+        start += len(chunk)
+        tail = data[1 - len(what):]
+
+
+def multipart_fields(f, ctype):
+    """Da (campo, inicio, fin) de cada parte de un formulario multipart guardado en `f`, sin
+    cargar el fichero que lleva dentro. Si no se entiende, ValueError al llegar ahí."""
+    msg = email.message.Message()
+    msg["Content-Type"] = ctype.replace("\r", "").replace("\n", "")
+    boundary = msg.get_param("boundary")
+    if not isinstance(boundary, str) or not boundary.isascii():
+        raise ValueError("Formulario inválido.")
+    mark = b"\r\n--" + boundary.encode("ascii")
+    f.seek(0)
+    at = len(mark) - 2 if f.read(len(mark) - 2) == mark[2:] else -1  # la primera, sin salto delante
+    seen = set()
+    while at >= 0 and len(seen) < 10:
+        f.seek(at)
+        if f.read(2) == b"--":
+            return
+        head = _find(f, b"\r\n\r\n", at)
+        end = _find(f, mark, head + 4) if 0 <= head - at <= IMPORT_ROW_MAX else -1
+        if end < 0:
+            break
+        f.seek(at)
+        part = email.parser.BytesHeaderParser().parsebytes(f.read(head - at).lstrip())
+        name = part.get_param("name", header="content-disposition")
+        if not isinstance(name, str) or not name or name in seen:
+            break
+        seen.add(name)
+        yield name, head + 4, end
+        at = end + len(mark)
+    raise ValueError("Formulario inválido.")
+
+
+def form_token(f, ctype):
+    """El token CSRF de un formulario del que puede faltar el final, o vacío si no está."""
     try:
-        msg = BytesParser(policy=default_policy).parsebytes(
-            b"Content-Type: " + ctype.encode("latin-1")
-            + b"\r\nMIME-Version: 1.0\r\n\r\n" + raw)
-    except Exception:
-        return None
-    if not msg.is_multipart():
-        return None
-    fields = {}
-    try:
-        for n, part in enumerate(msg.iter_parts()):
-            if n >= 10:
-                return None
-            name = part.get_param("name", header="content-disposition")
-            if not name or name in fields:
-                return None
-            fields[name] = part.get_payload(decode=True) or b""
-    except Exception:
-        return None
-    return fields
+        for name, start, end in multipart_fields(f, ctype):
+            if name == "csrf":
+                return b"".join(_chunks(f, start, min(end, start + 200))).decode("latin-1")
+    except ValueError:
+        pass
+    return ""
 
 
-def _import_blob(raw):
-    if isinstance(raw, str):
-        return raw
-    try:
-        return raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise ValueError("La copia no está en UTF-8.")
+def open_import(f, kind, ctype):
+    """(token CSRF, trozos de la copia) de un cuerpo ya guardado en `f`."""
+    size = f.seek(0, os.SEEK_END)
+    if kind == "application/json":
+        return "", _chunks(f, 0, size)
+    if kind == "multipart/form-data":
+        found = {name: (start, end) for name, start, end in multipart_fields(f, ctype) if end > start}
+        if not found.get("backup") and not found.get("payload"):
+            raise ValueError("Falta el fichero de copia.")
+        return form_token(f, ctype), _chunks(f, *(found.get("backup") or found["payload"]))
+    if size > IMPORT_PASTE_MAX:
+        raise ValueError("Es demasiado para pegarlo: envía el fichero.")
+    f.seek(0)
+    body = dict(parse_qsl(f.read().decode("utf-8", "replace"), keep_blank_values=True))
+    if not body.get("payload"):
+        raise ValueError("Falta el contenido de la copia.")
+    return body.get("csrf") or "", [body["payload"].encode("utf-8")]
 
 
 # ---------------- Métricas del panel (solo con los datos que ya llegan) ------
@@ -2159,19 +2279,17 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = 0
-        cap = IMPORT_MAX_BYTES if path == "/api/sink-import" else 1_000_000
         if length <= 0:
             return self._json(400, {"error": "Cuerpo inválido."})
-        if length > cap:
-            code = 413 if path == "/api/sink-import" else 400
-            return self._json(code, {"error": "Cuerpo demasiado grande."})
+        if path == "/api/sink-import":
+            return self._import(length)
+        if length > 1_000_000:
+            return self._json(400, {"error": "Cuerpo demasiado grande."})
         ctype = self.headers.get("Content-Type") or ""
         try:
             raw = self.rfile.read(length)
         except Exception:
             return self._json(400, {"error": "Cuerpo inválido."})
-        if path == "/api/sink-import":
-            return self._import(raw, ctype)
         try:
             raw = raw.decode("utf-8")
         except UnicodeDecodeError:
@@ -2291,11 +2409,11 @@ class Handler(BaseHTTPRequestHandler):
         con.close()
         return self._json(200, {"enroll": status})
 
-    def _race403_form(self):
-        page = (b"<!doctype html><meta charset=utf-8>"
-                b"<p>Token CSRF invalido o caducado."
-                b" <a href='/'>Recarga el panel</a> e intentalo de nuevo.</p>")
-        self.send_response(403)
+    def _page(self, code, text):
+        """Un aviso para quien ha enviado un formulario o pulsado un enlace del panel."""
+        page = ("<!doctype html><html lang=es><meta charset=utf-8><title>NeverRed</title><p>%s"
+                " <a href='/'>Volver al panel</a></p>" % _esc(text)).encode("utf-8")
+        self.send_response(code)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(page)))
         self.end_headers()
@@ -2309,9 +2427,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._loopback_host() or not self._misma_origen():
             return self._json(403, {"error": "Solicitud cruzada rechazada."})
         if not isinstance(body, dict) or not csrf_check(body.get("csrf")):
-            if from_form:
-                return self._race403_form()
-            return self._json(403, {"error": _CSRF_MSG})
+            return self._stale(from_form)
         iid = str(body.get("install_id") or "")
         action = str(body.get("action") or "")
         new = {"approve": "approved", "reject": "rejected",
@@ -2338,60 +2454,81 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return self._json(200, answer)
 
-    def _import(self, raw, ctype):
-        # Misma batería que las otras rutas de control locales.
+    def _stale(self, from_form):
+        if from_form:
+            return self._page(403, "Token CSRF inválido o caducado: inténtalo de nuevo desde el panel.")
+        return self._json(403, {"error": _CSRF_MSG})
+
+    def _receive(self, length, out):
+        """Guarda el cuerpo en `out`, por partes. Aunque no se guarde se lee entero: si no, quien
+        lo envía solo vería una conexión cortada (D-154). Dice si se ha guardado."""
+        while length > 0:
+            chunk = self.rfile.read(min(CHUNK, length))
+            if not chunk:
+                raise ConnectionError("cuerpo incompleto")
+            length -= len(chunk)
+            if out:
+                try:
+                    out.write(chunk)
+                except OSError:
+                    out = None
+        return out is not None
+
+    def _import(self, length):
+        # Misma batería que las otras rutas de control locales, antes de guardar nada.
         if not _tc.is_loopback_addr(self.client_address[0]):
             return self._json(403, {"error": "Solo local."})
         if not self._loopback_host() or not self._misma_origen():
+            self.rfile.read(min(length, CHUNK))
             return self._json(403, {"error": "Solicitud cruzada rechazada."})
-        lower = ctype.lower()
-        from_form = False
-        try:
-            if lower.startswith("multipart/form-data"):
-                from_form = True
-                fields = _multipart_fields(raw, ctype)
-                if fields is None:
-                    return self._json(400, {"error": "Formulario inválido."})
-                csrf = _import_blob(fields.get("csrf", b""))
-                blob = fields.get("backup") or fields.get("payload")
-                if not blob:
-                    return self._json(400, {"error": "Falta el fichero de copia."})
-                payload = json.loads(_import_blob(blob))
-            elif "application/x-www-form-urlencoded" in lower:
-                from_form = True
-                body = dict(parse_qsl(raw.decode("utf-8"),
-                                      keep_blank_values=True))
-                csrf = str(body.get("csrf") or "")
-                if not body.get("payload"):
-                    return self._json(400, {"error": "Falta el contenido de la copia."})
-                payload = json.loads(body["payload"])
-            elif "application/json" in lower:
-                payload = json.loads(raw.decode("utf-8"))
-                if not isinstance(payload, dict):
-                    raise ValueError("La copia no es un objeto JSON.")
-                csrf = (self.headers.get("X-CSRF-Token")
-                        or payload.get("csrf") or "")
-            else:
-                return self._json(415, {"error": "Tipo de contenido no admitido."})
-        except (ValueError, UnicodeDecodeError):
-            return self._json(400, {"error": "Copia inválida o no es JSON."})
-        if not csrf_check(str(csrf)):
+        ctype = self.headers.get("Content-Type") or ""
+        kind = ctype.split(";")[0].strip().lower()
+        from_form = kind in ("multipart/form-data", "application/x-www-form-urlencoded")
+
+        def fail(code, text):
             if from_form:
-                return self._race403_form()
-            return self._json(403, {"error": _CSRF_MSG})
-        try:
-            data = clean_import(payload)
-        except ValueError as exc:
-            return self._json(400, {"error": str(exc)})
-        con = db()
-        try:
-            result = apply_import(con, data)
-        except sqlite3.OperationalError:
-            return self._json(503, {"error": "Base de datos ocupada; reintenta."})
-        except Exception:
-            return self._json(500, {"error": "No se pudo importar la copia."})
-        finally:
-            con.close()
+                return self._page(code, "No se ha importado nada. " + text)
+            return self._json(code, {"error": text})
+        with tempfile.TemporaryFile() as raw:
+            head = min(length, CHUNK)
+            try:
+                saved = self._receive(head, raw)
+                token = self.headers.get("X-CSRF-Token") or ""
+                if not token and kind == "multipart/form-data":
+                    token = form_token(raw, ctype)
+                raw.seek(0, os.SEEK_END)
+                # Sin un token válido no se guarda más de lo que se puede pegar.
+                known = csrf_check(token) or length <= IMPORT_PASTE_MAX
+                room = shutil.disk_usage(tempfile.gettempdir()).free > 3 * length
+                saved = self._receive(length - head, raw if saved and known and room else None)
+            except OSError:
+                return self._json(400, {"error": "Cuerpo inválido."})
+            if not known:
+                return self._stale(from_form)
+            if not saved:
+                return fail(507, "No queda sitio en el disco para leer la copia.")
+            if not from_form and kind != "application/json":
+                return self._json(415, {"error": "Tipo de contenido no admitido."})
+            con = db()
+            try:
+                found, chunks = open_import(raw, kind, ctype)
+                token = token or found
+                if (token or from_form) and not csrf_check(token):
+                    return self._stale(from_form)
+                fields = stage_import(con, chunks)
+                if not token and not csrf_check(str(fields.get("csrf") or "")):
+                    return self._stale(from_form)
+                result = apply_import(con)
+            except ValueError as exc:
+                return fail(400, str(exc))
+            except (sqlite3.OperationalError, OSError) as exc:
+                if "locked" in str(exc):
+                    return fail(503, "Base de datos ocupada; reintenta.")
+                return fail(507, "No se ha podido escribir: comprueba que queda sitio en el disco.")
+            except Exception:
+                return fail(500, "No se pudo importar la copia.")
+            finally:
+                con.close()
         if from_form:
             query = urlencode({"imported": 1,
                                "bi": result["inserted"]["batches"],
@@ -3252,22 +3389,29 @@ table.installs td.acts form+form{margin-left:.4em}
         return html.encode("utf-8")
 
     def _export(self):
-        con = db()
-        try:
-            payload = export_payload(con)
-        finally:
-            con.close()
-        body = json.dumps(payload, ensure_ascii=False, indent=1).encode("utf-8")
-        name = time.strftime("neverred-sink-%Y%m%d-%H%M%S.json", time.gmtime())
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Content-Disposition",
-                         "attachment; filename=\"%s\"" % name)
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.end_headers()
-        self.wfile.write(body)
+        # Primero, entera en un archivo temporal: así se sabe cuánto ocupa y, si algo falla, no
+        # se descarga una copia a medias.
+        with tempfile.TemporaryFile() as raw:
+            con = db()
+            try:
+                write_backup(con, raw)
+            except (sqlite3.OperationalError, OSError):
+                return self._page(507, "No se ha podido preparar la copia: comprueba que queda"
+                                       " sitio en el disco.")
+            finally:
+                con.close()
+            name = time.strftime("neverred-sink-%Y%m%d-%H%M%S.json", time.gmtime())
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(raw.tell()))
+            self.send_header("Content-Disposition",
+                             "attachment; filename=\"%s\"" % name)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            raw.seek(0)
+            shutil.copyfileobj(raw, self.wfile, CHUNK)
+        return None
 
     def _csv(self):
         query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
@@ -3313,6 +3457,9 @@ table.installs td.acts form+form{margin-left:.4em}
             if not self._misma_origen():
                 return self._json(403, {"error": "Solicitud cruzada rechazada."})
             return self._csv()
+        if path == "/api/sink-csrf":
+            # Para la terminal: el resumen también lo lleva, pero con todos los lotes.
+            return self._json(200, {"csrf": csrf_issue()})
         if path == "/api/sink-summary":
             con = db()
             rows = con.execute(

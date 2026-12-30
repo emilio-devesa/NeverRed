@@ -17,7 +17,8 @@ import unittest
 import urllib.request
 import urllib.error
 
-_sink = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+_tmpdir = tempfile.mkdtemp()
+_sink = tempfile.NamedTemporaryFile(suffix=".db", delete=False, dir=_tmpdir)
 _sink.close()
 os.environ["NEVERRED_SINK_DB"] = _sink.name
 os.environ["NEVERRED_SINK_TOKEN"] = "tok-legado-test"
@@ -31,6 +32,10 @@ import telemetry_forward as fwd  # noqa: E402
 import telemetry_common as common  # noqa: E402
 
 HAVE_SSH = shutil.which("ssh-keygen") is not None
+
+
+def tearDownModule():
+    shutil.rmtree(_tmpdir, ignore_errors=True)
 
 
 class CatalogoTest(unittest.TestCase):
@@ -120,11 +125,11 @@ class PairingCase(unittest.TestCase):
     def setUpClass(cls):
         sink.init_db()
         from http.server import ThreadingHTTPServer
-        cls.port = 8165
-        cls.srv = ThreadingHTTPServer(("127.0.0.1", cls.port), sink.Handler)
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), sink.Handler)
+        cls.port = cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         time.sleep(0.3)
-        cls.keydir = tempfile.mkdtemp(prefix="nr-keys-")
+        cls.keydir = tempfile.mkdtemp(prefix="nr-keys-", dir=_tmpdir)
         cls.priv, cls.pub = fwd.ensure_keypair(cls.keydir)
         assert cls.priv and cls.pub, "no se pudo generar el par"
         cls.iid = "p" * 32
@@ -203,14 +208,14 @@ class PairingCase(unittest.TestCase):
         self.assertIn("Firma", body.get("error", ""))
 
     def test_06_desconocido_requiere_enroll(self):
-        other = tempfile.mkdtemp(prefix="nr-keys2-")
+        other = tempfile.mkdtemp(prefix="nr-keys2-", dir=_tmpdir)
         priv2, _ = fwd.ensure_keypair(other)
         st, body = call(self.port, "/api/telemetry-ingest",
                          signed_body("q" * 32, priv2, self.agg()))
         self.assertEqual((st, body.get("enroll")), (403, "required"))
 
     def test_07_cambio_pubkey_requiere_reaprobar(self):
-        other = tempfile.mkdtemp(prefix="nr-keys3-")
+        other = tempfile.mkdtemp(prefix="nr-keys3-", dir=_tmpdir)
         _, pub3 = fwd.ensure_keypair(other)
         st, body = call(self.port, "/api/telemetry-enroll",
                          {"install_id": self.iid, "pubkey": pub3})
@@ -241,8 +246,8 @@ class DashboardCSRFCase(unittest.TestCase):
     def setUpClass(cls):
         sink.init_db()
         from http.server import ThreadingHTTPServer
-        cls.port = 8167
-        cls.srv = ThreadingHTTPServer(("127.0.0.1", cls.port), sink.Handler)
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), sink.Handler)
+        cls.port = cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         time.sleep(0.3)
 
@@ -262,8 +267,21 @@ class DashboardCSRFCase(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertTrue(summ.get("csrf"))
 
+    def test_01b_token_sin_el_resumen(self):
+        # El resumen lleva todos los lotes: para pedir solo el token hay otra ruta (D-154).
+        st, body = call(self.port, "/api/sink-csrf")
+        self.assertEqual((st, list(body)), (200, ["csrf"]))
+        st, _ = self._post("/api/sink-identity", {"install_id": "z" * 32, "action": "approve",
+                                                  "csrf": body["csrf"]})
+        self.assertEqual(st, 404)  # instalación desconocida: el token vale
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("GET", "/api/sink-csrf", headers={"Host": "pagina-del-atacante.example"})
+        r = conn.getresponse()
+        self.assertEqual((r.status, b"csrf" in r.read()), (403, False))
+        conn.close()
+
     def test_02_token_valido_aprueba_y_identities(self):
-        kd = tempfile.mkdtemp(prefix="nr-csrf-")
+        kd = tempfile.mkdtemp(prefix="nr-csrf-", dir=_tmpdir)
         _, pub = fwd.ensure_keypair(kd)
         iid = "c" * 32
         st, _ = call(self.port, "/api/telemetry-enroll",
@@ -314,7 +332,7 @@ class DashboardCSRFCase(unittest.TestCase):
 
     def test_07_host_loopback_aceptado(self):
         # Una identidad pendiente hace que el panel dibuje formularios.
-        kd = tempfile.mkdtemp(prefix="nr-csrf2-")
+        kd = tempfile.mkdtemp(prefix="nr-csrf2-", dir=_tmpdir)
         _, pub = fwd.ensure_keypair(kd)
         iid = "d" * 32
         st, _ = call(self.port, "/api/telemetry-enroll",

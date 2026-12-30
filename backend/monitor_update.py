@@ -309,7 +309,9 @@ def healthy(cfg):
     while pending and time.monotonic() < deadline:
         url = pending[0]
         try:
-            with urllib.request.urlopen(url, timeout=3) as r:
+            # Todo el plazo que quede: con los datos de años, el panel tarda más de 3 s en
+            # responder y se daba por mala cualquier versión nueva (D-159).
+            with urllib.request.urlopen(url, timeout=max(1, deadline - time.monotonic())) as r:
                 if r.status == 200:
                     pending.pop(0)
                     continue

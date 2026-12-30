@@ -25,6 +25,13 @@ Desde la raíz de la rama:
 for f in backend/tests/test_*.py; do python3 "$f" || break; done
 ```
 
-Arrancan el monitor y el relay en `127.0.0.1` con una base de datos temporal;
-nada sale del equipo. Las pruebas que necesitan la app (envío desde la app,
-relay integrado en `server.py`) siguen en `main`.
+Arrancan el monitor y el relay en `127.0.0.1`, en puertos libres y con una base
+de datos temporal que borran al acabar; nada sale del equipo. Las pruebas que
+necesitan la app (envío desde la app, relay integrado en `server.py`) siguen en
+`main`.
+
+## Licencia
+
+Como el resto de NeverRed, es software libre con la [GPL 3.0 o posterior](LICENSE), sin
+garantía. En [`AVISOS.md`](AVISOS.md) están el aviso completo y las licencias de los iconos
+que son de otros.

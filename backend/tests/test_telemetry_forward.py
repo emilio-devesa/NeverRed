@@ -5,20 +5,26 @@ Uso desde la raíz del repo:
     python3 backend/tests/test_telemetry_forward.py
 """
 import http.client
+import io
+import itertools
 import json
 import os
+import shutil
+import socket
 import sqlite3
 import sys
 import tempfile
 import threading
 import time
+import tracemalloc
 import unittest
 import unittest.mock
 import urllib.request
 import urllib.error
 import uuid
 
-_sink = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+_tmpdir = tempfile.mkdtemp()
+_sink = tempfile.NamedTemporaryFile(suffix=".db", delete=False, dir=_tmpdir)
 _sink.close()
 os.environ["NEVERRED_SINK_DB"] = _sink.name
 os.environ["NEVERRED_SINK_TOKEN"] = "tok-secreto-test"
@@ -29,6 +35,10 @@ import telemetry_common as _tc  # noqa: E402
 import telemetry_forward  # noqa: E402
 import telemetry_relay as relay  # noqa: E402
 import telemetry_sink as sink  # noqa: E402
+
+
+def tearDownModule():
+    shutil.rmtree(_tmpdir, ignore_errors=True)
 
 
 def sink_call(port, path, payload=None, token="tok-secreto-test"):
@@ -48,9 +58,17 @@ def sink_call(port, path, payload=None, token="tok-secreto-test"):
         return e.code, body
 
 
+def form_body(fields, boundary="----neverredtest"):
+    """(cuerpo, tipo) de un formulario multipart como el del panel."""
+    body = b"".join(b"--%s\r\nContent-Disposition: form-data; name=\"%s\"%s\r\n\r\n%s\r\n" % (
+        boundary.encode(), name.encode(),
+        b"; filename=\"copia.json\"\r\nContent-Type: application/json" if name == "backup" else b"",
+        value if isinstance(value, bytes) else value.encode()) for name, value in fields)
+    return body + b"--%s--\r\n" % boundary.encode(), "multipart/form-data; boundary=" + boundary
+
+
 def non_loopback_ip():
     """IP local no loopback, o None si el entorno no tiene una."""
-    import socket
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("192.0.2.1", 9))  # TEST-NET-1; no envía tráfico
@@ -67,8 +85,8 @@ class ForwardCase(unittest.TestCase):
     def setUpClass(cls):
         sink.init_db()
         from http.server import ThreadingHTTPServer
-        cls.port = 8151
-        cls.srv = ThreadingHTTPServer(("127.0.0.1", cls.port), sink.Handler)
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), sink.Handler)
+        cls.port = cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         time.sleep(0.3)
 
@@ -299,13 +317,26 @@ class ForwardCase(unittest.TestCase):
         conn.close()
         return result
 
+    @staticmethod
+    def _stage(raw, size=None):
+        """Lo que lee el monitor de una copia: {lista: filas}. No la aplica."""
+        raw = raw if isinstance(raw, bytes) else json.dumps(raw).encode()
+        size = size or len(raw) or 1
+        con = sink.db()
+        try:
+            sink.stage_import(con, [raw[i:i + size] for i in range(0, len(raw), size)])
+            return {key: [tuple(r) for r in con.execute("SELECT * FROM new_" + key)]
+                    for key in sink.BACKUP}
+        finally:
+            con.close()
+
     def test_clean_import_valida(self):
         """El fichero se valida entero antes de escribir una sola fila."""
         ok = self._backup("validacion-0001")
 
         def falla(payload, needle):
             with self.assertRaises(ValueError) as ctx:
-                sink.clean_import(payload)
+                self._stage(payload)
             self.assertIn(needle, str(ctx.exception))
 
         falla([], "objeto JSON")
@@ -338,13 +369,55 @@ class ForwardCase(unittest.TestCase):
         falla(dict(ok, identities=[row]), "install_id inválido")
         row = dict(ok["stats"][0], total_sends=-1)
         falla(dict(ok, stats=[row]), "total_sends")
-        falla(dict(ok, stats=[{"install_id": "validacion-0001"}] * 20001),
-              "Demasiadas filas")
+        for name in ("format", "format_version", "batches", "identities", "stats"):
+            falla({k: v for k, v in ok.items() if k != name},
+                  {"format": "Formato", "format_version": "Versión de formato"}.get(
+                      name, "Falta la lista " + name))
+        # El orden de los campos no importa: se comprueba igual si va al final.
+        falla(dict(sorted(dict(ok, format="otro").items(), reverse=True)), "Formato")
 
         # Una identidad aprobada en el fichero entra igualmente pendiente.
-        data = sink.clean_import(dict(ok, identities=[
+        data = self._stage(dict(ok, identities=[
             dict(ok["identities"][0], status="approved")]))
         self.assertEqual(data["identities"][0][2], "pending")
+
+    def test_import_lee_igual_por_trozos_de_cualquier_tamano(self):
+        ok = self._backup("trozos-0001")
+        ok["batches"][0]["version"] = "2.9.0 ñ€🙂"
+        ok["batches"].append(dict(ok["batches"][0], hour="10", count=123456))
+        ok["counts"]["batches"] = 2
+        ok["campo_futuro"] = 12345  # fuera de las listas también se puede cortar un número
+        for raw in (json.dumps(ok, ensure_ascii=False, indent=1).encode(),
+                    b"\xef\xbb\xbf" + json.dumps(ok, separators=(",", ":")).encode(),
+                    b" \n" + json.dumps(dict(sorted(ok.items(), reverse=True))).encode() + b"\n\t "):
+            whole = self._stage(raw)
+            self.assertEqual([r[4] for r in whole["batches"]], [4, 123456])
+            self.assertEqual(whole["batches"][0][5], "2.9.0 ñ€🙂")
+            for size in (1, 2, 3, 7, 64, 1000):
+                self.assertEqual(self._stage(raw, size), whole, size)
+
+    def test_import_rechaza_lo_que_no_es_una_copia_entera(self):
+        ok = json.dumps(self._backup("cortada-0001")).encode()
+        for end in range(len(ok)):  # cortada por cualquier sitio
+            with self.assertRaises(ValueError, msg=end):
+                self._stage(ok[:end], 50)
+        for raw in (ok + b"{}", ok + b"x", b"[" * 100000, b'{"batches":' + b"[" * 100000,
+                    b'{"format":"' + b"a" * 100000 + b'"}', b"\xff\xfe" + ok,
+                    ok[:-1] + b',"stats":[]}', ok[:-1] + b',"format":"neverred-sink"}',
+                    ok[:-1] + b",}", ok.replace(b'"stats": [{', b'"stats": [,{'),
+                    ok.replace(b'"counts": {', b'"counts": 5, "otro": {')):
+            with self.assertRaises(ValueError, msg=raw[:40]):
+                self._stage(raw, 5000)
+        # Una fila que no acaba se rechaza sin leer todo lo que falta.
+        used = []
+        endless = (used.append(1) or b"a" * 1000 for _ in range(5000))
+        con = sink.db()
+        try:
+            with self.assertRaises(ValueError):
+                sink.stage_import(con, itertools.chain([b'{"batches":[{"version":"'], endless))
+        finally:
+            con.close()
+        self.assertLess(len(used), 100)
 
     def test_import_json_anade_y_no_sobrescribe(self):
         iid = "importado-0001"
@@ -423,14 +496,13 @@ class ForwardCase(unittest.TestCase):
     def test_import_atomico_revierte(self):
         """Si una fila falla a mitad, la transacción entera se deshace."""
         iid = "importado-atom-0006"
-        row = (iid, "2099-04-01", "00", "vista_inicio", 1, "", "macOS", 1)
         con = sink.db()
         try:
+            sink.stage_import(con, [json.dumps(self._backup(iid)).encode()])
+            con.execute("INSERT INTO new_stats VALUES ('mala', NULL, 0, '', 1)")  # la última tabla
+            con.commit()
             with self.assertRaises(sqlite3.IntegrityError):
-                sink.apply_import(con, {
-                    "batches": [row, (None,) + row[1:]],
-                    "identities": [(iid, "", "pending", 1, 1)],
-                    "stats": [(iid, 1, 0, "", 1)]})
+                sink.apply_import(con)
             for table in ("sink_batches", "sink_identities", "sink_stats"):
                 self.assertIsNone(con.execute(
                     "SELECT 1 FROM %s WHERE install_id = ?" % table,
@@ -554,8 +626,10 @@ class ForwardCase(unittest.TestCase):
                                   "multipart/form-data; boundary=x",
                                   {"X-CSRF-Token": token})
         self.assertEqual(st, 400)
-        self.assertIsNone(sink._multipart_fields(b"x",
-                                                 "multipart/form-data\r\nX: y"))
+        for ctype in ("multipart/form-data\r\nX: y", "multipart/form-data; boundary=otro",
+                      "multipart/form-data; boundary=ñ"):
+            with self.assertRaises(ValueError):
+                list(sink.multipart_fields(io.BytesIO(b"x"), ctype))
         st, _, _ = self._post_raw("/api/sink-import", b"{no json",
                                   "application/json",
                                   {"X-CSRF-Token": token})
@@ -563,11 +637,13 @@ class ForwardCase(unittest.TestCase):
         st, _, _ = self._post_raw("/api/sink-import", body, "text/plain",
                                   {"X-CSRF-Token": token})
         self.assertEqual(st, 415)
-        st, _, _ = self._post_raw(
-            "/api/sink-import", b"{}", "application/json",
-            {"X-CSRF-Token": token,
-             "Content-Length": str(sink.IMPORT_MAX_BYTES + 1)})
-        self.assertEqual(st, 413)
+        # Lo que se pega va en memoria: sigue teniendo tope.
+        with unittest.mock.patch.object(sink, "IMPORT_PASTE_MAX", 100):
+            st, _, raw = self._post_raw(
+                "/api/sink-import", b"payload=" + b"a" * 200,
+                "application/x-www-form-urlencoded", {"X-CSRF-Token": token})
+        self.assertEqual(st, 400)
+        self.assertIn("envía el fichero", raw.decode())
 
         # Una fila inválida no deja nada escrito (validación antes del commit).
         bad = self._backup("importado-def-0005")
@@ -585,6 +661,44 @@ class ForwardCase(unittest.TestCase):
                 ("importado-def-0005",)).fetchone())
         finally:
             con.close()
+
+    def test_import_del_formulario_explica_lo_que_falla(self):
+        """Quien usa el panel ve una página con el motivo, no un JSON ni la conexión cortada."""
+        token = sink.csrf_issue()
+        good = json.dumps(self._backup("importado-aviso-0008")).encode()
+        for fields, status, text in (
+                ([("csrf", token), ("backup", b"{}")], 400, "Formato de copia no reconocido."),
+                ([("csrf", token), ("backup", good[:-9])], 400, "o está incompleto."),
+                ([("csrf", token), ("backup", b""), ("payload", b"")], 400, "Falta el fichero"),
+                ([("csrf", "caducado"), ("backup", good)], 403, "Token CSRF inválido o caducado"),
+                ([("backup", good)], 403, "Token CSRF inválido o caducado")):
+            st, headers, raw = self._post_raw("/api/sink-import", *form_body(fields))
+            self.assertEqual((st, headers["Content-Type"]), (status, "text/html; charset=utf-8"))
+            self.assertIn(text, raw.decode())
+            self.assertIn("<a href='/'>Volver al panel</a>", raw.decode())
+        with unittest.mock.patch.object(sink.shutil, "disk_usage",
+                                        return_value=unittest.mock.Mock(free=0)):
+            st, _, raw = self._post_raw("/api/sink-import",
+                                        *form_body([("csrf", token), ("backup", good * 2000)]))
+        self.assertEqual(st, 507)
+        self.assertIn("No queda sitio en el disco", raw.decode())
+
+    def test_multipart_por_trozos_y_en_cualquier_orden(self):
+        """El separador puede caer entre dos lecturas, y `curl -F` manda los campos en su orden."""
+        value = b"{\r\n--otro\r\n\r\n------neverred\r\n}"
+        body, ctype = form_body([("backup", value), ("payload", b""), ("csrf", "abc")])
+        for size in (1, 2, 5, 7, 64, 4096):
+            with unittest.mock.patch.object(sink, "CHUNK", size):
+                f = io.BytesIO(body)
+                found = {name: body[a:b] for name, a, b in sink.multipart_fields(f, ctype)}
+                self.assertEqual(found, {"backup": value, "payload": b"", "csrf": b"abc"}, size)
+                token, chunks = sink.open_import(f, "multipart/form-data", ctype)
+                self.assertEqual((token, b"".join(chunks)), ("abc", value))
+        # Cortado, el token se encuentra si ya ha llegado; el formulario, no vale.
+        body, ctype = form_body([("csrf", "abc"), ("backup", value)])
+        self.assertEqual(sink.form_token(io.BytesIO(body[:-60]), ctype), "abc")
+        with self.assertRaises(ValueError):
+            sink.open_import(io.BytesIO(body[:-60]), "multipart/form-data", ctype)
 
     def test_tarta_conserva_orden_y_colores(self):
         """La tarta y la leyenda mantienen el orden descendente original."""
@@ -611,7 +725,9 @@ class ForwardCase(unittest.TestCase):
             con.execute(
                 "CREATE TABLE sink_stats (install_id TEXT, total_sends INTEGER,"
                 " total_fails INTEGER, version TEXT, updated_at INTEGER)")
-            payload = sink.export_payload(con)
+            out = io.BytesIO()
+            sink.write_backup(con, out)
+            payload = json.loads(out.getvalue())
         finally:
             con.close()
         self.assertEqual(payload["format"], sink.EXPORT_FORMAT)
@@ -864,21 +980,113 @@ class ForwardCase(unittest.TestCase):
             srv.server_close()
 
 
+class CopiaGrandeCase(unittest.TestCase):
+    """D-154: la copia no tiene tope (había uno de 8 MB) ni se carga en memoria."""
+    ROWS = 50_000
+
+    @classmethod
+    def setUpClass(cls):
+        from http.server import ThreadingHTTPServer
+        cls.first, cls.other = (os.path.join(_tmpdir, n) for n in ("primero.db", "otro.db"))
+        with unittest.mock.patch.object(sink, "DB_PATH", cls.first):
+            sink.init_db()
+            con = sink.db()
+            con.executemany("INSERT INTO sink_batches VALUES (?,'2099-06-01','10','vista_inicio',"
+                            "?,'2.22.0','macOS',?)",
+                            (("grande-%09d" % i, i % 9 + 1, i) for i in range(cls.ROWS)))
+            con.commit()
+            con.close()
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), sink.Handler)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+
+    def setUp(self):
+        self.use(self.first)
+
+    def use(self, path):
+        patch = unittest.mock.patch.object(sink, "DB_PATH", path)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def request(self, method, path, body=None, ctype="application/json", **headers):
+        conn = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=30)
+        try:
+            conn.request(method, path, body, dict({"Content-Type": ctype}, **headers))
+            r = conn.getresponse()
+            return r.status, r.read()
+        finally:
+            conn.close()
+
+    def totals(self):
+        con = sink.db()
+        try:
+            return tuple(con.execute("SELECT COUNT(*), SUM(count), SUM(updated_at),"
+                                     " COUNT(DISTINCT install_id) FROM sink_batches").fetchone())
+        finally:
+            con.close()
+
+    def test_exportada_e_importada_en_un_monitor_vacio(self):
+        st, copy = self.request("GET", "/api/sink-export")
+        self.assertEqual((st, json.loads(copy)["counts"]["batches"]), (200, self.ROWS))
+        self.assertGreater(len(copy), 8 * 1024 * 1024)
+        before = self.totals()
+        self.use(self.other)
+        sink.init_db()
+        token = json.loads(self.request("GET", "/api/sink-csrf")[1])["csrf"]
+        # Sin un token válido se responde igual, pero no se guarda en el disco.
+        kept = []
+        receive = sink.Handler._receive
+
+        def spy(handler, length, out):
+            kept.append(length if out else 0)
+            return receive(handler, length, out)
+        with unittest.mock.patch.object(sink.Handler, "_receive", spy):
+            st, page = self.request("POST", "/api/sink-import",
+                                    *form_body([("csrf", "caducado"), ("backup", copy)]))
+        self.assertEqual((st, sum(kept)), (403, sink.CHUNK))
+        self.assertIn("caducado", page.decode())
+        self.assertEqual(self.totals()[0], 0)
+        st, _ = self.request("POST", "/api/sink-import",
+                             *form_body([("csrf", token), ("backup", copy)]))
+        self.assertEqual((st, self.totals()), (303, before))
+        st, raw = self.request("POST", "/api/sink-import", copy, **{"X-CSRF-Token": token})
+        self.assertEqual((st, json.loads(raw)["skipped"]["batches"]), (200, self.ROWS))
+        self.assertEqual(self.totals(), before)
+
+    def test_no_se_carga_en_memoria(self):
+        con = sink.db()
+        with tempfile.TemporaryFile() as f:
+            tracemalloc.start()
+            try:
+                sink.write_backup(con, f)
+                sink.stage_import(con, sink._chunks(f, 0, f.tell()))
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+                con.close()
+            self.assertGreater(f.seek(0, os.SEEK_END), 8 * 1024 * 1024)
+        self.assertLess(peak, 4 * 1024 * 1024)
+
+
 class RelayCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         sink.init_db()
         from http.server import ThreadingHTTPServer
-        cls.sink_srv = ThreadingHTTPServer(("127.0.0.1", 8152), sink.Handler)
+        cls.sink_srv = ThreadingHTTPServer(("127.0.0.1", 0), sink.Handler)
         threading.Thread(target=cls.sink_srv.serve_forever, daemon=True).start()
-        cls.relay_srv = relay.RelayServer(("127.0.0.1", 8153), relay.RelayHandler,
-                                          "http://127.0.0.1:8152")
+        cls.relay_srv = relay.RelayServer(("127.0.0.1", 0), relay.RelayHandler,
+                                          "http://127.0.0.1:%d" % cls.sink_srv.server_address[1])
         threading.Thread(target=cls.relay_srv.serve_forever, daemon=True).start()
         time.sleep(0.3)
 
     def _relay(self, payload, token="tok-secreto-test"):
         req = urllib.request.Request(
-            "http://127.0.0.1:8153/api/telemetry-ingest",
+            "http://127.0.0.1:%d/api/telemetry-ingest" % self.relay_srv.server_address[1],
             data=json.dumps(payload).encode(), method="POST",
             headers={"Content-Type": "application/json",
                      "Authorization": "Bearer " + token})
@@ -909,7 +1117,8 @@ class RelayCase(unittest.TestCase):
         self.assertEqual(st, 400)
 
     def test_relay_sink_caido(self):
-        self.relay_srv.sink_local = "http://127.0.0.1:8199"
+        sink_local = self.relay_srv.sink_local
+        self.relay_srv.sink_local = "http://127.0.0.1:1"  # ahí no escucha nadie
         try:
             st, body = self._relay({"install_id": "r" * 16, "version": "t",
                                     "aggregates": [{"event": "vista_diario",
@@ -917,7 +1126,7 @@ class RelayCase(unittest.TestCase):
                                                     "count": 1}]})
             self.assertEqual(st, 502)  # la beta reintentará con backoff
         finally:
-            self.relay_srv.sink_local = "http://127.0.0.1:8152"
+            self.relay_srv.sink_local = sink_local
 
 
 class RelayIpCase(unittest.TestCase):
