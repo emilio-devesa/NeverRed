@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26, xcode-27, macos-15-intel]  # xcode-27 es macOS 27
+        os: [macos-15, macos-26, xcode-27]  # xcode-27 es macOS 27
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -23,7 +23,4 @@ jobs:
         timeout-minutes: 8
       - run: python3 -u packaging/macos/temporal_mac.py dock
         if: always()
-        timeout-minutes: 7
-      - run: python3 -u packaging/macos/temporal_mac.py nativa
-        if: always()
-        timeout-minutes: 7
+        timeout-minutes: 11

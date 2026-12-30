@@ -75,13 +75,10 @@ function run(argv) {
     view.selectable = true;
     view.font = $.NSFont.systemFontOfSize(12);
     view.string = notes || texts.update_fallback;
+    view.selectedRange = $.NSMakeRange(0, 0);  // el campo se abre por donde esté el cursor
+    view.delegate = delegate;
     alert.accessoryView = scroll;
     alert.window.title = texts.update_title;
-    // Al abrirse, el campo baja unas líneas y se queda con el teclado, también con Intro. Una vez
-    // abierta la ventana, se lee desde arriba y el teclado empieza en «Instalar».
-    view.performSelectorWithObjectAfterDelayInModes('scrollToBeginningOfDocument:', $(), 0, modes);
-    alert.window.performSelectorWithObjectAfterDelayInModes('makeFirstResponder:',
-      alert.buttons.objectAtIndex(0), 0, modes);
     return ['install', 'later', 'skip'][show(alert)] || 'later';
   }
 
@@ -109,6 +106,16 @@ function run(argv) {
           var port = readText(argv[0] + '/server.port');
           if (port) $.NSWorkspace.sharedWorkspace.openURL($.NSURL.URLWithString('http://127.0.0.1:' + port));
           return false;
+        }
+      },
+      // El teclado empieza en las novedades, que se recorren con las flechas. El campo se
+      // quedaba también con Intro, que es «Instalar».
+      'textView:doCommandBySelector:': {
+        types: ['bool', ['id', 'selector']],
+        implementation: function (view, command) {
+          if (command !== 'insertNewline:') return false;
+          view.window.defaultButtonCell.performClick(null);
+          return true;
         }
       },
       // Una petición es una línea: sus campos acaban en \x1f y sus saltos de línea son \x1e.
