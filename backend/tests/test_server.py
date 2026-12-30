@@ -4,6 +4,7 @@
 Uso desde la raíz del repo:
     python3 backend/tests/test_server.py
 """
+import collections
 import json
 import os
 import re
@@ -146,7 +147,7 @@ class ServerCase(unittest.TestCase):
             def go():
                 try:
                     st, _, _ = call(self.port, "/api/register", "POST",
-                                    {"email": email, "password": "Abcdefgh1",
+                                    {"email": email, "password": "secreta123",
                                      "name": "R"})
                 except Exception as e:
                     st = -1
@@ -423,6 +424,59 @@ class ServerCase(unittest.TestCase):
         self.assertLessEqual(total, limite)   # cabe el tope, no más
         self.assertEqual(primera, 0)          # las viejas quedan fuera
         self.assertEqual(ultima, 1)           # las recientes se conservan
+
+    def test_los_accesos_no_borran_los_cambios_de_seguridad(self):
+        """S-76: el tope era común y 5000 accesos fallidos borraban lo que había hecho quien
+        administra, que tiene que durar 90 días."""
+        now = int(time.time())
+        con = server.db()
+        con.execute("DELETE FROM audit_log")
+        con.commit()
+        con.close()
+        kinds = ("admin_on", "2fa_off", "password_change")
+        with unittest.mock.patch.object(auditlog, "AUDIT_MAX", 5):
+            for kind in kinds:
+                auditlog.audit(kind, 1, "por=1")
+            for i in range(30):
+                auditlog.audit("login_fail", detail="otro%d" % i)
+            for i in range(12):  # y al revés: los cambios no gastan el sitio de los accesos
+                auditlog.audit("admin_reset", 1, "por=1")
+            auditlog.audit("login_fail", detail="el último")
+        con = server.db()
+        try:
+            left = collections.Counter(r[0] for r in con.execute("SELECT action FROM audit_log"))
+            self.assertEqual(left, {"admin_on": 1, "2fa_off": 1, "password_change": 1,
+                                    "login_fail": 5, "admin_reset": 12})
+            # Por fecha se van todos, a los 90 días y ni uno antes.
+            con.execute("UPDATE audit_log SET ts = ? WHERE action = 'admin_on'",
+                        (now - auditlog.AUDIT_DAYS * 86400,))
+            con.execute("UPDATE audit_log SET ts = ? WHERE action = '2fa_off'",
+                        (now - auditlog.AUDIT_DAYS * 86400 + 60,))
+            con.commit()
+            with unittest.mock.patch.object(server, "_last_session_cleanup", 0):
+                self.assertTrue(server.cleanup_sessions(con, now))
+            con.commit()
+            left = {r[0] for r in con.execute("SELECT action FROM audit_log")}
+            self.assertEqual(left, {"2fa_off", "password_change", "login_fail", "admin_reset"})
+        finally:
+            con.close()
+
+    def test_lo_que_se_conserva_es_lo_que_se_anota(self):
+        """S-76: si alguien cambia el nombre de una acción, dejaría de protegerse sin avisar. Y una
+        nueva obliga a decidir en qué grupo va."""
+        folder = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        code = ""
+        for name in os.listdir(folder):
+            if name.endswith(".py") and name != "auditlog.py":
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    code += f.read()
+        missing = [kind for kind in auditlog.KEPT if '"%s"' % kind not in code]
+        self.assertEqual(missing, [])
+        noted = {kind for call in re.findall(r"audit\(([^,)]+)", code) for kind in re.findall(r'"(\w+)"', call)}
+        self.assertEqual(noted - set(auditlog.KEPT), {
+            "2fa_fail", "demo", "email_verified", "login", "login_fail", "market_add", "market_del",
+            "market_key", "market_key_del", "market_order", "register", "rename", "reset_request",
+            "sessions_rotate", "snapshot_create", "snapshot_restore", "telemetry_consent", "terms_accept"})
 
     def test_validacion_datos(self):
         tok = mkuser(self.port, "val")
@@ -1118,6 +1172,8 @@ class ServerCase(unittest.TestCase):
             self.assertEqual(data["description"], table[original["description"]])
             self.assertEqual([s["label"] for s in data["screenshots"]],
                              [table[s["label"]] for s in original["screenshots"]])
+            self.assertEqual(data["shortcuts"],
+                             [dict(s, name=table[s["name"]]) for s in original["shortcuts"]])
             # Lo que identifica a la aplicación instalada no cambia con el idioma.
             for key in ("id", "start_url", "scope", "short_name", "icons"):
                 self.assertEqual(data.get(key), original.get(key), key)

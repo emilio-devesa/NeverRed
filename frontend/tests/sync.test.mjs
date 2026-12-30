@@ -50,7 +50,11 @@ function makeServer() {
   s.fetch = async (url, opts = {}) => {
     const mode = s.mode;
     if (mode === 'down') throw new TypeError('sin red');
-    if (opts.method !== 'PUT') return reply(200, { data: s.data });
+    if (opts.method !== 'PUT') {
+      if (s.delay) await sleep(s.delay);
+      if (mode === '401') return reply(401, {});
+      return opts.headers['If-None-Match'] === s.etag ? reply(304, {}) : reply(200, { data: s.data });
+    }
     const body = JSON.parse(opts.body);
     s.puts.push({ body, keepalive: !!opts.keepalive });
     s.maxActive = Math.max(s.maxActive, ++s.active);
@@ -79,7 +83,7 @@ function makeTab(server, { slow, base = [] } = {}) {
     store, api: p => p, authHeaders: x => ({ ...x }), snapshot: (reason, data) => server.snapshot(reason, data),
     dialogs: { showAlert: m => alerts.push(m), showConfirm: async m => { tab.asked = m; return tab.answer; } },
     onUnauthorized: () => { tab.loggedOut = true; sync.reset(); store.currentUser = null; },
-    renderAll() {}, track: e => tracked.push(e), delays: slow || { debounce: 5, retry: 10, retryMax: 40 },
+    renderAll() { tab.paints = (tab.paints || 0) + 1; }, track: e => tracked.push(e), delays: slow || { debounce: 5, retry: 10, retryMax: 40 },
   });
   sync.etag = server.etag;
   sync.bind();
@@ -342,7 +346,7 @@ test('U-39: al volver la conexión solo se pregunta si hay algo que elegir', asy
 });
 
 test('U-88: si vuelve el servidor y el sistema no avisa, los cambios se suben solos', async () => {
-  const fast = { debounce: 5, retry: 10, retryMax: 40, reconnect: 20 };
+  const fast = { debounce: 5, retry: 10, retryMax: 40, reconnect: 20, again: 20 };
   let asked = 0;
   globalThis.fetch = (url, opts = {}) => { if (opts.method !== 'PUT') asked++; return server.fetch(url, opts); };
   const start = async () => { const tab = await openOffline({ slow: fast }); tab.edit('b'); asked = 0; return tab; };
@@ -392,6 +396,143 @@ test('U-88: si vuelve el servidor y el sistema no avisa, los cambios se suben so
   asked = 0;
   await sleep(60);
   assert.equal(asked, 0, 'con la sesión cerrada');
+  delete document.visibilityState;
+});
+
+// ---- N-24: al volver a la pestaña, lo cambiado en otra o en otro dispositivo ----
+const back = () => { document.visibilityState = 'visible'; handlers.visibilitychange(); };
+async function openAnd(...list) {
+  const tab = makeTab(server, { slow: { debounce: 5, retry: 10, retryMax: 40, again: 40 } });
+  for (const name of list) tab.edit(name);
+  await until(() => !tab.sync.hasUnsaved(), 'primer guardado');
+  tab.asks = tab.paints = 0;
+  tab.shown = () => names(tab.store.state).join();
+  globalThis.fetch = (url, opts = {}) => { if (opts.method !== 'PUT') { tab.asks++; tab.asked = opts.headers; } return server.fetch(url, opts); };
+  server.puts.length = 0;
+  return tab;
+}
+
+test('N-24: al volver a la pestaña se ve lo cambiado en otro dispositivo, y editar no pregunta', async () => {
+  const tab = await openAnd('a');
+  back();
+  await sleep(20);
+  assert.deepEqual([tab.asks, tab.shown(), tab.paints], [1, 'a', 0], 'sin cambios, un 304 y nada más');
+  assert.equal(tab.asked['If-None-Match'], server.etag, 'dice la versión que tiene: el servidor no manda el libro');
+  otherDevice('a', 'z');
+  back();
+  await until(() => tab.shown() === 'a,z', 'lo del otro dispositivo');
+  assert.equal(tab.paints, 1);
+  assert.deepEqual([badge(), tab.sync.hasUnsaved(), server.puts.length, conflictVisible()], ['✓ sincronizado', false, 0, false],
+    'no se vuelve a subir lo que se acaba de traer');
+  assert.equal(names(JSON.parse(disk.get('neverred_v1:7'))).join(), 'a,z', 'la copia para trabajar sin conexión');
+  tab.edit('b');
+  await until(() => names(server.data).join() === 'a,z,b', 'el cambio de aquí');
+  assert.equal(conflictVisible(), false);
+  // Un proxy que quite la cabecera recibe el libro entero: si es el mismo, no se repinta.
+  await until(() => !tab.sync.hasUnsaved(), 'segundo guardado');
+  const { fetch } = globalThis;
+  globalThis.fetch = (url, opts) => fetch(url, { ...opts, headers: {} });
+  tab.asks = tab.paints = 0;
+  back();
+  await sleep(20);
+  assert.deepEqual([tab.asks, tab.paints], [1, 0]);
+  tab.sync.reset();
+});
+
+test('N-24: si lo que llega venía mal de una versión anterior, se corrige y se guarda corregido', async () => {
+  const tab = await openAnd('a');
+  otherDevice('a', 'z');
+  server.data.budgets = { 'no existe': 50 };
+  back();
+  await until(() => server.puts.length === 1, 'la corrección');
+  assert.deepEqual([tab.shown(), server.puts[0].body.budgets], ['a,z', {}]);
+  await until(() => !tab.sync.hasUnsaved(), 'guardado');
+  assert.equal(conflictVisible(), false);
+  tab.sync.reset();
+});
+
+test('N-24: se mira otra vez poco después, por si no había red u otra pestaña aún guardaba', async () => {
+  const tab = await openAnd('a');
+  otherDevice('a', 'z');
+  server.mode = 'down';
+  back();
+  await sleep(15);
+  server.mode = 'ok';
+  assert.equal(tab.shown(), 'a');
+  await until(() => tab.shown() === 'a,z', 'al segundo intento');
+  // La marca de la otra pestaña está en el navegador, que es el mismo.
+  otherDevice('a', 'z', 'y');
+  disk.set('neverred_v1:offline:7', '1');
+  tab.asks = 0;
+  back();
+  await sleep(15);
+  assert.equal(tab.asks, 0);
+  disk.delete('neverred_v1:offline:7');
+  await until(() => tab.shown() === 'a,z,y', 'cuando ha terminado');
+  tab.sync.reset();
+});
+
+test('N-24: con algo a medias aquí no se toca nada', async () => {
+  const tab = await openAnd('a');
+  const quiet = async (label, asks = 0) => {
+    tab.asks = 0;
+    back();
+    await sleep(70);
+    assert.deepEqual([tab.asks, tab.shown()], [asks, 'a'], label);
+  };
+  otherDevice('a', 'z');
+  openDialog = {};
+  await quiet('con un diálogo abierto');
+  openDialog = null;
+  document.activeElement = { dataset: { budget: 'a' } };
+  await quiet('escribiendo un límite');
+  document.activeElement = undefined;
+  document.visibilityState = 'hidden';
+  tab.asks = 0;
+  handlers.visibilitychange();
+  await sleep(70);
+  assert.deepEqual([tab.asks, tab.shown()], [0, 'a'], 'al irse');
+  // Lo que se abre o se escribe mientras se espera la respuesta también cuenta.
+  server.delay = 20;
+  back();
+  await sleep(5);
+  openDialog = {};
+  await sleep(70);
+  assert.equal(tab.shown(), 'a', 'un diálogo abierto entretanto');
+  openDialog = null;
+  back();
+  await sleep(5);
+  tab.edit('b');
+  await until(conflictVisible, 'la pregunta de siempre');
+  assert.equal(tab.shown(), 'a,b', 'no se pierde lo que se acaba de escribir');
+  tab.asks = 0;
+  back();
+  await sleep(70);
+  assert.equal(tab.asks, 0, 'con la pregunta a la vista');
+  tab.sync.reset();
+});
+
+test('N-24: si se ha borrado todo desde otro equipo se pregunta, y la sesión cerrada se dice', async () => {
+  for (const max of [1e9, 60]) { // si el libro no cabe en el navegador, no queda anotado como pendiente
+    const restore = limitDisk({ max });
+    const tab = await openAnd('a');
+    server.commit({});
+    back();
+    await until(conflictVisible, 'la pregunta');
+    assert.deepEqual([tab.shown(), server.puts.length], ['a', 0]);
+    assert.match(document.getElementById('conflictText').textContent, /no hay ninguna contabilidad tuya/);
+    tab.asks = 0;
+    back();
+    await sleep(70);
+    assert.deepEqual([tab.asks, tab.store.hasOfflinePending()], [0, max > 60], 'no se pregunta dos veces');
+    tab.sync.reset();
+    document.getElementById('conflictBar').hidden = true;
+    restore();
+  }
+  const other = await openAnd('b');
+  server.mode = '401';
+  back();
+  await until(() => other.loggedOut, 'el cierre');
   delete document.visibilityState;
 });
 

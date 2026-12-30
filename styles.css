@@ -141,7 +141,8 @@ canvas { width: 100%; height: auto; background: var(--panel2); border-radius: 10
 .menu-label { margin: 2px 8px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
 .menu-lang { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 8px; font-size: 14px; }
 .menu-lang select { width: auto; min-width: 0; max-width: 170px; padding: 4px 8px; text-overflow: ellipsis; }
-.menu-logout { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; padding-top: 10px; }
+.menu-note { margin: 0 8px 4px; }
+.menu-list .menu-logout { border-top-color: var(--line); border-radius: 0 0 8px 8px; padding-top: 10px; }
 
 /* ---------------- Estructura ---------------- */
 main { max-width: 1100px; margin: 0 auto; padding: 20px; }
@@ -475,6 +476,8 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 .factor-options { display: grid; gap: 8px; }
 .qr { display: grid; place-items: center; margin: 12px 0; }
 /* Administrar cuentas (N-21): con la lista larga, «Ver más» y «Cerrar» siguen a la vista. */
+#adminList { margin-top: 12px; }
+#copiesForm .check { margin-bottom: 12px; }
 #adminList .acc-row { display: block; overflow-wrap: anywhere; }
 #adminList .acc-end { justify-content: flex-start; margin: 8px 0 0; }
 #adminList .badge { display: inline-block; padding: 1px 8px; }
@@ -627,6 +630,12 @@ label.check input { width: auto; padding: 0; background: none; border: none; box
    desliza él, o «Salir» quedaría fuera. */
 @media (min-width: 721px) {
   #accountMenu .menu-list { max-height: calc(100vh - 125px); max-height: calc(100dvh - 125px); overflow-y: auto; }
+}
+/* En un portátil cabe entero en dos columnas, y a su lado la ficha de los primeros pasos. */
+@media (min-width: 1001px) {
+  #accountMenu .menu-list { display: grid; grid-template: repeat(3, auto) 1fr auto / repeat(2, 250px); gap: 4px 12px; max-width: none; }
+  #accountMenu .menu-list > :not(.menu-group) { grid-column: 1 / -1; }
+  #accountMenu .menu-group:first-of-type { grid-row: span 2; }
 }
 /* Mayor y balance de comprobación: sus columnas no caben y había que desplazar la tabla para ver el
    saldo. Cada fila es una tarjeta y la cabecera sigue el mismo orden, como leyenda. Debe, haber y

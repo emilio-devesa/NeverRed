@@ -44,7 +44,7 @@ DEMO_MAX = 1000                 # demos vivas a la vez; por encima, 503
 # condiciones.html y privacidad.html. Subirla pide aceptarlas de nuevo al
 # entrar. Solo se exigen en el servicio público (con VERIFY_EMAIL): en la app
 # de escritorio y en un servidor propio no hay un tercero que trate los datos.
-TERMS_VERSION = 2
+TERMS_VERSION = 3
 
 # Idiomas de la interfaz (2.15.0): los de js/i18n/i18n.mjs y backend/mail_i18n.py.
 # Se guarda el de cada cuenta para los demás dispositivos y para los correos.
@@ -52,7 +52,8 @@ LANGS = ("es", "gl", "en", "pt", "de", "fr", "it", "ja", "zh", "ru")
 
 # Carpeta de datos de la app de escritorio. Solo la ponen sus lanzadores, que leen de
 # ahí en qué puerto escucha el servidor (server.port, U-47) y si la persona no quiere
-# que busquen actualizaciones al abrir (no_updates, U-50).
+# que busquen actualizaciones al abrir (no_updates, U-50). El ajuste de las copias
+# automáticas (backups.json, N-23) solo lo lee el servidor.
 DESKTOP_DIR = os.environ.get("NEVERRED_DESKTOP_DIR", "")
 
 

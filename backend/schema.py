@@ -23,7 +23,8 @@ CONSENT_NOTICE = 3
 # quede fuera (S-36: la demo heredaba el consentimiento de telemetría).
 # test_security falla si aparece una tabla con user_id sin clasificar.
 USER_TABLES = ("user_data", "data_snapshots", "sessions", "password_resets",
-               "email_verifications", "recovery_codes", "user_flags", "market_tickers", "market_keys",
+               "email_verifications", "recovery_codes", "known_devices", "user_flags",
+               "market_tickers", "market_keys",
                "telemetry_consent", "telemetry_events", "telemetry_milestones")
 # audit_log no se borra: se anonimiza y conserva el recuento de hechos.
 USER_TABLES_KEPT = ("audit_log",)
@@ -185,6 +186,14 @@ def init_db():
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             code_hash TEXT NOT NULL,
             PRIMARY KEY (user_id, code_hash)
+        );
+        -- Navegadores desde los que ya se ha entrado en cada cuenta (N-11): solo una huella de
+        -- su cookie, que no dice cuál es. Al entrar desde otro se avisa por correo.
+        CREATE TABLE IF NOT EXISTS known_devices (
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            device_hash TEXT NOT NULL,
+            seen_at INTEGER NOT NULL,
+            PRIMARY KEY (user_id, device_hash)
         );
         CREATE TABLE IF NOT EXISTS audit_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -392,8 +401,12 @@ def init_db():
     if "admin" not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
         con.execute("ALTER TABLE users ADD COLUMN admin INTEGER NOT NULL DEFAULT 0")
         con.commit()
-    con.execute("UPDATE users SET admin = ? WHERE id = (SELECT MIN(id) FROM users WHERE "
-                + REAL_ACCOUNT_SQL + ") AND NOT EXISTS (SELECT 1 FROM users WHERE admin > 0)",
+    # Migración (2.23.0): cuentas suspendidas (N-22), con la fecha; 0 = puede entrar.
+    if "suspended" not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
+        con.execute("ALTER TABLE users ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0")
+        con.commit()
+    con.execute("UPDATE users SET admin = ? WHERE id = (SELECT MIN(id) FROM users WHERE suspended = 0"
+                " AND " + REAL_ACCOUNT_SQL + ") AND NOT EXISTS (SELECT 1 FROM users WHERE admin > 0)",
                 (FIRST_ADMIN,))
     con.commit()
     # Migración (2.21.0): paso del recorrido de primeros pasos (N-19). 0 = sin empezar;

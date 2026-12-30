@@ -147,10 +147,10 @@ const menuGroup = (menu, label) => {
 test('U-23: Exportar, Importar e Historial van en el grupo Datos del menú «Tu cuenta»', () => {
   const menu = accountMenu();
   const data = menuGroup(menu, 'menuDataLabel');
-  assert.deepEqual([...data.matchAll(/<button id="([^"]+)"/g)].map(m => m[1]), ['btnExport', 'btnImport', 'btnHistory']);
+  assert.deepEqual([...data.matchAll(/<button id="([^"]+)"/g)].map(m => m[1]), ['btnExport', 'btnImport', 'btnHistory', 'btnCopies']);
   assert.match(data, /<p class="menu-label" id="menuDataLabel">Datos<\/p>/);
   const account = menuGroup(menu, 'menuAccountLabel');
-  assert.deepEqual([...account.matchAll(/id="(btn[^"]+)"/g)].map(m => m[1]), ['btnRename', 'btnPassword', 'btnFactor', 'btnSessions', 'btnTelemetry', 'btnAdmin']);
+  assert.deepEqual([...account.matchAll(/id="(btn[^"]+)"/g)].map(m => m[1]), ['btnRename', 'btnEmail', 'btnPassword', 'btnFactor', 'btnSessions', 'btnTelemetry', 'btnAdmin']);
   assert.match(menu, /<summary class="btn ghost"/);
   // Se cierra al elegir, al pulsar fuera y con Escape, y el foco vuelve al botón.
   const nav = read('js/ui/nav.mjs');
@@ -165,6 +165,8 @@ test('U-23: Exportar, Importar e Historial van en el grupo Datos del menú «Tu 
   assert.match(CSS, /#accountMenu \.menu-list \{ min-width: 230px; max-width: min\(320px, calc\(100vw - 28px\)\); \}/);
   // Con ratón, opciones más bajas: «Salir» se ve sin deslizar el menú en un portátil.
   assert.match(CSS, /@media \(pointer: fine\) \{ \.menu-list \.btn \{ padding-block: 6px; \} \}/);
+  // Y en dos columnas: «Cuenta» a un lado, «Datos» y lo que borra al otro (el e2e mira que quepa).
+  assert.match(CSS, /@media \(min-width: 1001px\) \{\s*#accountMenu \.menu-list \{ display: grid; grid-template: repeat\(3, auto\) 1fr auto \/ repeat\(2, 250px\);/);
 });
 
 test('U-23: filtros con etiqueta, acciones peligrosas aparte y aviso en lista', () => {

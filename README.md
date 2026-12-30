@@ -91,7 +91,17 @@ Igual en macOS, Linux y Windows:
   versión** o **Más tarde**. GitHub ve tu dirección IP, pero ningún dato
   tuyo; con mala conexión, la espera es de 6 segundos como mucho. Para que no pregunte, desmarca
   **Buscar actualizaciones al abrir** en el menú de tu cuenta: vale para todos los
-  que usan esa instalación. También sirve la variable `NEVERRED_NO_UPDATE=1`.
+  que usan esa instalación, y por eso solo lo cambia una cuenta administradora. También
+  sirve la variable `NEVERRED_NO_UPDATE=1`.
+- **Copias automáticas** (2.23.0): cada día que se usa, la app guarda una copia de todas las
+  cuentas en la carpeta `backups` de tus datos y conserva las 14 últimas. Cada una ocupa lo
+  mismo que `neverred.db`. En el menú de tu cuenta → **Copias automáticas**, una cuenta
+  administradora puede elegir otra carpeta, mejor en otro disco o en la de tu nube, o
+  apagarlas. Allí se crea una carpeta para este equipo (`NeverRed-<equipo>-<código>`), así que
+  varios equipos pueden usar la misma. Si la carpeta no aparece, por ejemplo porque el disco
+  está desconectado, la app lo avisa en Inicio y no las guarda en otro sitio. **Van sin
+  cifrar**: quien pueda abrir la carpeta puede leerlas
+  ([cómo recuperar una](#recuperar-una-copia-automática)).
 - **Puerto**: usa el 8000 y, si lo tiene otro programa, el primero libre hasta el
   8009. Con la variable `PORT` usa solo el que digas. El navegador guarda por
   separado lo de cada puerto (el tema elegido y la copia para trabajar sin
@@ -100,6 +110,29 @@ Igual en macOS, Linux y Windows:
   20 segundos. Si la abres otra vez con el servidor en marcha, lo reutiliza.
 - **Idioma**: las ventanas de la app (actualización y errores) salen en el del
   sistema, y en español si no es uno de los diez.
+
+### Recuperar una copia automática
+
+Cada copia lleva la contabilidad de todas las cuentas tal como estaba ese día. Lo que se haya
+apuntado después no está en ella. Si solo quieres deshacer algo tuyo, mira antes el
+**Historial** del menú de tu cuenta.
+
+1. Cierra NeverRed y espera medio minuto a que se apague.
+2. Abre la carpeta de tus datos (la indica el apartado de cada sistema) y cambia el nombre de
+   `neverred.db` a `neverred-antes.db`, para poder volver atrás. Si hay un `neverred.db-wal` y
+   un `neverred.db-shm`, cámbiales también el nombre: son parte de esa base de datos y
+   estropearían la copia.
+3. Copia ahí la que quieras recuperar, por ejemplo `backups/neverred-20261230-101500.db`
+   (año, mes, día y hora), y llámala `neverred.db`.
+4. Abre NeverRed. Entra con el correo y la contraseña que tenías el día de la copia.
+
+Tu navegador guarda además lo último que tuviste a la vista. Si avisa de que hay dos
+versiones, elige **Recargar esos datos** para quedarte con la de la copia.
+
+`secret.key` no va en las copias: es la clave que protege la verificación en dos pasos y la de
+Alpha Vantage. Si recuperas la copia en otro equipo o la has perdido, entra con un código de
+recuperación y vuelve a escribir la clave de Alpha Vantage. Para comprobar una copia sin
+tocarla: `python3 backend/backup.py --verify <copia>.db`.
 
 ### Recuperar la contraseña sin correo
 
@@ -170,8 +203,8 @@ contraseña, pero al entrar se sigue pidiendo el código.
 La primera cuenta de cada instalación es **administradora** (2.22.0; si ya había varias, la
 más antigua). En el menú de su cuenta tiene **Administrar cuentas**: la lista de todas, de
 20 en 20, con su nombre, su correo, lo que ocupan su libro y su historial y si usan la
-verificación en dos pasos. De la contabilidad de los demás no puede ver nada más. En cada
-cuenta puede:
+verificación en dos pasos. Se puede buscar por nombre o por correo (2.23.0). De la
+contabilidad de los demás no puede ver nada más. En cada cuenta puede:
 
 - **Hacer administradora** o **Hacer normal**. A la primera no se le puede quitar el rol.
 - **Restablecer contraseña**: crea un enlace para elegir otra, que vale una hora y una sola
@@ -179,11 +212,16 @@ cuenta puede:
   a esa persona. Si no, como en la app de escritorio, se enseña para que se lo des tú.
 - **Quitar la verificación** en dos pasos a quien se ha quedado sin móvil y sin códigos. En
   un servidor público tendrá que activarla otra vez al entrar.
+- **Suspender** (2.23.0): cierra sus sesiones y no la deja entrar. Sus datos no se tocan, y
+  **Reactivar** lo deshace.
+- **Eliminar** (2.23.0): borra la cuenta y toda su contabilidad, por ejemplo si lo pide
+  alguien que ya no puede entrar. No se puede deshacer.
 
 Cada cambio pide la contraseña de quien lo hace, y su código si usa la verificación. Se
-apunta en el registro de actividad y, si hay correo, se avisa a la otra persona. La única
-cuenta administradora no se puede eliminar mientras haya otras: antes hay que dar el rol a
-alguna.
+apunta en el registro de actividad y, si hay correo, se avisa a la otra persona. A una cuenta
+administradora no se la puede suspender ni eliminar: antes hay que hacerla normal. La única
+cuenta administradora no puede eliminarse a sí misma mientras haya otras: antes tiene que dar
+el rol a alguna.
 
 En un servidor nuevo, **crea tú la primera cuenta** antes de dar la dirección a nadie. Si en
 uno que ya tenías la más antigua no es la tuya, arráncalo una vez con
@@ -229,20 +267,34 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   `users`, la contabilidad de cada una en `user_data` y sus versiones anteriores
   en `data_snapshots`; el esquema completo está en `backend/schema.py`.
 - Las contraseñas **nunca** se guardan en texto plano: hash PBKDF2-HMAC-SHA256 con sal aleatoria.
+  Llevan 8 caracteres o más, y desde la 2.23.0 no se puede elegir una de las que se prueban
+  primero: las más comunes, una fila del teclado, algo repetido, o el nombre o el correo de la
+  cuenta. Con una que ya se tuviera se sigue entrando.
 - Las sesiones usan token aleatorio con caducidad de 30 días, servido en
   **cookie `HttpOnly` + `SameSite=Lax`** (con HTTPS, `Secure` y con el nombre
   `__Host-nr_session`, que ningún otro subdominio puede poner; sin él,
   `nr_session`). En la BD solo se
   guarda el **hash SHA-256** del token; el valor en claro vive en la cookie.
   El token nunca se expone al JavaScript del frontal.
+- **Avisos por correo** (2.23.0): con SMTP, el dueño de una cuenta recibe un correo cuando se
+  cambian su contraseña, su correo, su verificación en dos pasos o sus códigos de
+  recuperación, cuando la cuenta se elimina, cuando quien administra cambia algo en ella y
+  cuando se entra desde un navegador nuevo. El navegador se reconoce por otra cookie,
+  `nr_device` (`HttpOnly` y `SameSite=Lax`; dura un año o, sin **Recuérdame**, hasta cerrarlo),
+  de la que en la BD solo queda una huella distinta para cada cuenta. De cada clase salen
+  como mucho 5 al día. Al actualizar, el primer acceso desde cada navegador también avisa.
+- **Cambiar el correo** (2.23.0): en el menú de la cuenta. Pide la contraseña, y el código si
+  se usa la verificación, y no cambia nada hasta escribir el que llega a la dirección nueva;
+  a la anterior se le avisa. Se pueden pedir 5 códigos al día. Sin SMTP cambia en el momento.
 - **Recuperar contraseña**: enlace de un solo uso (1 h) por correo con SMTP
   estándar (`NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM`, `NEVERRED_APP_URL`).
   Sin SMTP no se envía nada, la pantalla de acceso lo dice y el enlace **no**
   aparece en la consola. En un equipo propio puedes obtenerlo con
   `NEVERRED_DEBUG=1` ([cómo hacerlo](#recuperar-la-contraseña-sin-correo)). La app
   de escritorio no trae SMTP configurado.
-  El certificado del servidor de correo se comprueba siempre; si usa una
-  autoridad propia, indícala con `NEVERRED_SMTP_CA` (fichero PEM).
+  Por el puerto 465 la conexión va cifrada desde el principio y por los demás se cifra con
+  STARTTLS; sin cifrar no se envía nada. El certificado del servidor de correo se comprueba
+  siempre; si usa una autoridad propia, indícala con `NEVERRED_SMTP_CA` (fichero PEM).
 - **Verificación en dos pasos** (2.20.0): además de la contraseña, un código de 6 cifras
   de una aplicación del móvil (Google Authenticator, Microsoft Authenticator, Aegis…; TOTP,
   RFC 6238). Se ofrece una vez al crear la cuenta y, a las que ya existían, la próxima vez
@@ -255,8 +307,9 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   **obligatoria**: nadie llega a su libro sin activarla. La demo no la usa. El servidor y el
   móvil tienen que estar en hora, con medio minuto de margen.
 - **Administradores** (2.22.0): la primera cuenta que se crea puede ver las demás, elegir
-  quién más administra, restablecer contraseñas y quitar la verificación en dos pasos
-  ([qué puede hacer](#administrar-cuentas)). El permiso se comprueba en cada petición.
+  quién más administra, restablecer contraseñas, quitar la verificación en dos pasos y
+  suspender o eliminar cuentas ([qué puede hacer](#administrar-cuentas)). El permiso se
+  comprueba en cada petición.
 - **Demo y registro**: abiertos por defecto. En un servidor expuesto puedes
   desactivar la demo con `NEVERRED_DEMO=0` y, cuando ya hayas creado las cuentas
   que necesitas, cerrar el registro con `NEVERRED_REGISTRATION=0`. Cada visitante
@@ -290,8 +343,8 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   días siguientes, la cuenta se borra. Sin aviso enviado no se borra nada. Para
   el servicio público se recomiendan 730 días (24 meses, como dice
   `privacidad.html`). Exige SMTP y `NEVERRED_APP_URL`. Las cuentas que ya
-  existían cuentan desde que se actualiza el servidor. Las administradoras no se
-  borran nunca por esto.
+  existían cuentan desde que se actualiza el servidor. Las administradoras y las
+  suspendidas no se borran nunca por esto.
 - **Cuota por usuario** (`NEVERRED_USER_MAX_BYTES`, en bytes; `0` = sin
   cuota): por defecto, 5 MB (unos 22 000 asientos) en el servicio público
   (`NEVERRED_VERIFY_EMAIL=1`) y sin cuota en la app de escritorio y en los
@@ -310,13 +363,16 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   frene sus latidos. Si una página deja de dar señales sin despedirse (el
   navegador ha fallado o la ha congelado), el servidor se apaga a los 2 minutos,
   o a la hora si estaba oculta.
-- **Auditoría**: `audit_log` registra accesos, cambios de clave y de la verificación en
-  dos pasos, resets, borrados y lo que hace cada administrador en las demás cuentas.
+- **Auditoría**: `audit_log` registra accesos, cambios de clave, de correo y de la verificación
+  en dos pasos, resets, borrados y lo que hace cada administrador en las demás cuentas. Todo
+  se borra a los 90 días. Los accesos y lo demás que se repite mucho tienen además un tope de
+  filas (`NEVERRED_AUDIT_MAX`), que no afecta a los cambios de seguridad (2.23.0).
 - **Rate-limit**: máx. 10 intentos por IP cada 10 min (`NEVERRED_RATE_MAX/WINDOW`)
   y 50 por cuenta, vengan de donde vengan. Entrar, escribir el código, registrarse,
   confirmar el correo, recuperar la contraseña y abrir la demo llevan cada uno su
   cuenta: agotar una no bloquea las demás. Acertar no borra los fallos anteriores.
-  Cambiar la contraseña y eliminar la cuenta admiten 10 fallos por usuario. Los códigos
+  Cambiar la contraseña y eliminar la cuenta admiten 10 fallos por usuario, y la clave de
+  Alpha Vantage se puede cambiar 10 veces cada 10 min. Los códigos
   de la verificación en dos pasos, 5 fallos por cuenta cada 10 min y 20 al día; los de
   recuperación no tienen tope, porque no se pueden adivinar: así, quien pruebe códigos no
   deja fuera al titular.
@@ -446,10 +502,11 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
 
 - **Navegación**: cuatro pestañas, Inicio, Contabilidad (Diario, Mayor,
   Cuentas e Informes; vuelve a la última que usaste), Presupuestos y
-  Herramientas. El menú con tu nombre reúne los primeros pasos, la cuenta (nombre,
+  Herramientas. El menú con tu nombre reúne los primeros pasos, la cuenta (nombre, correo,
   contraseña, verificación en dos pasos, sesiones, telemetría), los datos (exportar,
   importar, historial), aparte y en rojo lo que borra datos, y Salir. Si tu cuenta es
-  administradora, también **Administrar cuentas** (2.22.0).
+  administradora, también **Administrar cuentas** (2.22.0) y, en la app de escritorio,
+  **Copias automáticas** (2.23.0).
 - **Idiomas** (2.15.0): español, galego, inglés, portugués, alemán, francés,
   italiano, japonés, chino y ruso, en la app, los textos legales y los correos.
   Por defecto el del navegador; la cuenta recuerda el que elijas. Tus datos no
@@ -491,16 +548,19 @@ python3 backend/migrate_data.py  --db backend/neverred.db --apply
   encontrarlo sube lo que hayas cambiado. Si la red tarda más de 3 s, se abre con
   la carcasa guardada. Una versión nueva se aplica sola solo
   si no hay nada abierto ni sin guardar; si no, avisa para recargar. Instalada,
-  pide al navegador que no borre la copia local.
+  pide al navegador que no borre la copia local y, manteniendo pulsado su icono (con el
+  botón derecho en un ordenador), ofrece **Nuevo asiento** (2.23.0; no en el iPhone ni en
+  el iPad, que no lo permiten).
 - **Tus datos**: viven en la base de datos del servidor y se sincronizan con
   una caché local por usuario. Exporta/importa JSON para copia o traslado
   (la app te avisa si llevas más de 30 días sin exportar). Importar muestra un
   resumen, pide confirmación y exige poder guardar antes una copia, así que
   necesita conexión con el servidor. Si el archivo trae números de asiento
   repetidos, el resumen dice cuántos se vuelven a numerar.
-- **Dos dispositivos a la vez**: si los dos han cambiado el libro, el aviso dice
-  cuántos asientos hay solo en cada copia y cuántos son distintos, y eliges cuál
-  se queda. La otra pasa antes al historial.
+- **Dos dispositivos a la vez**: al volver a la app se ve lo que hayas cambiado en el
+  otro (2.23.0). Si los dos han cambiado el libro, el aviso dice cuántos asientos hay
+  solo en cada copia y cuántos son distintos, y eliges cuál se queda. La otra pasa
+  antes al historial.
 - **Historial de versiones**: el servidor guarda copias del estado anterior
   (una automática por hora como máximo, otra al importar, otra de la copia que
   descartas en un conflicto y otra antes de restaurar). Desde el
@@ -573,8 +633,8 @@ js/main.mjs               — punto de entrada ESM (carga app.js)
 app.js                    — composición: contexto compartido, cableado y arranque
 js/core/                  — estado, API, sincronización, telemetría y formatos
 js/views/                 — inicio, diario, mayor, cuentas y presupuestos, informes y herramientas
-js/data/                  — CSV, historial, copias de seguridad y bienvenida
-js/ui/                    — modales y foco, navegación, gráficos, sesiones, contraseña, verificación en dos pasos, código QR, administración de cuentas y primeros pasos
+js/data/                  — CSV, historial, copias de seguridad (también las automáticas) y bienvenida
+js/ui/                    — modales y foco, navegación, gráficos, sesiones, contraseña y correo, verificación en dos pasos, código QR, administración de cuentas y primeros pasos
 js/auth.mjs               — acceso, usuarios conocidos y ciclo de sesión
 js/i18n/                  — idiomas: t()/tn(), traducción del HTML y una tabla JSON por idioma
 lib/contabilidad.js       — lógica contable pura (navegador y tests node)
@@ -589,7 +649,7 @@ backend/auditlog.py       — registro de auditoría
 backend/accounts.py       — limpieza de cuentas temporales e inactivas y del historial, y reglas de los administradores
 backend/secretbox.py      — cifrado de las claves de Alpha Vantage y de la verificación guardadas en la BD
 backend/twofactor.py      — verificación en dos pasos: códigos TOTP y de recuperación
-backend/mail.py           — correos de la cuenta (recuperación, confirmación, inactividad, cambios de un administrador)
+backend/mail.py           — correos de la cuenta (recuperación, confirmación, inactividad, avisos de seguridad)
 backend/mail_i18n.py      — textos de esos correos en cada idioma
 backend/demo.py           — usuario y datos de la demo de la pantalla de acceso
 backend/healthcheck.py    — comprobación de salud de la imagen Docker
@@ -600,7 +660,7 @@ backend/validation.py     — validación y reparación de los datos contables
 backend/market.py         — proxy Alpha Vantage y caché por símbolo
 backend/static.py         — lista blanca, ETag/gzip y estáticos
 backend/telemetry*.py     — telemetría: guardado local, envío firmado y catálogo de eventos
-backend/backup.py         — copias de la BD con retención
+backend/backup.py         — copias de la BD con retención y las automáticas de la app de escritorio
 backend/money.py          — importes exactos (céntimos) y formato de datos
 backend/integrity.py      — diagnóstico compartido (duplicados, descuadres…)
 backend/diagnose_data.py  — CLI de diagnóstico de solo lectura
@@ -627,10 +687,12 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/register` | `{name, email, password}` (y `lang` opcional desde la 2.15.0) → `201 {token, user}` (409 si el correo existe). Con `NEVERRED_VERIFY_EMAIL=1` solo cuentan `{email, lang}` y la respuesta es siempre `202 {pending: true}`, sin sesión: el enlace llega por correo |
 | POST | `/api/terms` | `{version}` acepta las condiciones vigentes; se piden cuando `user.terms_required` trae su versión (409 si ya no es la vigente) |
 | POST | `/api/verify` | `{token}` del enlace de confirmación → `200 {pending: true, email}`, sin cambiar nada. Con `{token, name, password, terms}` (y `lang` opcional) crea la cuenta con esos datos → `200 {token, user}` y abre sesión. `terms` es la versión de `/api/health`. 400 con `code: "link"` si el enlace no vale y con `code: "terms"` si faltan las condiciones |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 si falla; 403 con `code: "unverified"` en una cuenta sin confirmar anterior a la 2.16.0, y se reenvía el enlace). Con la verificación en dos pasos, `401` con `code: "second_factor"` y un `ticket` de 5 minutos: aún no hay sesión |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 si falla; 403 con `code: "unverified"` en una cuenta sin confirmar anterior a la 2.16.0, y se reenvía el enlace; 403 con `code: "suspended"` si está suspendida, 2.23.0). Con SMTP pone la cookie `nr_device`: un programa que no la guarde es cada vez un navegador nuevo y su dueño recibe el aviso, como mucho 5 al día. Con la verificación en dos pasos, `401` con `code: "second_factor"` y un `ticket` de 5 minutos: aún no hay sesión |
 | POST | `/api/login/code` | `{ticket, code}` (2.20.0) → `200 {token, user}`. `code` es el de la aplicación o uno de recuperación; con este, la respuesta trae `recovery_left`, los que quedan. `403` con `code: "ticket"` si el permiso ha caducado |
 | POST | `/api/logout` | Invalida el token (cabecera `Authorization: Bearer …`) |
 | POST | `/api/password` | `{current, new, code}` cambia la contraseña, cierra las demás sesiones y anula los enlaces de recuperación pendientes (esto último, 2.22.1) |
+| POST | `/api/email` | `{current, code, email}` cambia el correo de la cuenta (2.23.0). Con SMTP no cambia nada todavía → `202 {ticket}`, y llega un código de 6 cifras a la dirección nueva (si es de otra cuenta, le llega a ella un aviso); `429` tras 5 en un día. Sin SMTP, `200 {user}` (409 si es de otra cuenta) |
+| POST | `/api/email/confirm` | `{ticket, code}` termina el cambio → `200 {user}`. `403` con `code: "mail_code"` si no es el código y con `code: "ticket"` si ha pasado más de una hora |
 | GET | `/api/second-factor` | Verificación en dos pasos (2.20.0) → `200 {on, required, recovery_left}` |
 | POST | `/api/second-factor/setup` | `{current}` (y `code` si ya está activada, para cambiar de móvil) → `200 {secret, ticket}`: la clave para la aplicación, en base32, y un permiso de 30 minutos. No cambia nada todavía |
 | POST | `/api/second-factor/enable` | `{ticket, code}` la activa con el primer código de la aplicación → `200 {user, recovery_codes}`. Cierra las demás sesiones. Los códigos de recuperación no se vuelven a enseñar |
@@ -654,10 +716,13 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/data/snapshots/<id>/restore` | `{code}` restaura esa versión; exige `If-Match` con el ETag vigente y guarda antes la actual |
 | GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en el mismo JSON decimal que el export |
 | GET | `/api/diagnose` | Diagnóstico de integridad de tus datos (solo lectura) |
-| GET | `/api/admin/accounts?after=<id>` | Cuentas de la instalación (2.22.0), de la más antigua a la más nueva y de 20 en 20 → `200 {accounts: [{id, name, email, admin, first, second_factor, book_bytes, history_bytes}], next, book_max}`. `next` es el `after` de la página siguiente, o `null`; `book_max`, la cuota (`0` = sin cuota). No salen las demos ni los registros sin confirmar |
+| GET | `/api/admin/accounts?after=<id>` | Cuentas de la instalación (2.22.0), de la más antigua a la más nueva y de 20 en 20 → `200 {accounts: [{id, name, email, admin, first, second_factor, suspended, book_bytes, history_bytes}], next, book_max}`. `next` es el `after` de la página siguiente, o `null`; `book_max`, la cuota (`0` = sin cuota); `suspended`, desde cuándo lo está (`0` = no lo está). No salen las demos ni los registros sin confirmar |
+| POST | `/api/admin/accounts` | `{q, after}` (2.23.0): lo mismo, solo las que tienen `q` en el nombre o en el correo, sin distinguir mayúsculas ni tildes |
 | POST | `/api/admin/accounts/<id>/role` | `{admin, current, code}` da (`true`) o quita (`false`) el rol. `409` si es la primera cuenta o la única administradora |
 | POST | `/api/admin/accounts/<id>/reset` | `{current, code}` crea un enlace de un solo uso para elegir contraseña → `200 {sent: true}` si se ha enviado por correo (`502` si falla) o `200 {link, expires_at}` si el servidor no tiene correo |
 | POST | `/api/admin/accounts/<id>/second-factor-off` | `{current, code}` quita a esa cuenta la verificación en dos pasos (`409` si no la usa) |
+| POST | `/api/admin/accounts/<id>/suspend` | `{suspended, current, code}` (2.23.0) suspende la cuenta (`true`) o la reactiva (`false`). `409` si es administradora |
+| POST | `/api/admin/accounts/<id>/delete` | `{current, code}` (2.23.0) elimina la cuenta y todos sus datos. `409` si es administradora |
 | GET | `/api/market/status` | ¿Hay clave propia? + nº de tickers + cuota diaria restante |
 | POST | `/api/market/key` | `{key}` guarda tu clave personal de Alpha Vantage (solo servidor) |
 | DELETE | `/api/market/key` | Olvida tu clave de Alpha Vantage |
@@ -667,14 +732,16 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | DELETE | `/api/market/tickers?symbol=X` | Quita un ticker (la serie en caché se conserva) |
 | GET | `/api/market/history?symbol=X` | Serie diaria de cierre (~100 sesiones; sin ajustar, la ajustada es premium) + mín/máx/variación + dividendos/splits (`&refresh=1` fuerza descarga) |
 | POST | `/api/ping` | `{tab, hidden, closing}` latido de pestaña para el autoapagado (sin auth). `hidden` y `closing` son opcionales: `true` si está oculta o se está cerrando. Responde `{ok, quit_when_idle}`; con `false`, la app no envía más |
-| GET | `/api/health` | Salud del servicio → `200 {ok: true, disk, version, build, demo, registration, verify_email, mail, terms}` (usado por Docker; `mail` dice si hay SMTP y `terms` es la versión de las condiciones que exige el registro, o `0`). En la app de escritorio añade `updates`: si busca actualizaciones al abrirse. `disk` es `"low"` con menos de 500 MB libres junto a la BD; en el servicio público (`NEVERRED_VERIFY_EMAIL=1`) responde entonces `503` con `ok: false`. Con `NEVERRED_BACKUP_DIR` añade `backup`: `"ok"`, `"failed"` o `"pending"` (aún sin hacer), según la última copia |
+| GET | `/api/health` | Salud del servicio → `200 {ok: true, disk, version, build, demo, registration, verify_email, mail, terms}` (usado por Docker; `mail` dice si hay SMTP y `terms` es la versión de las condiciones que exige el registro, o `0`). En la app de escritorio añade `updates`: si busca actualizaciones al abrirse. `disk` es `"low"` con menos de 500 MB libres junto a la BD; en el servicio público (`NEVERRED_VERIFY_EMAIL=1`) responde entonces `503` con `ok: false`. Con `NEVERRED_BACKUP_DIR` añade `backup`: `"ok"`, `"failed"` o `"pending"` (aún sin hacer), según la última copia. En la app de escritorio también (2.23.0), con `"off"` si están apagadas, y con `copies: true` |
 | POST | `/api/telemetry` | Telemetría opt-in (solo conteos; 403 sin consentimiento; 429 con más de 2000 eventos por cuenta y día o 600 lotes por IP cada 10 min) |
 | GET | `/api/telemetry-consent` | Estado de la opción de telemetría |
 | PUT | `/api/telemetry-consent` | Activa o desactiva (desactivar borra lo acumulado) |
 | GET | `/api/telemetry-summary` | Tus eventos de los últimos 30 días guardados en este servidor → `200 {summary: [{event, count}]}` |
 | GET | `/api/telemetry-forward-status` | Estado de los envíos al receptor: si hay destino, el último correcto, los fallos y el próximo intento |
 | POST | `/api/telemetry-forward` | Envía ahora lo pendiente → `200 {configured, pending, sent}` (403 en la demo; 429 si se ha enviado hace menos de un minuto) |
-| PUT | `/api/updates` | `{enabled}` (2.18.0): si la app de escritorio busca actualizaciones al abrirse. Vale para toda la instalación. `404` fuera del escritorio |
+| PUT | `/api/updates` | `{enabled}` (2.18.0): si la app de escritorio busca actualizaciones al abrirse. Vale para toda la instalación y, desde la 2.23.0, solo para cuentas administradoras. `404` fuera del escritorio |
+| GET | `/api/backups` | Copias automáticas de la app de escritorio (2.23.0) → `200 {enabled, folder, path, last, problem}`: la carpeta elegida (`""` = la de los datos), dónde se guardan, la fecha de la última (`0` = ninguna) y qué falla (`""`, `"missing"` si no aparece la carpeta o `"failed"`). Solo administradoras. `404` fuera del escritorio o con `NEVERRED_BACKUP_DIR` |
+| PUT | `/api/backups` | `{enabled, folder, current, code}`: guarda el ajuste y responde lo mismo. Hace antes la copia que toque: si no puede, no cambia nada y responde `400` con `code: "folder"` |
 
 Una petición puede llevar `X-NeverRed-User` con el `id` de la cuenta cuyos datos
 tiene el cliente (2.18.0; la app lo envía siempre). Si la sesión es de otra cuenta,
@@ -689,8 +756,9 @@ verificación activada solo sirve para activarla, aceptar las condiciones, cambi
 o el idioma y eliminar la cuenta: lo demás responde `403` con
 `code: "second_factor_required"`.
 
-Las rutas de `/api/admin/` son solo para cuentas administradoras: a las demás les responden
-`403` con `code: "admin"`. En ellas, `current` y `code` son los de quien administra.
+Las rutas de `/api/admin/`, `/api/updates` y `/api/backups` son solo para cuentas
+administradoras: a las demás les responden `403` con `code: "admin"`. En ellas, `current` y
+`code` son los de quien administra.
 
 ### Carcasa, caché y versiones
 
@@ -757,19 +825,19 @@ docker compose up -d --build
 
 | Variable | Por defecto | Para qué sirve |
 |---|---|---|
-| `NEVERRED_SMTP_PORT`, `NEVERRED_SMTP_USER`, `NEVERRED_SMTP_PASS`, `NEVERRED_SMTP_FROM` | `587`, —, —, `neverred@localhost` | Correo de recuperación, junto con `NEVERRED_SMTP_HOST` |
-| `NEVERRED_RESET_TTL` | `3600` | Segundos que vale el enlace de recuperación |
+| `NEVERRED_SMTP_PORT`, `NEVERRED_SMTP_USER`, `NEVERRED_SMTP_PASS`, `NEVERRED_SMTP_FROM` | `587`, —, —, `neverred@localhost` | Correos de la cuenta, junto con `NEVERRED_SMTP_HOST`. Con el puerto `465`, cifrado desde el principio (2.23.0) |
+| `NEVERRED_RESET_TTL` | `3600` | Segundos que valen el enlace de recuperación y el código para cambiar el correo |
 | `NEVERRED_SECRET_KEY` | — | Clave para cifrar en la BD las claves de Alpha Vantage y las de la verificación en dos pasos (32 caracteres o más). Sin ella se usa el fichero de `NEVERRED_SECRET_KEY_FILE` |
 | `NEVERRED_SECRET_KEY_FILE` | `secret.key` junto a la BD | Fichero de esa clave (se crea con `0600` si no existe; su carpeta debe existir). Úsalo para guardarla fuera del repositorio o del volumen de las copias |
 | `NEVERRED_2FA_OFF` | — | Correo de la cuenta a la que se quita la verificación en dos pasos al arrancar ([cuándo usarla](#entrar-sin-el-móvil-ni-los-códigos)). Quítala después |
 | `NEVERRED_ADMIN` | — | Correo de la cuenta que se hace administradora al arrancar, si la primera de la instalación no es la tuya ([administrar cuentas](#administrar-cuentas)). Quítala después |
-| `NEVERRED_BACKUP_DIR` | — | Carpeta donde el servidor hace una copia de la BD al día y conserva las 14 últimas. Mejor fuera del volumen o el disco de la BD |
+| `NEVERRED_BACKUP_DIR` | — | Carpeta donde el servidor hace una copia de la BD al día y conserva las 14 últimas. Mejor fuera del volumen o el disco de la BD. En la app de escritorio, manda sobre el ajuste de **Copias automáticas** |
 | `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | MB que puede ocupar el historial de versiones de todo el servidor (`0` = sin tope). Aparte, cada usuario conserva 20 versiones y 5 MB |
 | `NEVERRED_RATE_WINDOW` | `600` | Segundos de la ventana de `NEVERRED_RATE_MAX` |
 | `NEVERRED_REGISTER_PER_IP_DAY` | `5` | Cuentas nuevas por IP y día con `NEVERRED_VERIFY_EMAIL=1` (`0` = sin tope) |
 | `NEVERRED_RATE_MAX_KEYS` | `10000` | Direcciones que se recuerdan a la vez |
 | `NEVERRED_PING_MAX` | `240` | Latidos por minuto y dirección |
-| `NEVERRED_AUDIT_MAX` | `5000` | Filas del registro de actividad |
+| `NEVERRED_AUDIT_MAX` | `5000` | Filas del registro de actividad, sin contar los cambios de seguridad, que solo se borran a los 90 días |
 | `NEVERRED_MAX_TABS` | `64` | Pestañas que vigila el autoapagado |
 | `NEVERRED_FORWARD_EVERY` | `900` | Segundos entre envíos de telemetría |
 | `NEVERRED_NO_BROWSER` | `0` | `1`: el AppImage no abre el navegador ni muestra avisos |

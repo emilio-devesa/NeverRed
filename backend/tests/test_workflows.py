@@ -208,7 +208,7 @@ class DockerImageTest(unittest.TestCase):
         self.assertRegex(emulator, r"^tonistiigi/binfmt:\S+@sha256:[0-9a-f]{64}$")
 
 
-class PyInstallerTest(unittest.TestCase):
+class WindowsToolsTest(unittest.TestCase):
     """D-122: PyInstaller iba fijado, pero no lo que instala, y sin hashes."""
 
     def _pins(self):
@@ -235,9 +235,16 @@ class PyInstallerTest(unittest.TestCase):
             text = _flow(name)
             self.assertIn(install, text, name)
             self.assertEqual(len(re.findall("pip install", text)), 1, name)
-        inno = {re.search(r"choco install innosetup --version (\S+)", _flow(n)).group(1)
-                for n in ("ci.yml", "packaging-windows.yml")}
-        self.assertEqual(len(inno), 1, inno)
+            self.assertEqual(len(re.findall(r"(?m)^ +(?:run: )?\./packaging/windows/innosetup\.ps1$", text)), 1, name)
+            self.assertNotIn("choco", text, name)
+
+    def test_inno_setup_por_version_y_hash(self):
+        """D-151: se comprueba lo descargado antes de ejecutarlo."""
+        text = _code((ROOT / "packaging" / "windows" / "innosetup.ps1").read_text(encoding="utf-8"))
+        self.assertRegex(text, r'(?m)^\$Version = "6\.\d+\.\d+"$')
+        self.assertRegex(text, r'(?m)^\$Sha256 = "[0-9a-f]{64}"$')
+        steps = [text.index(part) for part in ("Invoke-WebRequest", "-ne $Sha256) { throw", "Start-Process")]
+        self.assertEqual(steps, sorted(steps))
 
 
 class DependabotTest(unittest.TestCase):

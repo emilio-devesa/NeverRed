@@ -3,13 +3,13 @@
 // Lleva el identificador de la carcasa (SHELL en backend/config.py): si no cambiaran
 // a la vez, quien tiene mala conexión se quedaría con la versión guardada (D-117).
 const CACHE = 'neverred-2026-12-29.4';
-// Cabe la carcasa (54 archivos con las tablas de idioma) y algo más.
+// Cabe la carcasa (55 archivos con las tablas de idioma) y algo más.
 const MAX_ENTRIES = 64;
 const ASSETS = [
   './', 'index.html', 'styles.css', 'app.js', 'js/auth.mjs',
   'js/core/api.mjs', 'js/core/constants.mjs', 'js/core/document.mjs', 'js/core/format.mjs',
   'js/core/nr.mjs', 'js/core/store.mjs', 'js/core/sync.mjs',
-  'js/core/telemetry.mjs', 'js/core/util.mjs', 'js/data/backup.mjs',
+  'js/core/telemetry.mjs', 'js/core/util.mjs', 'js/data/backup.mjs', 'js/data/copies.mjs',
   'js/data/csv.mjs', 'js/data/history.mjs', 'js/data/welcome.mjs',
   'js/i18n/dom.mjs', 'js/i18n/i18n.mjs', 'js/i18n/legal.mjs',
   'js/i18n/gl.json', 'js/i18n/en.json', 'js/i18n/pt.json', 'js/i18n/de.json', 'js/i18n/fr.json', 'js/i18n/it.json', 'js/i18n/ja.json', 'js/i18n/zh.json', 'js/i18n/ru.json',
@@ -23,7 +23,7 @@ const SHELL = new Set([
   '/', '/index.html', '/styles.css', '/app.js', '/js/auth.mjs',
   '/js/core/api.mjs', '/js/core/constants.mjs', '/js/core/document.mjs', '/js/core/format.mjs',
   '/js/core/nr.mjs', '/js/core/store.mjs', '/js/core/sync.mjs',
-  '/js/core/telemetry.mjs', '/js/core/util.mjs', '/js/data/backup.mjs',
+  '/js/core/telemetry.mjs', '/js/core/util.mjs', '/js/data/backup.mjs', '/js/data/copies.mjs',
   '/js/data/csv.mjs', '/js/data/history.mjs', '/js/data/welcome.mjs',
   '/js/i18n/dom.mjs', '/js/i18n/i18n.mjs', '/js/i18n/legal.mjs',
   '/js/i18n/gl.json', '/js/i18n/en.json', '/js/i18n/pt.json', '/js/i18n/de.json', '/js/i18n/fr.json', '/js/i18n/it.json', '/js/i18n/ja.json', '/js/i18n/zh.json', '/js/i18n/ru.json',

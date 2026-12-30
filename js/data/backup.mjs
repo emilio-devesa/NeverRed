@@ -148,6 +148,10 @@ export function createBackup(ctx) {
     finally { ctx.state = current; ctx.renderAll(); }
   }
 
+  /** Lo que se borra sigue en las copias que hace el servidor, y hay que decirlo antes (N-23). */
+  const copiesKeep = () => (ctx.server.backup
+    ? '\n\n' + t('Las copias de seguridad que ya se han hecho conservan estos datos hasta que se borran.') : '');
+
   const accountsText = n => tn(n, '{n} cuenta', '{n} cuentas');
   const entriesText = n => tn(n, '{n} asiento', '{n} asientos');
   const counts = doc => t('{a} y {b}', { a: accountsText(doc.accounts.length), b: entriesText(doc.entries.length) });
@@ -263,7 +267,7 @@ export function createBackup(ctx) {
       ctx.track('informe_exportado_csv');
     });
     document.getElementById('btnWipe').addEventListener('click', async () => {
-      if (!await ctx.showConfirm(t('¿Borrar TODOS los datos de NeverRed? El historial de versiones se vaciará y solo quedará una copia de lo que borras, que podrás restaurar desde «Historial de versiones».'), { title: t('Borrar todo'), ok: t('Borrar todo') })) return;
+      if (!await ctx.showConfirm(t('¿Borrar TODOS los datos de NeverRed? El historial de versiones se vaciará y solo quedará una copia de lo que borras, que podrás restaurar desde «Historial de versiones».') + copiesKeep(), { title: t('Borrar todo'), ok: t('Borrar todo') })) return;
       // D-85: como al eliminar la cuenta, se pide la contraseña.
       // RC-18: datos y snapshots se borran juntos en el servidor; sin
       // conexión no se borra nada (no queda una purga pendiente ni copias
@@ -303,5 +307,5 @@ export function createBackup(ctx) {
     });
   }
 
-  return { bind, exportJson, importJson, takeSnapshot, refreshBackupBanner, logExport, renderBackupReminder };
+  return { bind, copiesKeep, exportJson, importJson, takeSnapshot, refreshBackupBanner, logExport, renderBackupReminder };
 }

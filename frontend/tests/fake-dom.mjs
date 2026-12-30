@@ -78,7 +78,8 @@ export function makeCtx(state, extra = {}) {
     save: () => { ctx.saves++; }, renderAll() {}, switchTab() {}, endSession() {},
     track: (e, p) => { ctx.tracked.push([e, p]); },
     store: { quickAccounts: () => [], rememberQuick() {}, forgetQuick() {} },
-    views: {}, backup: { renderBackupReminder() {} }, tour: { enter() {}, end() {} }, admin: { reset() {} },
+    views: {}, server: {}, backup: { renderBackupReminder() {}, copiesKeep: () => '' }, copies: { watch() {}, reset() {} },
+    tour: { enter() {}, end() {} }, admin: { reset() {} },
     get twofactor() { return (this.realTwoFactor ??= createTwoFactor(ctx)); },
     ...extra,
   };

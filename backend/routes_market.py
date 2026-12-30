@@ -20,6 +20,7 @@ from market import (
     set_user_market_key,
     user_market_key,
 )
+from ratelimit import rate_limited
 from schema import db
 from secretbox import SecretKeyError
 
@@ -43,6 +44,8 @@ class MarketRoutes:
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
+        if rate_limited("mercado:%d" % user["id"]):
+            return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         body = self._read_json()
         if not body:
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
@@ -113,7 +116,7 @@ class MarketRoutes:
             return self._send_json(409, text_with(
                 "Has llegado al máximo de {max} valores: quita alguno para añadir otro.",
                 max=MARKET_MAX_TICKERS))
-        code, obj = market_history(symbol, key)
+        code, obj = market_history(symbol, key, user["id"])
         if code != 200:
             return self._send_json(code, obj)
         con = db()
@@ -180,5 +183,5 @@ class MarketRoutes:
         key = user_market_key(user["id"])
         if not key:
             return self._send_json(400, {"error": "Configura primero tu clave de Alpha Vantage."})
-        code, obj = market_history(symbol, key, force=force)
+        code, obj = market_history(symbol, key, user["id"], force)
         self._send_json(code, obj)

@@ -26,6 +26,7 @@ os.environ["NEVERRED_FAST_HASH"] = "1"
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import accounts  # noqa: E402
+import auth  # noqa: E402
 import backup  # noqa: E402
 import config  # noqa: E402
 import mail  # noqa: E402
@@ -306,7 +307,10 @@ class DireccionTest(Base):
 
     SEVERAL = ("x1,ana@t.local", "x2<ana@t.local>", '"x3"<ana@t.local>', "x4(ana@t.local",
                "x5;ana@t.local", "<ana@t.local>", "ana@t..local", "ana@.t.local", "ana@t.local.",
-               "a:b@t.local", "a\\b@t.local", "a\x01b@t.local", "a" * 250 + "@t.local")
+               "a:b@t.local", "a\\b@t.local", "a\x01b@t.local", "a" * 250 + "@t.local",
+               # Lo que no se ve: parecería otra dirección (S-78).
+               "a\x9bb@t.local", "an\u200ba@t.local", "an\u200da@t.local", "\u202elacol.t@ana",
+               "ana@t\u2060.local", "ana@t.loc\xadal", "\ufeffana@t.local", "ana\U000e0061@t.local")
     GOOD = ("ana+1@t.local", "o'brien@t.local", "a.b-c_d@sub.t.local", "ñandú@españa.es")
 
     def test_solo_se_registra_una_direccion(self):
@@ -332,6 +336,63 @@ class DireccionTest(Base):
                 mock.patch("smtplib.SMTP", side_effect=AssertionError("se intentó enviar")), \
                 self.assertRaises(ValueError):
             mail._send(email, "Asunto", "Texto", "recuperación")
+
+
+class ContrasenaFacilTest(Base):
+    """S-82: bastaba con 8 caracteres, así que valían «12345678» o el propio correo."""
+
+    EASY = ("12345678", "87654321", "123456789a", "11111111", "abcabcabc", "holahola", "Hola1234",
+            "password", "Password1!", "P@ssw0rd", "Contraseña2026", "contrasinal1", "qwertyuiop",
+            "1q2w3e4r", "1qaz2wsx", "azerty123", "йцукенгш", "Пароль123", "neverred2026", "!!!!!!!!",
+            "!@#$%^&*", "147258369", "aa123456",
+            # Lo suyo: Ana García, ana.garcia85@t.local.
+            "anagarcia", "Ana-2026!", "garcía1985", "ana.garcia85", "ana.garcia85@t.local", "GARCIA123")
+    GOOD = ("secreta123", "caballo grapa pila", "x7#mQ2!v", "#8$-!a%(", "83920174", "ana y sus tres gatos",
+            "correcthorsebattery", "🐶🐱🐭🐹🐰🦊🐻🐼", "山田の猫は三匹です", "contraseñas no, gracias")
+
+    def test_se_rechazan_las_faciles_y_solo_esas(self):
+        for pw in self.EASY:
+            self.assertTrue(auth.password_easy(pw, "Ana García", "ana.garcia85@t.local"), pw)
+        for pw in self.GOOD:
+            self.assertFalse(auth.password_easy(pw, "Ana García", "ana.garcia85@t.local"), pw)
+        # Lo de Ana no es fácil para los demás, y sin nombre no falla nada.
+        self.assertFalse(auth.password_easy("garcía1985", "Li", "li@t.local"))
+        self.assertFalse(auth.password_easy("x7#mQ2!v"))
+
+    def test_al_crear_la_cuenta(self):
+        self.register("facil@t.local")
+        self.wait_mail()
+        for pw in ("12345678", "facil2026", "Ana-ana-1"):
+            st, _, data = self.confirm(pw)
+            self.assertEqual((st, "adivinar" in data["error"]), (400, True), pw)
+        self.assertEqual(self.confirm("secreta123")[0], 200)  # el enlace seguía valiendo
+        with mock.patch.object(config, "VERIFY_EMAIL", False):
+            st, _, data = self.register("facil2@t.local", "qwerty123")
+            self.assertEqual((st, "adivinar" in data["error"]), (400, True))
+            self.assertEqual(self.register("facil2@t.local")[0], 201)
+
+    def test_al_cambiarla_y_al_recuperarla_pero_no_al_entrar(self):
+        """Quien ya tenía una fácil sigue entrando con ella."""
+        con = self.db()
+        con.execute("INSERT INTO users (name, email, password_hash, created_at) VALUES ('Eva', "
+                    "'eva@t.local', ?, ?)", (auth.hash_password("12345678"), int(time.time())))
+        con.commit()
+        con.close()
+        st, _, data = self.login("eva@t.local", "12345678")
+        self.assertEqual(st, 200)
+        change = lambda new: self.call("POST", "/api/password", {"current": "12345678", "new": new},
+                                       data["token"])
+        st, _, body = change("eva123456")
+        self.assertEqual((st, "adivinar" in body["error"]), (400, True))
+        self.call("POST", "/api/reset-request", {"email": "eva@t.local"})
+        self.wait_mail()
+        token = self.mails[-1][2].split("#reset=", 1)[1]
+        reset = lambda new: self.call("POST", "/api/reset-confirm", {"token": token, "new": new})
+        st, _, body = reset("eva@t.local")
+        self.assertEqual((st, "adivinar" in body["error"]), (400, True))
+        self.assertEqual(self.login("eva@t.local", "12345678")[0], 200)
+        self.assertEqual(reset("otra-de-verdad")[0], 200)  # el enlace no se había gastado
+        self.assertEqual(self.login("eva@t.local", "otra-de-verdad")[0], 200)
 
 
 class RecuperacionTest(Base):

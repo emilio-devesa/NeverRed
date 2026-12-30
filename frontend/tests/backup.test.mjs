@@ -259,6 +259,10 @@ test('D-85: «Borrar todo» pide la contraseña y la manda; sin ella no se borra
   ctx.showPrompt = async () => null;
   await $('btnWipe').click();
   assert.equal(sent.length, 0, 'cancelar la contraseña no borra nada');
+  assert.doesNotMatch(ctx.confirms[0].message, /copias de seguridad/);
+  ctx.server.backup = 'ok'; // las hace el servidor, y ahí siguen los datos (N-23)
+  await $('btnWipe').click();
+  assert.match(ctx.confirms.at(-1).message, /\n\nLas copias de seguridad que ya se han hecho conservan estos datos hasta que se borran\.$/);
   ctx.showPrompt = prompt;
   ctx.answers.prompt = 'mi-clave';
   await $('btnWipe').click();

@@ -1,4 +1,4 @@
-"""Administradores (N-21): quién lo es, la lista de cuentas y lo que pueden hacer con ellas.
+"""Administradores (N-21, N-22): quién lo es, la lista de cuentas y lo que pueden hacer con ellas.
 
 Servidor local y BD temporal; los correos se capturan.
 """
@@ -32,7 +32,7 @@ import server  # noqa: E402
 import twofactor  # noqa: E402
 
 PASSWORD = "secreta123"
-ACTIONS = ("role", "reset", "second-factor-off")
+ACTIONS = ("role", "reset", "second-factor-off", "suspend", "delete")
 
 
 def tearDownModule():
@@ -190,6 +190,7 @@ class PrimeraCuentaTest(Base):
 class PermisosTest(Base):
     def routes(self, user_id):
         yield "GET", "/api/admin/accounts"
+        yield "POST", "/api/admin/accounts"
         for action in ACTIONS:
             yield "POST", "/api/admin/accounts/%d/%s" % (user_id, action)
 
@@ -207,10 +208,10 @@ class PermisosTest(Base):
         self.assertEqual(tuple(self.user("ana")), tuple(target))
         self.assertFalse(self.sql("SELECT 1 FROM password_resets"))
         # Están todas: una ruta nueva de administración tiene que añadirse arriba.
-        known = {name for (_, path), name in server.Handler.ROUTES.items() if "/admin/" in path} | {
-            name for _, pattern, name in server.Handler.PATTERN_ROUTES if "/admin/" in pattern.pattern}
+        known = [name for (_, path), name in server.Handler.ROUTES.items() if "/admin/" in path] + [
+            name for _, pattern, name in server.Handler.PATTERN_ROUTES if "/admin/" in pattern.pattern]
         self.assertEqual(len(known), len(paths))
-        self.assertEqual({n for n in dir(routes_admin.AdminRoutes) if n.startswith("_api_admin")}, known)
+        self.assertEqual({n for n in dir(routes_admin.AdminRoutes) if n.startswith("_api_admin")}, set(known))
 
     def test_sin_la_verificacion_obligatoria_no_se_pasa(self):
         token = self.register("ana")
@@ -235,7 +236,8 @@ class PermisosTest(Base):
             for current in ("", "otra-cualquiera"):
                 st, data = self.act("luis", action, token, current=current, admin=True)
                 self.assertEqual((st, data["error"]), (403, "La contraseña no es correcta."), action)
-        self.assertEqual(self.audits("admin_denied"), [(self.user("ana")["id"], "")] * 6)
+        self.assertEqual(self.audits("admin_denied"), [(self.user("ana")["id"], "")] * 2 * len(ACTIONS))
+        ratelimit._rate.clear()
         secret = self.enroll(token)
         for action in ACTIONS:
             st, data = self.act("luis", action, token, admin=True)
@@ -304,9 +306,9 @@ class ListaTest(Base):
         self.assertEqual(got["book_max"], 0)
         self.assertEqual(got["accounts"], [
             {"id": self.user("ana")["id"], "name": "Ana", "email": "ana@t.local", "admin": True, "first": True,
-             "second_factor": False, "book_bytes": 2, "history_bytes": 0},
+             "second_factor": False, "suspended": 0, "book_bytes": 2, "history_bytes": 0},
             {"id": user_id, "name": "Luis", "email": "luis@t.local", "admin": False, "first": False,
-             "second_factor": True, "book_bytes": len(book.encode()), "history_bytes": 30}])
+             "second_factor": True, "suspended": 0, "book_bytes": len(book.encode()), "history_bytes": 30}])
         with mock.patch.object(config, "USER_MAX_BYTES", 5 << 20):
             self.assertEqual(self.page(token)["book_max"], 5 << 20)
 
@@ -335,6 +337,50 @@ class ListaTest(Base):
             for number in ("9" * 19, "9" * 5000):
                 st, data = self.call(method, path % number, {} if method == "POST" else None, token)
                 self.assertEqual((st, data["error"]), (404, "Ruta no encontrada."), path)
+
+
+class BuscarTest(Base):
+    def find(self, q, after=0):
+        st, data = self.call("POST", "/api/admin/accounts", {"q": q, "after": after}, self.ana)
+        self.assertEqual(st, 200, data)
+        return [a["name"] for a in data["accounts"]], data["next"]
+
+    def setUp(self):
+        super().setUp()
+        self.ana = self.register("ana")
+        con = schema.db()
+        con.executemany("INSERT INTO users (name, email, password_hash, created_at) VALUES (?,?,'',1)", [
+            ("María José García", "mj@casa.example"), ("Лев Толстой", "lev@t.local"), ("100% real", "a_b@t.local")])
+        con.commit()
+        con.close()
+
+    def test_por_nombre_o_por_correo(self):
+        for q, names in (("garcia", ["María José García"]), ("  JOSE   García ", ["María José García"]),
+                         ("MJ@casa", ["María José García"]), ("толст", ["Лев Толстой"]), ("nadie", []),
+                         # «%» y «_» son texto, no comodines.
+                         ("%", ["100% real"]), ("_", ["100% real"]), ("a_b", ["100% real"]), ("'", []),
+                         ("", ["Ana", "María José García", "Лев Толстой", "100% real"]),
+                         ("T.LOCAL", ["Ana", "Лев Толстой", "100% real"])):
+            self.assertEqual(self.find(q), (names, None), q)
+
+    def test_por_paginas(self):
+        self.fill(30)
+        first, after = self.find("relleno")
+        second, end = self.find("relleno", after)
+        self.assertEqual((first + second, end), (["Relleno %d" % i for i in range(30)], None))
+
+    def test_lo_que_se_busca_no_queda_escrito(self):
+        """S-42: el correo de una persona no va al registro del servidor."""
+        with mock.patch("builtins.print") as said:
+            self.find("mj@casa.example")
+        self.assertIn("POST /api/admin/accounts ", str(said.call_args_list))
+        self.assertNotIn("casa.example", str(said.call_args_list))
+        found = self.call("GET", "/api/admin/accounts?q=mj@casa.example", token=self.ana)[1]["accounts"]
+        self.assertEqual(len(found), 4, "en la dirección no se busca")
+
+    def test_lo_que_no_vale(self):
+        for body in ({"q": 5}, {"q": ["a"]}, {"q": None}, {"after": -1}, {"after": "x"}, {"after": 10 ** 18}):
+            self.assertEqual(self.call("POST", "/api/admin/accounts", body, self.ana)[0], 400, body)
 
 
 class RolTest(Base):
@@ -431,7 +477,7 @@ class RolTest(Base):
         self.assertEqual(self.act("luis", "role", ana, code=code, admin=True)[0], 200)
 
 
-class RestablecerTest(Base):
+class ConCorreo(Base):
     def setUp(self):
         super().setUp()
         self.ana = self.register("ana")
@@ -456,6 +502,8 @@ class RestablecerTest(Base):
         self.assertEqual(len(self.sent), n)
         return self.sent[-1]
 
+
+class RestablecerTest(ConCorreo):
     def confirm(self, link, new="nueva-clave-9"):
         return self.call("POST", "/api/reset-confirm", {"token": link.split("#reset=")[1], "new": new})[0]
 
@@ -579,6 +627,120 @@ class QuitarLaVerificacionTest(Base):
             self.assertEqual(self.call("GET", "/api/data", token=luis)[0], 200)
 
 
+class SuspenderTest(ConCorreo):
+    def suspend(self, value=True, name="luis"):
+        return self.act(name, "suspend", self.ana, suspended=value)
+
+    def login(self, password=PASSWORD):
+        st, data = self.call("POST", "/api/login", {"email": "luis@t.local", "password": password})
+        return st, data.get("code")
+
+    def test_no_se_puede_entrar_y_los_datos_siguen(self):
+        self.smtp()
+        book = {"accounts": [{"id": "A1", "code": "570", "name": "Caja", "type": "Activo"}], "entries": []}
+        self.assertEqual(self.call("PUT", "/api/data", {"data": book}, self.luis)[0], 200)
+        saved = self.sql("SELECT data, etag FROM user_data WHERE user_id = ?", self.user("luis")["id"])[0]
+        self.call("POST", "/api/reset-request", {"email": "luis@t.local"})
+        link = re.search(r"#reset=([\w-]+)", self.wait_mail()[2]).group(1)
+        self.assertEqual(self.suspend(), (200, {"ok": True}))
+        to, subject, text = self.wait_mail(2)
+        self.assertEqual((to, subject), ("luis@t.local", "NeverRed: a túa conta está suspendida"))
+        self.assertAlmostEqual(self.user("luis")["suspended"], time.time(), delta=5)
+        self.assertEqual(self.call("GET", "/api/data", token=self.luis)[0], 401, "se cierran sus sesiones")
+        self.assertEqual(self.call("POST", "/api/reset-confirm", {"token": link, "new": "nueva-clave-9"})[0], 400)
+        # Solo se le dice a quien sabe la contraseña: a otro, lo de siempre.
+        self.assertEqual((self.login(), self.login("otra-cosa-9")), ((403, "suspended"), (401, None)))
+        self.assertEqual(self.suspend(), (200, {"ok": True}), "otra vez no cambia nada ni avisa")
+        self.assertEqual(self.suspend(False), (200, {"ok": True}))
+        self.assertEqual(self.wait_mail(3)[1], "NeverRed: xa podes entrar na túa conta")
+        self.assertEqual(self.suspend(False), (200, {"ok": True}))
+        self.assertEqual((self.login()[0], self.user("luis")["suspended"]), (200, 0))
+        self.assertEqual(tuple(self.sql("SELECT data, etag FROM user_data WHERE user_id = ?",
+                                        self.user("luis")["id"])[0]), tuple(saved))
+        who = (self.user("luis")["id"], "por=%d" % self.user("ana")["id"])
+        self.assertEqual((self.audits("admin_suspend"), self.audits("admin_resume")), ([who], [who]))
+
+    def test_con_la_verificacion_en_dos_pasos(self):
+        secret = self.enroll(self.luis)
+        ticket = self.call("POST", "/api/login", {"email": "luis@t.local", "password": PASSWORD})[1]["ticket"]
+        self.suspend()
+        self.assertEqual(self.login(), (403, "suspended"), "no se le pide un código que no sirve")
+        code = self.fresh("luis", secret)
+        st, data = self.call("POST", "/api/login/code", {"ticket": ticket, "code": code})
+        self.assertEqual((st, data["code"]), (403, "suspended"), "ni con el permiso que ya tenía")
+        self.suspend(False)
+        self.assertEqual(self.call("POST", "/api/login/code", {"ticket": ticket, "code": code})[0], 200)
+
+    def test_una_sesion_abierta_a_la_vez_tampoco_vale(self):
+        """Quien está entrando justo entonces: su sesión se guarda después de cerrarlas."""
+        row = self.sql("SELECT * FROM sessions WHERE user_id = ?", self.user("luis")["id"])[0]
+        self.suspend()
+        self.sql("INSERT INTO sessions VALUES (%s)" % ",".join("?" * len(row)), *row)
+        self.assertEqual(self.call("GET", "/api/data", token=self.luis)[0], 401)
+
+    def test_una_administradora_no(self):
+        self.make_admin("luis")
+        self.register("eva")
+        for name in ("ana", "luis"):  # la propia, que además es la primera, y otra
+            for action in ("suspend", "delete"):
+                st, data = self.act(name, action, self.ana, suspended=True)
+                self.assertEqual((st, data), (409, routes_admin.IS_ADMIN), (name, action))
+        self.suspend(name="eva")
+        st, data = self.act("eva", "role", self.ana, admin=True)
+        self.assertEqual((st, data["error"]), (409, "Esa cuenta está suspendida. Antes, reactívala."))
+        self.assertEqual(self.admins(), ["ana", "luis"])
+
+    def test_lo_que_no_vale(self):
+        for value in (None, "true", 1, 0):
+            self.assertEqual(self.suspend(value)[0], 400, value)
+        self.assertEqual(self.call("GET", "/api/me", token=self.luis)[0], 200)
+
+    def test_no_se_borra_por_inactividad(self):
+        now, warned = int(time.time()), []
+
+        def sweep(when):
+            con = schema.db()
+            accounts.sweep_inactive(con, when, lambda to, *a: warned.append(to))
+            con.close()
+        # Avisada, y suspendida antes de que acabara el plazo.
+        self.sql("UPDATE users SET last_active = ?, inactive_warned = ?", now - 400 * 86400, now - 40 * 86400)
+        self.suspend()
+        with mock.patch.object(config, "INACTIVE_DAYS", 365):
+            sweep(now)
+            self.assertIsNotNone(self.user("luis"))
+            self.sql("UPDATE users SET inactive_warned = 0")
+            sweep(now)
+            self.assertEqual(warned, [], "avisarla no serviría: no puede entrar")
+            self.suspend(False)
+            sweep(now + 300 * 86400)
+            self.assertEqual(warned, [], "al volver, el plazo empieza de nuevo")
+            sweep(now + 366 * 86400)
+        self.assertEqual(warned, ["luis@t.local"])
+
+
+class EliminarOtraTest(ConCorreo):
+    def test_como_eliminar_mi_cuenta(self):
+        """Para quien pide que se borre su cuenta y ya no puede entrar (DP-33)."""
+        self.smtp()
+        self.enroll(self.luis)
+        self.wait_mail()
+        self.call("POST", "/api/login", {"email": "luis@t.local", "password": "otra-cosa-9"})
+        luis = self.user("luis")["id"]
+        self.sql("INSERT INTO data_snapshots (user_id, created_at, data) VALUES (?,1,'{}')", luis)
+        self.act("luis", "suspend", self.ana, suspended=True)  # suspendida también se puede
+        self.wait_mail(2)
+        self.assertEqual(self.act("luis", "delete", self.ana), (200, {"ok": True}))
+        self.assertEqual(self.wait_mail(3)[:2], ("luis@t.local", "NeverRed: a túa conta eliminouse"))
+        for table in schema.USER_TABLES + schema.USER_TABLES_KEPT:
+            self.assertFalse(self.sql("SELECT 1 FROM %s WHERE user_id = ?" % table, luis), table)
+        self.assertIsNone(self.user("luis"))
+        log = [tuple(r) for r in self.sql("SELECT user_id, action, detail FROM audit_log")]
+        self.assertNotIn("luis", str(log))
+        self.assertIn((None, "admin_delete", "cuenta=%d por=%d" % (luis, self.user("ana")["id"])), log)
+        self.assertEqual(self.act("ana", "reset", self.ana)[0], 200, "las demás siguen igual")
+        self.assertNotEqual(self.register("luis"), self.luis)
+
+
 class EliminarCuentaTest(Base):
     def delete(self, token, **body):
         return self.call("DELETE", "/api/account", dict({"current": PASSWORD}, **body), token)
@@ -664,6 +826,14 @@ class ArranqueTest(Base):
         self.assertEqual(self.start(""), [])
         self.assertEqual(self.admins(), ["ana", "luis"])
 
+    def test_una_suspendida_vuelve_a_poder_entrar(self):
+        """Quien tiene el equipo la nombra administradora: si no, no podría administrar nada."""
+        self.register("ana")
+        self.register("luis")
+        self.sql("UPDATE users SET suspended = 1 WHERE email = 'luis@t.local'")
+        self.start("luis@t.local")
+        self.assertEqual((self.user("luis")["admin"], self.user("luis")["suspended"]), (1, 0))
+
 
 class MigracionTest(unittest.TestCase):
     @unittest.skipIf(sqlite3.sqlite_version_info < (3, 35, 0), "SQLite sin DROP COLUMN")
@@ -702,6 +872,36 @@ class MigracionTest(unittest.TestCase):
                 rows = con.execute("SELECT email FROM users WHERE admin > 0").fetchall()
                 con.close()
                 self.assertEqual([r[0] for r in rows], ["luis@t.local"])
+
+    @unittest.skipIf(sqlite3.sqlite_version_info < (3, 35, 0), "SQLite sin DROP COLUMN")
+    def test_bd_de_2_22(self):
+        """Nadie queda suspendido al actualizar. Y si faltara un administrador, no se nombra a
+        una cuenta suspendida, que no podría entrar."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "neverred.db")
+            with mock.patch.object(schema, "DB_PATH", path):
+                schema.init_db()
+                con = schema.db()
+                con.execute("ALTER TABLE users DROP COLUMN suspended")
+                con.execute("DROP TABLE known_devices")
+                con.executemany("INSERT INTO users (name, email, password_hash, created_at) VALUES ('N',?,'h',1)",
+                                [("ana@t.local",), ("luis@t.local",)])
+                con.commit()
+                con.close()
+                for _ in range(2):
+                    schema.init_db()
+                con = schema.db()
+                got = con.execute("SELECT email, admin, suspended FROM users ORDER BY id").fetchall()
+                self.assertEqual([tuple(r) for r in got], [("ana@t.local", 2, 0), ("luis@t.local", 0, 0)])
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM known_devices").fetchone()[0], 0)
+                con.execute("UPDATE users SET admin = 0, suspended = (email = 'ana@t.local')")
+                con.commit()
+                con.close()
+                schema.init_db()
+                con = schema.db()
+                got = con.execute("SELECT email FROM users WHERE admin > 0").fetchall()
+                con.close()
+                self.assertEqual([r[0] for r in got], ["luis@t.local"])
 
 
 if __name__ == "__main__":

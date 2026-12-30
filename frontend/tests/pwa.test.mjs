@@ -48,6 +48,12 @@ test('U-26: el manifiesto tiene identidad, iconos PNG, maskable y capturas', () 
   for (const s of MANIFEST.screenshots) assert.ok(s.label, `${s.src} sin texto alternativo`);
 });
 
+test('N-17: el icono de la app instalada lleva a un asiento nuevo', () => {
+  assert.deepEqual(MANIFEST.shortcuts.map(s => [s.name, s.url]), [['Nuevo asiento', './#asiento']]);
+  for (const icon of MANIFEST.shortcuts[0].icons) assert.deepEqual(imageSize(icon.src), icon.sizes.split('x').map(Number));
+  assert.match(read('js/auth.mjs'), /location\.hash !== '#asiento'/);
+});
+
 test('U-26: el servidor sirve los ficheros nuevos y el SW precarga el módulo', () => {
   // backend/static.py sirve assets/ completo; pwa.mjs es parte de la carcasa.
   assert.match(SW, /'js\/ui\/pwa\.mjs'/);

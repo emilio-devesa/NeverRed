@@ -41,7 +41,6 @@ export function createAuth(ctx) {
   try { verifyToken = new URLSearchParams(location.hash.slice(1)).get('verify'); } catch { verifyToken = null; }
   let demoAllowed = true;
   let termsVersion = 0; // condiciones que exige este servidor (S-49); 0 = ninguna
-  let hasMail = true; // ¿puede enviar correos este servidor? (U-38)
 
   function setAuthTab(which) {
     const reg = which === 'register';
@@ -111,13 +110,20 @@ export function createAuth(ctx) {
     document.getElementById('accountName').textContent = !user ? '' : demo ? t('Demo temporal') : (user.name ? personName(user.name) : user.email);
     document.getElementById('userEmail').textContent = !user ? '' : demo ? t('Cuenta temporal de demostración') : user.email;
     document.getElementById('btnFactor').hidden = !!demo; // sin contraseña no hay nada que proteger
-    document.getElementById('btnAdmin').hidden = !(user && user.admin);
+    document.getElementById('btnEmail').hidden = !!demo;
+    const admin = !!(user && user.admin);
+    document.getElementById('btnAdmin').hidden = !admin;
+    // Vale para todo el equipo: los demás ven cómo está y por qué no pueden cambiarlo (S-79).
+    document.getElementById('updatesToggle').disabled = !admin;
+    document.getElementById('updatesWhy').hidden = admin || typeof ctx.server.updates !== 'boolean';
+    document.getElementById('btnCopies').hidden = !(admin && ctx.server.copies);
   }
 
   function rememberKnown(user) {
     if (isDemoUser(user)) return; // la demo es temporal: no se recuerda
     try {
-      const list = knownUsers().filter(u => u.email !== user.email);
+      // Por el correo y por la cuenta: puede haber cambiado de correo (N-12).
+      const list = knownUsers().filter(u => u.email !== user.email && u.id !== user.id);
       // Sin «Recuérdame» no se guarda, y si ya estaba se quita (S-61).
       if (ctx.currentUser.remember !== false) list.unshift({ id: user.id, name: user.name, email: user.email });
       localStorage.setItem(KNOWN_KEY, JSON.stringify(list.slice(0, 8)));
@@ -441,6 +447,7 @@ export function createAuth(ctx) {
     ctx.telemetry.reset(); // los eventos sin enviar de esta sesión se descartan
     ctx.history.reset(); // metadatos de versiones del usuario anterior
     ctx.admin.reset(); // ni las cuentas de los demás
+    ctx.copies.reset();
     ctx.store.forgetSession();
     ctx.currentUser = null;
     ctx.state = ctx.store.freshState(''); // que el siguiente usuario no vea ni herede nada
@@ -632,6 +639,7 @@ export function createAuth(ctx) {
     ctx.views.tools.resetMarket(); // la pestaña recargará los tickers de ESTE usuario al abrirse
     ctx.views.tools.resetSimulators(); // los simuladores no persisten: empiezan limpios
     ctx.backup.refreshBackupBanner(lastExport); // aviso de copia según tu última exportación
+    ctx.copies.watch();
     ctx.closeModal(authOverlay);
     paintAccount(ctx.currentUser);
     ctx.state.user.name = ctx.currentUser.name;
@@ -685,11 +693,20 @@ export function createAuth(ctx) {
       ctx.sync.setSync('conflict');
     }
     ctx.tour.enter(welcome); // detrás de todo lo anterior: espera a que se cierre
+    openShortcut();
+  }
+
+  /** «Nuevo asiento» en el icono de la app instalada (N-17): se abre al entrar, salvo que haya
+   *  algo que atender antes. La dirección se queda limpia, o se abriría otra vez al recargar. */
+  function openShortcut() {
+    if (location.hash !== '#asiento' || !authOverlay.hidden) return; // aún sin entrar: se hará al entrar
+    try { history.replaceState(null, '', location.pathname); } catch {}
+    if (!ctx.dialogs.openDialogs().length && !(ctx.currentUser.tour > 0)) ctx.views.journal.openQuick('entry');
   }
 
   async function deleteAccount() {
     if (!await ctx.showConfirm(t('¿Eliminar tu cuenta y TODA tu contabilidad? Esta acción no se puede deshacer.'), { title: t('Eliminar cuenta'), ok: t('Eliminar') })) return;
-    if (!await ctx.showConfirm(t('Última confirmación: se borrarán tu usuario y todos tus datos del servidor.'), { title: t('Última confirmación'), ok: t('Eliminar definitivamente') })) return;
+    if (!await ctx.showConfirm(t('Última confirmación: se borrarán tu usuario y todos tus datos del servidor.') + ctx.backup.copiesKeep(), { title: t('Última confirmación'), ok: t('Eliminar definitivamente') })) return;
     try {
       const answer = await ctx.twofactor.prove(t('Escribe tu contraseña actual para confirmar el borrado:'),
         { title: t('Eliminar cuenta'), ok: t('Eliminar'), okClass: 'btn danger' },
@@ -718,7 +735,7 @@ export function createAuth(ctx) {
   }
 
   function openReset(stepNew) {
-    document.getElementById('resetHelp').textContent = hasMail ? t('Te enviaremos un enlace válido durante 1 hora.')
+    document.getElementById('resetHelp').textContent = ctx.server.mail !== false ? t('Te enviaremos un enlace válido durante 1 hora.')
       : t('Este NeverRed no tiene configurado el envío de correos, así que el enlace no te llegará. Si está en tu equipo, la guía explica cómo obtenerlo («Recuperar la contraseña sin correo»); si no, pídeselo a quien administra el servidor.');
     document.getElementById('resetStepEmail').hidden = !!stepNew;
     document.getElementById('resetStepNew').hidden = !stepNew;
@@ -839,11 +856,11 @@ export function createAuth(ctx) {
       whoAmI().catch(() => null),
     ]);
     if (h) {
+      ctx.server = h;
       if (h.version) document.getElementById('appVersion').textContent = 'v' + h.version;
       demoAllowed = h.demo !== false;
       document.getElementById('tabRegister').hidden = h.registration === false;
       emailFirst = !!h.verify_email;
-      hasMail = h.mail !== false;
       // Solo lo dice la app de escritorio: en un servidor no hay nada que buscar (U-50).
       document.getElementById('updatesOption').hidden = typeof h.updates !== 'boolean';
       document.getElementById('updatesToggle').checked = h.updates !== false;
@@ -980,6 +997,7 @@ export function createAuth(ctx) {
     // Abrir el enlace en la pestaña que ya está en la app no recarga la página.
     window.addEventListener('hashchange', () => {
       if (/^#(reset|verify)=./.test(location.hash)) location.reload();
+      openShortcut();
     });
     document.getElementById('btnRetryBackend').addEventListener('click', boot);
     ctx.dialogs.registerModal(resetModal);

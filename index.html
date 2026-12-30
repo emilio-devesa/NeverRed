@@ -39,6 +39,7 @@
   <link rel="modulepreload" href="js/views/tools.mjs" />
   <link rel="modulepreload" href="js/data/csv.mjs" />
   <link rel="modulepreload" href="js/data/backup.mjs" />
+  <link rel="modulepreload" href="js/data/copies.mjs" />
   <link rel="modulepreload" href="js/data/history.mjs" />
   <link rel="modulepreload" href="js/data/welcome.mjs" />
   <link rel="modulepreload" href="js/ui/settings.mjs" />
@@ -173,19 +174,22 @@
           <div class="menu-group" role="group" aria-labelledby="menuAccountLabel">
             <p class="menu-label" id="menuAccountLabel" data-i18n-key="Cuenta (de usuario)">Cuenta</p>
             <button class="btn ghost" id="btnRename" type="button">Cambiar nombre</button>
+            <button class="btn ghost" id="btnEmail" type="button">Cambiar correo</button>
             <button class="btn ghost" id="btnPassword" type="button">Cambiar contraseña</button>
             <button class="btn ghost" id="btnFactor" type="button">Verificación en dos pasos</button>
             <button class="btn ghost" id="btnSessions" type="button">Sesiones</button>
             <button class="btn ghost" id="btnTelemetry" type="button">Telemetría</button>
             <button class="btn ghost" id="btnAdmin" type="button" hidden>Administrar cuentas</button>
             <label class="menu-lang">Idioma <select id="langSelect" data-lang-select></select></label>
-            <label class="check menu-lang" id="updatesOption" hidden>Buscar actualizaciones al abrir <input type="checkbox" id="updatesToggle" /></label>
+            <label class="check menu-lang" id="updatesOption" hidden>Buscar actualizaciones al abrir <input type="checkbox" id="updatesToggle" aria-describedby="updatesWhy" /></label>
+            <p class="muted small menu-note" id="updatesWhy" hidden>Vale para todo el equipo: solo lo cambia quien administra NeverRed.</p>
           </div>
           <div class="menu-group" role="group" aria-labelledby="menuDataLabel">
             <p class="menu-label" id="menuDataLabel">Datos</p>
             <button id="btnExport" class="btn ghost" type="button" title="Exportar datos JSON">Exportar</button>
             <button id="btnImport" class="btn ghost" type="button" title="Importar datos JSON">Importar</button>
             <button id="btnHistory" class="btn ghost" type="button" title="Historial de versiones guardadas">Historial</button>
+            <button id="btnCopies" class="btn ghost" type="button" hidden>Copias automáticas</button>
             <label class="menu-lang">Moneda <select id="currencySelect"></select></label>
           </div>
           <div class="menu-group menu-danger" role="group" aria-labelledby="menuDangerLabel">
@@ -229,6 +233,11 @@
           <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7"/></svg> Copia de seguridad</h3>
           <p class="muted small" id="backupText"></p>
           <button class="btn primary small" id="btnBackupNow" type="button">Exportar ahora</button>
+        </div>
+        <div class="card" id="copiesCard" hidden>
+          <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"/></svg> Copias automáticas</h3>
+          <p class="muted small">No se están haciendo.</p>
+          <button class="btn primary small" id="btnCopiesFix" type="button">Ver qué pasa</button>
         </div>
         <div class="card" id="budgetAlertsCard" hidden>
           <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"/></svg> Presupuestos al límite</h3>
@@ -818,6 +827,26 @@
     </div>
   </div>
 
+  <!-- MODAL COPIAS AUTOMÁTICAS (app de escritorio, solo administradores, N-23) -->
+  <div class="modal-backdrop" id="copiesModal" hidden>
+    <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="copiesTitle" aria-describedby="copiesHelp">
+      <h3 id="copiesTitle" tabindex="-1">Copias automáticas</h3>
+      <p class="muted small" id="copiesHelp">Cada día que se usa NeverRed se guarda una copia de todas las cuentas de este equipo, y se conservan las 14 últimas. Van sin cifrar: quien pueda abrir su carpeta puede leerlas. La guía explica cómo recuperar una («Recuperar una copia automática»).</p>
+      <p id="copiesStatus" role="status"></p>
+      <form id="copiesForm" novalidate>
+        <label class="check"><input type="checkbox" id="copiesOn" /> Hacer una copia cada día</label>
+        <label>Carpeta<input type="text" id="copiesFolder" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="copiesFolderHelp copiesError" /></label>
+        <p class="muted small" id="copiesFolderHelp">Si la dejas vacía, se guardan junto a los datos de NeverRed. Mejor en otro disco o en la carpeta de tu nube: así las tendrás aunque se estropee este equipo. Crea antes la carpeta y escribe aquí su ruta completa.</p>
+        <p id="copiesError" class="error" role="alert"></p>
+        <div class="modal-actions">
+          <button class="btn ghost" type="button" id="btnCloseCopies">Cerrar</button>
+          <span class="spacer"></span>
+          <button class="btn primary" type="submit" id="btnSaveCopies">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL SESIONES -->
   <div class="modal-backdrop" id="sessionsModal" hidden>
     <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="sessionsTitle" aria-describedby="sessionsHelp">
@@ -835,9 +864,11 @@
 
   <!-- MODAL ADMINISTRAR CUENTAS (solo administradores, N-21) -->
   <div class="modal-backdrop" id="adminModal" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="adminTitle" aria-describedby="adminHelp">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="adminTitle" aria-describedby="adminHelp adminMail">
       <h3 id="adminTitle" tabindex="-1">Administrar cuentas</h3>
       <p class="muted small" id="adminHelp">Cuentas de esta instalación, de la más antigua a la más nueva. De la contabilidad de cada una solo se ve cuánto ocupa.</p>
+      <p class="muted small" id="adminMail"></p>
+      <label>Buscar por nombre o correo<input type="search" id="adminSearch" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
       <div id="adminList" class="list" role="list"></div>
       <p id="adminStatus" class="muted small" role="status"></p>
       <p id="adminError" class="error" role="alert"></p>
@@ -868,7 +899,7 @@
   <div class="modal-backdrop" id="telemetryModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="telemetryTitle" aria-describedby="telemetryHelp">
       <h3 id="telemetryTitle">Telemetría de uso (beta)</h3>
-      <p class="muted small" id="telemetryHelp">Si la activas, el servidor de NeverRed guarda cuántas veces usas cada función y a qué hora, los errores al guardar o importar (solo su tipo), lo que tardan la carga y el guardado (en tramos), el modo de instalación, el sistema operativo y su versión principal, el idioma de la interfaz, el tamaño aproximado del libro (hasta 100, hasta 1000 o más asientos), la versión de la app y el recuento de envíos. Si tiene un receptor configurado, como en los paquetes oficiales, esos datos salen de tu equipo hacia quien mantiene NeverRed, junto con un identificador aleatorio y fijo de la instalación: son seudónimos, no anónimos. El receptor deduce de la dirección IP de cada envío el país aproximado, sin guardar la dirección. Nunca se envían importes, textos, nombres ni correos. Al desactivarla se borra lo guardado aquí y tus datos dejan de enviarse, pero lo ya enviado permanece en el receptor.</p>
+      <p class="muted small" id="telemetryHelp">Si la activas, el servidor de NeverRed guarda cuántas veces usas cada función y a qué hora, los errores al guardar o importar (solo su tipo), lo que tardan la carga y el guardado (en tramos), el modo de instalación, el sistema operativo y su versión principal, el idioma de la interfaz, el tamaño aproximado del libro (hasta 100, hasta 1000 o más asientos), la versión de la app y el recuento de envíos. Si tiene un receptor configurado, como en los paquetes oficiales, esos datos salen de tu equipo hacia quien mantiene NeverRed, junto con un identificador aleatorio y fijo de la instalación: son seudónimos, no anónimos. El receptor deduce de la dirección IP de cada envío el país aproximado, sin guardar la dirección. Nunca se envían importes, textos, nombres ni correos. Al desactivarla se borra lo guardado aquí y tus datos dejan de enviarse, pero lo ya enviado permanece en el receptor, que lo guarda sin plazo para comparar cómo se usa NeverRed de un año a otro.</p>
       <label class="check acc-row"><input type="checkbox" id="telemetryToggle" /> <span>Activar registro de uso</span></label>
       <p class="muted small" id="telemetryState">Estado: desactivada.</p>
       <div class="modal-actions">
@@ -896,7 +927,7 @@
           <li>la versión de la app y el recuento de envíos.</li>
         </ul>
         <p><strong>Nunca importes, textos, nombres ni correos.</strong> Si hay un receptor configurado, como en los paquetes oficiales, se envían a quien mantiene NeverRed con un identificador aleatorio y fijo de la instalación. Sin tu permiso no se envía nada tuyo.</p>
-        <p>Puedes cambiarlo en el menú de tu cuenta → Telemetría; lo ya enviado no se borra del receptor. Si ya habías aceptado, te lo preguntamos otra vez porque ahora se envían más datos.</p>
+        <p>Puedes cambiarlo en el menú de tu cuenta → Telemetría; lo ya enviado no se borra del receptor: se guarda sin plazo, para comparar cómo se usa NeverRed de un año a otro. Si ya habías aceptado, te lo preguntamos otra vez porque ahora se envían más datos.</p>
       </div>
       <div class="modal-actions">
         <span class="spacer"></span>

@@ -1,5 +1,62 @@
 # NeverRed — Historial de cambios
 
+## v2.23.0 — Cuentas, avisos y copias automáticas
+No cambia lo que ya tengas apuntado, el formato de los datos ni la telemetría. La base de datos
+añade una columna y una tabla; si vuelves a la 2.22.1, esa versión las ignora, y las cuentas
+suspendidas podrían entrar otra vez.
+
+- **Copias automáticas en la app de escritorio:** cada día que se usa, guarda una copia de
+  todas las cuentas junto a tus datos y conserva las 14 últimas. Vienen activadas. En el menú
+  de tu cuenta, una administradora puede elegir otra carpeta, por ejemplo en otro disco o en
+  la de tu nube, o apagarlas. Si dejan de hacerse, la app lo dice en Inicio. Van sin cifrar.
+  El README explica cómo recuperar una.
+- **Administrar cuentas:** se puede buscar por nombre o por correo, **suspender** una cuenta
+  (cierra sus sesiones y no la deja entrar, sin tocar sus datos, y se puede deshacer) y
+  **eliminarla** con toda su contabilidad, por ejemplo si lo pide alguien que ya no puede
+  entrar. No vale con las administradoras. Pide la contraseña y el código, y se avisa por
+  correo a la otra persona.
+- **Avisos por correo:** si el servidor envía correos, te llega uno cuando cambian tu
+  contraseña, tu correo, tu verificación en dos pasos o tus códigos de recuperación, cuando se
+  elimina tu cuenta y cuando se entra en ella desde un navegador nuevo. Al actualizar, el
+  primer acceso desde cada navegador también avisa.
+- **Cambiar el correo** de tu cuenta, en su menú. Antes había que crear otra y pasar los datos.
+  Si el servidor envía correos, pide el código que llega a la dirección nueva.
+- **Dos dispositivos:** al volver a la app se ve lo que hayas cambiado en el otro. Antes seguía
+  lo de antes, y al editar había que elegir entre dos copias.
+- **«Nuevo asiento» desde el icono** de la app instalada, en Android y en ordenadores. El
+  iPhone y el iPad no lo permiten.
+- **Menú de tu cuenta** en dos columnas en las ventanas anchas: con las opciones nuevas ya no
+  cabía entero en un portátil.
+- **Contraseñas fáciles:** al elegir una ya no se admiten las que se prueban primero: las más
+  comunes, una fila del teclado, algo repetido, o tu nombre o tu correo. Con la que ya tengas
+  sigues entrando.
+- **Buscar actualizaciones al abrir** vale para todos los que usan la instalación, y ahora solo
+  lo cambia una cuenta administradora. A las demás se les explica.
+- **Registro de actividad:** muchos accesos fallidos podían borrar lo que había hecho quien
+  administra. Los cambios de seguridad ahora se guardan siempre 90 días.
+- **Nombres y correos** con caracteres que no se ven: podían desordenar la lista de cuentas o
+  hacer que un correo pareciera otro. Se quitan de los nombres y no se admiten en los correos.
+- **Mercado:** la espera entre consultas a Alpha Vantage se saltaba cambiando de clave. Ahora
+  cuenta también por cuenta, y la clave se puede cambiar 10 veces cada 10 minutos.
+- **Servidor de correo por el puerto 465**, el cifrado desde el principio: no se podía usar. Los
+  correos llevan además fecha e identificador, que algunos filtros exigen.
+- **Copias del servidor (`NEVERRED_BACKUP_DIR` y `backup.py`):** al quitar las antiguas borraba
+  también cualquier otro `neverred-….db` de esa carpeta. No funcionaban si la ruta tenía `%`,
+  `#` o `?`, y una hecha con el reloj adelantado impedía las siguientes.
+- **Política de privacidad y ajuste de telemetría:** dicen que los datos de uso enviados se
+  guardan sin plazo, qué puede hacer quien administra, la cookie que reconoce tu navegador y
+  cómo ejercer tus derechos sin entrar en la cuenta. Los servidores públicos piden aceptar de
+  nuevo las condiciones.
+- **Correos en portugués e italiano:** el de «ya tienes una cuenta» llamaba al botón de
+  recuperar la contraseña por otro nombre.
+- **Windows:** certificados raíz de diciembre de 2026 e instalador hecho con Inno Setup 6.7.4.
+- **API:**
+  - Nuevas: `POST /api/email` y `/api/email/confirm`; `POST /api/admin/accounts` (buscar),
+    `…/<id>/suspend` y `…/<id>/delete`; `GET` y `PUT /api/backups`.
+  - `PUT /api/updates` responde `403` a quien no es administradora.
+  - Con correo configurado, entrar pone la cookie `nr_device`. Un programa que no la guarde es
+    cada vez un navegador nuevo.
+
 ## v2.22.1 — Memoria, restos y condiciones
 Corrige lo más urgente de la última auditoría. No cambia lo que ya tengas apuntado, el
 formato de los datos ni la telemetría, y se puede volver a la 2.22.0.

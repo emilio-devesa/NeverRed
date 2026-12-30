@@ -44,7 +44,7 @@ function setup(api, user = null) {
   let escape = null;
   Object.assign(ctx, {
     build: 'x', currentUser: user, state: ctx.store.freshState('Ana'), views: new Proxy({}, { get: () => view }),
-    history: { reset: nothing }, csv: { reset: nothing }, language: { onEnter: nothing }, backup: { refreshBackupBanner: nothing },
+    history: { reset: nothing }, csv: { reset: nothing }, language: { onEnter: nothing }, backup: { refreshBackupBanner: nothing, copiesKeep: () => '' },
     telemetry: { loadConsent: () => new Promise(nothing), asked: true, reset: nothing },
     sync: { refreshBadge: nothing, hasUnsaved: () => false, reset: nothing, flush: async () => true, setSync: nothing,
       settle: async () => {}, queueSync: nothing, leaveOffline: nothing, markSynced: nothing, etag: '"v1"' },

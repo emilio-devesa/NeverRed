@@ -156,10 +156,10 @@ confianza la sigue dando la `.sig` Ed25519, no el certificado.
 
 ## Dependencias fijadas
 
-Lo que se descarga para construir un paquete va fijado por commit, digest o hash, e
-Inno Setup por su versión exacta. No cambia solo, así que hay que enterarse de las
-versiones nuevas. Lo que ya trae el equipo de GitHub no se fija: el Python 3.12 del
-instalador de Windows es el último parche que haya ese día.
+Lo que se descarga para construir un paquete va fijado por commit, digest o hash. No
+cambia solo, así que hay que enterarse de las versiones nuevas. Lo que ya trae el equipo
+de GitHub no se fija: el Python 3.12 del instalador de Windows es el último parche que
+haya ese día.
 
 | Qué | Dónde | Quién avisa |
 |---|---|---|
@@ -167,7 +167,8 @@ instalador de Windows es el último parche que haya ese día.
 | Imagen base de Docker | `Dockerfile` | Dependabot, solo parches de Python 3.12 |
 | PyInstaller y lo que instala | `packaging/windows/requirements.txt` | Dependabot |
 | appimagetool y el runtime de AppImage | `packaging/linux/build.sh` | Nadie |
-| Inno Setup | `packaging-windows.yml` y `ci.yml`, la misma | Nadie |
+| Inno Setup | `packaging/windows/innosetup.ps1` | Nadie |
+| Certificados raíz del paquete de Windows | `packaging/windows/cacert.pem` | Nadie |
 | Emulador de ARM (`tonistiigi/binfmt`) | `release.yml` | Nadie |
 | Python y Node de las pruebas | `ci.yml` | Nadie |
 
@@ -185,6 +186,23 @@ instalador de Windows es el último parche que haya ese día.
   gh api repos/AppImage/type2-runtime/releases --jq '.[].tag_name'
   gh api repos/AppImage/type2-runtime/releases/tags/<etiqueta> \
     --jq '.assets[] | "\(.name) \(.digest)"'
+  ```
+
+- Inno Setup se baja de las releases de su autor, porque Chocolatey ofrece cada versión
+  meses después. Se cambian a la vez la versión y el hash de `innosetup.ps1`:
+
+  ```bash
+  gh api repos/jrsoftware/issrc/releases \
+    --jq '.[] | .tag_name, (.assets[] | select(.name | endswith(".exe")) | "  \(.name) \(.digest)")'
+  ```
+
+- Los certificados raíz son los de [curl.se](https://curl.se/docs/caextract.html), que
+  publica también su hash. Se baja el fichero entero, nunca se edita:
+
+  ```bash
+  curl -o packaging/windows/cacert.pem https://curl.se/ca/cacert.pem
+  curl https://curl.se/ca/cacert.pem.sha256
+  shasum -a 256 packaging/windows/cacert.pem
   ```
 
 ## Destino de telemetría del build

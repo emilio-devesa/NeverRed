@@ -1,4 +1,4 @@
-/* NeverRed — sesiones activas, cambio de contraseña y de nombre. */
+/* NeverRed — ajustes de la cuenta: sesiones activas, nombre, correo y contraseña. */
 import { currencyOptions, personName } from '../core/format.mjs';
 import { createOnce, hidePasswords, setFieldError } from '../core/util.mjs';
 import { t } from '../i18n/i18n.mjs';
@@ -7,6 +7,7 @@ export function createSettings(ctx) {
   const sessionsModal = document.getElementById('sessionsModal');
   const passwordModal = document.getElementById('passwordModal');
   const once = createOnce();
+  const onceEmail = createOnce();
 
   async function loadSessions() {
     const box = document.getElementById('sessionsList');
@@ -105,6 +106,7 @@ export function createSettings(ctx) {
       if (name === null) return;
       if (await rename(name.trim())) await ctx.showAlert(t('Nombre cambiado.'), t('Tu nombre'));
     });
+    document.getElementById('btnEmail').addEventListener('click', () => onceEmail(document.getElementById('btnEmail'), changeEmail));
 
     // Las opciones se escriben al abrir el menú: son muchas y casi nunca hacen falta.
     const currency = document.getElementById('currencySelect');
@@ -144,6 +146,43 @@ export function createSettings(ctx) {
       box.checked = !enabled;
       await ctx.showAlert(t('No se ha podido guardar el ajuste.'), t('Actualizaciones'));
     }
+  }
+
+  /** Cambia el correo de la cuenta (N-12). Si el servidor puede enviarlos, no cambia nada
+   *  hasta que se escribe el código que llega a la dirección nueva. */
+  async function changeEmail() {
+    const title = t('Cambiar correo');
+    const send = (path, body) => fetch(ctx.api(path), { method: 'POST', headers: ctx.authHeaders(), body: JSON.stringify(body) });
+    try {
+      for (let email = '', error = ''; ;) {
+        const typed = await ctx.showPrompt(t('Es con el que entras y al que te llegan los avisos. Ahora es {email}.', { email: ctx.currentUser.email }),
+          { title, label: t('Correo nuevo'), type: 'email', autocomplete: 'email', value: email, error, ok: t('Continuar') });
+        if (typed === null) return;
+        email = typed.trim();
+        error = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? '' : t('Correo electrónico no válido.');
+        if (error) continue; // antes de pedir la contraseña para nada
+        const answer = await ctx.twofactor.prove(t('Escribe tu contraseña para cambiar tu correo a {email}.', { email }),
+          { title, ok: t('Cambiar correo') }, proof => send('/api/email', { ...proof, email }));
+        if (!answer) return;
+        let { res, data } = answer;
+        if (res.status === 400 || res.status === 409) { error = t(data.error); continue; }
+        for (let wrong = ''; res.status === 202 || data.code === 'mail_code'; wrong = t(data.error)) {
+          const code = await ctx.showPrompt(t('Hemos enviado un código a {email}. Escríbelo aquí: caduca en 1 hora. Si no llega, mira en spam y comprueba que la dirección está bien escrita y que no es la de otra cuenta.', { email }),
+            { title, label: t('Código de 6 cifras'), type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', error: wrong, ok: t('Confirmar') });
+          if (code === null) return;
+          res = await send('/api/email/confirm', { ticket: answer.data.ticket, code });
+          data = await res.json().catch(() => ({}));
+        }
+        if (res.status === 401) { ctx.endSession(true); return; }
+        if (!data.user) { await ctx.showAlert(t(data.error) || t('Error inesperado.'), title); return; }
+        ctx.currentUser.email = data.user.email;
+        ctx.auth.rememberKnown(data.user);
+        ctx.store.rememberSession();
+        ctx.auth.paintAccount(ctx.currentUser);
+        await ctx.showAlert(t('Correo cambiado. A partir de ahora, entra con {email}.', { email: data.user.email }), title);
+        return;
+      }
+    } catch { await ctx.showAlert(t('Sin conexión con el servidor. Inténtalo de nuevo.'), title); }
   }
 
   /** Selector de moneda del menú, con la del libro elegida (U-42). */

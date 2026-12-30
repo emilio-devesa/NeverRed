@@ -53,6 +53,12 @@ Con una base de datos temporal y un servidor real:
     navegador y al volver sube lo hecho, dos cuentas en el mismo navegador no se
     mezclan y salir sin conexión cierra también la sesión del servidor.
 19. Service worker: la carcasa queda en la caché y ninguna respuesta de la API.
+20. Cuentas (`N-21`, `N-22`, `N-12`): la primera administra las demás con el teclado
+    (rol, enlace, buscar, suspender, reactivar y eliminar) y cambia su propio correo.
+21. App de escritorio (`N-23`), con su propio servidor: hace una copia al abrirse,
+    se elige otra carpeta y el menú de la cuenta cabe entero en un portátil.
+22. Lo cambiado en otro dispositivo se ve al volver (`N-24`), y el atajo del icono abre
+    un asiento nuevo con la app cerrada y abierta (`N-17`).
 
 ## Requisitos
 

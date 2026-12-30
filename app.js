@@ -27,6 +27,7 @@ import { createReportsView } from './js/views/reports.mjs';
 import { createToolsView } from './js/views/tools.mjs';
 import { createCsvImport } from './js/data/csv.mjs';
 import { createBackup } from './js/data/backup.mjs';
+import { createCopies } from './js/data/copies.mjs';
 import { createHistory } from './js/data/history.mjs';
 import { createWelcome } from './js/data/welcome.mjs';
 import { createSettings } from './js/ui/settings.mjs';
@@ -69,6 +70,7 @@ const dialogs = createDialogs();
 /** Contexto explícito: lo que cada módulo necesita, sin variables globales. */
 const ctx = {
   build: NEVERRED_BUILD,
+  server: {}, // lo que dice de sí el servidor al arrancar (/api/health)
   store,
   api: api.api,
   authHeaders: api.authHeaders,
@@ -136,6 +138,7 @@ ctx.views = {
   tools: createToolsView(ctx),
 };
 ctx.backup = createBackup(ctx);
+ctx.copies = createCopies(ctx);
 ctx.csv = createCsvImport(ctx);
 ctx.welcome = createWelcome(ctx);
 ctx.settings = createSettings(ctx);
@@ -169,6 +172,7 @@ ctx.settings.bind();
 ctx.twofactor.bind();
 ctx.csv.bind();
 ctx.backup.bind();
+ctx.copies.bind();
 ctx.history.bind();
 ctx.welcome.bind();
 ctx.language.bind();

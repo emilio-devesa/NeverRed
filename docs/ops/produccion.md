@@ -94,20 +94,42 @@ Las dos carpetas tienen que ser del usuario 1000, el del contenedor:
 Desde la 2.22.0, la cuenta más antigua es administradora. En su menú, **Administrar
 cuentas** enseña todas (nombre, correo, espacio que ocupan y si usan la verificación en dos
 pasos) y permite elegir quién más administra, enviar un enlace para cambiar la contraseña y
-quitar la verificación. No enseña la contabilidad de nadie.
+quitar la verificación. Desde la 2.23.0, también buscar, suspender y eliminar. No enseña la
+contabilidad de nadie.
 
 - Todas las administradoras pueden lo mismo, también quitarse el rol entre ellas, salvo a la
   primera. Cuantas menos, mejor: quien se haga con una puede quitar la verificación a
-  cualquier cuenta, y entonces basta con su contraseña o con su correo.
+  cualquier cuenta, y entonces basta con su contraseña o con su correo; y puede eliminar todas
+  las cuentas normales, que solo se recuperarían de una copia de seguridad.
 - Si la más antigua no es la tuya, añade `NEVERRED_ADMIN=<correo>` al `.env`, repite
   `docker compose up -d`, busca `NEVERRED_ADMIN` en `docker compose logs` y borra la línea.
   La primera sigue siendo administradora mientras exista.
 - Cada cambio pide la contraseña y el código de quien lo hace, avisa por correo a la otra
-  persona y queda en la tabla `audit_log` 90 días (`admin_on`, `admin_off`, `admin_reset` y
-  `2fa_off`, con el número de quien lo hizo).
-- Las administradoras no se borran por inactividad.
-- **Volver a una versión anterior a la 2.22.0** quita el panel mientras tanto. Los roles se
-  conservan.
+  persona y queda en la tabla `audit_log` 90 días (`admin_on`, `admin_off`, `admin_reset`,
+  `2fa_off`, `admin_suspend`, `admin_resume` y `admin_delete`, con el número de quien lo hizo).
+  Estas filas, y las de los cambios de contraseña, de correo y de verificación, no cuentan
+  para `NEVERRED_AUDIT_MAX`.
+- Las administradoras no se borran por inactividad, ni las suspendidas.
+- **Suspender** sirve ante un abuso o si alguien ha perdido el control de su cuenta. Quien
+  intenta entrar lo lee solo tras acertar la contraseña.
+- **Volver a una versión anterior a la 2.23.0** deja entrar otra vez a las cuentas suspendidas.
+  A una anterior a la 2.22.0, además, quita el panel mientras tanto. Los roles y las
+  suspensiones se conservan.
+
+### Peticiones de los titulares
+
+Quien puede entrar en su cuenta lo hace todo desde ella: descargar sus datos, cambiar su
+nombre o su correo y eliminarla. Si alguien escribe porque no puede entrar:
+
+1. Comprobar que es su titular con algo más que el correo desde el que escribe. Si ha perdido
+   la contraseña o el móvil, casi siempre basta con ayudarle a entrar.
+2. Para eliminarla: **Administrar cuentas**, buscarla por su correo y **Eliminar**. Al titular
+   le llega un aviso. No se puede deshacer.
+3. Sus datos siguen en las copias de seguridad hasta que se borran: 14 días en
+   `NEVERRED_BACKUP_DIR`, y lo que duren las de fuera. Si se restaura una copia anterior,
+   hay que eliminar la cuenta otra vez: apuntar la fecha y el número de cuenta de cada petición,
+   sin el correo.
+4. Responder en el plazo que diga la ley (en la Unión Europea, un mes) y contar lo anterior.
 
 ### Verificación en dos pasos
 
@@ -137,6 +159,11 @@ guardar; lo que tuvieran sin subir sigue en su navegador.
 - Un proveedor SMTP con dominio propio verificado. Publicar SPF, firmar con
   DKIM y una política DMARC (al principio `p=none` con informes; después
   `quarantine`).
+- Puerto 587 (STARTTLS) o 465 (cifrado desde el principio, desde la 2.23.0).
+- Además de los enlaces, salen avisos de seguridad (2.23.0): contraseña, correo,
+  verificación, cuenta eliminada y acceso desde un navegador nuevo, como mucho 5 al día de
+  cada clase y cuenta. El día que se actualiza, cada persona recibe uno al volver a entrar:
+  tenlo en cuenta si tu proveedor limita los envíos.
 - Prueba antes de abrir: registrarse con direcciones de dos o tres
   proveedores grandes y comprobar que el enlace llega a la bandeja de entrada,
   no a spam, y que abre el formulario para crear la cuenta.

@@ -1,11 +1,12 @@
 """Operación y capacidad (fase 4 de 2.14.0): tope de contraseñas a la vez
 (D-95), aviso de disco lleno en /api/health y comprobación de copias (W-18).
-Y lo propio de la app de escritorio: su puerto (U-47) y su ajuste de
-actualizaciones (U-50).
+Y lo propio de la app de escritorio: su puerto (U-47), su ajuste de
+actualizaciones (U-50) y el de las copias automáticas (N-23).
 
 Servidor local y BD temporal con datos sintéticos.
 """
 import http.client
+import io
 import json
 import os
 import re
@@ -34,6 +35,7 @@ import config  # noqa: E402
 import ratelimit  # noqa: E402
 import routes_data  # noqa: E402
 import server  # noqa: E402
+import twofactor  # noqa: E402
 from demo import demo_data  # noqa: E402
 
 
@@ -362,6 +364,13 @@ class ActualizacionesTest(Base):
     def setUp(self):
         super().setUp()
         self.token = self.register("ajustes-%d@t.local" % time.time_ns())
+        self.role(1)
+
+    def role(self, admin):
+        con = server.db()
+        con.execute("UPDATE users SET admin = ? WHERE email LIKE 'ajustes-%'", (admin,))
+        con.commit()
+        con.close()
 
     def desktop(self):
         folder = tempfile.mkdtemp(dir=_tmpdir)
@@ -392,6 +401,18 @@ class ActualizacionesTest(Base):
             self.assertEqual(self.put(body)[0], 400, body)
         self.assertFalse(os.path.exists(path))
 
+    def test_solo_quien_administra(self):
+        """S-79: vale para todo el equipo, y podía apagarlo cualquiera, también la demo."""
+        path = self.desktop()
+        self.register("primera-%d@t.local" % time.time_ns())  # siempre hay alguien que administra
+        self.role(0)
+        demo = self.call("POST", "/api/demo")[1]["token"]
+        for token in (self.token, demo):
+            st, data = self.call("PUT", "/api/updates", {"enabled": False}, token=token)
+            self.assertEqual((st, data["code"]), (403, "admin"))
+        self.assertFalse(os.path.exists(path))
+        self.assertIs(self.call("GET", "/api/health")[1]["updates"], True, "y lo siguen viendo")
+
     def test_si_no_se_puede_guardar_se_dice(self):
         path = self.desktop()
         shutil.rmtree(os.path.dirname(path))
@@ -402,6 +423,114 @@ class ActualizacionesTest(Base):
         self.desktop()
         with mock.patch.dict(os.environ, NEVERRED_NO_UPDATE="1"):
             self.assertNotIn("updates", self.call("GET", "/api/health")[1])
+
+
+class CopiasAutomaticasTest(Base):
+    """N-23: quién ve y cambia las copias de la app de escritorio, y cómo."""
+
+    def setUp(self):
+        super().setUp()
+        self.name = "copias-%d@t.local" % time.time_ns()
+        self.token = self.register(self.name)
+        self.sql("UPDATE users SET admin = 1 WHERE email = ?", self.name)
+        self.data, self.chosen = tempfile.mkdtemp(dir=_tmpdir), tempfile.mkdtemp(dir=_tmpdir)
+        for target, name, value in ((config, "DESKTOP_DIR", self.data), (server, "BACKUP_DIR", ""),
+                                    (backup, "state", "pending")):
+            patch = mock.patch.object(target, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def sql(self, text, *args):
+        con = server.db()
+        try:
+            row = con.execute(text, args).fetchone()
+            con.commit()
+            return row
+        finally:
+            con.close()
+
+    def put(self, folder="", enabled=True, token=None, **more):
+        body = dict({"enabled": enabled, "folder": folder, "current": "secreta123"}, **more)
+        return self.call("PUT", "/api/backups", body, token or self.token)
+
+    def get(self, token=None):
+        return self.call("GET", "/api/backups", token=token or self.token)
+
+    def health(self):
+        data = self.call("GET", "/api/health")[1]
+        return data.get("copies"), data.get("backup")
+
+    def test_solo_en_la_app_de_escritorio(self):
+        self.assertEqual(self.health(), (True, "pending"))
+        # Con NEVERRED_BACKUP_DIR las decide quien puso el servidor, no la app.
+        with mock.patch.object(server, "BACKUP_DIR", "/copias"):
+            self.assertEqual(self.health(), (None, "pending"))
+            self.assertEqual((self.get()[0], self.put()[0]), (404, 404))
+        with mock.patch.object(config, "DESKTOP_DIR", ""):
+            self.assertEqual(self.health(), (None, None))
+            self.assertEqual((self.get()[0], self.put()[0]), (404, 404))
+
+    def test_solo_quien_administra(self):
+        other = self.register("otra-" + self.name)
+        demo = self.call("POST", "/api/demo")[1]["token"]
+        for token, status in ((other, 403), (demo, 403), ("nadie", 401)):
+            self.assertEqual((self.get(token)[0], self.put(token=token)[0]), (status, status))
+        self.assertEqual(os.listdir(self.data), [])
+
+    def test_elegir_la_carpeta(self):
+        st, status = self.get()
+        self.assertEqual((st, status["path"], status["last"]), (200, os.path.join(self.data, "backups"), 0))
+        for current in (None, "", "otra"):
+            st, data = self.put(self.chosen, current=current)
+            self.assertEqual((st, data["error"]), (403, "La contraseña no es correcta."))
+        self.assertEqual(os.listdir(self.chosen), [])
+        st, status = self.put('  "%s" ' % self.chosen)  # como la copia el Explorador de Windows
+        self.assertEqual((st, status["folder"], status["problem"]), (200, self.chosen, ""), status)
+        self.assertEqual((self.get()[1], self.health()), (status, (True, "ok")))
+        copy, = os.listdir(status["path"])
+        self.assertGreaterEqual(backup.verify_backup(os.path.join(status["path"], copy))["users"], 1)
+        with mock.patch.dict(os.environ, HOME=self.chosen, USERPROFILE=self.chosen):
+            self.assertEqual(self.put("~")[1]["folder"], self.chosen)
+
+    def test_lo_que_no_vale_se_dice_y_no_cambia_nada(self):
+        file = os.path.join(self.chosen, "archivo")
+        open(file, "w").close()
+        before = self.get()[1]
+        for folder, text in (("copias", "desde el principio"), ("./copias", "desde el principio"),
+                             (os.path.join(self.chosen, "no-existe"), "No se encuentra"), (file, "No se encuentra")):
+            st, data = self.put(folder)
+            self.assertEqual((st, data["code"]), (400, "folder"), folder)
+            self.assertIn(text, data["error"])
+        self.assertFalse(os.path.exists(os.path.join(self.chosen, "no-existe")), "no se crea sin decirlo")
+        for body in ({"enabled": 1}, {"enabled": None}, {"enabled": "true"}, {"folder": 3}, {"folder": None},
+                     {"folder": "/a\0b"}):
+            self.assertEqual(self.put(**body)[0], 400, body)
+        out = io.StringIO()
+        with mock.patch.object(backup, "scheduled_backup", side_effect=PermissionError(13, "no", self.chosen)), \
+                mock.patch("sys.stdout", out):
+            st, data = self.put(self.chosen)
+        self.assertEqual((st, data["code"]), (400, "folder"))
+        self.assertIn("se puede escribir", data["error"])
+        self.assertIn("PermissionError", out.getvalue())
+        self.assertNotIn(self.chosen, out.getvalue(), "la ruta lleva el nombre de la carpeta personal")
+        self.assertEqual(self.get()[1], before)
+
+    def test_apagarlas_y_volver_a_encenderlas(self):
+        path = self.put(self.chosen)[1]["path"]
+        st, status = self.put("lo que hubiera escrito", enabled=False)
+        self.assertEqual((st, status["enabled"], status["folder"], status["path"]), (200, False, self.chosen, path))
+        self.assertEqual(self.health(), (True, "off"))
+        self.assertEqual(self.put(self.chosen)[1]["path"], path)
+
+    def test_con_la_verificacion_en_dos_pasos_pide_tambien_el_codigo(self):
+        setup = self.call("POST", "/api/second-factor/setup", {"current": "secreta123"}, self.token)[1]
+        code = twofactor.totp(setup["secret"], int(time.time()) // 30)
+        self.assertEqual(self.call("POST", "/api/second-factor/enable",
+                                   {"ticket": setup["ticket"], "code": code}, self.token)[0], 200)
+        st, data = self.put(self.chosen)
+        self.assertEqual((st, data["code"]), (403, "second_factor"))
+        self.sql("UPDATE users SET totp_step = 0 WHERE email = ?", self.name)
+        self.assertEqual(self.put(self.chosen, code=twofactor.totp(setup["secret"], int(time.time()) // 30))[0], 200)
 
 
 class PuertoTest(unittest.TestCase):
@@ -463,6 +592,13 @@ class PuertoTest(unittest.TestCase):
             con.close()
         link = next(line for line in proc.stdout if "#reset=" in line)
         self.assertIn("http://127.0.0.1:%d/#reset=" % port, link)
+        # N-23: la app de escritorio hace su copia del día al abrirse, sin pedirlo.
+        for _ in range(100):
+            made = [f for f in os.listdir(folder) if f == "backups" and backup.backup_names(os.path.join(folder, f))]
+            if made:
+                break
+            time.sleep(0.05)
+        self.assertEqual(made, ["backups"])
 
 
 class VerificarCopiaTest(Base):

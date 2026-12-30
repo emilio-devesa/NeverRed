@@ -436,11 +436,11 @@ async function pendingTerms(account = {}) {
     views: new Proxy({}, { get: () => view }), csv: { reset: nothing }, history: { reset: nothing }, admin: { reset: nothing },
     tour: { end: nothing, enter: nothing }, telemetry: { reset: nothing }, state: {},
     switchTab() { entered++; },
-    backup: { exportJson() { exported = ctx.state.entries; } },
+    backup: { exportJson() { exported = ctx.state.entries; }, copiesKeep: () => ' Y las copias.' },
     sync: { reset: nothing, setSync: nothing, flush: async () => !unsaved, syncToServer: async () => true },
   });
   ctx.dialogs.closeAll = nothing;
-  ctx.showConfirm = async () => true;
+  ctx.showConfirm = async text => { all.asked = text; return true; };
   ctx.showAlert = async text => { all.said = text; };
   ctx.showPrompt = async (text, { code }) => (code ? { value: 'secreta123', code: '123456' } : 'secreta123');
   auth.bind();
@@ -466,13 +466,15 @@ test('U-89: tras el código solo se ven las condiciones, sin el formulario que y
 });
 
 test('U-84: sin aceptar las condiciones se pueden exportar los datos y eliminar la cuenta', async () => {
-  const { $, ctx, net, parts, entries, entered, exported } = await pendingTerms();
+  const all = await pendingTerms();
+  const { $, ctx, net, parts, entries, entered, exported } = all;
   $('btnTermsExport').handlers.click();
   assert.deepEqual(exported(), entries, 'no exporta el libro');
   assert.deepEqual(parts(), ['termsBox']);
   $('btnTermsDelete').handlers.click();
   await settle();
   assert.deepEqual(net.to('/api/account'), [{ current: 'secreta123', code: '123456' }], 'sin la contraseña y el código');
+  assert.match(all.asked, / Y las copias\.$/, 'no dice dónde siguen los datos (N-23)');
   assert.deepEqual(parts(), ['authForms'], 'las condiciones de una cuenta que ya no existe');
   assert.deepEqual([ctx.currentUser, entered()], [null, 0]);
   assert.equal(net.to('/api/terms').length, 0, 'consta que las ha aceptado');
@@ -762,6 +764,78 @@ test('U-50: solo la app de escritorio ofrece buscar actualizaciones', async () =
     await auth.boot();
     assert.deepEqual([!$('updatesOption').hidden, $('updatesToggle').checked], [shown, on], JSON.stringify(health));
   }
+});
+
+test('S-79: solo lo cambia quien administra; los demás ven cómo está y por qué no pueden', async () => {
+  const { $, auth } = setup();
+  const state = user => { auth.paintAccount(user); return [$('updatesToggle').disabled, $('updatesWhy').hidden]; };
+  assert.deepEqual(state(ANA), [true, true], 'en un servidor no hay nada que explicar');
+  server({ updates: true });
+  await auth.boot();
+  assert.deepEqual([{ ...ANA, admin: true }, ANA, { ...ANA, email: 'demo-1@demo.neverred.local' }].map(state),
+    [[false, true], [true, false], [true, false]]);
+  assert.match(read('index.html'), /id="updatesToggle" aria-describedby="updatesWhy"/);
+});
+
+test('N-12: tras cambiar de correo, el de antes sale de los accesos de este navegador; la demo no tiene correo que cambiar', () => {
+  disk.clear();
+  const { $, auth } = setup();
+  auth.rememberKnown({ id: 2, name: 'Luis', email: 'luis@t.local' });
+  auth.rememberKnown(ANA);
+  auth.rememberKnown({ ...ANA, email: 'nueva@t.local' });
+  assert.deepEqual(JSON.parse(disk.get(KNOWN_KEY)).map(u => u.email), ['nueva@t.local', 'luis@t.local']);
+  const hidden = user => { auth.paintAccount(user); return $('btnEmail').hidden; };
+  assert.deepEqual([ANA, { ...ANA, demo: true }].map(hidden), [false, true]);
+});
+
+test('N-23: las copias automáticas solo salen en la app de escritorio y a quien administra', async () => {
+  for (const [health, user, shown] of [[{ copies: true }, { ...ANA, admin: true }, true], [{ copies: true }, ANA, false],
+    [{ backup: 'ok' }, { ...ANA, admin: true }, false]]) {
+    const { $, auth } = setup();
+    server(health);
+    await auth.boot();
+    auth.paintAccount(user);
+    assert.equal(!$('btnCopies').hidden, shown, JSON.stringify(health));
+  }
+});
+
+test('N-17: «Nuevo asiento» del icono se abre al entrar, una vez y si no hay nada antes', async () => {
+  const opened = [], urls = [];
+  const enter = ({ hash = '#asiento', dialogs = [], user = {} } = {}) => {
+    disk.clear();
+    const all = setup({ search: '', hash, pathname: '/' });
+    globalThis.history = { replaceState(a, b, url) { urls.push(url); all.auth && (globalThis.location.hash = ''); } };
+    const quiet = new Proxy({}, { get: () => () => {} });
+    inside(all.ctx, { views: new Proxy({}, { get: (_, name) => (name === 'journal' ? { ...quiet, openQuick: kind => opened.push(kind) } : quiet) }) });
+    all.ctx.dialogs.openDialogs = () => dialogs;
+    all.ctx.currentUser = { ...ANA, ...user };
+    all.auth.enterApp();
+    return all;
+  };
+  enter({ user: { tour: -1 } }); // primeros pasos terminados
+  assert.deepEqual([opened.splice(0), urls.splice(0)], [['entry'], ['/']], 'la dirección se queda limpia');
+  enter({ user: { tour: 0 } }); // cuentas anteriores a la 2.21.0
+  assert.deepEqual(opened.splice(0), ['entry']);
+  enter({ hash: '' });
+  enter({ dialogs: [{}] }); // la bienvenida, un aviso de los datos…
+  enter({ user: { tour: 3 } }); // los primeros pasos a medias
+  assert.deepEqual(opened, []);
+  // Con condiciones pendientes espera a que se acepten: la dirección no se toca, tampoco
+  // si se vuelve a pulsar el acceso mientras tanto.
+  const { ctx, auth } = (urls.length = 0, enter({ user: { terms_required: 2 } }));
+  const listeners = {};
+  globalThis.window.addEventListener = (type, fn) => { listeners[type] = fn; };
+  auth.bind();
+  listeners.hashchange();
+  assert.deepEqual([opened, urls], [[], []]);
+  delete ctx.currentUser.terms_required;
+  auth.enterApp();
+  assert.deepEqual(opened.splice(0), ['entry']);
+  // Con la app ya abierta, Android le pasa la dirección sin recargarla.
+  globalThis.location.hash = '#asiento';
+  listeners.hashchange();
+  assert.deepEqual(opened, ['entry']);
+  globalThis.history = { replaceState() {} };
 });
 
 test('U-48: la demo se pide en el idioma de la interfaz', async () => {

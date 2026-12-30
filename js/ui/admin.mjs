@@ -1,6 +1,6 @@
-/* NeverRed — administrar cuentas (N-21): las de esta instalación y lo que puede hacer con
- * ellas quien administra. El servidor lo comprueba todo en cada petición (routes_admin.py).
- * De la contabilidad de los demás solo llega cuánto ocupa. */
+/* NeverRed — administrar cuentas (N-21, N-22): las de esta instalación y lo que puede hacer
+ * con ellas quien administra. El servidor lo comprueba todo en cada petición
+ * (routes_admin.py). De la contabilidad de los demás solo llega cuánto ocupa. */
 import { fmtWhen, snapshotSize } from '../data/history.mjs';
 import { personName } from '../core/format.mjs';
 import { t } from '../i18n/i18n.mjs';
@@ -12,11 +12,15 @@ export function createAdmin(ctx) {
   let accounts = [];
   let next = null;  // desde qué cuenta sigue la lista; null si no hay más
   let bookMax = 0;  // lo que puede ocupar un libro; 0 si no hay límite
-  let visit = 0;    // lo que llega tarde, con el panel ya cerrado, no se pinta
+  let query = '';   // lo que se busca
+  let typing = null;
+  let visit = 0;    // lo que llega tarde, con el panel ya cerrado u otra búsqueda, no se pinta
   let busy = false;
 
   const isMe = a => a.id === ctx.currentUser.id;
   const nameOf = a => (a.name ? personName(a.name) : a.email);
+  // Aislado: un nombre en árabe o en hebreo no cambia el orden de la frase en la que va (S-78).
+  const isolated = text => `\u2068${text}\u2069`;
 
   function row(a) {
     const book = { size: snapshotSize(a.book_bytes), max: snapshotSize(bookMax) };
@@ -25,16 +29,19 @@ export function createAdmin(ctx) {
       t('Historial: {size}', { size: snapshotSize(a.history_bytes) }),
       a.second_factor ? t('Con verificación en dos pasos') : t('Sin verificación en dos pasos'),
     ];
-    const role = a.first ? t('Administradora (primera cuenta)') : a.admin ? t('Administradora') : t('Normal');
+    const role = a.suspended ? t('Suspendida') : a.first ? t('Administradora (primera cuenta)') : a.admin ? t('Administradora') : t('Normal');
+    const who = `<bdi>${ctx.esc(nameOf(a))}</bdi>`;
     // Los botones se llaman igual en todas las filas: con la descripción se sabe de quién son.
     const button = (what, text) => `<button class="btn ghost small" type="button" data-admin="${what}" aria-describedby="adminWho${a.id}">${text}</button>`;
     return `<div class="acc-row" role="listitem" tabindex="-1" data-account="${a.id}">
-      <div id="adminWho${a.id}"><strong>${ctx.esc(isMe(a) ? t('{name} (tú)', { name: nameOf(a) }) : nameOf(a))}</strong> <span class="badge">${role}</span>${a.name ? `<br />${ctx.esc(a.email)}` : ''}</div>
+      <div id="adminWho${a.id}"><strong>${isMe(a) ? t('{name} (tú)', { name: who }) : who}</strong> <span class="badge${a.suspended ? ' bad' : ''}">${role}</span>${a.name ? `<br /><bdi>${ctx.esc(a.email)}</bdi>` : ''}</div>
       <div class="muted small">${ctx.esc(facts.join(' · '))}</div>
       <div class="acc-end">
-        ${a.first ? '' : button('role', a.admin ? t('Hacer normal') : t('Hacer administradora'))}
+        ${a.suspended ? button('suspend', t('Reactivar')) : `${a.first ? '' : button('role', a.admin ? t('Hacer normal') : t('Hacer administradora'))}
         ${button('reset', t('Restablecer contraseña'))}
         ${a.second_factor ? button('second-factor-off', t('Quitar la verificación')) : ''}
+        ${a.admin ? '' : button('suspend', t('Suspender'))}`}
+        ${a.admin ? '' : button('delete', t('Eliminar'))}
       </div>
     </div>`;
   }
@@ -55,10 +62,22 @@ export function createAdmin(ctx) {
     el('adminStatus').textContent = status;
   }
 
-  function open() {
+  /** Deja la lista vacía, como al abrir. */
+  function clear() {
+    clearTimeout(typing);
+    visit++;
     accounts = [];
     next = null;
+    query = el('adminSearch').value = '';
     render();
+    say('');
+  }
+
+  function open() {
+    clear();
+    el('adminMail').textContent = ctx.server.mail === false
+      ? t('Este servidor no puede enviar correos: si cambias algo en la cuenta de otra persona, avísala tú.')
+      : t('Si cambias algo en la cuenta de otra persona, se le avisa por correo.');
     ctx.openModal(modal);
     el('adminTitle').focus();
     load();
@@ -66,21 +85,29 @@ export function createAdmin(ctx) {
 
   /** Nada de otras cuentas se queda en la página al cerrar. */
   function close() {
-    visit++;
-    accounts = [];
-    next = null;
-    render();
-    say('');
+    clear();
     ctx.closeModal(modal);
   }
 
-  /** Trae las 20 siguientes y las añade a la lista. */
+  /** La lista que había sigue a la vista hasta que llega la otra. */
+  function search() {
+    clearTimeout(typing);
+    query = el('adminSearch').value.trim();
+    next = null;
+    load();
+  }
+
+  /** Trae las 20 siguientes o, sin `next`, una lista nueva. Lo que se busca va en el cuerpo:
+   *  en la dirección quedaría en los registros del servidor (S-42). */
   async function load() {
     const mine = ++visit;
+    const fresh = !next;
     say('', t('Cargando…'));
     let res = null, data = {};
     try {
-      res = await fetch(ctx.api('/api/admin/accounts' + (next ? '?after=' + next : '')), { headers: ctx.authHeaders() });
+      res = await fetch(ctx.api('/api/admin/accounts'), {
+        method: 'POST', headers: ctx.authHeaders(), body: JSON.stringify({ q: query, after: next || 0 }),
+      });
       data = await res.json();
     } catch {}
     if (mine !== visit) return;
@@ -90,12 +117,14 @@ export function createAdmin(ctx) {
       say(t(data.error) || (res ? t('Error inesperado.') : t('Sin conexión con el servidor. Inténtalo de nuevo.')));
       return;
     }
-    say('');
+    if (fresh) accounts = [];
     const seen = accounts.length;
     accounts.push(...data.accounts);
     next = data.next;
     bookMax = data.book_max;
     render();
+    say('', !query ? '' : accounts.length ? t('Cuentas encontradas: {n}', { n: accounts.length + (next ? '+' : '') })
+      : t('Ninguna cuenta tiene eso en el nombre ni en el correo.'));
     if (seen && accounts[seen]) focusRow(accounts[seen]);
   }
 
@@ -109,7 +138,18 @@ export function createAdmin(ctx) {
 
   /** Lo que se explica antes de cada cambio y lo que se envía. */
   function plan(a, what) {
-    const name = nameOf(a);
+    const name = isolated(nameOf(a));
+    if (what === 'suspend') {
+      return a.suspended ? { title: t('Reactivar'), body: { suspended: false },
+        ask: t('{name} podrá volver a entrar con su contraseña de siempre.', { name }) }
+        : { title: t('Suspender'), body: { suspended: true }, okClass: 'btn danger',
+          ask: t('{name} no podrá entrar y se cerrarán sus sesiones. Su contabilidad no se toca, y puedes reactivar la cuenta cuando quieras.', { name }) };
+    }
+    if (what === 'delete') {
+      return { title: t('Eliminar cuenta'), body: {}, okClass: 'btn danger',
+        ask: t('Se eliminarán la cuenta de {name} ({email}) y toda su contabilidad. No se puede deshacer. Si solo quieres que no pueda entrar, suspéndela.', { name, email: isolated(a.email) }) +
+          ctx.backup.copiesKeep() };
+    }
     if (what === 'reset') {
       return { title: t('Restablecer contraseña'), body: {},
         ask: t('Se creará un enlace para que {name} elija otra contraseña. Vale una sola vez, durante 1 hora. Hasta que lo use, sigue valiendo la de ahora.', { name }) };
@@ -120,7 +160,7 @@ export function createAdmin(ctx) {
     }
     if (!a.admin) {
       return { title: t('Hacer administradora'), body: { admin: true },
-        ask: t('{name} podrá hacer lo mismo que tú aquí: ver las cuentas, elegir quién administra, restablecer contraseñas y quitar la verificación en dos pasos.', { name }) };
+        ask: t('{name} podrá hacer lo mismo que tú aquí: ver las cuentas, elegir quién administra, restablecer contraseñas, quitar la verificación en dos pasos y suspender o eliminar las cuentas normales.', { name }) };
     }
     return { title: t('Hacer normal'), body: { admin: false },
       ask: isMe(a) ? t('Dejarás de poder administrar cuentas. Tu contabilidad no cambia.')
@@ -144,20 +184,30 @@ export function createAdmin(ctx) {
     const { res, data } = answer;
     if (res.status === 401) { ctx.endSession(true); return; }
     if (data.code === 'admin') { await leave(); return; }
-    if (res.status === 404) { // la han eliminado entretanto
-      accounts = accounts.filter(b => b !== a);
-      render();
-      el('adminTitle').focus();
-    }
+    if (res.status === 404) remove(a); // la han eliminado entretanto
     if (!res.ok) { await ctx.showAlert(t(data.error) || t('Error inesperado.'), title); return; }
     await done(a, what, data, title);
   }
 
+  function remove(a) {
+    accounts = accounts.filter(b => b !== a);
+    render();
+    el('adminTitle').focus();
+  }
+
   async function done(a, what, data, title) {
-    const name = nameOf(a);
+    const name = isolated(nameOf(a));
     if (data.link) { showLink(name, data); return; }
-    let text = t('Enlace enviado a {email}.', { email: a.email });
-    if (what === 'role') {
+    if (what === 'delete') {
+      remove(a);
+      await ctx.showAlert(t('La cuenta de {name} se ha eliminado.', { name }), title);
+      return;
+    }
+    let text = t('Enlace enviado a {email}.', { email: isolated(a.email) });
+    if (what === 'suspend') {
+      a.suspended = !a.suspended;
+      text = a.suspended ? t('{name} ya no puede entrar.', { name }) : t('{name} ya puede volver a entrar.', { name });
+    } else if (what === 'role') {
       a.admin = !a.admin;
       if (!a.admin && isMe(a)) { await leave(); return; }
       text = a.admin ? t('{name} ya puede administrar cuentas.', { name }) : t('{name} ya no puede administrar cuentas.', { name });
@@ -190,6 +240,11 @@ export function createAdmin(ctx) {
     el('btnAdmin').addEventListener('click', open);
     el('btnCloseAdmin').addEventListener('click', close);
     el('btnAdminMore').addEventListener('click', load);
+    el('adminSearch').addEventListener('input', () => { // al dejar de escribir
+      clearTimeout(typing);
+      typing = setTimeout(search, 300);
+    });
+    el('adminSearch').addEventListener('keydown', ev => { if (ev.key === 'Enter') search(); });
     el('adminList').addEventListener('click', async ev => {
       const button = ev.target.closest('[data-admin]');
       if (!button || busy) return;

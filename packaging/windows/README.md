@@ -20,6 +20,7 @@ packaging/windows/
 ├─ build.ps1           construye los .exe (PyInstaller), los ZIP y el instalador
 ├─ requirements.txt    PyInstaller y lo que instala, con versión y hash
 ├─ installer.iss       instalador (Inno Setup 6)
+├─ innosetup.ps1       instala en el CI la versión fijada de Inno Setup
 ├─ make_icon.py        regenera assets/icon.ico a partir de icon.svg (en un Mac)
 ├─ cacert.pem          certificados raíz (curl.se) para un Windows que no los tenga
 └─ selftest.py         pruebas de la lógica (corren en cualquier sistema)
@@ -85,7 +86,7 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 `
 - Deja en `dist\windows\` los dos ZIP y, si encuentra Inno Setup 6, el instalador. Con
   `-SkipExe`, solo el portable.
 - La versión de PyInstaller de las releases es la de `requirements.txt`; la de Inno
-  Setup está en `.github/workflows/packaging-windows.yml`.
+  Setup, la de `innosetup.ps1`.
 - Icono: `assets/icon.ico` es el mismo dibujo que el de macOS y va en el repositorio.
   Si cambia `icon.svg`, se regenera en un Mac con
   `python3 packaging/windows/make_icon.py`.

@@ -212,7 +212,7 @@ jobs:
         run: python -X utf8 -u backend/tests/test_accounts.py RastroTest
       - name: Herramientas (las mismas versiones que packaging-windows.yml)
         run: |
-          choco install innosetup --version 6.7.1 -y --no-progress
+          ./packaging/windows/innosetup.ps1
           python -m pip install --quiet --require-hashes --only-binary :all: -r packaging/windows/requirements.txt
       - name: Actualización completa del instalador y del portable
         run: python -X utf8 -u packaging/e2e_update.py windows

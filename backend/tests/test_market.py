@@ -16,6 +16,7 @@ import time
 import unittest
 import urllib.request
 import urllib.error
+from unittest import mock
 
 _tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 _tmp.close()
@@ -435,6 +436,33 @@ class MarketApiCase(unittest.TestCase):
         stored = "".join(r[0] for r in con.execute("SELECT key FROM market_meta"))
         con.close()
         self.assertNotIn("ClavePrimera", stored)
+
+    def test_cambiar_de_clave_no_salta_la_pausa(self):
+        """S-77: la pausa era solo por clave: con una inventada en cada petición, la misma cuenta
+        consultaba a Alpha Vantage sin parar desde este servidor."""
+        tok = mkuser(self.port, "mkprisa")
+        waits = []
+        for i in range(3):
+            self.assertEqual(call(self.port, "/api/market/key", "POST",
+                                  {"key": "ClaveInventada%04d" % i}, token=tok)[0], 200)
+            st, body = call(self.port, "/api/market/tickers", "POST",
+                            {"symbol": "PRISA%d" % i}, token=tok)
+            waits.append((st, body.get("retry_after", 0) > 0))
+        self.assertEqual(waits, [(200, False), (429, True), (429, True)])
+        # Y dos cuentas con la misma clave la comparten también al esperar.
+        for name in ("mkprisa2", "mkprisa3"):
+            tok = mkuser(self.port, name)
+            call(self.port, "/api/market/key", "POST", {"key": "ClaveCompartida1"}, token=tok)
+            waits.append(call(self.port, "/api/market/tickers", "POST", {"symbol": name.upper()}, token=tok)[0])
+        self.assertEqual((waits[3:], len(type(self).calls)), ([200, 429], 2))
+
+    def test_los_cambios_de_clave_tienen_tope(self):
+        """S-77: y cada cuenta puede cambiarla unas cuantas veces, sin frenar a las demás."""
+        one, other = mkuser(self.port, "mktope1"), mkuser(self.port, "mktope2")
+        with mock.patch.object(ratelimit, "RATE_MAX", 3):
+            codes = [call(self.port, "/api/market/key", "POST", {"key": "ClaveCualquiera%d" % i},
+                          token=tok)[0] for tok in (one, other) for i in range(4)]
+        self.assertEqual(codes, [200, 200, 200, 429] * 2)
 
     def test_limpieza_de_restos(self):
         # D-79: 30 días de contadores y valores que ya no sigue nadie.

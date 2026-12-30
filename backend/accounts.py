@@ -5,7 +5,8 @@
 - La demo compartida de 2.13 y anteriores (contraseña pública) se borra.
 - Con NEVERRED_INACTIVE_DAYS, las cuentas sin entrar ese tiempo reciben un
   aviso por correo y se borran INACTIVE_GRACE días después si nadie entra
-  (D-94). Sin aviso enviado no se borra nada. Las administradoras, nunca.
+  (D-94). Sin aviso enviado no se borra nada. Las administradoras, nunca, y las
+  suspendidas tampoco: no pueden entrar para evitarlo.
 - El historial de versiones de todo el servidor se recorta a su tope.
 
 Usa el mismo borrado que «Eliminar mi cuenta» (schema.erase_user). Aquí están
@@ -54,7 +55,7 @@ def name_admin():
         row = con.execute("SELECT id, admin FROM users WHERE email = ? AND " + REAL_ACCOUNT_SQL,
                           (email,)).fetchone()
         if row is not None and not row["admin"]:
-            con.execute("UPDATE users SET admin = 1 WHERE id = ?", (row["id"],))
+            con.execute("UPDATE users SET admin = 1, suspended = 0 WHERE id = ?", (row["id"],))
             con.commit()
             audit("admin_on", row["id"], "arranque")
     finally:
@@ -104,9 +105,9 @@ def sweep_inactive(con, now=None, send=None):
     while True:
         _lock(con)
         row = con.execute(
-            "SELECT id, email FROM users WHERE email_verified = 1 AND admin = 0 AND last_active > 0"
-            " AND last_active <= ? AND inactive_warned > last_active AND inactive_warned <= ?"
-            " LIMIT 1", (cutoff, now - grace)).fetchone()
+            "SELECT id, email FROM users WHERE email_verified = 1 AND admin = 0 AND suspended = 0"
+            " AND last_active > 0 AND last_active <= ? AND inactive_warned > last_active"
+            " AND inactive_warned <= ? LIMIT 1", (cutoff, now - grace)).fetchone()
         if row is None:
             con.commit()
             break
@@ -116,8 +117,8 @@ def sweep_inactive(con, now=None, send=None):
     # Aviso: inactiva y sin avisar desde su última actividad. Las demos tienen
     # su propia caducidad.
     due = con.execute(
-        "SELECT id, email, lang FROM users WHERE email_verified = 1 AND admin = 0 AND last_active > 0"
-        " AND last_active <= ? AND inactive_warned <= last_active AND email NOT LIKE ?"
+        "SELECT id, email, lang FROM users WHERE email_verified = 1 AND admin = 0 AND suspended = 0"
+        " AND last_active > 0 AND last_active <= ? AND inactive_warned <= last_active AND email NOT LIKE ?"
         " ORDER BY last_active LIMIT ?",
         (cutoff, "%@" + DEMO_DOMAIN, INACTIVE_BATCH)).fetchall()
     warned = 0

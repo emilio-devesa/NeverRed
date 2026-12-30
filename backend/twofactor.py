@@ -158,15 +158,23 @@ def _signature(body, row):
 
 
 def ticket(kind, row, ttl, sealed=""):
-    """Permiso firmado para el segundo paso: para qué, de quién, hasta cuándo y, al activarla,
-    la clave nueva ya cifrada. No se guarda en ningún sitio, y deja de valer si cambian la
-    contraseña o la verificación de la cuenta, o al reiniciar el servidor."""
+    """Permiso firmado para el segundo paso: para qué, de quién, hasta cuándo y, si hace falta,
+    un dato (la clave nueva ya cifrada o la dirección nueva). No se guarda en ningún sitio, y
+    deja de valer si cambian la contraseña o la verificación de la cuenta, o al reiniciar el
+    servidor."""
     body = "%s.%d.%d.%s" % (kind, row["id"], int(time.time()) + ttl, sealed)
     return body + "." + _signature(body, row)
 
 
+def mail_code(ticket_text):
+    """Las cifras que se mandan por correo para usar un permiso (N-12). Salen de él con la clave
+    de este servidor: quien lo tiene no puede calcularlas, y no hace falta guardarlas."""
+    mac = hmac.new(_ticket_key, b"correo|" + ticket_text.encode("ascii"), hashlib.sha256).digest()
+    return str(int.from_bytes(mac[:8], "big") % 10 ** DIGITS).zfill(DIGITS)
+
+
 def read_ticket(con, kind, text):
-    """(usuario, clave cifrada) de un permiso que sigue valiendo, o (None, "")."""
+    """(usuario, su dato) de un permiso que sigue valiendo, o (None, "")."""
     found = _TICKET_RE.fullmatch(text) if isinstance(text, str) else None
     if found and found.group(2) == kind and int(found.group(4)) > time.time():
         row = con.execute("SELECT * FROM users WHERE id = ?", (int(found.group(3)),)).fetchone()

@@ -107,7 +107,8 @@ def _manifest_asset(rel, lang):
     data = json.loads(base["raw"].decode("utf-8"))
     data["lang"] = lang
     for item, key in [(data, "name"), (data, "description")] + [
-            (shot, "label") for shot in data.get("screenshots", ())]:
+            (shot, "label") for shot in data.get("screenshots", ())] + [
+            (link, "name") for link in data.get("shortcuts", ())]:
         item[key] = table.get(item[key], item[key])
     raw = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
     return dict(base, raw=raw, gzip=None,

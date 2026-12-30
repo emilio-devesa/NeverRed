@@ -8,7 +8,8 @@ import ratelimit
 import secretbox
 import twofactor
 from auditlog import audit
-from auth import public_user, token_hash, verify_password
+from auth import public_user, verify_password
+from routes_auth import EXPIRED, SUSPENDED, notify
 from schema import db
 
 # Por qué no vale un código (twofactor.use_code). Nunca 401: la app cerraría la sesión.
@@ -23,7 +24,6 @@ PROBLEMS = {
     "unreadable": (500, {"error": "El servidor no puede comprobar los códigos de la aplicación. "
                                   "Usa un código de recuperación."}),
 }
-EXPIRED = "Ha pasado demasiado tiempo. Empieza otra vez."
 
 
 class TwoFactorRoutes:
@@ -67,7 +67,9 @@ class TwoFactorRoutes:
         user, _ = twofactor.read_ticket(con, "login", body.get("ticket"))
         con.close()
         if user is None:
-            return self._send_json(403, {"error": EXPIRED, "code": "ticket"})
+            return self._send_json(403, EXPIRED)
+        if user["suspended"]:
+            return self._send_json(403, SUSPENDED)
         if not self._second_factor(user, body.get("code"), "entrar"):
             return None
         self._ip_refund("codigo")
@@ -122,21 +124,21 @@ class TwoFactorRoutes:
             row, sealed = twofactor.read_ticket(con, "setup", body.get("ticket"))
             secret = secretbox.decrypt(sealed)
             if row is None or row["id"] != user["id"] or not secret:
-                return self._send_json(403, {"error": EXPIRED, "code": "ticket"})
+                return self._send_json(403, EXPIRED)
             step = twofactor.matching_step(secret, body.get("code"))
             if step is None:
                 return self._problem("wrong" if twofactor.clean(body.get("code")) else "missing")
             codes = twofactor.turn_on(con, row, sealed, step)
             if codes is None:
                 con.rollback()
-                return self._send_json(403, {"error": EXPIRED, "code": "ticket"})
-            con.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
-                        (user["id"], token_hash(self._current_token() or "")))
+                return self._send_json(403, EXPIRED)
+            self._close_others(con, user["id"])
             con.commit()
             row = con.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
         finally:
             con.close()
         audit("2fa_on", user["id"])
+        notify(user, "second_factor_on")
         self._send_json(200, {"user": public_user(row), "recovery_codes": codes})
 
     def _api_second_factor_disable(self):
@@ -154,6 +156,7 @@ class TwoFactorRoutes:
         con.commit()
         con.close()
         audit("2fa_off", user["id"])
+        notify(user, "second_factor_removed")
         self._send_json(200, {"ok": True})
 
     def _api_second_factor_recovery(self):
@@ -171,6 +174,7 @@ class TwoFactorRoutes:
         con.commit()
         con.close()
         audit("2fa_codes", user["id"])
+        notify(user, "recovery_codes")
         self._send_json(200, {"recovery_codes": codes})
 
     def _api_second_factor_later(self):
