@@ -15,3 +15,4 @@ update_failed=Version {remote} could not be installed. You still have {local} an
 install=Install
 later=Later
 skip=Skip this version
+quit=Quit NeverRed

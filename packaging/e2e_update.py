@@ -529,11 +529,12 @@ mkdir squashfs-root && echo %s > squashfs-root/VERSION
 # ---------- macOS ----------
 # Las ventanas de NeverRed las abre osascript. Con el permiso de accesibilidad que tiene el CI, se
 # busca la que dice `wanted` y se pulsa su botón `label` o, sin él, el primero.
+# Lo que abre la app con osascript lleva el nombre de la app: macOS lo toma por ella.
 PRESS = """
 on run {wanted, label}
   set others to ""
   tell application "System Events"
-    repeat with p in (every process whose name is "osascript")
+    repeat with p in (every process whose name is "NeverRed" or name is "osascript")
       repeat with w in (every window of p)
         set said to (name of w) as text
         repeat with t in (every static text of w)
@@ -597,7 +598,7 @@ def macos(release, src, key, wrong_key):
                               stdout=subprocess.DEVNULL).returncode != 0
 
     def stop():
-        subprocess.run(["kill", (data / "server.pid").read_text().strip()])
+        osascript('tell application "%s" to quit' % icon)  # como «Salir» en el Dock (U-94)
         app.wait_stopped()
         until(closed, "la app se cierra", 30)
 

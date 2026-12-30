@@ -15,3 +15,4 @@ update_failed=バージョン {remote} をインストールできませんで�
 install=インストール
 later=後で
 skip=このバージョンをスキップ
+quit=NeverRed を終了

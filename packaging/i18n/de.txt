@@ -15,3 +15,4 @@ update_failed=Version {remote} konnte nicht installiert werden. Du hast weiterhi
 install=Installieren
 later=Später
 skip=Version überspringen
+quit=NeverRed beenden

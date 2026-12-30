@@ -15,3 +15,4 @@ update_failed=Non se puido instalar a versión {remote}. Segues coa {local} e os
 install=Instalar
 later=Máis tarde
 skip=Omitir versión
+quit=Saír de NeverRed

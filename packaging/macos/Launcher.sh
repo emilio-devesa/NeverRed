@@ -78,12 +78,17 @@ export NEVERRED_QUIT_WHEN_IDLE=1 NEVERRED_IDLE_TIMEOUT=20
 "$PY" "$RES/backend/server.py" >"$DATA/server.log" 2>&1 &
 SRV=$!
 echo $SRV > "$PIDF"
+DOCK=
 # Al salir de la app (Dock → Salir) se detiene el servidor: sin actividad oculta.
-trap 'kill $SRV 2>/dev/null; rm -f "$PIDF"; exit 0' TERM INT
+trap 'kill $SRV $DOCK 2>/dev/null; rm -f "$PIDF"; exit 0' TERM INT
 if ! server_wait; then
   kill $SRV 2>/dev/null; rm -f "$PIDF"
   avisa "$(msg start_title)" "$(msg start_text port "${PORT:-8000-8009}" log "$DATA/server.log")"
   exit 1
 fi
+# El icono del Dock y su «Salir» (U-94). Si falla, lo demás funciona igual.
+osascript -l JavaScript "$HERE/dock.js" "$URL" $SRV "$MSGS" >/dev/null 2>&1 &
+DOCK=$!
 /usr/bin/open "$URL"
 wait $SRV
+kill $DOCK 2>/dev/null
