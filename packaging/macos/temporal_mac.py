@@ -260,12 +260,34 @@ def lista(items, t0):
 def pings(log): return [(float(l.split(" ", 2)[1]), l.split(" ", 2)[2]) for l in log.read_text(errors="replace").splitlines() if l.startswith("PING")]
 
 
-def cierres():
-    """D-113, con el codigo final: quien se despide en cada forma de cerrar (pagina o service worker)."""
-    instala(); pide("nada"); log = DATA / "server.log"; f = APP / "Contents/Resources/app/backend/server.py"; t = f.read_text(encoding="utf-8"); a = '        tab_seen(tab, hidden=body.get("hidden") is True,'; b = "now - _start_ts > 60"
+def sin_apagarse():
+    """La app, con un servidor que apunta cada latido y no se apaga."""
+    instala(); pide("nada"); f = APP / "Contents/Resources/app/backend/server.py"; t = f.read_text(encoding="utf-8"); a = '        tab_seen(tab, hidden=body.get("hidden") is True,'; b = "now - _start_ts > 60"
     assert t.count(a) == t.count(b) == 1
     t = t.replace(a, '        print("PING %.2f %s %s %s" % (time.time(), tab[:6], "service worker" if "hidden" not in body else "oculta" if body.get("hidden") else "a la vista", "SE DESPIDE" if body.get("closing") else "sigue"), flush=True)\n' + a); f.write_text(t.replace(b, "now - _start_ts > 99999"), encoding="utf-8")
-    abre("NeverRed, sin apagarse"); time.sleep(3); bien = {}
+    abre("NeverRed, sin apagarse"); time.sleep(3); return DATA / "server.log", f, t
+
+
+def larga():
+    """D-113: oculta 11 minutos. Safari congela la pestana: no puede darse por cerrada, y al volver tiene que seguir contando."""
+    log, f, t = sin_apagarse()
+    def oculta_y(que):
+        subprocess.run(["pkill", "-x", "Safari"]); time.sleep(1.5); subprocess.run(["open", "-a", "Safari", "http://127.0.0.1:8000/"]); time.sleep(3); coloca("NeverRed", "oculta"); t0 = time.time(); print("==> OCULTA 11 min y " + que, flush=True); time.sleep(660)
+        sh("ps -axo pid,stat,etime,command | grep -i 'com.apple.WebKit' | grep -v grep | cut -c1-90"); lista(pings(log), t0); mal = [x for at, x in pings(log) if at > t0 and "SE DESPIDE" in x]; print("   " + ("SE DESPIDE SIN HABERSE CERRADO: %s" % mal if mal else "no se ha dado por cerrada"), flush=True)
+        return [x.split()[0] for at, x in pings(log) if at > t0 - 5][-1]
+    era = oculta_y("cerrar las demas"); t0 = time.time(); print("   queda:", teclas(SOLO)[:60], flush=True); time.sleep(40); lista(pings(log), t0)
+    print("RESUMEN cerrada tras 11 min oculta:", [x for at, x in pings(log) if at > t0 - .5 and "SE DESPIDE" in x] or "NADIE SE DESPIDE", flush=True)
+    era = oculta_y("volver"); t0 = time.time()
+    for _ in range(6):
+        if teclas(OTRA).startswith("NeverRed"): break
+    foto("larga"); time.sleep(22); lista(pings(log), t0); son = {x.split()[0] for at, x in pings(log) if at > t0 - .5}
+    print("RESUMEN vuelta tras 11 min oculta: %s" % ("es la misma pagina y sigue contando" if son == {era} else "era %s y ahora %s" % (era, son)), flush=True)
+    teclas(NUEVA); t0 = time.time(); teclas(SOLO); time.sleep(12); lista(pings(log), t0); print("RESUMEN y al cerrarla despues, oculta:", [x for at, x in pings(log) if at > t0 - .5 and "SE DESPIDE" in x] or "NADIE SE DESPIDE", flush=True); cierra()
+
+
+def cierres():
+    """D-113, con el codigo final: quien se despide en cada forma de cerrar (pagina o service worker)."""
+    log, f, t = sin_apagarse(); bien = {}
     def prueba(name, como, orden, espera=0):
         subprocess.run(["pkill", "-x", "Safari"]); time.sleep(1.5); subprocess.run(["open", "-a", "Safari", "http://127.0.0.1:8000/"]); time.sleep(3); coloca("NeverRed", como); t1 = time.time(); time.sleep(espera)
         antes = [x for at, x in pings(log) if at > t1 - 2 and "SE DESPIDE" in x]; t0 = time.time(); teclas(orden); time.sleep(4); r = [x.split(" ", 1)[1].replace(" SE DESPIDE", "") for at, x in pings(log) if at > t0 - .3 and "SE DESPIDE" in x]
@@ -404,4 +426,4 @@ def limpio():
         sh(pone)
 
 
-{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana, "cierre": cierre, "notas": notas, "oculta": oculta, "certificados": certificados, "guarda": guarda, "cierres": cierres}[sys.argv[1]]()
+{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana, "cierre": cierre, "notas": notas, "oculta": oculta, "certificados": certificados, "guarda": guarda, "cierres": cierres, "larga": larga}[sys.argv[1]]()

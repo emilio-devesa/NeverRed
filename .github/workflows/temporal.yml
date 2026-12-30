@@ -14,11 +14,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: xcode-27, tareas: cierres notas certificados }  # macOS 27
-          - { os: macos-15, tareas: cierres }
-          - { os: macos-26, tareas: cierres }
+          - { os: xcode-27, tareas: cierres larga }  # macOS 27
+          - { os: xcode-27, tareas: notas certificados }
+          - { os: macos-15, tareas: cierres larga }
+          - { os: macos-26, tareas: cierres larga }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: P="$(readlink -f "$(command -v python3)")"; for t in ${{ matrix.tareas }}; do "$P" -u packaging/macos/temporal_mac.py $t || echo "FALLA $t"; done
