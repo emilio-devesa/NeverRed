@@ -34,14 +34,10 @@ NEWER="$(version_newer "$REMOTE" "$LOCAL")"
 [ "$NEWER" = "1" ] || { ulog "al día ($LOCAL)"; exit 0; }
 ulog "nueva $REMOTE (local=$LOCAL)"
 
-# Diálogo: pregunta separada del changelog (campo con scroll), nativo de
-# AppKit. Antes era de Tkinter, pero el Tk del Python de Apple se cierra de
-# golpe en macOS recientes. Si falla, se recurre al diálogo simple.
-NOTES_FILE="$DATA/release-notes.txt"
-printf '%s' "$NOTES" | tr -d '\r' > "$NOTES_FILE"
+# Pregunta con las novedades en un campo con desplazamiento (dock.js). Si no
+# puede enseñarla, se recurre al diálogo simple.
 ulog "notas: ${#NOTES} caracteres"
-CHOICE="$(osascript -l JavaScript "$MACOS_DIR/update-dialog.js" "$REMOTE" "$NOTES_FILE" "$LOCAL" \
-  "$MACOS_DIR/../Resources/AppIcon.icns" "$MSGS" 2>/dev/null)"
+CHOICE="$(ask_dock update "$REMOTE" "$LOCAL" "$NOTES" 2>/dev/null)"
 [ -n "$CHOICE" ] && ulog "diálogo: $CHOICE"
 if [ -z "$CHOICE" ]; then
   ulog "diálogo sistema"
@@ -68,12 +64,10 @@ case "$CHOICE" in
 esac
 
 # A partir de aquí el usuario pidió instalar: si algo falla se le dice, con
-# el aviso del sistema, y la app sigue con la versión actual (U-19).
+# un aviso, y la app sigue con la versión actual (U-19).
 fallo() { # $1=motivo para update.log
   ulog "$1"
-  osascript -e 'on run argv' \
-    -e 'display alert (item 1 of argv) message (item 2 of argv) as warning giving up after 120' \
-    -e 'end run' "$(msg update_title)" "$(failure_text "$REMOTE" "$LOCAL")" >/dev/null 2>&1 || true
+  notice_macos "$(msg update_title)" "$(failure_text "$REMOTE" "$LOCAL")" 120
   exit 0
 }
 

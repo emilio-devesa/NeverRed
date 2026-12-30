@@ -602,14 +602,20 @@ def macos(release, src, key, wrong_key):
         # doble clic no las hay.
         run(["env", "-u", "LANG", "-u", "LC_ALL", "-u", "LC_CTYPE", "open", icon])
 
-    def closed():
-        return subprocess.run(["pgrep", "-f", "NeverRed.app/Contents/MacOS/NeverRed"],
+    def closed(name="NeverRed"):
+        return subprocess.run(["pgrep", "-f", "NeverRed.app/Contents/MacOS/" + name],
                               stdout=subprocess.DEVNULL).returncode != 0
 
     def stop():
         osascript(QUIT)
         app.wait_stopped()
         until(closed, "la app se cierra", 30)
+
+    def rosetta():
+        pids = subprocess.run(["pgrep", "-d,", "-f", "NeverRed.app/Contents/MacOS/NeverRed"],
+                              stdout=subprocess.PIPE, check=True).stdout.decode().strip()
+        flags = subprocess.run(["ps", "-o", "flags=", "-p", pids], stdout=subprocess.PIPE, check=True).stdout
+        return any(int(f, 16) & 0x20000 for f in flags.split())  # P_TRANSLATED, de sys/proc.h
 
     def press(wanted, label=""):
         def done():
@@ -627,6 +633,9 @@ def macos(release, src, key, wrong_key):
         run(["cp", "-R", disk / "NeverRed.app", apps])
         run(["hdiutil", "detach", "-quiet", disk])
         check(all((icon / "Contents/Resources/app" / n).exists() for n in LICENSES), "lleva la licencia y los avisos")
+        # Como las anteriores a la 2.23.0, que macOS abría con Rosetta. No lo olvida al actualizar (D-162).
+        run(["plutil", "-remove", "LSArchitecturePriority", icon / "Contents/Info.plist"])
+        run(["sed", "-i", "", "/proc_translated/d", icon / "Contents/MacOS/NeverRed"])
         release.online = False
         launch()
         app.wait(OLD)
@@ -649,6 +658,7 @@ def macos(release, src, key, wrong_key):
         app.wait(NEW)
         app.check_data()
         check([p.name for p in apps.iterdir()] == ["NeverRed.app"], "sin restos de la antigua")
+        check(not rosetta(), "no necesita Rosetta")
         stop()
 
         broken = WORK / built[NEXT].name
@@ -686,6 +696,14 @@ def macos(release, src, key, wrong_key):
         check("Entrar" in osascript(tell + "get text of " + tab), "y al volver, ahí está")
         osascript(tell + "close " + tab)
         until(lambda: app.version() is None and closed(), "se cierra sola al cerrar la pestaña", 60)
+
+        say("macOS: si algo mata al lanzador, el icono del Dock no se queda")
+        launch()
+        app.wait(NEW)
+        run(["pkill", "-KILL", "-f", "NeverRed.app/Contents/MacOS/NeverRed"])
+        until(lambda: closed("dock.js"), "el icono se cierra", 30)
+        run(["kill", (data / "server.pid").read_text().strip()])
+        app.wait_stopped()
 
         say("macOS: puertos ocupados por otros programas")
         for port in range(8000, 8010):

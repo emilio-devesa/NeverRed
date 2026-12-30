@@ -2,6 +2,10 @@
 # NeverRed — lanzador macOS. Arranca el servidor (o lo reutiliza) y abre la app.
 # Sin dependencias: usa el python3 del sistema (solo stdlib) y el navegador.
 set -u
+# macOS 26 y anteriores toman por programa de Intel una app cuyo ejecutable es un guion y la abren
+# con Rosetta. El Info.plist les dice que no, pero en macOS 15 no vale para quien ya la había
+# abierto con una versión sin ese dato: se vuelve a abrir sola, nativa (D-162).
+[ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ] && exec arch -arm64 /bin/sh "$0" "$@"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RES="$HERE/../Resources/app"
 DATA="$HOME/Library/Application Support/NeverRed"
@@ -12,18 +16,29 @@ server_alive "$PIDF" || rm -f "$PIDF" "$DATA/server.port"  # de un arranque ante
 
 avisa() {  # $1: título; $2: texto
   echo "[neverred] $1. $2" >&2
-  osascript -e 'on run argv' -e 'display alert (item 1 of argv) message (item 2 of argv)' \
-    -e 'end run' "$1" "$2" >/dev/null 2>&1 || true
+  notice_macos "$1" "$2" 3600
 }
 
-# El icono del Dock (U-94). Va lo primero: macOS da el nombre y el icono de la app al primer
-# programa con ventanas que ella abre, y se los quedaba el aviso de una versión nueva. Al salir
-# desde él (0) o con «Forzar salida» (137) termina todo esto. Si falla, la app sigue sin icono.
-( trap 'kill $! 2>/dev/null; exit' TERM
-  osascript -l JavaScript "$HERE/dock.js" "$DATA" "$MSGS" >/dev/null 2>&1 &
-  wait $!
-  case $? in 0|137) kill $$ ;; esac ) &
-DOCK=$!
+# El icono del Dock y las ventanas (U-94, U-95). Va lo primero: macOS da el nombre y el icono de
+# la app al primer programa con ventanas que ella abre. Se le pide una por el descriptor 3 y
+# contesta por el 4 (ask_dock). Al salir desde él (0) o con «Forzar salida» (137) termina todo
+# esto, y a quien esperase una respuesta le llega «más tarde». Si falla, la app sigue sin icono.
+# El «cat» es para que se cierre si algo mata a este proceso: osascript no se entera de que se
+# acaba la entrada si la lee de un FIFO.
+DOCK=
+if PIPES="$(mktemp -d)" && mkfifo "$PIPES/in" "$PIPES/out"; then
+  cat "$PIPES/in" | {
+    exec 5<&0  # a lo que va con «&» el shell le quita la entrada
+    trap 'kill $! 2>/dev/null; exit' TERM
+    osascript -l JavaScript "$HERE/dock.js" "$DATA" "$MSGS" "$HERE/../Resources/AppIcon.icns" \
+      <&5 2>/dev/null &
+    wait $!
+    case $? in 0|137) echo later; kill $$ ;; esac
+  } >"$PIPES/out" &
+  DOCK=$!
+  exec 4<"$PIPES/out" 3>"$PIPES/in"
+  rm -rf "$PIPES"
+fi
 SRV=
 # Al salir se cierran también el icono y el servidor: sin actividad oculta.
 trap 'kill $DOCK 2>/dev/null; [ -z "$SRV" ] || { kill $SRV 2>/dev/null; rm -f "$PIDF"; }' EXIT
@@ -89,7 +104,7 @@ if [ -z "${NEVERRED_TELEMETRY_TOKEN:-}" ] && [ -f "$DATA/telemetry.conf" ]; then
   export NEVERRED_TELEMETRY_TOKEN
 fi
 export NEVERRED_QUIT_WHEN_IDLE=1 NEVERRED_IDLE_TIMEOUT=20
-"$PY" "$RES/backend/server.py" >"$DATA/server.log" 2>&1 &
+"$PY" "$RES/backend/server.py" >"$DATA/server.log" 2>&1 3>&- 4<&- &
 SRV=$!
 echo $SRV > "$PIDF"
 if ! server_wait; then

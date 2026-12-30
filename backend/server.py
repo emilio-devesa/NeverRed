@@ -22,6 +22,7 @@ import re
 import secrets
 import shutil
 import socket
+import socketserver
 import sqlite3  # re-export histórico para tests
 import ssl
 import sys
@@ -1125,6 +1126,13 @@ class Server(ThreadingHTTPServer):
         # cliente -> conexiones (o peticiones, tras un proxy) y, aparte, bytes de libros
         self._clients = {}
         self._clients_lock = threading.Lock()
+
+    def server_bind(self):
+        # El de HTTPServer busca en la red cómo se llama la dirección, que aquí no se usa. Con
+        # algunos Python, macOS lo toma por un acceso a la red local: pregunta si se permite y
+        # el arranque se queda esperando (D-161).
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def enter(self, client, n=1, limit=None):
         """Suma `n` a lo que tiene en curso `client`. False si pasaría de `limit`."""

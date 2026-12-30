@@ -51,7 +51,7 @@ _telemetry_sub "$APP/Contents/MacOS/NeverRed"
 cp packaging/macos/check-update.sh "$APP/Contents/MacOS/check-update.sh"
 cp packaging/update-common.sh "$APP/Contents/MacOS/update-common.sh"
 cp -R packaging/i18n "$APP/Contents/MacOS/i18n"
-cp packaging/macos/update-dialog.js packaging/macos/dock.js "$APP/Contents/MacOS/"
+cp packaging/macos/dock.js "$APP/Contents/MacOS/dock.js"
 chmod +x "$APP/Contents/MacOS/NeverRed" "$APP/Contents/MacOS/check-update.sh"
 
 # Icono .icns a partir del SVG (AppKit + iconutil, todo de serie): fondo
@@ -77,6 +77,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>NeverRed</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array>
 $ICONKEY
 </dict></plist>
 PLIST

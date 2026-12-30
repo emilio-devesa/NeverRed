@@ -564,6 +564,15 @@ class PuertoTest(unittest.TestCase):
         for desktop in ("", "/datos"):
             self.assertEqual(self.listen(9000, desktop, {9000}), ("ocupado 9000", [9000]))
 
+    def test_no_busca_nombres_en_la_red_al_arrancar(self):
+        # D-161: http.server busca cómo se llama 127.0.0.1. macOS preguntaba si «Python» podía
+        # buscar dispositivos en la red y el servidor no arrancaba hasta que se contestaba.
+        with mock.patch("socket.gethostbyaddr", side_effect=AssertionError("busca un nombre")):
+            srv = server.Server(("127.0.0.1", 0), server.Handler)
+        self.addCleanup(srv.server_close)
+        self.assertEqual((srv.server_name, srv.server_port), srv.server_address)
+        self.assertGreater(srv.server_port, 0)
+
     def test_el_puerto_real_se_anota_y_va_en_los_enlaces(self):
         folder = tempfile.mkdtemp(dir=_tmpdir)
         env = {k: v for k, v in os.environ.items()

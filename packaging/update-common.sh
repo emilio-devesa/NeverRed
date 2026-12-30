@@ -206,6 +206,21 @@ ask_tk() { # $1=update-dialog.py $2=remota $3=notas $4=local
   return 1
 }
 
+# Ventanas de macOS: las enseña macos/dock.js, que Launcher.sh deja escuchando en el
+# descriptor 3 y contestando en el 4. Imprime lo elegido, o nada si no ha podido. La
+# petición se escribe en un proceso aparte, porque si dock.js ya no está se corta; y se
+# lee igual, porque si se ha salido desde el Dock hay una respuesta: «más tarde».
+ask_dock() { # $1=update|notice y, detrás, sus textos
+  (printf '%s\037' "$@" | LC_ALL=C tr '\n' '\036'; echo) >&3
+  read -r _a <&4 && printf '%s' "$_a"
+}
+
+notice_macos() { # $1=título $2=texto $3=segundos hasta que se cierra solo
+  [ -n "$(ask_dock notice "$@" 2>/dev/null)" ] || osascript -e 'on run argv' \
+    -e 'display alert (item 1 of argv) message (item 2 of argv) as warning giving up after ((item 3 of argv) as integer)' \
+    -e 'end run' "$@" >/dev/null 2>&1 || true
+}
+
 # Aviso de fallo en Linux con zenity (GNOME) o kdialog (KDE), si hay entorno
 # gráfico (U-19).
 ask_notice() { # $1=texto

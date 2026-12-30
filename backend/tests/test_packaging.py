@@ -163,12 +163,12 @@ class BuildSinkTest(unittest.TestCase):
 
 class MacSelftestTest(unittest.TestCase):
     """D-121: packaging/macos/selftest.sh avisa cuando algo falla. Con `osascript`
-    e `iconutil` simulados: el diálogo de verdad solo se abre en el CI."""
+    e `iconutil` simulados: la ventana de verdad solo se abre en el CI."""
 
     def _run(self, dialog="later", alpha="0 1", icns=0):
         with tempfile.TemporaryDirectory() as tmp:
             for name, body in (("osascript", """case "$*" in
-  *update-dialog.js*) echo "%s" ;; *icon.js*) mkdir "$5" 2>/dev/null; : ;; *) echo "%s" ;;
+  *dock.js*) echo "%s" ;; *icon.js*) mkdir "$5" 2>/dev/null; : ;; *) echo "%s" ;;
 esac""" % (dialog, alpha)), ("iconutil", "exit %d" % icns)):
                 path = os.path.join(tmp, name)
                 with open(path, "w", encoding="utf-8") as f:
@@ -432,6 +432,17 @@ esac
         self.assertEqual(self._launched(), ["2.10.0"])
 
 
+def _with_dock(cmd, folder, answers):
+    """Esa orden con los descriptores que le deja Launcher.sh. `answers` es lo que contesta
+    dock.js; vacío, si ya no está: escribirle corta el proceso y leer no da nada."""
+    path = os.path.join(folder, "respuestas")
+    if not answers:
+        return ["sh", "-c", 'mkfifo "$0"; : <"$0" & exec "$@" 3>"$0" 4</dev/null', path] + cmd
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(answers)
+    return ["sh", "-c", 'exec "$@" 3>"$0.pedido" 4<"$0"', path] + cmd
+
+
 class MacUpdateTest(unittest.TestCase):
     """El check-update.sh real cambia la app por la nueva y no deja nada montado. Los programas
     del sistema son simulados: con los de verdad lo prueba e2e_update.py, en el CI."""
@@ -460,7 +471,7 @@ class MacUpdateTest(unittest.TestCase):
 case "$*" in *attach*) printf '/dev/disk9s1\\tApple_HFS\\t%s/Volumes/NeverRed\\n' ;; esac""" % (tmp, tmp)
         for name, body in (
                 ("defaults", 'cat "$2" 2>/dev/null'), ("ssh-keygen", "exit 0"), ("sleep", "exit 0"),
-                ("osascript", "echo install"), ("open", "echo \"$1\" > '%s/abierta'" % tmp),
+                ("osascript", "exit 1"), ("open", "echo \"$1\" > '%s/abierta'" % tmp),
                 ("hdiutil", disk if hdiutil else "exit 1"), ("diskutil", disk),
                 ("curl", """while [ $# -gt 0 ]; do case "$1" in -o) out="$2" ;; esac; shift; done
 if [ -n "${out:-}" ]; then echo x > "$out"; else cat '%s/release.json'; fi""" % tmp)):
@@ -469,8 +480,9 @@ if [ -n "${out:-}" ]; then echo x > "$out"; else cat '%s/release.json'; fi""" % 
         env = dict(os.environ, PATH=str(tmp / "bin") + os.pathsep + os.environ["PATH"])
         env.pop("NEVERRED_NO_UPDATE", None)
         dock = subprocess.Popen(["/bin/sleep", "60"])
-        code = subprocess.run(["sh", str(macos / "check-update.sh"), str(macos), str(tmp / "datos"), str(dock.pid)],
-                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode
+        cmd = ["sh", str(macos / "check-update.sh"), str(macos), str(tmp / "datos"), str(dock.pid)]
+        code = subprocess.run(_with_dock(cmd, str(tmp), "install\n"), env=env, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=60).returncode
         self.assertEqual(code, 42)
         self.assertEqual(dock.wait(5), -signal.SIGTERM, "con su icono en el Dock, la app nueva no se abre")
         app = tmp / "mis apps" / "NeverRed.app"
@@ -493,7 +505,8 @@ class UpdateDialogTest(unittest.TestCase):
     """El aviso de actualización se ve en macOS y en Linux, con sus tildes.
 
     check-update.sh reales con `curl`, `osascript`, `zenity` y `defaults`
-    simulados, que apuntan con qué se les llamó: no se abre ninguna ventana.
+    simulados, que apuntan con qué se les llamó: no se abre ninguna ventana. En macOS la
+    enseña dock.js, y el diálogo de osascript es el respaldo.
     """
 
     NOTES = "## Novedades\nVersión «v» & <b>\n\n## Descargar\nenlaces"
@@ -509,10 +522,7 @@ class UpdateDialogTest(unittest.TestCase):
         record = 'for a in "$@"; do printf "%%s\\036" "$a"; done >> "%s"; printf "\\035" >> "%s"' % (
             self.calls, self.calls)
         self._script("osascript", record + """
-case "$1" in
-  -l) printf '%s' "${JXA_ANSWER:-}" ;;
-  *) echo "button returned:${BUTTON:-Más tarde}, gave up:false" ;;
-esac""")
+echo "button returned:${BUTTON:-Más tarde}, gave up:false\"""")
         self._script("zenity", record + "\nexit ${ZENITY_RC:-1}")
         self._script("defaults", "echo 2.10.1")
         self._script("curl", "cat '%s'" % os.path.join(self.tmp, "release.json"))
@@ -523,7 +533,7 @@ esac""")
             f.write("#!/bin/sh\n%s\n" % body)
         os.chmod(path, 0o755)
 
-    def _run(self, system, suffix, **env):
+    def _run(self, system, suffix, dock=None, **env):
         for src in ("%s/check-update.sh" % system, "update-common.sh"):
             shutil.copy(ROOT / "packaging" / src, self.app)
         shutil.copytree(ROOT / "packaging" / "i18n", os.path.join(self.app, "i18n"))
@@ -542,9 +552,9 @@ esac""")
                     LANGUAGE="", LC_ALL="", LANG="es_ES.UTF-8")
         full.update(env)
         full.pop("NEVERRED_NO_UPDATE", None)
-        code = subprocess.run(
-            ["sh", os.path.join(self.app, "check-update.sh"), self.app, self.data],
-            env=full, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode
+        cmd = ["sh", os.path.join(self.app, "check-update.sh"), self.app, self.data]
+        code = subprocess.run(cmd if dock is None else _with_dock(cmd, self.tmp, dock), env=full,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode
         try:
             with open(self.calls, encoding="utf-8") as f:
                 calls = [c.split("\036")[:-1] for c in f.read().split("\035")[:-1]]
@@ -552,17 +562,15 @@ esac""")
             calls = []
         return code, calls
 
-    def test_macos_usa_el_dialogo_nativo(self):
-        code, calls = self._run("macos", "-macOS.dmg", JXA_ANSWER="skip")
-        self.assertEqual(code, 0)
-        self.assertEqual(len(calls), 1, "solo el diálogo nativo")
-        args = calls[0]
-        self.assertEqual(args[:3], ["-l", "JavaScript", os.path.join(self.app, "update-dialog.js")])
-        self.assertEqual(args[3], "v2.10.2")  # el diálogo quita la «v» al mostrarla
-        self.assertEqual(args[5], "2.10.1")
-        self.assertEqual(args[7], os.path.join(self.app, "i18n", "es.txt"))
-        with open(args[4], encoding="utf-8") as f:
-            self.assertIn("Versión «v»", f.read())
+    def _asked(self):
+        """Lo que se le ha pedido a dock.js, con cada petición partida en sus textos."""
+        with open(os.path.join(self.tmp, "respuestas.pedido"), encoding="utf-8") as f:
+            return [line.replace("\x1e", "\n").split("\x1f")[:-1] for line in f.read().split("\n")[:-1]]
+
+    def test_macos_pregunta_en_su_ventana(self):
+        self.assertEqual(self._run("macos", "-macOS.dmg", dock="skip\n"), (0, []))
+        self.assertEqual(self._asked(), [
+            ["update", "v2.10.2", "2.10.1", "Novedades\n\nVersión «v» & <b>"]])
         with open(os.path.join(self.data, "update.log"), encoding="utf-8") as f:
             self.assertIn("omitida por el usuario: v2.10.2", f.read())
 
@@ -581,13 +589,13 @@ esac""")
                     self.assertIn(wanted, f.read().splitlines()[-1])
 
     def test_macos_respaldo_con_tildes(self):
-        # Si el nativo falla, el diálogo simple recibe las notas como
+        # Si dock.js no puede, el diálogo simple recibe las notas como
         # argumento: como variable de entorno AppleScript las leía en Mac
         # Roman («Versi√≥n»).
         code, calls = self._run("macos", "-macOS.dmg")
         self.assertEqual(code, 0)
-        self.assertEqual(len(calls), 2)
-        args = calls[1]
+        self.assertEqual(len(calls), 1)
+        args = calls[0]
         self.assertEqual(args[0], "-e")
         self.assertNotIn("system attribute", args[1])
         self.assertEqual(args[2], "NeverRed 2.10.2 disponible (tienes la 2.10.1)")
@@ -598,16 +606,19 @@ esac""")
         code, calls = self._run("macos", "-macOS.dmg", LANG="ja_JP.UTF-8",
                                 BUTTON="このバージョンをスキップ")
         self.assertEqual(code, 0)
-        self.assertEqual(calls[1][2], "NeverRed 2.10.2 を利用できます（現在 2.10.1）")
-        self.assertEqual(calls[1][4:7], ["このバージョンをスキップ", "後で", "インストール"])
+        self.assertEqual(calls[0][2], "NeverRed 2.10.2 を利用できます（現在 2.10.1）")
+        self.assertEqual(calls[0][4:7], ["このバージョンをスキップ", "後で", "インストール"])
         with open(os.path.join(self.data, "skipped_version"), encoding="utf-8") as f:
             self.assertEqual(f.read(), "v2.10.2\n")
 
     def test_macos_respaldo_instala(self):
-        code, calls = self._run("macos", "-macOS.dmg", BUTTON="Instalar")
+        """También si dock.js se ha cerrado: escribirle no puede cortar el actualizador."""
+        code, calls = self._run("macos", "-macOS.dmg", dock="", BUTTON="Instalar")
         self.assertEqual(code, 0)
-        self.assertEqual(len(calls), 3, "los dos diálogos y el aviso de que ha fallado")
-        self.assertIn("display alert", " ".join(calls[2]))
+        self.assertEqual(len(calls), 2, "la pregunta y el aviso de que ha fallado")
+        self.assertIn("display alert", " ".join(calls[1]))
+        self.assertIn("No se ha podido instalar la versión 2.10.2. Sigues con la 2.10.1", calls[1][-2])
+        self.assertEqual(calls[1][-1], "120")
 
     def test_idioma_del_sistema(self):
         """En macOS no hay LANG al abrir con doble clic: sale de sus preferencias, y
@@ -627,12 +638,10 @@ esac""")
 
     def test_macos_avisa_si_falla_la_instalacion(self):
         """U-19: tras pulsar «Instalar», un fallo solo quedaba en update.log."""
-        code, calls = self._run("macos", "-macOS.dmg", JXA_ANSWER="install")
-        self.assertEqual(code, 0)
-        self.assertEqual(len(calls), 2, "diálogo y aviso")
-        self.assertIn("display alert", " ".join(calls[1]))
-        self.assertIn("No se ha podido instalar la versión 2.10.2. Sigues con la 2.10.1",
-                      calls[1][-1])
+        self.assertEqual(self._run("macos", "-macOS.dmg", dock="install\nok\n"), (0, []))
+        kind, title, text, seconds = self._asked()[1]
+        self.assertEqual((kind, title, seconds), ("notice", "Actualización de NeverRed", "120"))
+        self.assertIn("No se ha podido instalar la versión 2.10.2. Sigues con la 2.10.1", text)
 
     def test_linux_avisa_si_falla_la_instalacion(self):
         code, calls = self._run("linux", "-x86_64.AppImage", DISPLAY=":0", ZENITY_RC="0")
@@ -714,12 +723,18 @@ class PlainNotesTest(unittest.TestCase):
             self.assertTrue(text.endswith("palabra…"), text[-20:])
 
 
-# osascript simulado: apunta con qué se le llama y, si es para dock.js, sigue abierto hasta que
-# existe el archivo «sigue»; entonces hace `how`.
+# osascript simulado: apunta con qué se le llama y, si es para dock.js, contesta a lo que se le
+# pide, salvo que exista el archivo «callado», hasta que existe «sigue»; entonces hace `how`.
 DOCK = """echo "osascript $*" >> "%(notes)s"
 case "$*" in *dock.js*) ;; *) exit ;; esac
 echo $$ > "%(tmp)s/dock"
-until [ -f "%(tmp)s/sigue" ]; do sleep 0.05; done
+exec 5<&0
+while read -r line; do
+  echo "pide $line" >> "%(notes)s"
+  [ -f "%(tmp)s/callado" ] || echo ok
+done <&5 5<&- &
+until [ -f "%(tmp)s/sigue" ]; do kill -0 $! 2>/dev/null || exit 0; sleep 0.05; done
+kill $!
 rm "%(tmp)s/sigue"
 %(how)s"""
 
@@ -739,7 +754,12 @@ class LauncherPortTest(unittest.TestCase):
         self.notes = os.path.join(self.tmp, "avisos")
         for name in ("zenity", "abre", "xdg-open"):
             self._script(name, 'echo "%s $*" >> "%s"' % (name, self.notes))
-        self._script("osascript", DOCK % {"notes": self.notes, "tmp": self.tmp, "how": ""})
+        self._dock("")
+
+    def _dock(self, how):
+        """osascript simulado, que hará eso cuando exista el archivo «sigue»."""
+        Path(self.tmp, "sigue").unlink(missing_ok=True)
+        self._script("osascript", DOCK % {"notes": self.notes, "tmp": self.tmp, "how": how})
 
     def _script(self, name, body):
         path = os.path.join(self.bin, name)
@@ -878,46 +898,109 @@ class LauncherPortTest(unittest.TestCase):
                 self.assertFalse(os.path.exists(os.path.join(data, "server.pid")))
                 self.assertTrue(self._gone(pid), "el servidor sigue")
 
-    def _gone(self, pid):
-        """¿Ha terminado ese proceso? Espera hasta 5 s."""
-        for _ in range(100):
+    def _gone(self, pid, seconds=5):
+        """¿Ha terminado ese proceso? Espera hasta esos segundos."""
+        end = time.monotonic() + seconds
+        while True:
             try:
                 os.kill(pid, 0)
             except OSError:
                 return True
+            if time.monotonic() > end:
+                return False
             time.sleep(0.05)
-        return False
 
     def test_el_icono_del_dock_y_la_app_se_cierran_a_la_vez(self):
         """U-94: la app de macOS no tenía «Salir». Al elegirlo dock.js termina con 0, y con
         «Forzar salida» lo mata macOS: las dos detienen el servidor. Al revés, el icono no se
-        queda si el servidor se apaga solo. Si dock.js falla, la app sigue."""
+        queda si el servidor se apaga solo ni si matan al lanzador. Si dock.js falla, la app sigue."""
         for how, ends in (("exit 0", "icono"), ("kill -9 $$", "icono"), ("exit 1", None),
-                          ("", "servidor"), ("", "lanzador")):
+                          ("exec sleep 60", "servidor"), ("exec sleep 60", "lanzador"), ("", "lanzador muerto")):
             with self.subTest(how, ends=ends):
-                self._script("osascript", DOCK % {"notes": self.notes, "tmp": self.tmp, "how": how or "exec sleep 60"})
+                self._dock(how)
                 cmd, env, data = self._install("macos")
+                server = None
                 proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 try:
                     self.assertEqual(len(self._opened(1)), 1, self._notes())
-                    self.assertIn("/dock.js %s %s/i18n/es.txt\n" % (data, os.path.dirname(cmd[1])), self._notes())
+                    here = os.path.dirname(cmd[1])
+                    self.assertIn("osascript -l JavaScript {0}/dock.js {1} {0}/i18n/es.txt {0}/../Resources/"
+                                  "AppIcon.icns\n".format(here, data), self._notes())
                     server = int(Path(data, "server.pid").read_text())
                     dock = int(Path(self.tmp, "dock").read_text())
-                    Path(self.tmp, "sigue").touch()  # ya está todo en marcha
+                    if how:
+                        Path(self.tmp, "sigue").touch()  # ya está todo en marcha
                     if ends is None:
                         self.assertTrue(self._gone(dock))
                         with self.assertRaises(subprocess.TimeoutExpired):
                             proc.wait(1)
                         ends = "lanzador"
-                    if ends != "icono":
+                    if ends == "lanzador muerto":
+                        proc.kill()
+                    elif ends != "icono":
                         os.kill(server if ends == "servidor" else proc.pid, signal.SIGTERM)
                     proc.wait(20)
+                    self.assertTrue(self._gone(dock), "el icono se queda")
+                    if ends != "lanzador muerto":
+                        self.assertTrue(self._gone(server), "el servidor sigue")
+                        self.assertFalse(os.path.exists(os.path.join(data, "server.pid")))
                 finally:
                     if proc.poll() is None:
                         proc.kill()
-                self.assertTrue(self._gone(dock), "el icono se queda")
-                self.assertTrue(self._gone(server), "el servidor sigue")
-                self.assertFalse(os.path.exists(os.path.join(data, "server.pid")))
+                    if server and not self._gone(server, 0):
+                        os.kill(server, signal.SIGTERM)
+
+    def test_salir_del_dock_con_la_pregunta_abierta_o_antes_de_hacerla(self):
+        """U-95: la enseña el programa del icono. Al salir desde él, quien espera la respuesta no
+        se queda esperando, ni la repite con la ventana de respaldo, ni se abre la app."""
+        with open(os.path.join(self.tmp, "release.json"), "w", encoding="utf-8") as f:
+            json.dump({"tag_name": "v2.10.2", "body": "n", "assets": [
+                {"browser_download_url": "https://x.invalid/NeverRed-macOS-2.10.2.dmg"}]}, f)
+        Path(self.tmp, "callado").touch()
+        self._script("defaults", "echo 2.10.1")
+        for how in ("exit 0", "kill -9 $$"):
+            for asked in (True, False):
+                with self.subTest(how, asked=asked):
+                    self._dock(how)
+                    self._script("curl", "%s\ncat '%s/release.json'" % ("" if asked else (
+                        'touch "{0}/sigue"; while kill -0 "$(cat "{0}/dock")"; do sleep 0.05; done'
+                    ).format(self.tmp), self.tmp))
+                    cmd, env, data = self._install("macos")
+                    shutil.copy(ROOT / "packaging/macos/check-update.sh", os.path.dirname(cmd[1]))
+                    proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    try:
+                        if asked:
+                            for _ in range(400):
+                                if "pide " in self._notes():
+                                    break
+                                time.sleep(0.05)
+                            Path(self.tmp, "sigue").touch()
+                        proc.wait(20)
+                    finally:
+                        if proc.poll() is None:
+                            proc.kill()
+                    notes = self._notes().split("\n")[1:-1]
+                    self.assertEqual([line.split("\x1f")[0] for line in notes], ["pide update"] * asked)
+                    with open(os.path.join(data, "update.log"), encoding="utf-8") as f:
+                        self.assertIn("pospuesta por el usuario: v2.10.2", f.read().splitlines()[-1])
+                    self.assertTrue(self._gone(int(Path(self.tmp, "dock").read_text())))
+                    self.assertFalse(os.path.exists(os.path.join(data, "server.pid")))
+
+    def test_abierta_con_rosetta_se_vuelve_a_abrir_nativa(self):
+        """D-162: macOS 15 y 26 abrían la app, que es un guion, como un programa de Intel, y sin
+        Rosetta no se abría. El Info.plist lo evita salvo en macOS 15 con la app ya instalada."""
+        self.assertIn("<key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string>",
+                      SH_SCRIPTS["macos"].read_text(encoding="utf-8"))
+        self._script("sysctl", 'echo "${TRADUCIDO:-}"')
+        self._script("arch", 'echo "arch $*" >> "%s"; shift; TRADUCIDO=0; exec "$@"' % self.notes)
+        for translated in ("1", "0", ""):
+            with self.subTest(translated):
+                cmd, env, _ = self._install("macos", "raise SystemExit('no arranca')")
+                subprocess.run(cmd + ["dos palabras"], env=dict(env, TRADUCIDO=translated), timeout=40,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                notes = self._notes()
+                self.assertEqual(notes.startswith("arch -arm64 /bin/sh %s dos palabras\n" % cmd[1]), translated == "1")
+                self.assertEqual(notes.count("NeverRed no ha podido arrancar"), 1)
 
     def test_espera_a_un_servidor_que_tarda_en_arrancar(self):
         """D-139: recién lanzado, el proceso aún no es Python. Se le daba por muerto y la
