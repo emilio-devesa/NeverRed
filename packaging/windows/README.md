@@ -124,9 +124,10 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 `
   Windows real y con la carpeta de instalación con espacios y tildes. Para el instalador
   y para el portable: instala, guarda un asiento, actualiza y comprueba que sigue ahí;
   rechaza una firma ajena; vuelve a la versión anterior si la carpeta está en uso, y
-  avisa si el puerto pedido está ocupado. También abre la ventana de actualización y
-  desinstala conservando los datos, y mira que el lanzador empaquetado sea el del
-  código. **No la ejecutes en tu equipo**: instala y desinstala NeverRed.
+  avisa si el puerto pedido está ocupado. También abre la ventana de actualización,
+  cierra el portable con `NeverRed-stop.bat`, desinstala conservando los datos y mira que
+  el lanzador empaquetado sea el del código. **No la ejecutes en tu equipo**: instala y
+  desinstala NeverRed.
 
 Variables para probar:
 
@@ -136,11 +137,10 @@ Variables para probar:
 - `NEVERRED_UPDATE_CHOICE=install|skip|later`: respuesta fija, sin ventana.
 - `NEVERRED_CA`: otro fichero de certificados para el actualizador.
 
-Queda por mirar a mano, en un Windows de escritorio:
-
-- [ ] El asistente del instalador en alguno de los idiomas nuevos.
-- [ ] La ventana de actualización con la pantalla al 150 % o más.
-- [ ] `NeverRed-stop.bat` con el portable abierto.
+Mirado con fotos en el Windows de la CI (30-12-2026): el asistente del instalador en
+japonés, ruso, alemán, gallego (sale en español) y chino (en inglés), y la ventana de
+actualización, las dos cosas con la pantalla al 100 % y al 150 %. Tras cambiar un texto o
+esas ventanas, míralas otra vez: las pruebas no ven si algo sale borroso o cortado.
 
 ## Lecciones de Windows real
 

@@ -647,9 +647,19 @@ def failure_text(remote, local):
                 url="https://github.com/%s/releases/latest" % REPO)
 
 
+def sharp():
+    """Sin esto, con la pantalla al 150 % Windows amplía la ventana y sale borrosa."""
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        pass
+
+
 def run_notice_inline(remote, local):
     import tkinter as tk
     from tkinter import messagebox
+    sharp()
     root = tk.Tk()
     root.withdraw()
     root.attributes("-topmost", True)
@@ -727,8 +737,12 @@ def run_dialog_inline(remote, notes_path, local):
     from tkinter import scrolledtext
     notas = read_notes(notes_path)
     choice = {"v": "later"}
+    sharp()
     root = tk.Tk()
     root.title(text("update_title"))
+    icon = os.path.join(app_root(), "assets", "icon.ico")
+    if os.name == "nt" and os.path.isfile(icon):
+        root.iconbitmap(icon)
     root.geometry("+250+250")
     root.attributes("-topmost", True)
     tk.Label(root, text=text("update_head", remote=remote, local=local),
@@ -736,7 +750,7 @@ def run_dialog_inline(remote, notes_path, local):
         row=0, column=0, sticky="w", padx=12, pady=(12, 4))
     tk.Label(root, text=text("update_safe")).grid(
         row=1, column=0, sticky="w", padx=12)
-    box = scrolledtext.ScrolledText(root, width=64, height=12)
+    box = scrolledtext.ScrolledText(root, width=64, height=12, wrap="word")
     box.insert("1.0", notas)
     box.config(state="disabled")
     box.grid(row=2, column=0, padx=12, pady=8, sticky="nsew")
