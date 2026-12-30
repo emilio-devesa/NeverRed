@@ -16,9 +16,10 @@ def sh(cmd, seconds=40, limit=2500, **kw):
     return out
 
 
-def foto(name, recorte=None):
+def foto(name, recorte=None, arriba=None):
     f = str(T / (name + ".jpg")); subprocess.run(["screencapture", "-x", "-t", "jpg", f]); subprocess.run(["sips", "-Z", "1400", f], stdout=subprocess.DEVNULL)
     if recorte: subprocess.run(["sips", "-c", str(recorte), "1400", "--cropOffset", str(recorte_y(f, recorte) - 1), "1", f], stdout=subprocess.DEVNULL)
+    if arriba: subprocess.run(["sips", "-c", str(arriba), "1400", "--cropOffset", "0", "1", f], stdout=subprocess.DEVNULL)
     subprocess.run(["sips", "-s", "formatOptions", "50", f], stdout=subprocess.DEVNULL)
     data = base64.b64encode(open(f, "rb").read()).decode() if os.path.exists(f) else ""
     for i in range(0, len(data), 2000): print("CAPTURA %s %s" % (name, data[i:i + 2000]), flush=True)
@@ -66,27 +67,85 @@ def limpia():
         print("   PREGUNTA DEL SISTEMA:", r[:300], "→", ev('tell process "UserNotificationCenter" to click last button of window 1'), flush=True); time.sleep(1)
 
 
+PRIO = "<key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array>"
+NATIVA = "<key>LSRequiresNativeExecution</key><true/>"
+
+
+def falsa(donde, bid, claves, guion, extra=()):
+    """Una app mínima cuyo ejecutable es un guion, como NeverRed."""
+    a = donde / "Contents/MacOS"; subprocess.run(["rm", "-rf", str(donde)]); a.mkdir(parents=True)
+    (a / "NeverRed").write_text(guion); (a / "NeverRed").chmod(0o755)
+    for f in extra: subprocess.run(["cp", "-R", str(f), str(a)])
+    (donde / "Contents/Info.plist").write_text('<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleName</key><string>NeverRed</string><key>CFBundleIdentifier</key><string>%s</string><key>CFBundleExecutable</key><string>NeverRed</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1.0</string><key>LSMinimumSystemVersion</key><string>11.0</string>%s</dict></plist>' % (bid, claves))
+    subprocess.run(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", "-f", str(donde)])
+
+
+def arq():
+    """¿Con qué arquitectura abre macOS una app cuyo ejecutable es un guion?"""
+    sh("sw_vers -productVersion; uname -m; csrutil status; ls /Library/Apple/usr/share/rosetta /Library/Apple/usr/libexec/oah; pgrep -l oahd; arch -x86_64 /usr/bin/true; echo x86_64=$?")
+    var = {"protocolo y tipos": ("protocols: ['NSApplicationDelegate'],", "{types: ['bool', ['id', 'bool']], implementation: function () { return false }}"),
+           "solo tipos": ("", "{types: ['bool', ['id', 'bool']], implementation: function () { return false }}"),
+           "solo protocolo": ("protocols: ['NSApplicationDelegate'],", "function () { return false }"),
+           "protocolo y char": ("protocols: ['NSApplicationDelegate'],", "{types: ['char', ['id', 'char']], implementation: function () { return false }}")}
+    for m in ("x86_64", "arm64"):
+        for k, (pr, me) in var.items():
+            r = subprocess.run(["arch", "-" + m, "osascript", "-l", "JavaScript", "-e", "ObjC.import('Cocoa'); ObjC.registerSubclass({name: 'P', %s methods: {'applicationShouldHandleReopen:hasVisibleWindows:': %s}}); var d = $.P.alloc.init, a = $.NSApplication.sharedApplication; a.delegate = d; 'bien, responde=' + d.respondsToSelector('applicationShouldHandleReopen:hasVisibleWindows:')" % (pr, me)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            print("%s · %s: %s %s" % (m, k, r.returncode, r.stdout.decode(errors="replace").strip()[:300]), flush=True)
+        sh("arch -%s osascript -l JavaScript packaging/macos/dock.js /tmp packaging/i18n/es.txt & sleep 5; kill $! 2>&1; wait $!; echo salida=$?" % m)
+    out = T / "arq.txt"
+    guion = "#!/bin/sh\n%s\necho \"$(uname -m) traducido=$(sysctl -n sysctl.proc_translated 2>/dev/null)\" >> '" + str(out) + "'\nsleep 2\n"
+    solo = "[ \"$(sysctl -n sysctl.proc_translated 2>/dev/null)\" = 1 ] && exec arch -arm64 /bin/sh \"$0\" \"$@\""
+    def abre_falsa(k, donde, bid, claves, linea="", ver=False):
+        out.write_text(""); falsa(donde, bid, claves, guion % linea); r = subprocess.run(["open", str(donde)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        t0 = time.time()
+        while time.time() - t0 < 12 and not out.read_text(): time.sleep(.2)
+        print("%s: %s %s (%.1f s)" % (k, out.read_text().strip() or "NO SE ABRE", r.stdout.decode().strip()[:200], time.time() - t0), flush=True); time.sleep(3 if out.read_text() else 0)
+        if ver: foto("a" + "".join(c for c in k if c.isalnum()))
+    for i, (k, c) in enumerate((("nada", ""), ("prioridad", PRIO), ("nativa", NATIVA), ("las dos", PRIO + NATIVA))):
+        abre_falsa(k, T / ("Falsa%d.app" % i), "test.neverred.f%d" % i, c); abre_falsa(k + ", otra vez", T / ("Falsa%d.app" % i), "test.neverred.f%d" % i, c)
+    abre_falsa("se vuelve a abrir sola", T / "Falsa9.app", "test.neverred.f9", "", solo)
+    for k, c in (("prioridad", PRIO), ("las dos", PRIO + NATIVA)):  # quien ya la tenía: la misma app cambia de Info.plist
+        d = T / ("Act%d.app" % len(c)); b = "test.neverred.act%d" % len(c)
+        abre_falsa("actualizar, antes", d, b, ""); abre_falsa("actualizar, después: " + k, d, b, c)
+    foto("arq")
+    if os.uname().machine == "arm64":
+        sh("sudo rm -rf /Library/Apple/usr/share/rosetta /Library/Apple/usr/libexec/oah; sudo launchctl bootout system/com.apple.oahd; sudo pkill oahd; sleep 2; ls /Library/Apple/usr/share/rosetta; arch -x86_64 /usr/bin/true; echo x86_64=$?")
+        abre_falsa("sin Rosetta, nada", T / "FalsaA.app", "test.neverred.fa", "", ver=True)
+        abre_falsa("sin Rosetta, prioridad", T / "FalsaB.app", "test.neverred.fb", PRIO, ver=True)
+        abre_falsa("sin Rosetta, las dos", T / "FalsaC.app", "test.neverred.fc", PRIO + NATIVA, ver=True)
+
+
+def nombre():
+    """¿Cómo se consigue que la barra de menús diga «NeverRed» y no «osascript»?"""
+    src = (ROOT / "packaging/macos/dock.js").read_text(); app0 = "  var app = $.NSApplication.sharedApplication;\n"; assert src.count(app0) == 1
+    uno, dos = "  $.NSProcessInfo.processInfo.processName = 'NeverRed';\n", "  $.NSBundle.mainBundle.infoDictionary.setObjectForKey($('NeverRed'), $('CFBundleName'));\n"
+    for i, (k, s) in enumerate((("como está", src), ("processName", src.replace(app0, uno + app0)), ("CFBundleName", src.replace(app0, dos + app0)), ("los dos", src.replace(app0, uno + dos + app0)), ("título del menú", src.replace("  item.submenu = menu;\n", "  item.title = 'NeverRed'; menu.title = 'NeverRed';\n  item.submenu = menu;\n")))):
+        d = T / ("N%d.app" % i); (T / "dock.js").write_text(s)
+        falsa(d, "com.neverred.n%d" % i, PRIO, "#!/bin/sh\nHERE=\"$(cd \"$(dirname \"$0\")\" && pwd)\"\nosascript -l JavaScript \"$HERE/dock.js\" /tmp \"$HERE/i18n/es.txt\" > '%s' 2>&1\necho \"termina $?\" >> '%s'\n" % (T / "n.txt", T / "n.txt"), (T / "dock.js", ROOT / "packaging/i18n"))
+        (T / "n.txt").write_text(""); subprocess.run(["open", str(d)]); time.sleep(3)
+        act = subprocess.run(["osascript", "-l", "JavaScript", "-e", "ObjC.import('AppKit'); var l = $.NSRunningApplication.runningApplicationsWithBundleIdentifier('com.neverred.n%d'); l.count ? l.objectAtIndex(0).activateWithOptions(3) + ' ' + ObjC.unwrap(l.objectAtIndex(0).localizedName) : 'no está'" % i], stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout.decode().strip(); time.sleep(1.5)
+        print("==> %s: %s · delante %s · menús %s · AXTitle %s · %s" % (k, act, front(), ev("get name of menu bar items of menu bar 1 of (first process whose frontmost is true)"), ev('get value of attribute "AXTitle" of (first process whose frontmost is true)'), (T / "n.txt").read_text().strip()), flush=True); foto("n%d" % i, arriba=60)
+        subprocess.run(["pkill", "-f", "N%d.app" % i]); time.sleep(1.5)
+
+
 def red():
-    """¿Quién provoca «Allow “Python” to find devices on local networks», y por qué el servidor se queda mudo?"""
-    sh("sw_vers -productVersion; cat /etc/hosts; hostname; scutil --dns | head -8; for i in 1 2 3; do /usr/bin/python3 -c \"import socket, time; t = time.time(); print(socket.getfqdn('127.0.0.1'), round(time.time() - t, 3))\"; done", 200); foto("r0")
+    """¿Quién provoca «Allow “Python” to find devices on local networks», y se cura sin buscar el nombre?"""
     instala(); (MAC / "check-update.sh").write_text("#!/bin/sh\nexit 0\n"); srv = APP / "Contents/Resources/app/backend/server.py"; src = srv.read_text()
     marca = "    def enter(self, client, n=1, limit=None):\n"; assert src.count(marca) == 1
     sin = src.replace(marca, "    def server_bind(self):\n        import socketserver\n        socketserver.TCPServer.server_bind(self)\n        self.server_name, self.server_port = self.server_address[:2]\n\n" + marca)
-    for name, code in (("como ahora", src), ("sin buscar el nombre", sin)):
-        srv.write_text(code)
+    mide = "import socket as _s, time as _t\n_g = _s.gethostbyaddr\ndef _m(n):\n    t = _t.time()\n    try: return _g(n)\n    finally: open('%s', 'a').write('gethostbyaddr(%%r) %%.2f s\\n' %% (n, _t.time() - t))\n_s.gethostbyaddr = _m\n" % (T / "nombres.txt")
+    sh("command -v python3; python3 -V; launchctl getenv PATH")
+    for name, code in (("sin buscar el nombre", sin), ("como ahora", src)):
+        docs = code.index('"""', code.index('"""') + 3) + 3; srv.write_text(code[:docs] + "\n" + mide + code[docs:])
         for i in range(4):
-            t0 = time.time(); print("==> %s, arranque %d" % (name, i + 1), flush=True); subprocess.run("env -u LANG -u LC_ALL -u LC_CTYPE open /Applications/NeverRed.app", shell=True); mudo = False
-            while time.time() - t0 < 25 and not vivo():
-                if time.time() - t0 > 7 and not mudo:
-                    mudo = True; sh("p=$(pgrep -f backend/server.py | head -1); ps -o pid,etime,stat,command -p $p; sudo sample $p 1 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | cut -c1-150 | head -70", 40, 7000)
-                time.sleep(.2)
-            print("   responde=%s a los %.1f s · %s" % (vivo(), time.time() - t0, todo()), flush=True); time.sleep(4)
-            print("   preguntas:", ev('tell process "UserNotificationCenter" to get {value of static texts, name of buttons} of windows')[:300], flush=True)
-            if i in (0, 3): foto("r%d%s" % (i + 1, name[:3]))
-            if i == 3: sh("tail -c 700 '%s/server.log'" % DATA)
-            for w in ("MacOS/dock.js", "NeverRed.app/Contents/MacOS/NeverRed", "Resources/app/backend/server.py"): subprocess.run(["pkill", "-f", w])
-            subprocess.run(["pkill", "-x", "Safari"]); time.sleep(2)
-        sh("sudo log show --last 3m --info --style compact --predicate '(eventMessage CONTAINS[c] \"local network\" OR eventMessage CONTAINS[c] \"LocalNetwork\" OR eventMessage CONTAINS[c] \"in-addr.arpa\") AND NOT process == \"kernel\"' | cut -c1-330 | head -45", 90, 12000)
+            (T / "nombres.txt").write_text(""); subprocess.run("sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder", shell=True); time.sleep(1.5)
+            t0 = time.time(); subprocess.run("env -u LANG -u LC_ALL -u LC_CTYPE open /Applications/NeverRed.app", shell=True)
+            while time.time() - t0 < 25 and not vivo(): time.sleep(.2)
+            print("%s, arranque %d: responde=%s a los %.1f s · %s" % (name, i + 1, vivo(), time.time() - t0, todo()), flush=True); time.sleep(2)
+            print("   ", (T / "nombres.txt").read_text().strip() or "no busca nombres", "· preguntas:", ev('tell process "UserNotificationCenter" to get {value of static texts, name of buttons} of windows')[:200], flush=True)
+            if i == 3: foto("red" + name[:3])
+            for w in ("MacOS/dock.js", "display alert", "NeverRed.app/Contents/MacOS/NeverRed", "Resources/app/backend/server.py"): subprocess.run(["pkill", "-f", w])
+            subprocess.run(["pkill", "-x", "Safari"]); fin(); time.sleep(1)
     srv.write_text(src); limpia()
 
 
@@ -166,4 +225,4 @@ def dock():
     (MAC / "check-update.sh").write_text("#!/bin/sh\nsleep 6\nexit 0\n"); abre("Salir mientras busca versiones", 3); print(app("a.terminate")); print("  ", todo()); fin(); cierra()
 
 
-{"dialogo": dialogo, "dock": dock, "red": red}[sys.argv[1]]()
+{"dialogo": dialogo, "dock": dock, "red": red, "arq": arq, "nombre": nombre}[sys.argv[1]]()
