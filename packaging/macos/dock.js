@@ -6,15 +6,16 @@
 // lanzador nativo también lo resuelve, pero sin una firma de Apple macOS lo da por
 // dañado (2.3.4 a 2.3.8).
 //
-// Uso: osascript -l JavaScript dock.js <dirección> <pid del servidor> <textos>
-// Lo abre y lo cierra Launcher.sh. Salir de aquí detiene el servidor.
+// Uso: osascript -l JavaScript dock.js <dir-datos> <textos>
+// Lo abre Launcher.sh, que lo cierra todo cuando se sale desde aquí.
 ObjC.import('Cocoa');
-ObjC.bindFunction('kill', ['int', ['int', 'int']]);
+
+function readText(path) {
+  var text = $.NSString.stringWithContentsOfFileEncodingError(path, $.NSUTF8StringEncoding, null);
+  return text.isNil() ? '' : ObjC.unwrap(text);
+}
 
 function run(argv) {
-  var server = parseInt(argv[1], 10);
-  var texts = ObjC.unwrap($.NSString.stringWithContentsOfFileEncodingError(argv[2], $.NSUTF8StringEncoding, null)) || '';
-
   ObjC.registerSubclass({
     name: 'NeverRedDock',
     protocols: ['NSApplicationDelegate'],
@@ -23,13 +24,10 @@ function run(argv) {
       'applicationShouldHandleReopen:hasVisibleWindows:': {
         types: ['bool', ['id', 'bool']],
         implementation: function () {
-          $.NSWorkspace.sharedWorkspace.openURL($.NSURL.URLWithString(argv[0]));
+          var port = readText(argv[0] + '/server.port');
+          if (port) $.NSWorkspace.sharedWorkspace.openURL($.NSURL.URLWithString('http://127.0.0.1:' + port));
           return false;
         }
-      },
-      'applicationWillTerminate:': {
-        types: ['void', ['id']],
-        implementation: function () { $.kill(server, 15); }
       }
     }
   });
@@ -40,7 +38,7 @@ function run(argv) {
 
   // Sin menú, Cmd+Q no haría nada.
   var bar = $.NSMenu.alloc.init, item = $.NSMenuItem.alloc.init, menu = $.NSMenu.alloc.init;
-  menu.addItemWithTitleActionKeyEquivalent((/^quit=(.*)$/m.exec(texts) || ['', 'NeverRed'])[1], 'terminate:', 'q');
+  menu.addItemWithTitleActionKeyEquivalent((/^quit=(.*)$/m.exec(readText(argv[1])) || ['', 'NeverRed'])[1], 'terminate:', 'q');
   item.submenu = menu;
   bar.addItem(item);
   app.mainMenu = bar;

@@ -74,6 +74,7 @@ function run(argv) {
     app.performSelectorWithObjectAfterDelayInModes('abortModal', $(), timeout / 1000,
       $([$.NSModalPanelRunLoopMode, $.NSDefaultRunLoopMode]));
   }
+  app.finishLaunching;  // sin esto, para VoiceOver no hay ninguna ventana (U-95)
   app.activateIgnoringOtherApps(true);
   alert.window.level = $.NSFloatingWindowLevel;
   // Al colocarse en la ventana el campo baja unas líneas: se lleva al

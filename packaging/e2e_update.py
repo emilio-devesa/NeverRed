@@ -556,6 +556,15 @@ on run {wanted, label}
 end run"""
 
 
+# Lo que recibe la app con «Salir» en el Dock (U-94). «tell application … to quit» pide antes un
+# permiso que en el CI no da nadie.
+QUIT = """
+use framework "AppKit"
+repeat with a in (current application's NSRunningApplication's runningApplicationsWithBundleIdentifier:"com.neverred.app")
+  a's terminate()
+end repeat"""
+
+
 class MacApp(App):
     """Se abre como desde el Finder, así que el puerto lo elige ella."""
 
@@ -598,7 +607,7 @@ def macos(release, src, key, wrong_key):
                               stdout=subprocess.DEVNULL).returncode != 0
 
     def stop():
-        osascript('tell application "%s" to quit' % icon)  # como «Salir» en el Dock (U-94)
+        osascript(QUIT)
         app.wait_stopped()
         until(closed, "la app se cierra", 30)
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 # NeverRed — comprobación de actualizaciones (solo herramientas de macOS).
-# Uso: check-update.sh <dir-MacOS> <dir-datos>
+# Uso: check-update.sh <dir-MacOS> <dir-datos> <proceso del icono del Dock>
 # Salida: 0 = seguir con el arranque normal; 42 = actualización instalada
 # (la nueva app ya se ha abierto, hay que salir sin arrancar nada).
 set -u
@@ -145,8 +145,10 @@ if [ "${REMOTE#v}" != "$INSTALLED" ]; then
 fi
 ulog "instalada $REMOTE"
 mark_skipped "$REMOTE"
-# Detiene el servidor viejo para que la app nueva arranque limpia
+# Detiene el servidor viejo para que la app nueva arranque limpia, y cierra el icono del Dock:
+# con él, «open» daría la app por abierta y no arrancaría la nueva (U-94).
 if [ -f "$DATA/server.pid" ]; then stop_server "$DATA/server.pid"; fi
+[ -z "${3:-}" ] || kill "$3" 2>/dev/null
 sleep 1
 open "$TARGET"
 exit 42

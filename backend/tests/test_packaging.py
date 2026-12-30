@@ -468,9 +468,11 @@ if [ -n "${out:-}" ]; then echo x > "$out"; else cat '%s/release.json'; fi""" % 
             (tmp / "bin" / name).chmod(0o755)
         env = dict(os.environ, PATH=str(tmp / "bin") + os.pathsep + os.environ["PATH"])
         env.pop("NEVERRED_NO_UPDATE", None)
-        code = subprocess.run(["sh", str(macos / "check-update.sh"), str(macos), str(tmp / "datos")], env=env,
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode
+        dock = subprocess.Popen(["/bin/sleep", "60"])
+        code = subprocess.run(["sh", str(macos / "check-update.sh"), str(macos), str(tmp / "datos"), str(dock.pid)],
+                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode
         self.assertEqual(code, 42)
+        self.assertEqual(dock.wait(5), -signal.SIGTERM, "con su icono en el Dock, la app nueva no se abre")
         app = tmp / "mis apps" / "NeverRed.app"
         self.assertEqual((app / "Contents/Info.plist").read_text(encoding="utf-8"), "2.10.2")
         self.assertEqual((tmp / "abierta").read_text(encoding="utf-8").strip(), str(app))
@@ -712,6 +714,16 @@ class PlainNotesTest(unittest.TestCase):
             self.assertTrue(text.endswith("palabra…"), text[-20:])
 
 
+# osascript simulado: apunta con qué se le llama y, si es para dock.js, sigue abierto hasta que
+# existe el archivo «sigue»; entonces hace `how`.
+DOCK = """echo "osascript $*" >> "%(notes)s"
+case "$*" in *dock.js*) ;; *) exit ;; esac
+echo $$ > "%(tmp)s/dock"
+until [ -f "%(tmp)s/sigue" ]; do sleep 0.05; done
+rm "%(tmp)s/sigue"
+%(how)s"""
+
+
 class LauncherPortTest(unittest.TestCase):
     """D-77: en el puerto puede haber otro programa, no NeverRed.
 
@@ -725,8 +737,9 @@ class LauncherPortTest(unittest.TestCase):
         self.bin = os.path.join(self.tmp, "bin")
         os.mkdir(self.bin)
         self.notes = os.path.join(self.tmp, "avisos")
-        for name in ("osascript", "zenity", "abre", "xdg-open"):
+        for name in ("zenity", "abre", "xdg-open"):
             self._script(name, 'echo "%s $*" >> "%s"' % (name, self.notes))
+        self._script("osascript", DOCK % {"notes": self.notes, "tmp": self.tmp, "how": ""})
 
     def _script(self, name, body):
         path = os.path.join(self.bin, name)
@@ -863,10 +876,48 @@ class LauncherPortTest(unittest.TestCase):
                     first.send_signal(signal.SIGTERM)
                     first.wait(20)
                 self.assertFalse(os.path.exists(os.path.join(data, "server.pid")))
-                with self.assertRaises(OSError):  # el servidor también se ha cerrado
-                    for _ in range(100):
-                        os.kill(pid, 0)
-                        time.sleep(0.05)
+                self.assertTrue(self._gone(pid), "el servidor sigue")
+
+    def _gone(self, pid):
+        """¿Ha terminado ese proceso? Espera hasta 5 s."""
+        for _ in range(100):
+            try:
+                os.kill(pid, 0)
+            except OSError:
+                return True
+            time.sleep(0.05)
+        return False
+
+    def test_el_icono_del_dock_y_la_app_se_cierran_a_la_vez(self):
+        """U-94: la app de macOS no tenía «Salir». Al elegirlo dock.js termina con 0, y con
+        «Forzar salida» lo mata macOS: las dos detienen el servidor. Al revés, el icono no se
+        queda si el servidor se apaga solo. Si dock.js falla, la app sigue."""
+        for how, ends in (("exit 0", "icono"), ("kill -9 $$", "icono"), ("exit 1", None),
+                          ("", "servidor"), ("", "lanzador")):
+            with self.subTest(how, ends=ends):
+                self._script("osascript", DOCK % {"notes": self.notes, "tmp": self.tmp, "how": how or "exec sleep 60"})
+                cmd, env, data = self._install("macos")
+                proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                try:
+                    self.assertEqual(len(self._opened(1)), 1, self._notes())
+                    self.assertIn("/dock.js %s %s/i18n/es.txt\n" % (data, os.path.dirname(cmd[1])), self._notes())
+                    server = int(Path(data, "server.pid").read_text())
+                    dock = int(Path(self.tmp, "dock").read_text())
+                    Path(self.tmp, "sigue").touch()  # ya está todo en marcha
+                    if ends is None:
+                        self.assertTrue(self._gone(dock))
+                        with self.assertRaises(subprocess.TimeoutExpired):
+                            proc.wait(1)
+                        ends = "lanzador"
+                    if ends != "icono":
+                        os.kill(server if ends == "servidor" else proc.pid, signal.SIGTERM)
+                    proc.wait(20)
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                self.assertTrue(self._gone(dock), "el icono se queda")
+                self.assertTrue(self._gone(server), "el servidor sigue")
+                self.assertFalse(os.path.exists(os.path.join(data, "server.pid")))
 
     def test_espera_a_un_servidor_que_tarda_en_arrancar(self):
         """D-139: recién lanzado, el proceso aún no es Python. Se le daba por muerto y la

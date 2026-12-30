@@ -9,23 +9,21 @@ concurrency:
   group: temporal
   cancel-in-progress: true
 jobs:
-  firefox:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-      - run: node e2e/firefox_temporal.mjs
   mac:
     strategy:
       fail-fast: false
       matrix:
-        parte: [dialogo, dock]
-        os: [macos-15, macos-26]
+        os: [macos-15, macos-26, xcode-27]  # la última es macOS 27
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: python3 -u packaging/macos/temporal_mac.py ${{ matrix.parte }}
+      - run: python3 -u packaging/macos/temporal_mac.py red
+        if: always()
+        timeout-minutes: 11
+      - run: python3 -u packaging/macos/temporal_mac.py dock
+        if: always()
+        timeout-minutes: 11
+      - run: python3 -u packaging/macos/temporal_mac.py dialogo
+        if: always()
+        timeout-minutes: 11

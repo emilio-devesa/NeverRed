@@ -8,6 +8,7 @@ DATA="$HOME/Library/Application Support/NeverRed"
 PIDF="$DATA/server.pid"
 mkdir -p "$DATA"
 . "$HERE/update-common.sh"
+server_alive "$PIDF" || rm -f "$PIDF" "$DATA/server.port"  # de un arranque anterior que ya terminó
 
 avisa() {  # $1: título; $2: texto
   echo "[neverred] $1. $2" >&2
@@ -15,10 +16,23 @@ avisa() {  # $1: título; $2: texto
     -e 'end run' "$1" "$2" >/dev/null 2>&1 || true
 }
 
+# El icono del Dock (U-94). Va lo primero: macOS da el nombre y el icono de la app al primer
+# programa con ventanas que ella abre, y se los quedaba el aviso de una versión nueva. Al salir
+# desde él (0) o con «Forzar salida» (137) termina todo esto. Si falla, la app sigue sin icono.
+( trap 'kill $! 2>/dev/null; exit' TERM
+  osascript -l JavaScript "$HERE/dock.js" "$DATA" "$MSGS" >/dev/null 2>&1 &
+  wait $!
+  case $? in 0|137) kill $$ ;; esac ) &
+DOCK=$!
+SRV=
+# Al salir se cierran también el icono y el servidor: sin actividad oculta.
+trap 'kill $DOCK 2>/dev/null; [ -z "$SRV" ] || { kill $SRV 2>/dev/null; rm -f "$PIDF"; }' EXIT
+trap 'exit 0' TERM INT
+
 # Actualizaciones: si instala una nueva, ya reabre la app y salimos
 if [ -x "$HERE/check-update.sh" ]; then
   UPD=0
-  "$HERE/check-update.sh" "$HERE" "$DATA" || UPD=$?
+  "$HERE/check-update.sh" "$HERE" "$DATA" $DOCK || UPD=$?
   if [ "$UPD" -eq 42 ]; then exit 0; fi
 fi
 
@@ -26,7 +40,7 @@ if server_alive "$PIDF" && server_wait; then
   /usr/bin/open "$URL"  # ya estaba en marcha: solo abre el navegador
   exit 0
 fi
-rm -f "$PIDF" "$DATA/server.port"  # de un arranque anterior que ya terminó
+rm -f "$PIDF" "$DATA/server.port"
 
 if command -v python3 >/dev/null 2>&1; then PY=python3; else PY=/usr/bin/python3; fi
 # En un Mac sin las herramientas de desarrollo, /usr/bin/python3 existe pero no
@@ -78,17 +92,10 @@ export NEVERRED_QUIT_WHEN_IDLE=1 NEVERRED_IDLE_TIMEOUT=20
 "$PY" "$RES/backend/server.py" >"$DATA/server.log" 2>&1 &
 SRV=$!
 echo $SRV > "$PIDF"
-DOCK=
-# Al salir de la app (Dock → Salir) se detiene el servidor: sin actividad oculta.
-trap 'kill $SRV $DOCK 2>/dev/null; rm -f "$PIDF"; exit 0' TERM INT
 if ! server_wait; then
   kill $SRV 2>/dev/null; rm -f "$PIDF"
   avisa "$(msg start_title)" "$(msg start_text port "${PORT:-8000-8009}" log "$DATA/server.log")"
   exit 1
 fi
-# El icono del Dock y su «Salir» (U-94). Si falla, lo demás funciona igual.
-osascript -l JavaScript "$HERE/dock.js" "$URL" $SRV "$MSGS" >/dev/null 2>&1 &
-DOCK=$!
 /usr/bin/open "$URL"
 wait $SRV
-kill $DOCK 2>/dev/null
