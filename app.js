@@ -219,19 +219,25 @@ let closing = false;
 let beat = setInterval(pingTab, 10000);
 function pingTab() {
   if (!beat) return;
-  const url = ctx.api('/api/ping'), body = JSON.stringify({ tab: tabId, hidden: document.hidden, closing });
   try {
-    // Un `fetch` pasa por el service worker, que en Safari se va con la pestaña: no llegaba.
-    if (closing && navigator.sendBeacon?.(url, new Blob([body], { type: 'application/json' }))) return;
-    fetch(url, {
+    fetch(ctx.api('/api/ping'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body,
+      body: JSON.stringify({ tab: tabId, hidden: document.hidden, closing }),
       keepalive: true,
     }).then(r => r.json()).then(answer => {
       if (answer.quit_when_idle === false) { clearInterval(beat); beat = null; }
+      else if (/^Apple/.test(navigator.vendor)) watch();
     }).catch(() => {});
   } catch {}
+}
+// Safari mata la página al cerrarla, y si estaba oculta casi nunca llega a despedirse. Lo hace
+// por ella el service worker, que espera el cerrojo que la página tiene mientras existe (sw.js).
+let held = '';
+function watch() {
+  const tell = () => navigator.serviceWorker?.controller?.postMessage({ tab: held });
+  if (held === tabId) tell();
+  else navigator.locks?.request(tabId, lock => { held = lock.name; tell(); return new Promise(() => {}); });
 }
 pingTab();
 document.addEventListener('visibilitychange', pingTab);
@@ -239,9 +245,9 @@ function leave() { closing = true; pingTab(); }
 function stay() { tabId = uid(); closing = false; pingTab(); } // el identificador anterior ya se despidió
 window.addEventListener('pagehide', leave);
 window.addEventListener('pageshow', ev => { if (ev.persisted) stay(); }); // vuelta con «Atrás»
-// Safari cierra la pestaña sin llegar a «pagehide» (D-113). Si al final no se cierra, porque
-// era una descarga o un enlace de correo, vuelve a contar. Con la pregunta de sync.mjs en
-// pantalla no se despide: aún se puede quedar.
+// Al salir de Safari no se llega a «pagehide», ni queda service worker. Si al final la página no
+// se cierra, porque era una descarga o un enlace de correo, vuelve a contar. Con la pregunta de
+// sync.mjs en pantalla no se despide: aún se puede quedar.
 window.addEventListener('beforeunload', ev => {
   if (ev.defaultPrevented) return;
   leave();

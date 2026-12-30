@@ -225,6 +225,22 @@ describe('service worker', () => {
     assert.equal((await visit(env, '/?utm_source=99', { client: 'd', page: true, net: down })).res, env.store.get(env.abs('/')));
   });
 
+  it('da por cerrada una página cuando consigue su cerrojo (D-113)', async () => {
+    const env = makeEnv(), sent = [], locks = [], waits = [];
+    env.sandbox.navigator = { locks: { request: (name, fn) => new Promise(done => { locks.push({ name, free: () => done(fn({ name })) }); }) } };
+    env.sandbox.fetch = async (url, opts) => { await settle(); sent.push([url, opts.method, opts.headers['Content-Type'], JSON.parse(opts.body)]); return response(); };
+    const tell = data => env.listeners.message[0]({ data, waitUntil: p => waits.push(p) });
+    // La página lo repite en cada latido: se espera una sola vez.
+    for (const data of [{ tab: 'a' }, { tab: 'a' }, { tab: 'b' }, null, {}, { otro: 1 }]) tell(data);
+    assert.deepEqual(locks.map(l => l.name), ['a', 'b']);
+    await settle();
+    assert.deepEqual(sent, [], 'se despide de una página abierta');
+    locks[0].free();
+    assert.equal(waits.length, 2);
+    await waits[0]; // hasta que sale el aviso, el navegador no puede parar el service worker
+    assert.deepEqual(sent, [['/api/ping', 'POST', 'application/json', { tab: 'a', closing: true }]]);
+  });
+
   it('precarga las tablas de idioma y las pide primero a la red (2.15.0)', async () => {
     const env = makeEnv();
     await install(env);

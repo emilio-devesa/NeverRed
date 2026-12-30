@@ -133,3 +133,15 @@ self.addEventListener('fetch', e => {
     }).catch(() => offlineFallback(e.request, u)))
   );
 });
+
+// En Safari, cada página de la app de escritorio tiene un cerrojo mientras existe (app.js). Al
+// conseguirlo aquí, ya se ha cerrado: se le dice al servidor, para que pueda apagarse (D-113).
+const watched = new Set();
+self.addEventListener('message', e => {
+  const tab = e.data && e.data.tab;
+  if (!tab || watched.has(tab)) return;
+  watched.add(tab);
+  e.waitUntil(navigator.locks.request(tab, () => fetch('/api/ping', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tab, closing: true }),
+  })));
+});
