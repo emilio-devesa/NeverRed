@@ -252,6 +252,44 @@ def cierre():
         lista([(float(l.split(" ", 2)[1]), l.split(" ", 2)[2]) for l in log.read_text(errors="replace").splitlines() if l.startswith("PING")], t0); time.sleep(3); print("   ", todo(), flush=True); cierra()
 
 
+def lista(items, t0):
+    for at, x in items:
+        if at > t0 - 1.5: print("     %+7.2f s  %s" % (at - t0, x), flush=True)
+
+
+def pings(log): return [(float(l.split(" ", 2)[1]), l.split(" ", 2)[2]) for l in log.read_text(errors="replace").splitlines() if l.startswith("PING")]
+
+
+def oculta():
+    """D-113: con que se despide una pestana que no esta a la vista cuando Safari la cierra."""
+    instala(); pide("nada"); log = DATA / "server.log"; base = APP / "Contents/Resources/app"
+    def cambia(f, *pares):
+        t = f.read_text(encoding="utf-8")
+        for a, b in pares: assert t.count(a) == 1, a; t = t.replace(a, b)
+        f.write_text(t, encoding="utf-8")
+    a = '        tab_seen(tab, hidden=body.get("hidden") is True,'
+    cambia(base / "backend/server.py", (a, '        print("PING %.2f %s hidden=%s closing=%s %s" % (time.time(), tab[:6], body.get("hidden"), body.get("closing"), body.get("via")), flush=True)\n' + a))
+    apaga = (base / "backend/server.py").read_text(encoding="utf-8"); cambia(base / "backend/server.py", ("now - _start_ts > 60", "now - _start_ts > 99999"))
+    cambia(base / "app.js", ("document.hidden, closing });", "document.hidden, closing, via: via + ' ' + como });"), ("if (closing && navigator", "if (closing && via !== 'fetch' && navigator"), ("{ type: 'application/json' }))) return;", "{ type: 'application/json' })) && via !== 'ambos') return;"),
+        ("function leave() { closing = true; pingTab(); }", "function leave(ev) { closing = true; como = ev?.type || 'beforeunload'; pingTab(); }"), ("let closing = false;", "let closing = false, como = ''; const via = new URLSearchParams(location.search).get('v') || 'normal';"))
+    abre("NeverRed, sin apagarse"); time.sleep(3)
+    for name, orden in (("cerrar las demas", SOLO), ("cerrar la ventana", 'keystroke "w" using {command down, shift down}')):
+        for v in ("fetch", "beacon", "ambos"):
+            for n in range(3):
+                subprocess.run(["pkill", "-x", "Safari"]); time.sleep(1.5); subprocess.run(["open", "-a", "Safari", "http://127.0.0.1:8000/?v=" + v]); time.sleep(3); coloca("NeverRed", "oculta")
+                t0 = time.time(); teclas(orden); time.sleep(3); print("==> OCULTA %s · %s · %d: %s" % (name, v, n + 1, "SE DESPIDE" if any("closing=True" in x for at, x in pings(log) if at > t0) else "NO SE DESPIDE"), flush=True); lista(pings(log), t0)
+    subprocess.run(["pkill", "-x", "Safari"]); time.sleep(1.5)
+    for v in ("fetch", "beacon", "ambos"): subprocess.run(["open", "-a", "Safari", "http://127.0.0.1:8000/?v=" + v]); time.sleep(4)
+    print("==> OCULTAS LAS TRES 150 s:", teclas(NUEVA)[:40], flush=True); time.sleep(150); t0 = time.time(); teclas(SOLO); time.sleep(4); lista(pings(log), t0); cierra()
+    (base / "backend/server.py").write_text(apaga, encoding="utf-8")  # se apaga como siempre
+    abre("NeverRed: recargar"); nace = time.time(); time.sleep(3); coloca("NeverRed", "varias"); t0 = time.time(); print("   queda:", teclas(R)[:60], flush=True)
+    while time.time() < nace + 95 and vivo(): time.sleep(.5)
+    print("   recargar · servidor %s a los %.1f s" % ("VIVO" if vivo() else "PARADO", time.time() - t0), flush=True); lista(pings(log), t0)
+    t0 = time.time(); teclas(W)
+    while time.time() < t0 + 40 and vivo(): time.sleep(.5)
+    print("   y al cerrarla · servidor %s a los %.1f s" % ("VIVO" if vivo() else "parado", time.time() - t0), flush=True); lista(pings(log), t0); fin(6); cierra()
+
+
 def notas():
     """U-95: ¿se leen las novedades desde la primera línea?"""
     instala(); src = (MAC / "dock.js").read_text(); pone = "    view.string = notes || texts.update_fallback;\n"; fin_ = "    alert.window.title = texts.update_title;\n"; assert src.count(pone) == src.count(fin_) == 1
@@ -289,6 +327,14 @@ def como_finder(name, app_, foto_, seconds=14):
     subprocess.run(["pkill", "-f", "Install Command Line Developer Tools"]); cierra(); sh("cat '%s/server.log' | grep -v GET | tail -5" % DATA)
 
 
+def certificados():
+    """D-163: el Python de python.org, sin haber pulsado «Install Certificates»."""
+    sh("curl -fsSL -o /tmp/python.pkg https://www.python.org/ftp/python/3.14.6/python-3.14.6-macos11.pkg; sudo installer -pkg /tmp/python.pkg -target / | tail -1; ls /Applications/Python*; ls -la /Library/Frameworks/Python.framework/Versions/3.14/etc/openssl", 200)
+    sh("sudo rm -f /Library/Frameworks/Python.framework/Versions/3.14/etc/openssl/cert.pem")
+    web = "/usr/local/bin/python3 -c \"import sys, urllib.request as u; print(sys.version.split()[0], u.urlopen('https://www.python.org/', timeout=10).status)\" 2>&1 | tail -1"
+    sh("env -u SSL_CERT_FILE " + web); sh("SSL_CERT_FILE=/etc/ssl/cert.pem " + web)
+
+
 def limpio():
     """D-163: un Mac sin las herramientas de Apple y con el Python que se baja de python.org."""
     instala()
@@ -309,4 +355,4 @@ def limpio():
         sh(pone)
 
 
-{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana, "cierre": cierre, "notas": notas}[sys.argv[1]]()
+{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana, "cierre": cierre, "notas": notas, "oculta": oculta, "certificados": certificados}[sys.argv[1]]()
