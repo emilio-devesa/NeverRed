@@ -79,6 +79,8 @@ function run(argv) {
     view.delegate = delegate;
     alert.accessoryView = scroll;
     alert.window.title = texts.update_title;
+    // macOS 27 desplaza el texto al abrirse la ventana: poco después se vuelve a la primera línea.
+    view.performSelectorWithObjectAfterDelayInModes('scrollToBeginningOfDocument:', $(), 0.5, modes);
     return ['install', 'later', 'skip'][show(alert)] || 'later';
   }
 
