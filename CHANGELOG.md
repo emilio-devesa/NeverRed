@@ -45,6 +45,8 @@ suspendidas podrían entrar otra vez.
 - **Volver a tener conexión:** si trabajas sin conexión, la app busca el servidor cada 20
   segundos y sube lo que hayas cambiado. Antes esperaba a que hicieras otro cambio o pulsaras
   «Reintentar conexión».
+- **Cerrar la pestaña en Safari:** un cambio hecho justo antes se quedaba en el navegador hasta
+  la siguiente visita. Ahora suele llegar antes al servidor.
 - **Importar:** si el archivo trae números de asiento repetidos, se vuelven a numerar y el
   resumen dice cuántos. Antes se importaban así, y podían seguir repitiéndose en los nuevos.
 - **Importes con separador de miles:** en los simuladores, «120.000» se tomaba por 120 y el
@@ -91,8 +93,20 @@ suspendidas podrían entrar otra vez.
 - **Windows:** la ventana de actualización salía borrosa con la pantalla al 125 % o al 150 %,
   partía las palabras de las novedades y llevaba el icono de otro programa. Además,
   certificados raíz de diciembre de 2026 e instalador hecho con Inno Setup 6.7.4.
-- **macOS:** Apple anuncia que retirará la orden con la que se abre el `.dmg` de cada
-  actualización. Si falta, se usa la que la sustituye.
+- **macOS:**
+  - El icono del Dock es ya como el de las demás apps: al pulsarlo, NeverRed se abre en el
+    navegador, y con «Salir» se cierra del todo. Antes saltaba más de un minuto y solo dejaba
+    «Forzar salida».
+  - La ventana de una versión nueva responde al teclado y a VoiceOver.
+  - Con Safari, la app seguía en marcha después de cerrar su pestaña: dos minutos, o hasta una
+    hora si no estaba a la vista. Ahora se cierra en medio minuto, como con los demás navegadores.
+  - En un Mac con Apple Silicon ya no necesita Rosetta. Sin ella, no se abría en macOS 15 ni en
+    macOS 26.
+  - Con el Python de python.org, el que propone la app si falta, macOS preguntaba por los
+    dispositivos de la red y la app no arrancaba. Además viene sin certificados, y Mercado no
+    podía pedir cotizaciones.
+  - Apple anuncia que retirará la orden con la que se abre el `.dmg` de cada actualización. Si
+    falta, se usa la que la sustituye.
 
 **Si alojas tu propio servidor**
 

@@ -45,9 +45,9 @@ SRV=
 trap 'kill $DOCK 2>/dev/null; [ -z "$SRV" ] || { kill $SRV 2>/dev/null; rm -f "$PIDF"; }' EXIT
 trap 'exit 0' TERM INT
 
-# El Python de Apple necesita sus herramientas de desarrollo: sin ellas existe, pero solo propone
-# instalarlas (W-11), así que se prueba el último. Los otros son los de python.org y Homebrew, que
-# el Finder no pone en el PATH: la app decía que faltaba Python recién instalado (D-163).
+# El Python de Apple necesita sus herramientas de desarrollo: sin ellas propone instalarlas
+# (W-11), así que se prueba el último. Los otros son los de python.org y Homebrew, que el Finder
+# no pone en el PATH.
 elige_python() {
   for PY in $(xcode-select -p >/dev/null 2>&1 && echo python3) \
     /usr/local/bin/python3 /opt/homebrew/bin/python3 python3; do
@@ -59,7 +59,7 @@ if ! elige_python; then
   avisa "$(msg python_title)" "$(msg python_macos)"
   exit 1
 fi
-# El de python.org viene sin certificados raíz: se le dan los de macOS.
+# El de python.org viene sin certificados raíz: se le dan los de macOS (D-163).
 case $PY in /*) export SSL_CERT_FILE="${SSL_CERT_FILE:-/etc/ssl/cert.pem}" ;; esac
 
 # Actualizaciones: si instala una nueva, ya reabre la app y salimos

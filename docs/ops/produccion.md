@@ -252,7 +252,7 @@ núcleos con Python 3.9 y la 2.23.0:
 | Escenario | Por segundo | p50 | p95 |
 |---|---|---|---|
 | Inicios de sesión, 10 a la vez | 48–53 | 0,2 s | 0,2 s |
-| Guardados, 20 usuarios a la vez | 84–85 | 0,2 s | 0,3–0,4 s |
+| Guardados, 20 usuarios a la vez | 84–86 | 0,2 s | 0,3–0,4 s |
 | Guardados durante 64 inicios de sesión a la vez | 34–36 | 0,5 s | 0,9–1,1 s |
 | Esos 64 inicios de sesión | 45–49 | 1,0–1,3 s | 2,8–3,6 s |
 | Guardados de 9 MB, 12 equipos a la vez | 1,8 | 6,6 s | 6,7 s |

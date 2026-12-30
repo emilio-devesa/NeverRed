@@ -98,8 +98,9 @@ Igual en macOS, Linux y Windows:
   mismo que `neverred.db`. En el menú de tu cuenta → **Copias automáticas**, una cuenta
   administradora puede elegir otra carpeta, mejor en otro disco o en la de tu nube, o
   apagarlas. Allí se crea una carpeta para este equipo (`NeverRed-<equipo>-<código>`), así que
-  varios equipos pueden usar la misma. Si la carpeta no aparece, por ejemplo porque el disco
-  está desconectado, la app lo avisa en Inicio y no las guarda en otro sitio. **Van sin
+  varios equipos pueden usar la misma. Si macOS pregunta si NeverRed puede usar esa carpeta o
+  ese disco, acéptalo: sin permiso no hay copia. Si la carpeta no aparece, por ejemplo porque
+  el disco está desconectado, la app lo avisa en Inicio y no las guarda en otro sitio. **Van sin
   cifrar**: quien pueda abrir la carpeta puede leerlas
   ([cómo recuperar una](#recuperar-una-copia-automática)).
 - **Puerto**: usa el 8000 y, si lo tiene otro programa, el primero libre hasta el

@@ -1060,9 +1060,9 @@ class LauncherPortTest(unittest.TestCase):
                 self.assertNotIn("no ha podido arrancar", notes)
 
     def test_macos_usa_un_python_que_funcione(self):
-        """D-163: el Finder no pone en el PATH el Python de python.org, que es el que propone el
-        aviso, y la app seguía diciendo que faltaba. El de Apple, sin sus herramientas, solo
-        propone instalarlas. El actualizador usa el mismo que el servidor."""
+        """D-163: sin las herramientas de Apple se usa el Python de python.org, que es el que
+        propone el aviso, o el de Homebrew, con los certificados de macOS: el primero viene sin
+        ellos. El actualizador usa el mismo que el servidor."""
         with open(os.path.join(self.tmp, "release.json"), "w", encoding="utf-8") as f:
             json.dump({"tag_name": "v2.10.0", "assets": [
                 {"browser_download_url": "https://x.invalid/NeverRed-macOS-2.10.0.dmg"}]}, f)

@@ -257,9 +257,9 @@ ejecutar la prueba sobre la base de datos de uso real.
 ## Límites conocidos de este equipo
 
 - Docker no está instalado: la imagen y `.dockerignore` no se construyen aquí.
-- El AppImage y los paquetes de Windows no se prueban aquí, sino en el CI
-  (trabajos `update-linux` y `update-windows`). La autoprueba de Windows pasa en
-  cualquier sistema, pero solo allí el idioma y las rutas son los de verdad: por
-  eso el CI la repite en Windows (`D-137`).
-- La instalación real de una actualización macOS requiere una Release firmada
-  y la clave privada; la prueba positiva usa una clave temporal.
+- La actualización de la app de macOS, el AppImage y los paquetes de Windows no se
+  prueban aquí, porque instalan NeverRed y usan sus datos, sino en el CI
+  (`ci-macos.yml` y los trabajos `update-linux` y `update-windows`), con una clave
+  temporal. La autoprueba de Windows pasa en cualquier sistema, pero solo allí el
+  idioma y las rutas son los de verdad: por eso el CI la repite en Windows
+  (`D-137`).
