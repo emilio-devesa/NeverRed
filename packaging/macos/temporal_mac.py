@@ -379,6 +379,47 @@ def notas():
             print("   %-12s %-9s %s" % (name, k_, r), flush=True)
 
 
+ESPIA = """    var t0 = $.NSDate.date, veces = 0, clip = scroll.contentView, dicho = [];
+    espia = function (name, pila) {
+      dicho.push((-t0.timeIntervalSinceNow * 1000).toFixed(0) + ' ms ' + name + ' y=' + clip.bounds.origin.y.toFixed(1) + ' de ' + (view.frame.size.height - clip.bounds.size.height).toFixed(0) + (alert.window.isKeyWindow ? ' con foco' : ''));
+      if (pila && clip.bounds.origin.y > 0 && veces++ < 4) dicho.push(ObjC.deepUnwrap($.NSThread.callStackSymbols).filter(function (l) { return !/JavaScriptCore|libffi|osascript|JavaScriptAppleEvents|libobjc/.test(l); }).slice(0, 34).map(function (l) { return '        ' + l.replace(/^[0-9]+ +/, '').replace(/0x[0-9a-f]+ /, ''); }).join('\\n'));
+      $(dicho.join('\\n') + '\\n').writeToFileAtomicallyEncodingError('/tmp/espia.txt', true, $.NSUTF8StringEncoding, $());
+    };
+    clip.postsBoundsChangedNotifications = true;
+    $.NSNotificationCenter.defaultCenter.addObserverSelectorNameObject(delegate, 'moved:', $.NSViewBoundsDidChangeNotification, clip);
+    espia('empieza');
+"""
+
+
+def con_espia(src):
+    fin_ = "    alert.window.title = texts.update_title;\n"; met = "      'received:': {\n"; ini = "function run(argv) {\n"; assert src.count(fin_) == src.count(met) == src.count(ini) == 1
+    return src.replace(met, "      'moved:': { types: ['void', ['id']], implementation: function () { espia('se mueve', true); } },\n" + met).replace(ini, "var espia = function () {};\n" + ini).replace(fin_, fin_ + ESPIA)
+
+
+SOLUCIONES = {
+    "como está": "",
+    "primero explícito": "    alert.window.initialFirstResponder = view;\n",
+    "sin animación": "    alert.window.animationBehavior = $.NSWindowAnimationBehaviorNone;\n",
+    "al tener el foco": "    $.NSNotificationCenter.defaultCenter.addObserverSelectorNameObject(view, 'scrollToBeginningOfDocument:', $.NSWindowDidBecomeKeyNotification, alert.window);\n",
+    "a los 0.1 s": "    view.performSelectorWithObjectAfterDelayInModes('scrollToBeginningOfDocument:', $(), 0.1, modes);\n",
+    "a los 0.2 s": "    view.performSelectorWithObjectAfterDelayInModes('scrollToBeginningOfDocument:', $(), 0.2, modes);\n",
+    "a los 0.3 s": "    view.performSelectorWithObjectAfterDelayInModes('scrollToBeginningOfDocument:', $(), 0.3, modes);\n"}
+
+
+def traza():
+    """U-95: quién mueve las novedades al abrirse la ventana en macOS 27, y qué lo evita."""
+    instala(); src = con_espia((MAC / "dock.js").read_text()); fin_ = "    alert.window.title = texts.update_title;\n"
+    log_ = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"); k = log_.index("\n## v2.23.0"); reales = log_[k:log_.index("\n## v", k + 5)]
+    textos = {"párrafos": "Novedades\n\n" + "\n\n".join("• " + "Una explicación larga que ocupa varias líneas del campo de las novedades. " * 4 for _ in range(9)), "reales": reales}
+    for name, extra in SOLUCIONES.items():
+        (MAC / "dock.js").write_text(src.replace(fin_, fin_ + extra))
+        for k_, texto in textos.items():
+            (T / "notas.txt").write_text(texto); subprocess.run(["rm", "-f", "/tmp/espia.txt"]); pide("update"); subprocess.run("env -u LANG -u LC_ALL -u LC_CTYPE open /Applications/NeverRed.app", shell=True); time.sleep(3.4)
+            dice = Path("/tmp/espia.txt").read_text() if os.path.exists("/tmp/espia.txt") else "SIN TRAZA\n"; y = desplaza(); ev("key code 125"); time.sleep(.5); abajo = desplaza(); ev("key code 53"); time.sleep(.6); cierra()
+            print("==> %-18s %-9s barra %s · tras una flecha %s" % (name, k_, y, abajo), flush=True)
+            print("\n".join("   " + l for l in dice.splitlines() if name == "como está" or not l.startswith("        ")), flush=True)
+
+
 VIEJA = Path("/Applications/Anterior/NeverRed.app")
 
 
@@ -426,4 +467,4 @@ def limpio():
         sh(pone)
 
 
-{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana, "cierre": cierre, "notas": notas, "oculta": oculta, "certificados": certificados, "guarda": guarda, "cierres": cierres, "larga": larga}[sys.argv[1]]()
+{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana, "cierre": cierre, "notas": notas, "oculta": oculta, "certificados": certificados, "guarda": guarda, "cierres": cierres, "larga": larga, "traza": traza}[sys.argv[1]]()
