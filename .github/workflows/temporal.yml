@@ -14,8 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: xcode-27, tareas: traza }  # macOS 27
-          - { os: macos-26, tareas: cierres larga }
+          - { os: xcode-27, tareas: notas traza }  # macOS 27
+          - { os: macos-15, tareas: notas }
+          - { os: macos-26, tareas: notas }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

@@ -368,14 +368,14 @@ def notas():
     sube = lambda c, s_: c.replace(fin_, fin_ + "    view.performSelectorWithObjectAfterDelayInModes('scrollToBeginningOfDocument:', $(), %s, modes);\n" % s_)
     log_ = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"); k = log_.index("\n## v2.23.0"); reales = log_[k:log_.index("\n## v", k + 5)]
     textos = {"líneas": "Novedades\n\n- Una prueba con tildes: áéíóú\n" + "".join("- Línea %d\n" % i for i in range(40)), "párrafos": "Novedades\n\n" + "\n\n".join("• " + "Una explicación larga que ocupa varias líneas del campo de las novedades. " * 4 for _ in range(9)), "reales": reales}
-    for name, code in (("como está", src), ("tk1", tk1(src)), ("sube 0", sube(src, 0)), ("sube 0.3", sube(src, 0.3)), ("tk1, sube 0", sube(tk1(src), 0))):
+    for name, code in (("como está", src),):
         (MAC / "dock.js").write_text(code)
         for k_, texto in textos.items():
             (T / "notas.txt").write_text(texto); r = []
-            for _ in range(2):
-                pide("update"); subprocess.run("env -u LANG -u LC_ALL -u LC_CTYPE open /Applications/NeverRed.app", shell=True); time.sleep(3.4); r.append(desplaza())
-                if name == "tk1, sube 0" and not _: foto("n" + k_[0])
-                ev("key code 53"); time.sleep(.6); cierra()
+            for _ in range(5):
+                pide("update"); subprocess.run("env -u LANG -u LC_ALL -u LC_CTYPE open /Applications/NeverRed.app", shell=True); time.sleep(3.4); y = desplaza()
+                if not _: foto("n" + k_[0])
+                ev("key code 121"); time.sleep(.4); abajo = desplaza(); ev("key code %d" % (36 if _ % 2 else 53)); time.sleep(.6); r.append("%s, tras av pág %s, %s" % (y, abajo[:5], (T / "r.txt").read_text().strip())); cierra()
             print("   %-12s %-9s %s" % (name, k_, r), flush=True)
 
 
