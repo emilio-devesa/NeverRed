@@ -723,15 +723,15 @@ class PlainNotesTest(unittest.TestCase):
             self.assertTrue(text.endswith("palabra…"), text[-20:])
 
 
-# osascript simulado: apunta con qué se le llama y, si es para dock.js, contesta a lo que se le
-# pide, salvo que exista el archivo «callado», hasta que existe «sigue»; entonces hace `how`.
+# osascript simulado: apunta con qué se le llama y, si es para dock.js, a lo que se le pide
+# contesta con el archivo «contesta», hasta que existe «sigue»; entonces hace `how`.
 DOCK = """echo "osascript $*" >> "%(notes)s"
 case "$*" in *dock.js*) ;; *) exit ;; esac
 echo $$ > "%(tmp)s/dock"
 exec 5<&0
 while read -r line; do
   echo "pide $line" >> "%(notes)s"
-  [ -f "%(tmp)s/callado" ] || echo ok
+  cat "%(tmp)s/contesta"
 done <&5 5<&- &
 until [ -f "%(tmp)s/sigue" ]; do kill -0 $! 2>/dev/null || exit 0; sleep 0.05; done
 kill $!
@@ -754,6 +754,7 @@ class LauncherPortTest(unittest.TestCase):
         self.notes = os.path.join(self.tmp, "avisos")
         for name in ("zenity", "abre", "xdg-open"):
             self._script(name, 'echo "%s $*" >> "%s"' % (name, self.notes))
+        Path(self.tmp, "contesta").write_text("ok\n")
         self._dock("")
 
     def _dock(self, how):
@@ -914,7 +915,7 @@ class LauncherPortTest(unittest.TestCase):
         """U-94: la app de macOS no tenía «Salir». Al elegirlo dock.js termina con 0, y con
         «Forzar salida» lo mata macOS: las dos detienen el servidor. Al revés, el icono no se
         queda si el servidor se apaga solo ni si matan al lanzador. Si dock.js falla, la app sigue."""
-        for how, ends in (("exit 0", "icono"), ("kill -9 $$", "icono"), ("exit 1", None),
+        for how, ends in (("exit 0", "icono"), ("kill $$", "icono"), ("kill -9 $$", "icono"), ("exit 1", None),
                           ("exec sleep 60", "servidor"), ("exec sleep 60", "lanzador"), ("", "lanzador muerto")):
             with self.subTest(how, ends=ends):
                 self._dock(how)
@@ -956,9 +957,9 @@ class LauncherPortTest(unittest.TestCase):
         with open(os.path.join(self.tmp, "release.json"), "w", encoding="utf-8") as f:
             json.dump({"tag_name": "v2.10.2", "body": "n", "assets": [
                 {"browser_download_url": "https://x.invalid/NeverRed-macOS-2.10.2.dmg"}]}, f)
-        Path(self.tmp, "callado").touch()
+        Path(self.tmp, "contesta").write_text("")
         self._script("defaults", "echo 2.10.1")
-        for how in ("exit 0", "kill -9 $$"):
+        for how in ("exit 0", "kill $$", "kill -9 $$"):
             for asked in (True, False):
                 with self.subTest(how, asked=asked):
                     self._dock(how)
@@ -985,6 +986,17 @@ class LauncherPortTest(unittest.TestCase):
                         self.assertIn("pospuesta por el usuario: v2.10.2", f.read().splitlines()[-1])
                     self.assertTrue(self._gone(int(Path(self.tmp, "dock").read_text())))
                     self.assertFalse(os.path.exists(os.path.join(data, "server.pid")))
+
+    def test_si_el_icono_no_puede_ensenar_un_aviso_sale_el_de_respaldo(self):
+        """U-95: contesta una línea vacía. En macOS 15 fallaba la ventana de los avisos, y la app
+        se quedaba esperando una respuesta sin que se viera nada."""
+        for answer, spare in (("ok\n", 0), ("\n", 1)):
+            with self.subTest(answer):
+                Path(self.tmp, "contesta").write_text(answer)
+                code, notes = self._launch("macos", 1)
+                self.assertEqual(code, 1)
+                self.assertEqual((notes.count("pide notice\x1fNeverRed no ha podido arrancar"),
+                                  notes.count("display alert")), (1, spare), notes)
 
     def test_abierta_con_rosetta_se_vuelve_a_abrir_nativa(self):
         """D-162: macOS 15 y 26 abrían la app, que es un guion, como un programa de Intel, y sin

@@ -47,9 +47,6 @@ function run(argv) {
     if (!icon.isNil()) alert.icon = icon;
     alert.window.level = $.NSFloatingWindowLevel;
     alert.window.preventsApplicationTerminationWhenModal = false;  // «Salir» del Dock
-    // Sin esto el teclado empieza en las novedades, que se quedan con Intro.
-    alert.layout;
-    alert.window.initialFirstResponder = alert.buttons.objectAtIndex(0);
     if (testTimeout || seconds) {
       app.performSelectorWithObjectAfterDelayInModes('abortModal', $(), testTimeout || seconds, modes);
     }
@@ -80,9 +77,11 @@ function run(argv) {
     view.string = notes || texts.update_fallback;
     alert.accessoryView = scroll;
     alert.window.title = texts.update_title;
-    // Al colocarse en la ventana el campo baja unas líneas: se lleva al principio una vez
-    // abierto, para que las novedades se lean desde arriba.
+    // Al abrirse, el campo baja unas líneas y se queda con el teclado, también con Intro. Una vez
+    // abierta la ventana, se lee desde arriba y el teclado empieza en «Instalar».
     view.performSelectorWithObjectAfterDelayInModes('scrollToBeginningOfDocument:', $(), 0, modes);
+    alert.window.performSelectorWithObjectAfterDelayInModes('makeFirstResponder:',
+      alert.buttons.objectAtIndex(0), 0, modes);
     return ['install', 'later', 'skip'][show(alert)] || 'later';
   }
 
@@ -124,7 +123,10 @@ function run(argv) {
             received.setLength(0);
             ObjC.unwrap(text).trimEnd().split('\n').forEach(function (line) {
               var fields = line.replace(/\x1e/g, '\n').split('\x1f');
-              var answer = (fields[0] === 'update' ? update : notice).apply(null, fields.slice(1));
+              var answer = '';  // si algo falla, enseña la de respaldo quien la pide
+              try {
+                answer = (fields[0] === 'update' ? update : notice).apply(null, fields.slice(1));
+              } catch (error) {}
               output.writeData($(answer + '\n').dataUsingEncoding($.NSUTF8StringEncoding));
             });
           }

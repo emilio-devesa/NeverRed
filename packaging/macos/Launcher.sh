@@ -21,8 +21,9 @@ avisa() {  # $1: título; $2: texto
 
 # El icono del Dock y las ventanas (U-94, U-95). Va lo primero: macOS da el nombre y el icono de
 # la app al primer programa con ventanas que ella abre. Se le pide una por el descriptor 3 y
-# contesta por el 4 (ask_dock). Al salir desde él (0) o con «Forzar salida» (137) termina todo
-# esto, y a quien esperase una respuesta le llega «más tarde». Si falla, la app sigue sin icono.
+# contesta por el 4 (ask_dock). Al salir desde él (0) o con «Forzar salida» (143, y 137 desde el
+# Monitor de Actividad) termina todo esto, y a quien esperase una respuesta le llega «más tarde».
+# Si falla, la app sigue sin icono.
 # El «cat» es para que se cierre si algo mata a este proceso: osascript no se entera de que se
 # acaba la entrada si la lee de un FIFO.
 DOCK=
@@ -33,7 +34,7 @@ if PIPES="$(mktemp -d)" && mkfifo "$PIPES/in" "$PIPES/out"; then
     osascript -l JavaScript "$HERE/dock.js" "$DATA" "$MSGS" "$HERE/../Resources/AppIcon.icns" \
       <&5 2>/dev/null &
     wait $!
-    case $? in 0|137) echo later; kill $$ ;; esac
+    case $? in 0|137|143) echo later; kill $$ ;; esac
   } >"$PIPES/out" &
   DOCK=$!
   exec 4<"$PIPES/out" 3>"$PIPES/in"

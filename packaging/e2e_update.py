@@ -528,7 +528,7 @@ mkdir squashfs-root && echo %s > squashfs-root/VERSION
 
 # ---------- macOS ----------
 # Las ventanas de NeverRed las abre osascript. Con el permiso de accesibilidad que tiene el CI, se
-# busca la que dice `wanted` y se pulsa su botón `label` o, sin él, el primero.
+# busca la que dice `wanted` y se pulsa su botón `label` o, sin él, Intro.
 # Lo que abre la app con osascript lleva el nombre de la app: macOS lo toma por ella.
 PRESS = """
 on run {wanted, label}
@@ -542,7 +542,8 @@ on run {wanted, label}
         end repeat
         if said contains wanted then
           if label is "" then
-            click button 1 of w
+            delay 1
+            key code 36
           else
             click button label of w
           end if
@@ -556,12 +557,12 @@ on run {wanted, label}
 end run"""
 
 
-# Lo que recibe la app con «Salir» en el Dock (U-94). «tell application … to quit» pide antes un
-# permiso que en el CI no da nadie.
+# Lo que recibe la app con «Salir» (terminate) o «Forzar salida» (forceTerminate) en el Dock
+# (U-94). «tell application … to quit» pide antes un permiso que en el CI no da nadie.
 QUIT = """
 use framework "AppKit"
 repeat with a in (current application's NSRunningApplication's runningApplicationsWithBundleIdentifier:"com.neverred.app")
-  a's terminate()
+  a's %s()
 end repeat"""
 
 
@@ -606,8 +607,8 @@ def macos(release, src, key, wrong_key):
         return subprocess.run(["pgrep", "-f", "NeverRed.app/Contents/MacOS/" + name],
                               stdout=subprocess.DEVNULL).returncode != 0
 
-    def stop():
-        osascript(QUIT)
+    def stop(how="terminate"):
+        osascript(QUIT % how)
         app.wait_stopped()
         until(closed, "la app se cierra", 30)
 
@@ -654,7 +655,7 @@ def macos(release, src, key, wrong_key):
         release.online = True
         release.publish(NEW, [built[NEW]], key)
         launch()
-        press("NeverRed %s disponible (tienes la %s)" % (NEW, OLD), "Instalar")
+        press("NeverRed %s disponible (tienes la %s)" % (NEW, OLD))
         app.wait(NEW)
         app.check_data()
         check([p.name for p in apps.iterdir()] == ["NeverRed.app"], "sin restos de la antigua")
@@ -696,6 +697,11 @@ def macos(release, src, key, wrong_key):
         check("Entrar" in osascript(tell + "get text of " + tab), "y al volver, ahí está")
         osascript(tell + "close " + tab)
         until(lambda: app.version() is None and closed(), "se cierra sola al cerrar la pestaña", 60)
+
+        say("macOS: «Forzar salida» también lo cierra todo")
+        launch()
+        app.wait(NEW)
+        stop("forceTerminate")
 
         say("macOS: si algo mata al lanzador, el icono del Dock no se queda")
         launch()

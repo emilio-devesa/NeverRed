@@ -20,10 +20,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 -u packaging/macos/temporal_mac.py ventanas
         if: always()
-        timeout-minutes: 9
+        timeout-minutes: 8
       - run: python3 -u packaging/macos/temporal_mac.py dock
         if: always()
-        timeout-minutes: 11
+        timeout-minutes: 7
       - run: python3 -u packaging/macos/temporal_mac.py nativa
         if: always()
         timeout-minutes: 7
