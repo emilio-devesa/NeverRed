@@ -626,7 +626,8 @@ def macos(release, src, key, wrong_key):
         run(["hdiutil", "create", "-quiet", "-size", "60m", "-fs", "ExFAT", "-volname", "Externo", WORK / "externo.dmg"])
         disk = mounted(WORK / "externo.dmg", "Externo")
         app.check_copies(disk)
-        run(["hdiutil", "detach", "-quiet", "-force", disk])
+        until(lambda: subprocess.run(["hdiutil", "detach", "-quiet", "-force", str(disk)]).returncode == 0,
+              "disco desconectado", 30)  # recién escrito, a veces macOS dice que está ocupado
         check(app.call("GET", "/api/backups")[1]["problem"] == "missing" and not disk.exists(),
               "sin el disco, avisa y no crea nada en su sitio")
         stop()
