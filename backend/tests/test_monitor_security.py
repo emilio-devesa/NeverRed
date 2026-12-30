@@ -259,6 +259,16 @@ class MonitorTest(unittest.TestCase):
                 s.close()
 
 
+class ArranqueTest(unittest.TestCase):
+    def test_no_busca_nombres_en_la_red(self):
+        """D-161: http.server busca cómo se llama la dirección en la que escucha."""
+        with mock.patch("socket.gethostbyaddr", side_effect=AssertionError("busca un nombre")):
+            for srv in (sink.SinkServer(("127.0.0.1", 0), sink.Handler),
+                        relay.RelayServer(("127.0.0.1", 0), relay.RelayHandler, "http://127.0.0.1:1")):
+                self.addCleanup(srv.server_close)
+                self.assertEqual((srv.server_name, srv.server_port), srv.server_address)
+
+
 class TopesDelRelayTest(unittest.TestCase):
     """S-73: nadie puede acaparar el relay. Quien envía de más recibe 408, 429 o 503, que
     la app reintenta; un 400 o un 413 le harían descartar el lote (REJECTED)."""

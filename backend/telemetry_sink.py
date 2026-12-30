@@ -29,6 +29,7 @@ import os
 import re
 import secrets
 import shutil
+import socketserver
 import sqlite3
 import subprocess
 import sys
@@ -3498,6 +3499,14 @@ table.installs td.acts form+form{margin-left:.4em}
         self.wfile.write(body)
 
 
+class SinkServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # El de HTTPServer busca en la red cómo se llama la dirección, que aquí no se usa. Con
+        # algunos Python, macOS pregunta si se permite y el arranque se queda esperando (D-161).
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def main():
     import argparse
     if not TOKEN:
@@ -3507,7 +3516,7 @@ def main():
     ap.add_argument("--port", type=int, default=int(os.environ.get("SINK_PORT", "8140")))
     args = ap.parse_args()
     init_db()
-    srv = ThreadingHTTPServer((args.host, args.port), Handler)
+    srv = SinkServer((args.host, args.port), Handler)
     print("Sink en http://%s:%d  (BD: %s)" % (args.host, args.port, DB_PATH))
     try:
         srv.serve_forever()

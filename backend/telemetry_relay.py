@@ -39,6 +39,7 @@ import ipaddress
 import json
 import os
 import socket
+import socketserver
 import threading
 import time
 from array import array
@@ -435,6 +436,10 @@ class RelayServer(ThreadingHTTPServer):
         self._turns = threading.BoundedSemaphore(MONITOR_AT_ONCE)
         self._busy = {}  # red -> peticiones en curso
         self._busy_lock = threading.Lock()
+
+    def server_bind(self):  # sin buscar cómo se llama la dirección, como el monitor (D-161)
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def enter(self, network):
         """False si esa red ya tiene en curso todas las que puede (S-73)."""
