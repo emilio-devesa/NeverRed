@@ -696,8 +696,14 @@ def macos(release, src, key, wrong_key):
         time.sleep(150)  # más que el plazo de una pestaña visible (VISIBLE_TIMEOUT)
         check(app.version() == NEW, "sigue en marcha")
         check(safari("key code 48 using control down").startswith("NeverRed"), "y al volver, ahí está")
+        safari('keystroke "t" using command down')
+        launch()
+        until(lambda: safari().startswith("NeverRed"), "al abrir la app otra vez, otra pestaña", 60)
+        # Safari no avisa igual a la página que no está a la vista: se cierra primero esa y luego la otra.
+        safari('keystroke "w" using {command down, option down}')
+        check(app.version() == NEW, "cerrada una, sigue en marcha")
         safari('keystroke "w" using command down')
-        until(lambda: app.version() is None and closed(), "se cierra sola al cerrar la pestaña", 60)
+        until(lambda: app.version() is None and closed(), "se cierra sola al cerrar las dos", 60)
 
         say("macOS: «Forzar salida» también lo cierra todo")
         launch()
