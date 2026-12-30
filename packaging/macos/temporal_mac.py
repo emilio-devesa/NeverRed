@@ -260,6 +260,29 @@ def lista(items, t0):
 def pings(log): return [(float(l.split(" ", 2)[1]), l.split(" ", 2)[2]) for l in log.read_text(errors="replace").splitlines() if l.startswith("PING")]
 
 
+def cierres():
+    """D-113, con el codigo final: quien se despide en cada forma de cerrar (pagina o service worker)."""
+    instala(); pide("nada"); log = DATA / "server.log"; f = APP / "Contents/Resources/app/backend/server.py"; t = f.read_text(encoding="utf-8"); a = '        tab_seen(tab, hidden=body.get("hidden") is True,'; b = "now - _start_ts > 60"
+    assert t.count(a) == t.count(b) == 1
+    t = t.replace(a, '        print("PING %.2f %s %s %s" % (time.time(), tab[:6], "service worker" if "hidden" not in body else "oculta" if body.get("hidden") else "a la vista", "SE DESPIDE" if body.get("closing") else "sigue"), flush=True)\n' + a); f.write_text(t.replace(b, "now - _start_ts > 99999"), encoding="utf-8")
+    abre("NeverRed, sin apagarse"); time.sleep(3); bien = {}
+    def prueba(name, como, orden, espera=0):
+        subprocess.run(["pkill", "-x", "Safari"]); time.sleep(1.5); subprocess.run(["open", "-a", "Safari", "http://127.0.0.1:8000/"]); time.sleep(3); coloca("NeverRed", como); t1 = time.time(); time.sleep(espera)
+        antes = [x for at, x in pings(log) if at > t1 - 2 and "SE DESPIDE" in x]; t0 = time.time(); teclas(orden); time.sleep(4); r = [x.split(" ", 1)[1].replace(" SE DESPIDE", "") for at, x in pings(log) if at > t0 - .3 and "SE DESPIDE" in x]
+        bien.setdefault(name, []).append(bool(r)); print("==> %-34s %s%s" % (name, ", ".join(r) if r else "NADIE SE DESPIDE", " · SE HABIA DESPEDIDO ANTES %s" % antes if antes else ""), flush=True)
+        if espera or not r: lista(pings(log), t1)
+    for n in range(5): prueba("oculta, cerrar las demas", "oculta", SOLO)
+    for n in range(4): prueba("a la vista, Cmd+W", "varias", W)
+    for n in range(3): prueba("a la vista, Cmd+Q", "varias", Q); prueba("oculta, Cmd+Q", "oculta", Q)
+    prueba("oculta 150 s, cerrar las demas", "oculta", SOLO, 150)
+    print("RESUMEN:", " · ".join("%s %d de %d" % (k, sum(v), len(v)) for k, v in bien.items()), flush=True); cierra(); f.write_text(t, encoding="utf-8")  # se apaga como siempre
+    abre("NeverRed: recargar, ocultar y cerrar"); nace = time.time(); time.sleep(3); coloca("NeverRed", "varias"); t0 = time.time(); print("   queda:", teclas(R)[:60], flush=True)
+    while time.time() < nace + 90 and vivo(): time.sleep(.5)
+    print("   recargada · servidor %s a los %.1f s" % ("VIVO" if vivo() else "PARADO", time.time() - t0), flush=True); lista(pings(log), t0); teclas(NUEVA); t0 = time.time(); teclas(SOLO)
+    while time.time() < t0 + 60 and vivo(): time.sleep(.5)
+    print("   cerrada desde otra · servidor %s a los %.1f s" % ("VIVO" if vivo() else "parado", time.time() - t0), flush=True); lista(pings(log), t0); fin(6); cierra()
+
+
 EDITA = """
 const paso = new URLSearchParams(location.search).get('guarda');
 if (paso === '1') fetch('/api/demo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"lang":"es"}' }).then(() => { location.href = '/?guarda=2' + location.hash; });
@@ -381,4 +404,4 @@ def limpio():
         sh(pone)
 
 
-{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana, "cierre": cierre, "notas": notas, "oculta": oculta, "certificados": certificados, "guarda": guarda}[sys.argv[1]]()
+{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana, "cierre": cierre, "notas": notas, "oculta": oculta, "certificados": certificados, "guarda": guarda, "cierres": cierres}[sys.argv[1]]()
