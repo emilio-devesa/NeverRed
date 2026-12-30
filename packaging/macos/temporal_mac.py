@@ -260,6 +260,32 @@ def lista(items, t0):
 def pings(log): return [(float(l.split(" ", 2)[1]), l.split(" ", 2)[2]) for l in log.read_text(errors="replace").splitlines() if l.startswith("PING")]
 
 
+EDITA = """
+const paso = new URLSearchParams(location.search).get('guarda');
+if (paso === '1') fetch('/api/demo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"lang":"es"}' }).then(() => { location.href = '/?guarda=2' + location.hash; });
+if (paso === '2') setTimeout(() => setInterval(() => { store.state.entries[0].description = 'cierre ' + Date.now(); sync.save(); }, 300), 2500);
+"""
+
+
+def guarda():
+    """D-34: lo ultimo que se escribe llega al servidor al cerrar la pestana o Safari. Se edita sin parar, asi que solo sale al cerrar."""
+    import re, sqlite3
+    instala(); pide("nada"); base = APP / "Contents/Resources/app"
+    f = base / "app.js"; f.write_text(f.read_text(encoding="utf-8") + EDITA, encoding="utf-8")
+    f = base / "js/core/sync.mjs"; t = f.read_text(encoding="utf-8"); a = "else if (!inFlight) sendOnExit();"; assert t.count(a) == 1
+    f.write_text(t.replace(a, "else if (!inFlight && !location.hash.includes('antes')) sendOnExit();"), encoding="utf-8")
+    f = base / "backend/server.py"; t = f.read_text(encoding="utf-8"); a = "now - _start_ts > 60"; assert t.count(a) == 1; f.write_text(t.replace(a, "now - _start_ts > 99999"), encoding="utf-8")
+    abre("NeverRed, sin apagarse"); time.sleep(3)
+    def ultimo():
+        db = sqlite3.connect("file:%s?mode=ro" % (DATA / "neverred.db"), uri=True); r = [int(m) for (d,) in db.execute("SELECT data FROM user_data") for m in re.findall(r"cierre (\d+)", d)]; db.close(); return max(r, default=0) / 1000
+    for name, orden in (("Cmd+W", W), ("Cmd+Q", Q)):
+        for v in ("antes", "ahora"):
+            for n in range(2):
+                subprocess.run(["pkill", "-x", "Safari"]); time.sleep(1.5); subprocess.run(["open", "-a", "Safari", "http://127.0.0.1:8000/?guarda=1#" + v]); time.sleep(6); coloca("NeverRed", "varias"); time.sleep(4); antes = ultimo(); t0 = time.time(); teclas(orden); time.sleep(3); u = ultimo()
+                print("==> ULTIMO CAMBIO %s · %s · %d: %s" % (name, v, n + 1, "LLEGA, de %.1f s despues de pedir el cierre" % (u - t0) if u > t0 - 1.5 else "NO LLEGA (guardado antes: %s)" % bool(antes)), flush=True)
+    cierra()
+
+
 def oculta():
     """D-113: con que se despide una pestana que no esta a la vista cuando Safari la cierra."""
     instala(); pide("nada"); log = DATA / "server.log"; base = APP / "Contents/Resources/app"
@@ -355,4 +381,4 @@ def limpio():
         sh(pone)
 
 
-{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana, "cierre": cierre, "notas": notas, "oculta": oculta, "certificados": certificados}[sys.argv[1]]()
+{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana, "cierre": cierre, "notas": notas, "oculta": oculta, "certificados": certificados, "guarda": guarda}[sys.argv[1]]()

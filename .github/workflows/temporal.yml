@@ -15,9 +15,9 @@ jobs:
       matrix:
         include:
           - { os: xcode-27, tareas: notas certificados }  # macOS 27
-          - { os: xcode-27, tareas: oculta }
-          - { os: macos-15, tareas: oculta }
-          - { os: macos-26, tareas: oculta }
+          - { os: xcode-27, tareas: oculta guarda }
+          - { os: macos-15, tareas: oculta guarda }
+          - { os: macos-26, tareas: oculta guarda }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
