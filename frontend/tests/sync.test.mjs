@@ -712,6 +712,32 @@ test('D-34: al cerrar se envía lo pendiente y queda anotado para reconocerlo', 
   tab.sync.reset();
 });
 
+test('D-34: Safari cierra la pestaña sin «pagehide», y lo pendiente sale justo antes', async () => {
+  const leave = () => handlers.beforeunload({ preventDefault() { assert.fail('pregunta sin motivo'); } });
+  const tab = makeTab(server, { slow: { debounce: 30 } });
+  leave();
+  assert.equal(server.puts.length, 0, 'no había nada pendiente');
+  tab.edit('a');
+  leave();
+  assert.equal(server.puts.length, 1);
+  assert.ok(server.puts[0].keepalive);
+  // Era una descarga y la página sigue: al guardar reconoce lo que ya envió.
+  await until(() => !tab.sync.hasUnsaved(), 'sincronización');
+  assert.deepEqual(names(server.data), ['a']);
+  assert.ok(document.getElementById('conflictBar').hidden, 'conflicto consigo misma');
+  // Con otro envío en marcha no se cruza con él.
+  server.delay = 40;
+  tab.edit('b');
+  await until(() => server.active === 1, 'envío');
+  const { length } = server.puts;
+  tab.edit('c');
+  leave();
+  assert.equal(server.puts.length, length);
+  await until(() => !tab.sync.hasUnsaved(), 'sincronización');
+  assert.deepEqual(names(server.data), names(tab.store.state));
+  assert.ok(document.getElementById('conflictBar').hidden, 'conflicto consigo misma');
+});
+
 test('D-38: replace() no toca el estado si el servidor rechaza el documento', async () => {
   const tab = makeTab(server);
   tab.edit('a');

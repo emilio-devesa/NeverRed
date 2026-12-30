@@ -578,9 +578,12 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     });
     document.addEventListener('visibilitychange', onReturn);
     window.addEventListener('pagehide', sendOnExit);
-    // Solo si la copia local no cupo en el navegador: cerrar perdería datos.
     window.addEventListener('beforeunload', ev => {
+      // Solo si la copia local no cupo en el navegador: cerrar perdería datos.
       if (store.currentUser && isDirty() && !persisted) ev.preventDefault();
+      // Safari cierra la pestaña sin llegar a «pagehide». Con un envío en marcha, no: si la
+      // página sigue abierta, los dos se cruzarían y parecería un conflicto.
+      else if (!inFlight) sendOnExit();
     });
   }
 
