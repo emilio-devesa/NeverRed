@@ -92,7 +92,7 @@ def db():
 
 
 # PRAGMA user_version del archivo. 1: ya se le ha quitado lo que dejaron sin sobrescribir
-# las versiones anteriores a la 2.22.1.
+# las versiones anteriores a la 2.23.0.
 FILE_VERSION = 1
 
 

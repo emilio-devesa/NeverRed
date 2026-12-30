@@ -247,7 +247,7 @@ el navegador verán el aviso de conflicto al volver.
 
 Medida con `e2e/carga.py` (servidor local, BD temporal, usuarios sintéticos,
 PBKDF2 real, libros de 1000 asientos y 198 KB por guardado), en un Mac de 10
-núcleos con Python 3.9 y la 2.22.1:
+núcleos con Python 3.9 y la 2.23.0:
 
 | Escenario | Por segundo | p50 | p95 |
 |---|---|---|---|
@@ -268,7 +268,7 @@ núcleos con Python 3.9 y la 2.22.1:
   lenta tarda unos 12 s. El frontal espera hasta 60 s cada guardado.
 - **Memoria:** con libros normales, 65 MB de pico (26 en reposo). Leer, comprobar o
   guardar un libro ocupa mientras tanto unas 20 veces su tamaño; por eso, desde la
-  2.22.1, los de más de 1 MB pasan de uno en uno y los demás, de cuatro en cuatro y
+  2.23.0, los de más de 1 MB pasan de uno en uno y los demás, de cuatro en cuatro y
   sin esperar a los grandes (`S-70`). Con doce guardados de 9 MB a la vez, el pico es
   de 270 MB, y de 330 si los doce acaban en conflicto; la 2.22.0 llegaba a 1,9 y a
   3 GB. Mientras tanto, `/api/health` responde en menos de 0,3 s y un guardado
@@ -323,7 +323,7 @@ núcleos con Python 3.9 y la 2.22.1:
    prueba. Los navegadores con la app abierta ven «Hay una versión nueva» y
    recargan cuando no hay nada a medias.
 
-**De una versión anterior a la 2.22.1:** hasta entonces, lo que se borraba podía seguir
+**De una versión anterior a la 2.23.0:** hasta entonces, lo que se borraba podía seguir
 en el archivo de la BD y en las copias hechas después (`S-71`). La imagen de Docker no
 tenía el problema: su SQLite ya sobrescribe lo borrado. Donde no lo hacía, como con el
 Python de macOS o el de Homebrew, el primer arranque reescribe la BD una vez; necesita

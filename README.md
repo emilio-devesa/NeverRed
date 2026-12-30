@@ -123,7 +123,8 @@ apuntado después no está en ella. Si solo quieres deshacer algo tuyo, mira ant
    un `neverred.db-shm`, cámbiales también el nombre: son parte de esa base de datos y
    estropearían la copia.
 3. Copia ahí la que quieras recuperar, por ejemplo `backups/neverred-20261230-101500.db`
-   (año, mes, día y hora), y llámala `neverred.db`.
+   (año, mes, día y hora), y llámala `neverred.db`. En un disco externo puede haber, junto a
+   cada copia, otro archivo que empieza por `._`: es de macOS y no es una copia.
 4. Abre NeverRed. Entra con el correo y la contraseña que tenías el día de la copia.
 
 Tu navegador guarda además lo último que tuviste a la vista. Si avisa de que hay dos
@@ -409,7 +410,7 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
 - **Lo borrado, borrado**: los datos que se eliminan se sobrescriben en el archivo
   de la base de datos (`secure_delete`), así que no pasan a las copias que se
   hagan después. La primera vez que arranca con una base de datos anterior a la
-  2.22.1, el servidor la limpia de lo que quedara; para eso necesita libre en el
+  2.23.0, el servidor la limpia de lo que quedara; para eso necesita libre en el
   disco el doble de lo que ocupa. Si no puede, arranca igual, lo avisa y lo
   intenta la próxima vez.
 - **HTTP/1.1 con keep-alive**: los estáticos y el libro van comprimidos con
@@ -620,11 +621,11 @@ manuales:
 - **Movimiento**: `prefers-reduced-motion` desactiva animaciones y transiciones.
 - **Sin color exclusivo**: los estados llevan texto o símbolo además del color.
 
-VoiceOver en macOS se revisó a mano el 2026-12-24, sin problemas. Queda pendiente la
-validación manual con **NVDA + Firefox/Chrome** (Windows), VoiceOver en iPhone,
-TalkBack, zoom al 200 % y la app empaquetada. Las
-exclusiones AAA no aplicables (lengua de signos, alternativa sin CSS) se
-documentan en el informe de auditoría.
+VoiceOver en macOS se revisó a mano el 2026-12-24, sin problemas. No se ha probado con
+**NVDA** (Windows), VoiceOver en iPhone ni TalkBack: lo que leen (nombres, estados y avisos)
+solo se comprueba de forma automática. Lo revisado en cada navegador está en
+[`docs/ops/navegadores.md`](docs/ops/navegadores.md). Las exclusiones AAA no aplicables
+(lengua de signos, alternativa sin CSS) se documentan en el informe de auditoría.
 
 ## Estructura
 
@@ -692,7 +693,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 si falla; 403 con `code: "unverified"` en una cuenta sin confirmar anterior a la 2.16.0, y se reenvía el enlace; 403 con `code: "suspended"` si está suspendida, 2.23.0). Con SMTP pone la cookie `nr_device`: un programa que no la guarde es cada vez un navegador nuevo y su dueño recibe el aviso, como mucho 5 al día. Con la verificación en dos pasos, `401` con `code: "second_factor"` y un `ticket` de 5 minutos: aún no hay sesión |
 | POST | `/api/login/code` | `{ticket, code}` (2.20.0) → `200 {token, user}`. `code` es el de la aplicación o uno de recuperación; con este, la respuesta trae `recovery_left`, los que quedan. `403` con `code: "ticket"` si el permiso ha caducado |
 | POST | `/api/logout` | Invalida el token (cabecera `Authorization: Bearer …`) |
-| POST | `/api/password` | `{current, new, code}` cambia la contraseña, cierra las demás sesiones y anula los enlaces de recuperación pendientes (esto último, 2.22.1) |
+| POST | `/api/password` | `{current, new, code}` cambia la contraseña, cierra las demás sesiones y anula los enlaces de recuperación pendientes (esto último, 2.23.0) |
 | POST | `/api/email` | `{current, code, email}` cambia el correo de la cuenta (2.23.0). Con SMTP no cambia nada todavía → `202 {ticket}`, y llega un código de 6 cifras a la dirección nueva (si es de otra cuenta, le llega a ella un aviso); `429` tras 5 en un día. Sin SMTP, `200 {user}` (409 si es de otra cuenta) |
 | POST | `/api/email/confirm` | `{ticket, code}` termina el cambio → `200 {user}`. `403` con `code: "mail_code"` si no es el código y con `code: "ticket"` si ha pasado más de una hora |
 | GET | `/api/second-factor` | Verificación en dos pasos (2.20.0) → `200 {on, required, recovery_left}` |
@@ -714,7 +715,7 @@ docs/                     — capturas y notas de operación redactadas (la web 
 | PUT | `/api/data` | Guarda `{accounts, entries, seq, currency, budgets, recurring}` (validado; máx. 2 decimales y 9999999999999.99 por importe, sin exponentes). Con `If-Match`, `409` si otro dispositivo ha guardado o borrado los datos entretanto. `413` con `code: "quota"` si supera `NEVERRED_USER_MAX_BYTES` y hace crecer el libro |
 | DELETE | `/api/data` | `{current, code}` borra todos tus datos contables y tu historial de versiones, menos una copia de lo borrado |
 | GET | `/api/data/snapshots` | Metadatos del historial (fecha, motivo, tamaño; sin el blob) |
-| POST | `/api/data/snapshots` | `{reason}` copia explícita del estado actual antes de importar (`"import"`) o de sobrescribirlo al resolver un conflicto (`"conflict"`). Con `data` (el mismo formato que en `PUT /api/data`) guarda esos datos en vez de los del servidor; `413` con `code: "quota"` si no caben. Un cuerpo ilegible o de más de 10 MB es un `400` y no copia nada (2.22.1) |
+| POST | `/api/data/snapshots` | `{reason}` copia explícita del estado actual antes de importar (`"import"`) o de sobrescribirlo al resolver un conflicto (`"conflict"`). Con `data` (el mismo formato que en `PUT /api/data`) guarda esos datos en vez de los del servidor; `413` con `code: "quota"` si no caben. Un cuerpo ilegible o de más de 10 MB es un `400` y no copia nada (2.23.0) |
 | POST | `/api/data/snapshots/<id>/restore` | `{code}` restaura esa versión; exige `If-Match` con el ETag vigente y guarda antes la actual |
 | GET | `/api/data/snapshots/<id>/download` | Descarga esa versión en el mismo JSON decimal que el export |
 | GET | `/api/diagnose` | Diagnóstico de integridad de tus datos (solo lectura) |

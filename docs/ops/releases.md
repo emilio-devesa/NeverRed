@@ -33,8 +33,8 @@
    ```
 
    El CI ejecuta además `packaging/e2e_update.py`, que instala y actualiza
-   paquetes reales en Windows y Linux con una clave temporal. No se puede lanzar
-   en un equipo de uso: instala y desinstala NeverRed. El recuento de pruebas se
+   paquetes reales en Windows, Linux y macOS con una clave temporal. No se puede
+   lanzar en un equipo de uso: instala y desinstala NeverRed. El recuento de pruebas se
    pone al día en la página «Desarrollo» de la web, en los diez idiomas.
 
 4. **Migración de datos (solo si cambia el formato):** con el servidor
