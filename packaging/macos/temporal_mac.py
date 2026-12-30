@@ -1,4 +1,4 @@
-"""TEMPORAL: qué ve System Events del aviso de actualización, y qué hace el icono del Dock."""
+"""TEMPORAL: el icono del Dock, sus ventanas y la arquitectura, en cada macOS."""
 import base64, os, subprocess, sys, tempfile, time
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]; sys.path.insert(0, str(ROOT / "packaging"))
@@ -67,88 +67,6 @@ def limpia():
         print("   PREGUNTA DEL SISTEMA:", r[:300], "→", ev('tell process "UserNotificationCenter" to click last button of window 1'), flush=True); time.sleep(1)
 
 
-PRIO = "<key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array>"
-NATIVA = "<key>LSRequiresNativeExecution</key><true/>"
-
-
-def falsa(donde, bid, claves, guion, extra=()):
-    """Una app mínima cuyo ejecutable es un guion, como NeverRed."""
-    a = donde / "Contents/MacOS"; subprocess.run(["rm", "-rf", str(donde)]); a.mkdir(parents=True)
-    (a / "NeverRed").write_text(guion); (a / "NeverRed").chmod(0o755)
-    for f in extra: subprocess.run(["cp", "-R", str(f), str(a)])
-    (donde / "Contents/Info.plist").write_text('<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleName</key><string>NeverRed</string><key>CFBundleIdentifier</key><string>%s</string><key>CFBundleExecutable</key><string>NeverRed</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1.0</string><key>LSMinimumSystemVersion</key><string>11.0</string>%s</dict></plist>' % (bid, claves))
-    subprocess.run(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", "-f", str(donde)])
-
-
-def arq():
-    """¿Con qué arquitectura abre macOS una app cuyo ejecutable es un guion?"""
-    sh("sw_vers -productVersion; uname -m; csrutil status; ls /Library/Apple/usr/share/rosetta /Library/Apple/usr/libexec/oah; pgrep -l oahd; arch -x86_64 /usr/bin/true; echo x86_64=$?")
-    var = {"protocolo y tipos": ("protocols: ['NSApplicationDelegate'],", "{types: ['bool', ['id', 'bool']], implementation: function () { return false }}"),
-           "solo tipos": ("", "{types: ['bool', ['id', 'bool']], implementation: function () { return false }}"),
-           "solo protocolo": ("protocols: ['NSApplicationDelegate'],", "function () { return false }"),
-           "protocolo y char": ("protocols: ['NSApplicationDelegate'],", "{types: ['char', ['id', 'char']], implementation: function () { return false }}")}
-    for m in ("x86_64", "arm64"):
-        for k, (pr, me) in var.items():
-            r = subprocess.run(["arch", "-" + m, "osascript", "-l", "JavaScript", "-e", "ObjC.import('Cocoa'); ObjC.registerSubclass({name: 'P', %s methods: {'applicationShouldHandleReopen:hasVisibleWindows:': %s}}); var d = $.P.alloc.init, a = $.NSApplication.sharedApplication; a.delegate = d; 'bien, responde=' + d.respondsToSelector('applicationShouldHandleReopen:hasVisibleWindows:')" % (pr, me)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            print("%s · %s: %s %s" % (m, k, r.returncode, r.stdout.decode(errors="replace").strip()[:300]), flush=True)
-        sh("arch -%s osascript -l JavaScript packaging/macos/dock.js /tmp packaging/i18n/es.txt & sleep 5; kill $! 2>&1; wait $!; echo salida=$?" % m)
-    out = T / "arq.txt"
-    guion = "#!/bin/sh\n%s\necho \"$(uname -m) traducido=$(sysctl -n sysctl.proc_translated 2>/dev/null)\" >> '" + str(out) + "'\nsleep 2\n"
-    solo = "[ \"$(sysctl -n sysctl.proc_translated 2>/dev/null)\" = 1 ] && exec arch -arm64 /bin/sh \"$0\" \"$@\""
-    def abre_falsa(k, donde, bid, claves, linea="", ver=False):
-        out.write_text(""); falsa(donde, bid, claves, guion % linea); r = subprocess.run(["open", str(donde)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        t0 = time.time()
-        while time.time() - t0 < 12 and not out.read_text(): time.sleep(.2)
-        print("%s: %s %s (%.1f s)" % (k, out.read_text().strip() or "NO SE ABRE", r.stdout.decode().strip()[:200], time.time() - t0), flush=True); time.sleep(3 if out.read_text() else 0)
-        if ver: foto("a" + "".join(c for c in k if c.isalnum()))
-    for i, (k, c) in enumerate((("nada", ""), ("prioridad", PRIO), ("nativa", NATIVA), ("las dos", PRIO + NATIVA))):
-        abre_falsa(k, T / ("Falsa%d.app" % i), "test.neverred.f%d" % i, c); abre_falsa(k + ", otra vez", T / ("Falsa%d.app" % i), "test.neverred.f%d" % i, c)
-    abre_falsa("se vuelve a abrir sola", T / "Falsa9.app", "test.neverred.f9", "", solo)
-    for k, c in (("prioridad", PRIO), ("las dos", PRIO + NATIVA)):  # quien ya la tenía: la misma app cambia de Info.plist
-        d = T / ("Act%d.app" % len(c)); b = "test.neverred.act%d" % len(c)
-        abre_falsa("actualizar, antes", d, b, ""); abre_falsa("actualizar, después: " + k, d, b, c)
-    foto("arq")
-    if os.uname().machine == "arm64":
-        sh("sudo rm -rf /Library/Apple/usr/share/rosetta /Library/Apple/usr/libexec/oah; sudo launchctl bootout system/com.apple.oahd; sudo pkill oahd; sleep 2; ls /Library/Apple/usr/share/rosetta; arch -x86_64 /usr/bin/true; echo x86_64=$?")
-        abre_falsa("sin Rosetta, nada", T / "FalsaA.app", "test.neverred.fa", "", ver=True)
-        abre_falsa("sin Rosetta, prioridad", T / "FalsaB.app", "test.neverred.fb", PRIO, ver=True)
-        abre_falsa("sin Rosetta, las dos", T / "FalsaC.app", "test.neverred.fc", PRIO + NATIVA, ver=True)
-
-
-def nombre():
-    """¿Cómo se consigue que la barra de menús diga «NeverRed» y no «osascript»?"""
-    src = (ROOT / "packaging/macos/dock.js").read_text(); app0 = "  var app = $.NSApplication.sharedApplication;\n"; assert src.count(app0) == 1
-    uno, dos = "  $.NSProcessInfo.processInfo.processName = 'NeverRed';\n", "  $.NSBundle.mainBundle.infoDictionary.setObjectForKey($('NeverRed'), $('CFBundleName'));\n"
-    for i, (k, s) in enumerate((("como está", src), ("processName", src.replace(app0, uno + app0)), ("CFBundleName", src.replace(app0, dos + app0)), ("los dos", src.replace(app0, uno + dos + app0)), ("título del menú", src.replace("  item.submenu = menu;\n", "  item.title = 'NeverRed'; menu.title = 'NeverRed';\n  item.submenu = menu;\n")))):
-        d = T / ("N%d.app" % i); (T / "dock.js").write_text(s)
-        falsa(d, "com.neverred.n%d" % i, PRIO, "#!/bin/sh\nHERE=\"$(cd \"$(dirname \"$0\")\" && pwd)\"\nosascript -l JavaScript \"$HERE/dock.js\" /tmp \"$HERE/i18n/es.txt\" > '%s' 2>&1\necho \"termina $?\" >> '%s'\n" % (T / "n.txt", T / "n.txt"), (T / "dock.js", ROOT / "packaging/i18n"))
-        (T / "n.txt").write_text(""); subprocess.run(["open", str(d)]); time.sleep(3)
-        act = subprocess.run(["osascript", "-l", "JavaScript", "-e", "ObjC.import('AppKit'); var l = $.NSRunningApplication.runningApplicationsWithBundleIdentifier('com.neverred.n%d'); l.count ? l.objectAtIndex(0).activateWithOptions(3) + ' ' + ObjC.unwrap(l.objectAtIndex(0).localizedName) : 'no está'" % i], stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout.decode().strip(); time.sleep(1.5)
-        print("==> %s: %s · delante %s · menús %s · AXTitle %s · %s" % (k, act, front(), ev("get name of menu bar items of menu bar 1 of (first process whose frontmost is true)"), ev('get value of attribute "AXTitle" of (first process whose frontmost is true)'), (T / "n.txt").read_text().strip()), flush=True); foto("n%d" % i, arriba=60)
-        subprocess.run(["pkill", "-f", "N%d.app" % i]); time.sleep(1.5)
-
-
-def red():
-    """¿Quién provoca «Allow “Python” to find devices on local networks», y se cura sin buscar el nombre?"""
-    instala(); (MAC / "check-update.sh").write_text("#!/bin/sh\nexit 0\n"); srv = APP / "Contents/Resources/app/backend/server.py"; src = srv.read_text()
-    marca = "    def enter(self, client, n=1, limit=None):\n"; assert src.count(marca) == 1
-    sin = src.replace(marca, "    def server_bind(self):\n        import socketserver\n        socketserver.TCPServer.server_bind(self)\n        self.server_name, self.server_port = self.server_address[:2]\n\n" + marca)
-    mide = "import socket as _s, time as _t\n_g = _s.gethostbyaddr\ndef _m(n):\n    t = _t.time()\n    try: return _g(n)\n    finally: open('%s', 'a').write('gethostbyaddr(%%r) %%.2f s\\n' %% (n, _t.time() - t))\n_s.gethostbyaddr = _m\n" % (T / "nombres.txt")
-    sh("command -v python3; python3 -V; launchctl getenv PATH")
-    for name, code in (("sin buscar el nombre", sin), ("como ahora", src)):
-        docs = code.index('"""', code.index('"""') + 3) + 3; srv.write_text(code[:docs] + "\n" + mide + code[docs:])
-        for i in range(4):
-            (T / "nombres.txt").write_text(""); subprocess.run("sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder", shell=True); time.sleep(1.5)
-            t0 = time.time(); subprocess.run("env -u LANG -u LC_ALL -u LC_CTYPE open /Applications/NeverRed.app", shell=True)
-            while time.time() - t0 < 25 and not vivo(): time.sleep(.2)
-            print("%s, arranque %d: responde=%s a los %.1f s · %s" % (name, i + 1, vivo(), time.time() - t0, todo()), flush=True); time.sleep(2)
-            print("   ", (T / "nombres.txt").read_text().strip() or "no busca nombres", "· preguntas:", ev('tell process "UserNotificationCenter" to get {value of static texts, name of buttons} of windows')[:200], flush=True)
-            if i == 3: foto("red" + name[:3])
-            for w in ("MacOS/dock.js", "display alert", "NeverRed.app/Contents/MacOS/NeverRed", "Resources/app/backend/server.py"): subprocess.run(["pkill", "-f", w])
-            subprocess.run(["pkill", "-x", "Safari"]); fin(); time.sleep(1)
-    srv.write_text(src); limpia()
-
-
 def instala():
     sh("sw_vers -productVersion; defaults write -g AppleLanguages -array es-ES; sh packaging/macos/build.sh 9.9.9 2>&1 | tail -2", 200)
     sh("hdiutil attach -quiet -nobrowse dist/NeverRed-macOS-9.9.9.dmg && cp -R /Volumes/NeverRed/NeverRed.app /Applications/ && hdiutil detach -quiet /Volumes/NeverRed; ls /Applications/NeverRed.app/Contents/MacOS", 90)
@@ -159,6 +77,7 @@ def abre(name, mira=0):
     while time.time() - t0 < mira:
         f = front(); vio and vio[-1][1] == f or vio.append(("%.1f" % (time.time() - t0), f)); time.sleep(.2)
     while not vivo() and not mira and time.time() - t0 < 40: time.sleep(.3)
+    if not mira: print("   %s a los %.1f s" % ("responde" if vivo() else "NO RESPONDE", time.time() - t0), flush=True)
     if mira: print("   delante:", vio, flush=True)
     return t0
 
@@ -177,52 +96,88 @@ def fin(n=10):
     print("   SIN CERRAR a los %.1f s: %s" % (time.time() - t, s), flush=True)
 
 
+def traducido():
+    """¿Va con Rosetta? P_TRANSLATED, de sys/proc.h."""
+    r = []
+    for k, w in (("lanzador", "NeverRed.app/Contents/MacOS/NeverRed"), ("dock", "osascript.*MacOS/dock.js"), ("servidor", "Resources/app/backend/server.py")):
+        for p in pids(w):
+            f = subprocess.run(["ps", "-o", "flags=", "-p", p], stdout=subprocess.PIPE).stdout.decode().strip()
+            if f: r.append("%s=%s" % (k, "ROSETTA" if int(f, 16) & 0x20000 else "nativo"))
+    return " ".join(sorted(set(r))) or "nada en marcha"
+
+
 def cierra():
-    for w in ("MacOS/dock.js", "NeverRed.app/Contents/MacOS/NeverRed", "Resources/app/backend/server.py", "update-dialog", "display alert"): subprocess.run(["pkill", "-f", w])
+    for w in ("MacOS/dock.js", "NeverRed.app/Contents/MacOS/NeverRed", "Resources/app/backend/server.py", "display alert"): subprocess.run(["pkill", "-f", w])
     subprocess.run(["pkill", "-x", "Safari"]); limpia(); time.sleep(1.5)
 
 
-def dialogo():
-    """Las ventanas con el icono ya puesto: ¿tienen el foco?, ¿responden a Intro, a Escape y al tabulador? Y el icono, después."""
-    instala(); (T / "notas.txt").write_text("## Novedades\n- Una prueba con tildes: áéíóú\n" + "".join("- Línea %d\n" % i for i in range(40)))
-    act = (MAC / "check-update.sh").read_text(); src = (MAC / "update-dialog.js").read_text(); nivel, activa, politica = "  alert.window.level = $.NSFloatingWindowLevel;\n", "  app.activateIgnoringOtherApps(true);\n", "$.NSApplicationActivationPolicyAccessory"
-    VAR = {"tal cual": [], "sin activar app": [(nivel, nivel + "  alert.window.styleMask = alert.window.styleMask | 128;\n")], "activate": [(activa, "  app.activate;\n")],
-           "por NSRunningApplication": [(activa, "  $.NSRunningApplication.currentApplication.activateWithOptions(3);\n")], "normal": [(politica, "$.NSApplicationActivationPolicyRegular")],
-           "aviso": None, "aviso con activate": None}
-    alerta = "osascript -e 'on run argv' %s-e 'display alert (item 1 of argv) message (item 2 of argv) as warning giving up after 60' -e 'end run' 'Actualización de NeverRed' 'No se ha podido instalar.'"
-    for name, cambios in VAR.items():
-        if cambios is None: orden = alerta % ("-e 'activate' " if "activate" in name else "")
-        else:
-            s = src
-            for a, b in cambios: assert s.count(a) == 1, (name, a); s = s.replace(a, b)
-            (T / "update-dialog.js").write_text(s); orden = "osascript -l JavaScript '%s/update-dialog.js' v9.9.10 '%s/notas.txt' 9.9.9 \"$1/../Resources/AppIcon.icns\" \"$1/i18n/es.txt\"" % (T, T)
-        for tecla, codes in (("Intro", (36,)), ("Escape", (53,)), ("Tab, Tab y espacio", (48, 48, 49))):
-            (T / "r.txt").write_text(""); (MAC / "check-update.sh").write_text("#!/bin/sh\n" + orden + " > '%s/r.txt' 2>&1\nexit 0\n" % T)
-            print("==> %s · %s" % (name, tecla), flush=True); subprocess.run("env -u LANG -u LC_ALL -u LC_CTYPE open /Applications/NeverRed.app", shell=True); time.sleep(5.5)
-            print("   delante=%s · foco=%s · ventanas=%s · iconos=%s" % (ev("get {name, unix id} of first process whose frontmost is true"), ev('get {role, name} of (value of attribute "AXFocusedUIElement" of (first process whose frontmost is true))')[:90],
-                  ev('get {name, name of windows, name of buttons of windows} of (every process whose name is "NeverRed" or name is "osascript")'), iconos()), flush=True); tecla == "Intro" and foto("v" + "".join(c for c in name if c.isalnum()))
-            for c in codes: ev("key code %d" % c); time.sleep(.6)
-            time.sleep(1.2); print("   → respuesta=%r, abierta=%s" % ((T / "r.txt").read_text().strip(), pids("update-dialog.js") or pids("display alert")), flush=True)
-            if tecla == "Intro" and name in ("tal cual", "aviso"):
-                for w in ("update-dialog.js", "display alert"): subprocess.run(["pkill", "-f", w])
-                time.sleep(5); estado("después"); foto("d" + "".join(c for c in name if c.isalnum()), 110)
-            cierra()
+def pide(que):
+    """En lugar de buscar versiones, enseña una ventana y apunta qué contesta."""
+    (T / "r.txt").write_text(""); (MAC / "check-update.sh").write_text('#!/bin/sh\nDATA="$2"\n. "$1/update-common.sh"\n' + {
+        "nada": "exit 0", "espera": "sleep 6; echo \"$(ask_dock update v9.9.10 9.9.9 notas)\" > '%s/r.txt'" % T,
+        "update": "echo \"$(ask_dock update v9.9.10 9.9.9 \"$(cat '%s/notas.txt')\")\" > '%s/r.txt'" % (T, T),
+        "notice": "notice_macos 'Actualización de NeverRed' 'No se ha podido instalar.' 60; echo cerrado > '%s/r.txt'" % T}[que] + "\nexit 0\n")
+
+
+def proc(): return "(first process whose frontmost is true)"
+
+
+def ventanas():
+    """¿Tienen el foco? ¿Responden a Intro, a Escape y al tabulador? ¿Se lee desde arriba? ¿Y el icono, después?"""
+    instala(); (T / "notas.txt").write_text("Novedades\n\n- Una prueba con tildes: áéíóú\n" + "".join("- Línea %d\n" % i for i in range(40)))
+    src = (MAC / "dock.js").read_text(); run = "    var answer = alert.runModal;\n"; assert src.count(run) == 1
+    for name, code in (("tal cual", src), ("foco después", src.replace(run, "    alert.window.performSelectorWithObjectAfterDelayInModes('makeFirstResponder:', alert.buttons.objectAtIndex(0), 0, modes);\n" + run))):
+        (MAC / "dock.js").write_text(code)
+        for que in ("update", "notice"):
+            for tecla, codes in (("Intro", (36,)), ("Escape", (53,)), ("Tab y espacio", (48, 49)), ("espacio", (49,))):
+                pide(que); print("==> %s · %s · %s" % (name, que, tecla), flush=True); subprocess.run("env -u LANG -u LC_ALL -u LC_CTYPE open /Applications/NeverRed.app", shell=True); time.sleep(5)
+                print("   delante=%s · foco=%s · ventanas=%s · desplazamiento=%s · iconos=%s" % (front(), ev('get {role, name} of (value of attribute "AXFocusedUIElement" of %s)' % proc())[:90], ev("get {name, name of buttons} of windows of " + proc()),
+                      ev("get value of scroll bars of scroll area 1 of window 1 of " + proc())[:60] if que == "update" else "-", iconos()), flush=True)
+                if name == "tal cual" and tecla == "Intro": foto("v" + que)
+                for c in codes: ev("key code %d" % c); time.sleep(.6)
+                time.sleep(1.2); print("   → respuesta=%r" % (T / "r.txt").read_text().strip(), flush=True)
+                if name == "tal cual" and tecla == "Intro": time.sleep(5); estado("después"); foto("d" + que, 110)
+                cierra()
+
+
+def menu(*wanted):
+    ev(ICONO + 'perform action "AXShowMenu"'); time.sleep(1.2); names = ev(ICONO + "get name of menu items of menu 1"); print("   menú:", names, flush=True)
+    for w in wanted:
+        if w in names.split(", "): return print("   pulsa", w, ev(ICONO + 'click menu item "%s" of menu 1' % w), flush=True)
+    print("   NO ESTÁ", wanted, flush=True)
 
 
 def dock():
-    instala(); (MAC / "check-update.sh").write_text("#!/bin/sh\nexit 0\n")
-    abre("Se abre", 9); estado("abierta"); foto("a1", 110); time.sleep(3); foto("a2", 110)
+    instala(); pide("nada"); (T / "notas.txt").write_text("Novedades\n\n- Una\n")
+    abre("Se abre", 8); estado("abierta"); print("   ", traducido(), flush=True); foto("a1")
     subprocess.run(["open", str(APP)]); time.sleep(3); estado("abierta otra vez"); print("pulsar el icono:", ev(ICONO + 'perform action "AXPress"')); time.sleep(3); estado("pulsado el icono")
-    ev(ICONO + 'perform action "AXShowMenu"'); time.sleep(1.5); foto("amenu"); print("menú:", ev(ICONO + "get name of menu items of menu 1")); print(ev(ICONO + "click (last menu item of menu 1)")); fin(); estado("tras Salir"); cierra()
-    abre("Quit"); t = time.time(); print(app("a.terminate"), "%.1f s" % (time.time() - t)); fin(); cierra()
-    abre("Cmd+Q"); time.sleep(1); print(app("a.activateWithOptions(3)")); time.sleep(1.5); print("delante", front(), "· menús", ev("get name of menu bar items of menu bar 1 of (first process whose frontmost is true)"), ev("get name of menu items of menu 1 of menu bar item 2 of menu bar 1 of (first process whose frontmost is true)")); foto("acmdq"); ev('keystroke "q" using command down'); fin(); cierra()
-    abre("Forzar salida"); print(ev(ICONO + 'perform action "AXShowMenu"')); subprocess.run(["pkill", "-KILL", "-f", "MacOS/dock.js"]); fin(); cierra()
-    abre("Se cierra la pestaña"); time.sleep(3); subprocess.run(["pkill", "-x", "Safari"]); fin(20); estado("al final"); cierra()
+    print("delante", front(), app("a.activateWithOptions(3)")); time.sleep(1.5); print("delante", front(), "· menús", ev("get name of menu bar items of menu bar 1 of " + proc()), ev("get name of menu items of menu 1 of menu bar item 2 of menu bar 1 of " + proc()), ev('get value of attribute "AXTitle" of ' + proc()), flush=True); foto("amenu", arriba=60)
+    menu("Quit", "Salir"); fin(); estado("tras Salir"); cierra()
+    abre("Cmd+Q"); time.sleep(1); app("a.activateWithOptions(3)"); time.sleep(1.5); ev('keystroke "q" using command down'); fin(); cierra()
+    abre("Quit"); app("a.terminate"); fin(); cierra()
+    abre("Forzar salida"); app("a.forceTerminate"); fin(); cierra()
+    abre("Se cierra la pestaña"); time.sleep(3); ev('tell process "Safari" to click (first button of window 1 whose subrole is "AXCloseButton")'); fin(30); cierra()
     print("==> Dos veces seguidas"); [subprocess.run(["open", str(APP)]) for _ in range(2)]; time.sleep(9); estado("abierta dos veces"); cierra()
     abre("TERM al lanzador"); subprocess.run(["pkill", "-TERM", "-f", "NeverRed.app/Contents/MacOS/NeverRed"]); fin(); cierra()
-    subprocess.run(["open", "-a", "Safari"]); time.sleep(4); abre("Con Safari ya abierto", 9); estado("abierta"); cierra()
-    js = (MAC / "dock.js").read_text(); (MAC / "dock.js").write_text("esto no es un programa"); abre("dock.js no vale"); time.sleep(2); estado("abierta"); (MAC / "dock.js").write_text(js); cierra()
-    (MAC / "check-update.sh").write_text("#!/bin/sh\nsleep 6\nexit 0\n"); abre("Salir mientras busca versiones", 3); print(app("a.terminate")); print("  ", todo()); fin(); cierra()
+    abre("KILL al lanzador"); subprocess.run(["pkill", "-KILL", "-f", "NeverRed.app/Contents/MacOS/NeverRed"]); time.sleep(2); print("  ", todo(), flush=True); cierra()
+    js = (MAC / "dock.js").read_text(); (MAC / "dock.js").write_text("esto no es un programa"); abre("dock.js no vale"); time.sleep(2); estado("abierta"); cierra()
+    pide("notice"); print("==> dock.js no vale, y hay un aviso"); subprocess.run(["open", str(APP)]); time.sleep(5); print("  ", ev('get {name, name of windows, name of buttons of windows} of (every process whose name is "NeverRed" or name is "osascript")')); cierra(); (MAC / "dock.js").write_text(js)
+    pide("espera"); abre("Salir mientras busca versiones", 3); app("a.terminate"); fin(); print("   respuesta=%r" % (T / "r.txt").read_text()); cierra()
+    for k, f in (("Dock", lambda: menu("Quit", "Salir")), ("terminate", lambda: app("a.terminate")), ("forzar", lambda: app("a.forceTerminate"))):
+        pide("update"); abre("Salir con la ventana abierta: " + k, 4); f(); fin(); print("   respuesta=%r" % (T / "r.txt").read_text(), "delante", front()); cierra()
 
 
-{"dialogo": dialogo, "dock": dock, "red": red, "arq": arq, "nombre": nombre}[sys.argv[1]]()
+def nativa():
+    """Quien ya la tenía: la 2.22.0 no llevaba la prioridad ni se volvía a abrir sola."""
+    sh("sw_vers -productVersion; uname -m; ls /Library/Apple/usr/share/rosetta"); instala(); pide("nada"); reg = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/NeverRed.app"
+    nueva = T / "nueva.app"; subprocess.run(["cp", "-R", str(APP), str(nueva)])
+    sh("plutil -remove LSArchitecturePriority /Applications/NeverRed.app/Contents/Info.plist && sed -i '' '/proc_translated/d' /Applications/NeverRed.app/Contents/MacOS/NeverRed; grep -c proc_translated /Applications/NeverRed.app/Contents/MacOS/NeverRed; " + reg)
+    abre("La antigua"); print("   ", traducido(), flush=True); cierra()
+    sh("rm -rf /Applications/NeverRed.app && cp -R '%s' /Applications/NeverRed.app && touch /Applications/NeverRed.app; " % nueva + reg)
+    for i in range(2): abre("La nueva, %d" % i); time.sleep(2); print("   ", traducido(), flush=True); estado("la nueva"); app("a.terminate"); fin(); cierra()
+    if os.uname().machine == "arm64":
+        sh("sudo rm -rf /Library/Apple/usr/share/rosetta /Library/Apple/usr/libexec/oah; sudo launchctl bootout system/com.apple.oahd; sudo pkill oahd; sleep 2; ls /Library/Apple/usr/share/rosetta; arch -x86_64 /usr/bin/true; echo x86_64=$?")
+        abre("Sin Rosetta"); time.sleep(2); print("   ", traducido(), flush=True); estado("sin Rosetta"); foto("sinrosetta"); app("a.terminate"); fin(); cierra()
+
+
+{"ventanas": ventanas, "dock": dock, "nativa": nativa}[sys.argv[1]]()

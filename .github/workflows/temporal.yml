@@ -18,12 +18,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: python3 -u packaging/macos/temporal_mac.py nombre
-        if: always()
-        timeout-minutes: 5
-      - run: python3 -u packaging/macos/temporal_mac.py red
+      - run: python3 -u packaging/macos/temporal_mac.py ventanas
         if: always()
         timeout-minutes: 9
-      - run: python3 -u packaging/macos/temporal_mac.py arq
+      - run: python3 -u packaging/macos/temporal_mac.py dock
         if: always()
-        timeout-minutes: 9
+        timeout-minutes: 11
+      - run: python3 -u packaging/macos/temporal_mac.py nativa
+        if: always()
+        timeout-minutes: 7
