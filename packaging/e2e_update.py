@@ -164,8 +164,8 @@ class App:
     def __init__(self, port):
         self.port, self.cookie = port, ""
 
-    def call(self, method, path, body=None, headers=None):
-        con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+    def call(self, method, path, body=None, headers=None, timeout=10):
+        con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
         try:
             h = {"Content-Type": "application/json", "Cookie": self.cookie}
             h.update(headers or {})
@@ -197,7 +197,7 @@ class App:
         """Las copias automáticas, en otro disco (N-23)."""
         folder = Path(tempfile.mkdtemp(prefix="Copias ñ ", dir=str(disk)))
         st, saved = self.call("PUT", "/api/backups", {
-            "enabled": True, "folder": str(folder), "current": LOGIN["password"]})
+            "enabled": True, "folder": str(folder), "current": LOGIN["password"]}, timeout=90)
         check(st == 200 and list(Path(saved["path"]).glob("neverred-*.db")), "copia hecha en %s" % folder)
 
     def wait(self, version, seconds=90):
@@ -230,6 +230,99 @@ def free_port():
 
 
 # ---------- Windows ----------
+def ventanas_temporal(keep, root):  # TEMPORAL
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    ps = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; "
+          "$i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); "
+          "$g.CopyFromScreen($b.Left,$b.Top,0,0,$i.Size); $i.Save('SHOT',[System.Drawing.Imaging.ImageFormat]::Jpeg)")
+    kind = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def name(h, f=u.GetClassNameW):
+        b = ctypes.create_unicode_buffer(300)
+        f(h, b, 300)
+        return b.value
+
+    def said(h):
+        b = ctypes.create_unicode_buffer(2048)
+        u.SendMessageW(h, 0x000D, 2048, b)
+        return b.value
+
+    def kids(h):
+        out = []
+        cb = kind(lambda c, _: out.append(c) or True)
+        u.EnumChildWindows(h, cb, 0)
+        return [c for c in out if u.IsWindowVisible(c)]
+
+    def top(cls):
+        out = []
+        cb = kind(lambda c, _: (out.append(c) if name(c) == cls and u.IsWindowVisible(c) else None) or True)
+        u.EnumWindows(cb, 0)
+        return out[0] if out else 0
+
+    def rect(h):
+        r = wintypes.RECT()
+        u.GetWindowRect(h, ctypes.byref(r))
+        return r.left, r.top, r.right, r.bottom
+
+    def wizard(lang, tag):
+        p = subprocess.Popen([str(keep / ("NeverRed-setup-%s.exe" % OLD)), "/LANG=" + lang, "/DIR=%s" % (WORK / "nada")])
+        try:
+            end = time.time() + 40
+            while not top("TWizardForm") and time.time() < end:
+                time.sleep(.3)
+            h = top("TWizardForm")
+            for page in (1, 2):
+                time.sleep(1)
+                print("TEMPORAL asistente", lang, page, ascii([said(c) for c in [h] + kids(h) if said(c)]), rect(h), "dpi", u.GetDpiForWindow(h), flush=True)
+                picture("win%s%s%d" % (tag, lang, page), [["powershell", "-NoProfile", "-Command", ps]])
+                buttons = sorted((c for c in kids(h) if name(c) == "TNewButton"), key=lambda c: rect(c)[0])
+                low = max(rect(b)[3] for b in buttons)
+                row = [b for b in buttons if abs(rect(b)[3] - low) < 6]
+                u.PostMessageW(row[-2], 0x00F5, 0, 0)
+        except Exception as e:
+            print("TEMPORAL falla el asistente", lang, repr(e), flush=True)
+        finally:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["taskkill", "/F", "/IM", "NeverRed-setup-%s.tmp" % OLD], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def dialog(tag):
+        notes = WORK / "notas-t.txt"
+        notes.write_text("## Novedades\nVersión «v» & <b>\n" + "Una línea de novedades algo más larga que las otras, para ver cómo se parte.\n" * 8, encoding="utf-8")
+        p = subprocess.Popen([str(root / "NeverRed-Update.exe"), "--dialog", NEW, str(notes), OLD],
+                             env=dict(os.environ, NEVERRED_DIALOG_TIMEOUT_MS="9000"), stdout=subprocess.DEVNULL)
+        end = time.time() + 30
+        while not top("TkTopLevel") and time.time() < end:
+            time.sleep(.2)
+        h = top("TkTopLevel")
+        pid, aware = wintypes.DWORD(), ctypes.c_int(-1)
+        u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        ph = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid.value)
+        ctypes.windll.shcore.GetProcessDpiAwareness(ph, ctypes.byref(aware))
+        print("TEMPORAL diálogo", tag, rect(h), "dpi de la ventana", u.GetDpiForWindow(h), "conciencia", aware.value, flush=True)
+        picture("win" + tag + "dialogo", [["powershell", "-NoProfile", "-Command", ps]])
+        p.wait(30)
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception as e:
+        print("TEMPORAL conciencia", repr(e))
+    print("TEMPORAL pantalla", u.GetSystemMetrics(0), u.GetSystemMetrics(1), "dpi", u.GetDpiForSystem(), flush=True)
+    for lang in ("ja", "ru", "de", "gl", "zh"):
+        wizard(lang, "a")
+    dialog("a")
+    subprocess.run(["powershell", "-NoProfile", "-Command", "Set-DisplayResolution -Width 1920 -Height 1080 -Force"])
+    print("TEMPORAL al 150 %:", u.SystemParametersInfoW(0x009F, 2, None, 1), flush=True)
+    time.sleep(3)
+    f = ctypes.c_int()
+    ctypes.windll.shcore.GetScaleFactorForMonitor(u.MonitorFromWindow(0, 1), ctypes.byref(f))
+    print("TEMPORAL pantalla", u.GetSystemMetrics(0), u.GetSystemMetrics(1), "escala", f.value, flush=True)
+    dialog("b")
+    for lang in ("de", "ja"):
+        wizard(lang, "b")
+    u.SystemParametersInfoW(0x009F, 0, None, 1)
+
+
 def windows_notice(expected):
     """Texto del aviso de NeverRed en pantalla; lo cierra si ya dice `expected`.
     Al abrirse, la ventana existe un instante antes que su texto."""
@@ -319,6 +412,10 @@ def windows(release, src, key, wrong_key):
                                    env=dict(os.environ, NEVERRED_DIALOG_TIMEOUT_MS="3000"),
                                    stdout=subprocess.PIPE, timeout=90).stdout
             check(shown.strip() == b"later", "el diálogo se abre y se cierra solo")
+            try:  # TEMPORAL
+                ventanas_temporal(keep, root)
+            except Exception as e:
+                print("TEMPORAL falla", repr(e), flush=True)
         app = App(free_port())
         env = dict(os.environ, PORT=str(app.port), NEVERRED_BROWSER="none",
                    NEVERRED_UPDATE_CHOICE="install")
@@ -327,11 +424,23 @@ def windows(release, src, key, wrong_key):
         def launch(**extra):
             return subprocess.Popen(start, env=dict(env, **extra), cwd=str(WORK))
 
-        def stop():
+        def stop(by_hand=False):
             # Cerrarlo antes de que el lanzador lo confirme parecería un fallo.
             pid, log = data / "server.pid", data / "update.log"
             until(lambda: pid.exists() and log.exists() and "arrancado pid=%s " % pid.read_text() in
                   log.read_text(encoding="utf-8", errors="replace"), "arranque confirmado", 30)
+            if by_hand:
+                said = [subprocess.run(["cmd", "/c", str(root / "NeverRed-stop.bat")], stdout=subprocess.PIPE).stdout
+                        for _ in range(2)]
+                print("TEMPORAL", said)
+                check(b"detenido" in said[0] and b"no estaba en marcha" in said[1], "NeverRed-stop.bat lo dice")
+                app.wait_stopped()
+                check(not pid.exists(), "y no deja el PID")
+                until(lambda: subprocess.run(["powershell", "-NoProfile", "-Command",
+                                              "@(Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'py*' "
+                                              "-and $_.CommandLine -like '*launcher.py*' }).Count"],
+                                             stdout=subprocess.PIPE).stdout.strip() == b"0", "ni el lanzador", 30)
+                return
             if suffix:
                 subprocess.run(["taskkill", "/F", "/T", "/PID", pid.read_text().strip()],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -385,7 +494,7 @@ def windows(release, src, key, wrong_key):
             app.wait(NEXT, 150)
             app.check_data()
             check(not [p for p in root.parent.iterdir() if "update-" in p.name], "sin restos de la antigua")
-            stop()
+            stop(by_hand=bool(suffix))
 
             say("Windows, %s: puerto ocupado por otro programa" % kind)
             port = busy_port()
@@ -625,7 +734,22 @@ def macos(release, src, key, wrong_key):
         # Un disco externo con el formato habitual, que se desconecta de golpe.
         run(["hdiutil", "create", "-quiet", "-size", "60m", "-fs", "ExFAT", "-volname", "Externo", WORK / "externo.dmg"])
         disk = mounted(WORK / "externo.dmg", "Externo")
+        def mira():  # TEMPORAL
+            for i in range(5):
+                time.sleep(4)
+                print("TEMPORAL ventanas", i, osascript('tell application "System Events" to get {name, name of windows} of (every process whose (count of windows) > 0)')[:600], flush=True)
+                picture("disco%d" % i, [["screencapture", "-x", "-t", "jpg", "SHOT"], ["sips", "-Z", "1300", "-s", "formatOptions", "50", "SHOT"]])
+        threading.Thread(target=mira, daemon=True).start()
+        t0 = time.time()
+        shutil.copy2(str(data / "neverred.db"), str(WORK / "n.db"))
+        subprocess.run([sys.executable, str(ROOT / "backend/backup.py"), "--db", str(WORK / "n.db"), "--dest", str(disk / "directa")])
+        print("TEMPORAL copia directa: %.1f s" % (time.time() - t0), flush=True)
+        t0 = time.time()
         app.check_copies(disk)
+        print("TEMPORAL copia de la app: %.1f s" % (time.time() - t0), flush=True)
+        print("TEMPORAL TCC", subprocess.run(["log", "show", "--last", "2m", "--style", "compact", "--predicate",
+              'process == "tccd" AND (eventMessage CONTAINS[c] "Removable" OR eventMessage CONTAINS "SystemPolicy")'],
+              stdout=subprocess.PIPE).stdout.decode("utf-8", "replace")[-6000:], flush=True)
         until(lambda: subprocess.run(["hdiutil", "detach", "-quiet", "-force", str(disk)]).returncode == 0,
               "disco desconectado", 30)  # recién escrito, a veces macOS dice que está ocupado
         check(app.call("GET", "/api/backups")[1]["problem"] == "missing" and not disk.exists(),
