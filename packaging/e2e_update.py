@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Actualización completa con paquetes reales, en el CI (D-67, D-68 y D-77).
+"""Actualización completa con paquetes reales, en el CI (D-67, D-68, D-77 y U-19).
 
 Construye dos versiones de prueba en una copia del código, firmadas con una clave
 temporal, instala la primera y la actualiza desde un servidor local. En la copia
@@ -10,7 +10,7 @@ GitHub.
 Instala, desinstala y cierra NeverRed en el equipo donde corre, así que solo
 funciona en una máquina desechable del CI:
 
-    python packaging/e2e_update.py windows|linux
+    python packaging/e2e_update.py windows|linux|macos
 """
 import http.client
 import json
@@ -28,8 +28,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = Path(tempfile.mkdtemp(prefix="nr-e2e-"))
-WIN = os.name == "nt"
 OLD, NEW, NEXT = "9.0.0", "9.0.1", "9.0.2"
+LICENSES = ("LICENSE", "AVISOS.md")
 SINK = "https://receptor.invalid"  # no existe, y sin permiso no se envía nada
 PUBKEY = "AAAAC3NzaC1lZDI1NTE5AAAAIBXSqPW7x7HSHNj8akFRTv2dX7dUq1ZGnxwO5x3yRkCM"
 LOGIN = {"email": "prueba@neverred.test", "password": "Prueba-2026-e2e"}
@@ -132,13 +132,11 @@ def source_copy(pubkey, url):
     replace(win, PUBKEY, pubkey)
     replace(sh, PUBKEY, pubkey)
     replace(win, '"https://api.github.com/repos/%s/releases/latest" % REPO', '"%slatest"' % url)
-    replace(src / "packaging/linux/check-update.sh",
-            "https://api.github.com/repos/$REPO/releases/latest", url + "latest")
+    for system in ("linux", "macos"):
+        replace(src / "packaging" / system / "check-update.sh",
+                "https://api.github.com/repos/$REPO/releases/latest", url + "latest")
     with open(str(sh), "a", encoding="utf-8", newline="\n") as f:
         f.write("\nask_tk() { echo install; }  # la prueba acepta la actualización\n")
-        # El aviso de fallo (U-19) se anota en vez de abrir una ventana que
-        # bloquearía el arranque hasta 120 s.
-        f.write('ask_notice() { printf \'%s\\n\' "$1" > "$DATA/aviso-fallo"; }\n')
     return src
 
 
@@ -184,6 +182,13 @@ class App:
         data = self.call("GET", "/api/data")[1]["data"]
         check(data["entries"] == LEDGER["entries"], "el asiento está intacto")
 
+    def check_copies(self, disk):
+        """Las copias automáticas, en otro disco (N-23)."""
+        folder = Path(tempfile.mkdtemp(prefix="Copias ñ ", dir=str(disk)))
+        st, saved = self.call("PUT", "/api/backups", {
+            "enabled": True, "folder": str(folder), "current": LOGIN["password"]})
+        check(st == 200 and list(Path(saved["path"]).glob("neverred-*.db")), "copia hecha en %s" % folder)
+
     def wait(self, version, seconds=90):
         until(lambda: self.version() == version, "responde la %s" % version, seconds)
 
@@ -191,7 +196,7 @@ class App:
         until(lambda: self.version() is None, "detenida", 30)
 
 
-def busy_port():
+def busy_port(port=0):
     """Otro programa, que no es NeverRed, en un puerto."""
     class H(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -202,7 +207,7 @@ def busy_port():
 
         def log_message(self, *args):
             pass
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    srv = ThreadingHTTPServer(("127.0.0.1", port), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv.server_address[1]
 
@@ -289,6 +294,10 @@ def windows(release, src, key, wrong_key):
         else:
             run([keep / ("NeverRed-setup-%s.exe" % OLD), "/VERYSILENT", "/SUPPRESSMSGBOXES",
                  "/NORESTART", "/DIR=%s" % root])
+        def check_licenses():
+            names = LICENSES + (() if suffix else ("LICENSE-Python.txt",))
+            check(all((root / n).exists() for n in names), "lleva la licencia y los avisos")
+        check_licenses()
         if not suffix:
             # El resto de la prueba responde por el usuario: aquí se abre de
             # verdad el diálogo del actualizador, que se cierra solo.
@@ -326,6 +335,7 @@ def windows(release, src, key, wrong_key):
             launch(NEVERRED_NO_UPDATE="1")
             app.wait(OLD)
             app.fill()
+            app.check_copies(ROOT.anchor)  # el código está en D: y la app, en C:
             stop()
 
             say("Windows, %s: actualizar a la %s" % (kind, NEW))
@@ -335,6 +345,7 @@ def windows(release, src, key, wrong_key):
             app.check_data()
             until(lambda: (data / ".update_ok").exists(), "actualización confirmada", 20)
             check(not [p for p in root.parent.iterdir() if "update-" in p.name], "sin restos de la antigua")
+            check_licenses()
             consoles = subprocess.run(["powershell", "-NoProfile", "-Command",
                                        "@(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "
                                        "'cmd.exe' -and $_.CommandLine -like '*/K*NeverRed*' }).Count"], stdout=subprocess.PIPE).stdout
@@ -422,6 +433,18 @@ def linux(release, src, key, wrong_key):
             subprocess.run(["kill", pid.read_text().strip()])
         app.wait_stopped()
         time.sleep(2)
+
+    def window(name):
+        """Espera a una ventana de zenity, la cierra y devuelve lo que dice."""
+        until(lambda: subprocess.run(["xdotool", "search", "--name", name], stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL).stdout.split(), "aparece la ventana del aviso", 60)
+        text = subprocess.run(["ps", "-C", "zenity", "-o", "args="], stdout=subprocess.PIPE).stdout.decode("utf-8")
+        subprocess.run(["pkill", "zenity"])
+        return text
+
+    def notice():
+        check("No se ha podido instalar la versión %s. Sigues con la %s" % (NEXT, NEW)
+              in window("Actualizaci.+n de NeverRed"), "dice que no se ha podido instalar")
     try:
         for writable in (True, False):
             say("Linux: actualizar con la carpeta %s" % ("normal" if writable else "sin permiso de escritura"))
@@ -429,6 +452,7 @@ def linux(release, src, key, wrong_key):
             launch(icon, app, NEVERRED_NO_UPDATE="1")
             app.wait(OLD)
             app.fill()
+            app.check_copies("/dev/shm")  # otro sistema de archivos
             stop(app)
             if not writable:
                 apps.chmod(0o555)
@@ -451,21 +475,19 @@ def linux(release, src, key, wrong_key):
                 say("Linux: una firma ajena no se instala")
                 release.publish(NEXT, [built[NEXT]], wrong_key)
                 launch(icon, app)
+                notice()
                 app.wait(NEW)
                 stop(app)
-                check((data / "aviso-fallo").exists(), "avisa de que no se pudo instalar")
-                (data / "aviso-fallo").unlink()
                 say("Linux: una versión antigua con firma válida no pasa por nueva")
                 broken = WORK / built[NEXT].name
                 shutil.copy2(str(built[OLD]), str(broken))
                 release.publish(NEXT, [broken], key)
                 launch(icon, app)
+                notice()
                 app.wait(NEW)
                 stop(app)
-                check((data / "aviso-fallo").exists(), "avisa de que no se pudo instalar")
                 check("dentro=%s remoto=v%s" % (OLD, NEXT) in (data / "update.log").read_text(),
                       "por la versión que lleva dentro")
-                (data / "aviso-fallo").unlink()
                 say("Linux: si la nueva no arranca se repone la anterior")
                 broken.write_text("""#!/bin/sh
 [ "${1:-}" = --appimage-extract ] || exit 1
@@ -473,8 +495,8 @@ mkdir squashfs-root && echo %s > squashfs-root/VERSION
 """ % NEXT)
                 release.publish(NEXT, [broken], key)
                 launch(icon, app)
+                notice()
                 app.wait(NEW)
-                check((data / "aviso-fallo").exists(), "avisa de que la nueva no arrancó")
                 app.check_data()
                 stop(app)
             else:
@@ -484,13 +506,7 @@ mkdir squashfs-root && echo %s > squashfs-root/VERSION
         apps, icon, app = session("Mis apps")
         app.port = busy_port()
         proc = launch(icon, app, NEVERRED_NO_UPDATE="1", NEVERRED_NO_BROWSER="0")
-
-        def window():
-            r = subprocess.run(["xdotool", "search", "--name", "^NeverRed$"], stdout=subprocess.PIPE,
-                               stderr=subprocess.DEVNULL)
-            return r.stdout.split()
-        until(window, "aparece la ventana del aviso", 60)
-        subprocess.run(["pkill", "zenity"])
+        check(str(app.port) in window("^NeverRed$"), "nombra el puerto")
         check(proc.wait(30) == 1, "la app termina sin abrir el navegador")
     except BaseException:
         for name in ("update.log", "server.log"):
@@ -499,16 +515,183 @@ mkdir squashfs-root && echo %s > squashfs-root/VERSION
         raise
 
 
+# ---------- macOS ----------
+# Las ventanas de NeverRed las abre osascript. Con el permiso de accesibilidad que tiene el CI, se
+# busca la que dice `wanted` y se pulsa su botón `label` o, sin él, el primero.
+PRESS = """
+on run {wanted, label}
+  tell application "System Events"
+    repeat with p in (every process whose name is "osascript")
+      repeat with w in (every window of p)
+        set said to (name of w) as text
+        repeat with t in (every static text of w)
+          set said to said & linefeed & ((value of t) as text)
+        end repeat
+        if said contains wanted then
+          if label is "" then
+            click button 1 of w
+          else
+            click button label of w
+          end if
+          return said
+        end if
+      end repeat
+    end repeat
+  end tell
+  return ""
+end run"""
+
+
+class MacApp(App):
+    """Se abre como desde el Finder, así que el puerto lo elige ella."""
+
+    def __init__(self, data):
+        self.data, self.cookie = data, ""
+
+    @property
+    def port(self):
+        try:
+            return int((self.data / "server.port").read_text())
+        except (OSError, ValueError):
+            return 0
+
+
+def osascript(script, *args):
+    r = subprocess.run(["osascript", "-e", script] + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return r.stdout.decode("utf-8").strip() or (r.stderr and "error: " + r.stderr.decode("utf-8").strip()) or ""
+
+
+def macos(release, src, key, wrong_key):
+    built = {}
+    for version in (OLD, NEW, NEXT):
+        say("Construir %s" % version)
+        set_version(src, version)
+        run(["sh", "packaging/macos/build.sh", version], cwd=str(src))
+        built[version] = src / "dist" / ("NeverRed-macOS-%s.dmg" % version)
+    run(["defaults", "write", "-g", "AppleLanguages", "-array", "es-ES"])
+    apps = Path.home() / "Íñigo Peña"
+    icon = apps / "NeverRed.app"
+    data = Path.home() / "Library/Application Support/NeverRed"
+    app, seen = MacApp(data), []
+
+    def launch():
+        run(["open", icon])
+
+    def closed():
+        return subprocess.run(["pgrep", "-f", "NeverRed.app/Contents/MacOS/NeverRed"],
+                              stdout=subprocess.DEVNULL).returncode != 0
+
+    def stop():
+        subprocess.run(["kill", (data / "server.pid").read_text().strip()])
+        app.wait_stopped()
+        until(closed, "la app se cierra", 30)
+
+    def press(wanted, label=""):
+        def done():
+            seen[:] = [osascript(PRESS, wanted, label)]
+            return wanted in seen[0] and not seen[0].startswith("error: ")
+        until(done, "ventana: «%s»" % wanted, 60)
+
+    def mounted(image, name):
+        run(["hdiutil", "attach", "-quiet", "-nobrowse", image])
+        return Path("/Volumes") / name
+    try:
+        say("macOS: instalar la %s" % OLD)
+        disk = mounted(built[OLD], "NeverRed")
+        apps.mkdir()
+        run(["cp", "-R", disk / "NeverRed.app", apps])
+        run(["hdiutil", "detach", "-quiet", disk])
+        check(all((icon / "Contents/Resources/app" / n).exists() for n in LICENSES), "lleva la licencia y los avisos")
+        release.online = False
+        launch()
+        app.wait(OLD)
+        app.fill()
+        # Un disco externo con el formato habitual, que se desconecta de golpe.
+        run(["hdiutil", "create", "-quiet", "-size", "60m", "-fs", "ExFAT", "-volname", "Externo", WORK / "externo.dmg"])
+        disk = mounted(WORK / "externo.dmg", "Externo")
+        app.check_copies(disk)
+        run(["hdiutil", "detach", "-quiet", "-force", disk])
+        check(app.call("GET", "/api/backups")[1]["problem"] == "missing" and not disk.exists(),
+              "sin el disco, avisa y no crea nada en su sitio")
+        stop()
+
+        say("macOS: actualizar a la %s" % NEW)
+        release.online = True
+        release.publish(NEW, [built[NEW]], key)
+        launch()
+        press("NeverRed %s disponible (tienes la %s)" % (NEW, OLD), "Instalar")
+        app.wait(NEW)
+        app.check_data()
+        check([p.name for p in apps.iterdir()] == ["NeverRed.app"], "sin restos de la antigua")
+        stop()
+
+        broken = WORK / built[NEXT].name
+        shutil.copy2(str(built[OLD]), str(broken))
+        for title, package, signer, mode in (
+                ("una firma ajena no se instala", built[NEXT], wrong_key, 0o755),
+                ("una versión antigua con firma válida no pasa por nueva", broken, key, 0o755),
+                ("en una carpeta sin permiso de escritura no se puede", built[NEXT], key, 0o555)):
+            say("macOS: " + title)
+            release.publish(NEXT, [package], signer)
+            apps.chmod(mode)
+            launch()
+            press("NeverRed %s disponible (tienes la %s)" % (NEXT, NEW), "Instalar")
+            press("No se ha podido instalar la versión %s. Sigues con la %s" % (NEXT, NEW))
+            apps.chmod(0o755)
+            app.wait(NEW)
+            app.check_data()
+            check([p.name for p in apps.iterdir()] == ["NeverRed.app"], "sin restos")
+            stop()
+
+        say("macOS: con la pestaña oculta en Safari, la app sigue (D-113)")
+        release.online = False
+        tell = 'tell application "Safari" to '
+        osascript(tell + "close every window")
+        launch()
+        app.wait(NEW)
+        tab = '(first tab of front window whose URL starts with "http://127.0.0.1:%d")' % app.port
+        until(lambda: "Entrar" in osascript(tell + "get text of " + tab), "Safari abre la app", 60)
+        osascript(tell + "set current tab of front window to (make new tab at end of tabs of front window "
+                         "with properties {URL:\"about:blank\"})")
+        time.sleep(150)  # más que el plazo de una pestaña visible (VISIBLE_TIMEOUT)
+        check(osascript(tell + "get visible of " + tab) == "false", "la pestaña está oculta")
+        check(app.version() == NEW, "sigue en marcha")
+        osascript(tell + "set current tab of front window to " + tab)
+        check("Entrar" in osascript(tell + "get text of " + tab), "y al volver, ahí está")
+        osascript(tell + "close " + tab)
+        until(lambda: app.version() is None and closed(), "se cierra sola al cerrar la pestaña", 60)
+
+        say("macOS: puertos ocupados por otros programas")
+        for port in range(8000, 8010):
+            busy_port(port)
+        launch()
+        press("Puede que otro programa esté usando el puerto 8000-8009")
+        until(closed, "la app termina", 30)
+    except BaseException:
+        print("--- ventana: %s\n--- %s: %s" % (seen, apps, [p.name for p in apps.glob("*")]))
+        print(osascript('tell application "System Events" to get entire contents of windows of '
+                        '(every process whose background only is false)'))
+        for name in ("update.log", "server.log"):
+            if (data / name).exists():
+                print("--- %s\n%s" % (name, (data / name).read_text(errors="replace")[-3000:]), flush=True)
+        raise
+
+
+SYSTEMS = {"windows": ("win32", windows), "linux": ("linux", linux), "macos": ("darwin", macos)}
+
+
 def main():
-    if os.environ.get("CI") != "true" or sys.argv[1:] not in (["windows"], ["linux"]):
+    name = sys.argv[1] if len(sys.argv) == 2 else ""
+    if os.environ.get("CI") != "true" or name not in SYSTEMS:
         raise SystemExit("Instala y desinstala NeverRed: solo para una máquina desechable del CI.")
-    if (sys.argv[1] == "windows") != WIN:
-        raise SystemExit("Esta prueba necesita %s." % sys.argv[1])
+    platform, test = SYSTEMS[name]
+    if sys.platform != platform:
+        raise SystemExit("Esta prueba necesita %s." % name)
     release = Release()
     key, pub = new_key("clave")
     wrong_key, _ = new_key("ajena")
     src = source_copy(pub, release.url)
-    (windows if WIN else linux)(release, src, key, wrong_key)
+    test(release, src, key, wrong_key)
     say("Actualización completa: correcta")
 
 

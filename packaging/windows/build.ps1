@@ -57,7 +57,7 @@ try {
     }
 
     # ── Ficheros de la app (misma estructura que los builds de macOS/Linux) ──
-    $AppFiles = @("index.html","privacidad.html","condiciones.html","styles.css","app.js","icon.svg","manifest.webmanifest","sw.js")
+    $AppFiles = @("index.html","privacidad.html","condiciones.html","styles.css","app.js","icon.svg","manifest.webmanifest","sw.js","LICENSE","AVISOS.md")
     foreach ($f in $AppFiles) { Copy-Item (Join-Path $Root $f) $ExeDir }
     Copy-Item (Join-Path $Root "assets") $ExeDir -Recurse
     Copy-Item (Join-Path $Root "js") $ExeDir -Recurse
@@ -99,6 +99,8 @@ try {
         if ($LASTEXITCODE -ne 0) {
             throw "PyInstaller no está instalado: python -m pip install --require-hashes --only-binary :all: -r packaging\windows\requirements.txt"
         }
+        # La licencia de Python y de las bibliotecas que van dentro de los .exe (W-29).
+        Copy-Item (Join-Path (& python -c "import sys; print(sys.base_prefix)") "LICENSE.txt") (Join-Path $ExeDir "LICENSE-Python.txt")
         $iconFlag = @()
         if (Test-Path (Join-Path $Root "assets\icon.ico")) { $iconFlag = @("--icon", (Join-Path $Root "assets\icon.ico")) }
         & python -m PyInstaller --noconfirm --clean --onefile --noconsole `

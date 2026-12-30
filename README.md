@@ -6,7 +6,7 @@ Contabilidad personal con el sistema de **doble partida**. Simple para empezar, 
 
 📖 **Documentación web**: [emilio-devesa.github.io/NeverRed](https://emilio-devesa.github.io/NeverRed/) (guía de uso, despliegue, API y desarrollo).
 
-- [Descargar para macOS](#descargar-para-macos) · [Descargar para Linux](#descargar-para-linux) · [Descargar para Windows](#descargar-para-windows-sin-instalar-nada) · [Uso en el escritorio](#uso-en-el-escritorio) · [Puesta en marcha](#puesta-en-marcha-con-usuarios-y-base-de-datos) · [Qué incluye](#qué-incluye) · [Capturas](#capturas) · [Reglas contables](#reglas-contables-aplicadas) · [Estructura](#estructura) · [API](#api) · [Despliegue](#despliegue) · [Releases](#releases-automáticas-con-github-actions)
+- [Descargar para macOS](#descargar-para-macos) · [Descargar para Linux](#descargar-para-linux) · [Descargar para Windows](#descargar-para-windows-sin-instalar-nada) · [Uso en el escritorio](#uso-en-el-escritorio) · [Puesta en marcha](#puesta-en-marcha-con-usuarios-y-base-de-datos) · [Qué incluye](#qué-incluye) · [Capturas](#capturas) · [Reglas contables](#reglas-contables-aplicadas) · [Estructura](#estructura) · [API](#api) · [Despliegue](#despliegue) · [Releases](#releases-automáticas-con-github-actions) · [Licencia](#licencia)
 
 ## Descargar para macOS
 
@@ -335,9 +335,11 @@ python3 backend/seed_demo.py   # prueba@neverred.local / DemoNeverRed2026 (solo 
   y `privacidad.html` se enlazan desde el acceso y el pie, y registrarse exige
   aceptarlas. Se guardan la versión aceptada y la fecha; si sube
   `TERMS_VERSION` (`backend/config.py`), se piden de nuevo al entrar. Son un
-  borrador: rellena los datos marcados y haz que los revise un profesional
-  antes de abrir el servicio. Quien no las acepta puede exportar sus datos y
-  eliminar su cuenta desde esa misma pantalla.
+  borrador: haz que los revise un profesional antes de abrir el servicio. Los datos
+  de quien lo presta se ponen con `NEVERRED_LEGAL_*` (2.23.0; están entre las variables
+  de [Despliegue](#despliegue)), y el servidor avisa al arrancar de los que falten.
+  Quien no las acepta puede exportar sus datos y eliminar su cuenta desde esa misma
+  pantalla.
 - **Cuentas inactivas** (`NEVERRED_INACTIVE_DAYS`, `0` = nunca, por defecto):
   tras esos días sin entrar se avisa por correo y, si nadie entra en los 30
   días siguientes, la cuenta se borra. Sin aviso enviado no se borra nada. Para
@@ -831,6 +833,9 @@ docker compose up -d --build
 | `NEVERRED_SECRET_KEY_FILE` | `secret.key` junto a la BD | Fichero de esa clave (se crea con `0600` si no existe; su carpeta debe existir). Úsalo para guardarla fuera del repositorio o del volumen de las copias |
 | `NEVERRED_2FA_OFF` | — | Correo de la cuenta a la que se quita la verificación en dos pasos al arrancar ([cuándo usarla](#entrar-sin-el-móvil-ni-los-códigos)). Quítala después |
 | `NEVERRED_ADMIN` | — | Correo de la cuenta que se hace administradora al arrancar, si la primera de la instalación no es la tuya ([administrar cuentas](#administrar-cuentas)). Quítala después |
+| `NEVERRED_LEGAL_NAME`, `NEVERRED_LEGAL_ID`, `NEVERRED_LEGAL_ADDRESS`, `NEVERRED_LEGAL_CONTACT` | — | Quién presta el servicio, para `privacidad.html` y `condiciones.html`: nombre o razón social, NIF, dirección y contacto (2.23.0). La dirección web sale de `NEVERRED_APP_URL` |
+| `NEVERRED_LEGAL_HOSTING`, `NEVERRED_LEGAL_MAIL` | — | Proveedor y país del alojamiento y del envío de correos, para `privacidad.html` |
+| `NEVERRED_LEGAL_IP_DAYS`, `NEVERRED_LEGAL_BACKUP_DAYS` | — | Días que se guardan el registro de visitas del proxy (`0` si no lo hay) y las copias de seguridad, para `privacidad.html` |
 | `NEVERRED_BACKUP_DIR` | — | Carpeta donde el servidor hace una copia de la BD al día y conserva las 14 últimas. Mejor fuera del volumen o el disco de la BD. En la app de escritorio, manda sobre el ajuste de **Copias automáticas** |
 | `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | MB que puede ocupar el historial de versiones de todo el servidor (`0` = sin tope). Aparte, cada usuario conserva 20 versiones y 5 MB |
 | `NEVERRED_RATE_WINDOW` | `600` | Segundos de la ventana de `NEVERRED_RATE_MAX` |
@@ -955,3 +960,10 @@ secretos). Para abrir NeverRed al público en un servidor propio, sigue
 dispositivos están en [`docs/ops/navegadores.md`](docs/ops/navegadores.md). Para avisar de un
 fallo de seguridad sin hacerlo público, sigue [`SECURITY.md`](SECURITY.md). El receptor (monitor y relay) se desarrolla aparte, en la rama
 [`telemetry-monitor`](https://github.com/emilio-devesa/NeverRed/tree/telemetry-monitor).
+
+## Licencia
+
+NeverRed es software libre, con la [GPL 3.0 o posterior](LICENSE): puedes usarlo, copiarlo y
+cambiarlo, y quien reciba de ti una versión tiene que tener su código y los mismos permisos.
+No tiene garantía. En [`AVISOS.md`](AVISOS.md) están el aviso completo, un permiso adicional
+para los programas de Windows y las licencias de lo que es de otros.

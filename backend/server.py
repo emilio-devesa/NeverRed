@@ -1260,12 +1260,12 @@ def main():
     srv.tls = tls
     scheme = "https" if tls else "http"
     port = srv.server_port
-    print("NeverRed en {}://{}:{}  (BD: {})".format(scheme, args.host, port, DB_PATH))
-    if not os.environ.get("NEVERRED_APP_URL"):
-        mail.APP_URL = "%s://127.0.0.1:%d" % (scheme, port)
     if config.DESKTOP_DIR:
         with open(os.path.join(config.DESKTOP_DIR, "server.port"), "w") as f:
             f.write(str(port))
+    print("NeverRed en {}://{}:{}  (BD: {})".format(scheme, args.host, port, DB_PATH))
+    if not os.environ.get("NEVERRED_APP_URL"):
+        mail.APP_URL = "%s://127.0.0.1:%d" % (scheme, port)
     if QUIT_WHEN_IDLE:
         threading.Thread(target=idle_sweep, args=(srv,), daemon=True).start()
         print("[neverred] Autoapagado activo: sin pestañas durante %ds." % IDLE_TIMEOUT)

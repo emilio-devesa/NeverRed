@@ -37,6 +37,19 @@ import routes_auth  # noqa: E402
 import static  # noqa: E402
 
 
+def remove_db(path):
+    """La BD y lo que SQLite deja al lado."""
+    for suffix in ("", "-wal", "-shm"):
+        try:
+            os.remove(path + suffix)
+        except OSError:
+            pass
+
+
+def tearDownModule():
+    remove_db(_tmp.name)
+
+
 def call(port, path, method="GET", payload=None, token=None, origin=None,
          cookie=None, if_match=None, page=None, agent=None):
     req = urllib.request.Request(
@@ -106,7 +119,6 @@ class ServerCase(unittest.TestCase):
     def tearDownClass(cls):
         cls.srv.shutdown()
         cls.srv.server_close()
-        os.unlink(os.environ["NEVERRED_DB"])
 
     def setUp(self):
         ratelimit._rate.clear()
@@ -878,7 +890,7 @@ class ServerCase(unittest.TestCase):
             self.assertNotIn("token", cols)
             self.assertEqual(count, 0)  # las sesiones antiguas quedan invalidadas
         finally:
-            os.unlink(path)
+            remove_db(path)
 
     def test_consentimiento_anterior_se_vuelve_a_preguntar(self):
         """S-17: lo aceptado con el texto antiguo no vale; un «no», sí."""
@@ -945,7 +957,7 @@ class ServerCase(unittest.TestCase):
             con.close()
             self.assertEqual(rows, [(1, 0, 0), (2, 0, 1)])
         finally:
-            os.unlink(path)
+            remove_db(path)
 
     def test_migracion_indice_telemetry_ts(self):
         """R-03: el índice de ts se crea una vez y sobrevive a reinicios."""
@@ -962,7 +974,7 @@ class ServerCase(unittest.TestCase):
             con.close()
             self.assertIsNotNone(row)
         finally:
-            os.unlink(path)
+            remove_db(path)
 
     def test_migracion_last_seen_repara_cero(self):
         """D-06: un arranque posterior repara last_seen=0 (migración cortada)."""
@@ -988,7 +1000,7 @@ class ServerCase(unittest.TestCase):
                 con.close()
             self.assertEqual(got, 1000)
         finally:
-            os.unlink(path)
+            remove_db(path)
 
     def test_migracion_last_id_conserva_pendientes(self):
         """D-05: el cursor nuevo no se salta eventos posteriores al watermark."""
@@ -1029,7 +1041,7 @@ class ServerCase(unittest.TestCase):
             # Enviado hasta ts<200 (id 1); los de ts>=200 siguen pendientes.
             self.assertEqual(last_id, 1)
         finally:
-            os.unlink(path)
+            remove_db(path)
 
     def test_sesion_amortizada(self):
         tok = mkuser(self.port, "amortiza")

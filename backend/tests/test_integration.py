@@ -37,6 +37,14 @@ DATA = {
 }
 
 
+def tearDownModule():
+    for suffix in ("", "-wal", "-shm"):
+        try:
+            os.remove(_tmp.name + suffix)
+        except OSError:
+            pass
+
+
 def call(port, path, method="GET", payload=None, token=None, headers=None):
     body = json.dumps(payload).encode() if payload is not None else None
     req = urllib.request.Request(
@@ -73,7 +81,6 @@ class IntegrationCase(unittest.TestCase):
     def tearDownClass(cls):
         cls.srv.shutdown()
         cls.srv.server_close()
-        os.unlink(os.environ["NEVERRED_DB"])
 
     def setUp(self):
         ratelimit._rate.clear()

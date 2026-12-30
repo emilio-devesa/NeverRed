@@ -3,7 +3,10 @@
  * Los dibuja la propia página: la clave no pasa por ningún otro servicio. Solo lo que
  * hace falta para un enlace `otpauth://`: texto en bytes, corrección de errores de nivel M
  * (se lee con un 15 % dañado) y el tamaño más pequeño en el que quepa. Sigue la norma
- * ISO/IEC 18004. En la matriz, 1 es negro, 0 blanco y `null`, sin asignar. */
+ * ISO/IEC 18004. En la matriz, 1 es negro, 0 blanco y `null`, sin asignar.
+ *
+ * El sitio de las marcas de alineación, el relleno y el recorrido en zigzag salen de la
+ * biblioteca de Project Nayuki (MIT, AVISOS.md). */
 import { esc } from '../core/util.mjs';
 
 // Nivel M, de la versión 1 a la 40: bytes de corrección por bloque y número de bloques.

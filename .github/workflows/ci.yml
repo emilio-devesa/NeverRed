@@ -71,14 +71,18 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-      # Todas las suites de la carpeta: una nueva no se puede quedar fuera.
+      # Todas las suites de la carpeta: una nueva no se puede quedar fuera, ni dejar
+      # archivos temporales (D-153).
       - name: Suites del backend
         run: |
           set -e
+          export TMPDIR="$(mktemp -d)"
           for f in backend/tests/test_*.py; do
             echo "::group::$f"
             python3 "$f"
             echo "::endgroup::"
+            left="$(ls -A "$TMPDIR")"
+            [ -z "$left" ] || { echo "::error::$f deja archivos temporales: $left"; exit 1; }
           done
 
   frontend:

@@ -30,6 +30,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
+LICENSES = ("LICENSE", "AVISOS.md")
 SH_SCRIPTS = {
     "linux": ROOT / "packaging" / "linux" / "build.sh",
     "macos": ROOT / "packaging" / "macos" / "build.sh",
@@ -92,6 +93,35 @@ class PackagingModulesTest(unittest.TestCase):
         for path in scripts:
             self.assertEqual(re.findall(r"\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7f].*",
                                         path.read_text(encoding="utf-8")), [], path.name)
+
+
+class LicenciaTest(unittest.TestCase):
+    """W-23 y W-29: la licencia y los avisos de lo que es de otros van en cada paquete."""
+
+    def test_es_el_texto_oficial(self):
+        # https://www.gnu.org/licenses/gpl-3.0.txt: no se puede cambiar ni una coma.
+        self.assertEqual(hashlib.sha256((ROOT / "LICENSE").read_bytes()).hexdigest(),
+                         "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986")
+
+    def test_van_en_todos_los_paquetes(self):
+        for name, path in SH_SCRIPTS.items():
+            self.assertRegex(path.read_text(encoding="utf-8"),
+                             r'(?m)^cp LICENSE AVISOS\.md "\$(RES|DIR/app)/"$', name)
+        self.assertIn("\nCOPY LICENSE AVISOS.md ./\n", (ROOT / "Dockerfile").read_text(encoding="utf-8"))
+        windows = PS1.read_text(encoding="utf-8")
+        for name in LICENSES:
+            self.assertIn('"%s"' % name, re.search(r"\$AppFiles = @\((.+)\)", windows).group(1))
+        # Los .exe llevan Python dentro, y su licencia pide que la acompañe.
+        self.assertIn('"LICENSE-Python.txt"', windows)
+
+    def test_los_avisos_nombran_lo_que_es_de_otros(self):
+        notices = (ROOT / "AVISOS.md").read_text(encoding="utf-8")
+        sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2'
+        pages = [p.name for p in ROOT.glob("*.html") if sun in p.read_text(encoding="utf-8")]
+        self.assertEqual(sorted(pages), ["condiciones.html", "index.html", "privacidad.html"])
+        for name in pages + ["js/ui/qr.mjs", "packaging/windows/cacert.pem"]:
+            self.assertTrue((ROOT / name).is_file(), name)
+            self.assertIn("`%s`" % name, notices)
 
 
 class BuildSinkTest(unittest.TestCase):
@@ -179,7 +209,7 @@ class AppImageBuildTest(unittest.TestCase):
         for name in ("backend", "packaging", "js", "lib", "assets"):
             shutil.copytree(ROOT / name, self.src / name, ignore=skip)
         for path in ROOT.iterdir():
-            if path.suffix in (".html", ".css", ".js", ".svg", ".webmanifest"):
+            if path.suffix in (".html", ".css", ".js", ".svg", ".webmanifest") or path.name in LICENSES:
                 shutil.copy(path, self.src)
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
@@ -216,6 +246,8 @@ case "$url" in */appimagetool-*) cp '%(t)s/tool' "$out" ;; *) cp '%(t)s/runtime'
         self.assertEqual(order[0], "--runtime-file")
         self.assertEqual((self.src / order[1]).read_text(encoding="utf-8"), self.RUNTIME)
         self.assertTrue((self.src / "dist" / "NeverRed-9.9.9-x86_64.AppImage").is_file())
+        for name in LICENSES:
+            self.assertTrue((self.src / "dist/linux/NeverRed.AppDir/app" / name).is_file(), name)
         self.assertEqual(len(self._downloads()), 2)
         for url in self._downloads():
             self.assertNotIn("continuous", url)
@@ -398,6 +430,61 @@ esac
         self._release("2.10.0")
         self.assertEqual(self._open(), 42)
         self.assertEqual(self._launched(), ["2.10.0"])
+
+
+class MacUpdateTest(unittest.TestCase):
+    """El check-update.sh real cambia la app por la nueva y no deja nada montado. Los programas
+    del sistema son simulados: con los de verdad lo prueba e2e_update.py, en el CI."""
+
+    def _bundle(self, folder, version):
+        contents = folder / "NeverRed.app" / "Contents"
+        (contents / "MacOS").mkdir(parents=True)
+        (contents / "Info.plist").write_text(version, encoding="utf-8")
+        return contents / "MacOS"
+
+    def _install(self, hdiutil):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        (tmp / "bin").mkdir()
+        macos = self._bundle(tmp / "mis apps", "2.10.1")
+        self._bundle(tmp / "Volumes" / "NeverRed", "2.10.2")
+        script = (ROOT / "packaging/macos/check-update.sh").read_text(encoding="utf-8")
+        lsregister = next(w for w in script.split() if w.endswith("/lsregister"))
+        (macos / "check-update.sh").write_text(script.replace(lsregister, "true"), encoding="utf-8")
+        shutil.copy(ROOT / "packaging/update-common.sh", macos)
+        shutil.copytree(ROOT / "packaging/i18n", macos / "i18n")
+        url = "https://x.invalid/NeverRed-macOS-2.10.2.dmg"
+        (tmp / "release.json").write_text(json.dumps({"tag_name": "v2.10.2", "body": "n", "assets": [
+            {"browser_download_url": url}, {"browser_download_url": url + ".sig"}]}), encoding="utf-8")
+        disk = """echo "$(basename "$0") $*" >> '%s/discos'
+case "$*" in *attach*) printf '/dev/disk9s1\\tApple_HFS\\t%s/Volumes/NeverRed\\n' ;; esac""" % (tmp, tmp)
+        for name, body in (
+                ("defaults", 'cat "$2" 2>/dev/null'), ("ssh-keygen", "exit 0"), ("sleep", "exit 0"),
+                ("osascript", "echo install"), ("open", "echo \"$1\" > '%s/abierta'" % tmp),
+                ("hdiutil", disk if hdiutil else "exit 1"), ("diskutil", disk),
+                ("curl", """while [ $# -gt 0 ]; do case "$1" in -o) out="$2" ;; esac; shift; done
+if [ -n "${out:-}" ]; then echo x > "$out"; else cat '%s/release.json'; fi""" % tmp)):
+            (tmp / "bin" / name).write_text("#!/bin/sh\n%s\n" % body, encoding="utf-8")
+            (tmp / "bin" / name).chmod(0o755)
+        env = dict(os.environ, PATH=str(tmp / "bin") + os.pathsep + os.environ["PATH"])
+        env.pop("NEVERRED_NO_UPDATE", None)
+        code = subprocess.run(["sh", str(macos / "check-update.sh"), str(macos), str(tmp / "datos")], env=env,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode
+        self.assertEqual(code, 42)
+        app = tmp / "mis apps" / "NeverRed.app"
+        self.assertEqual((app / "Contents/Info.plist").read_text(encoding="utf-8"), "2.10.2")
+        self.assertEqual((tmp / "abierta").read_text(encoding="utf-8").strip(), str(app))
+        self.assertEqual([p.name for p in app.parent.iterdir()], ["NeverRed.app"])
+        self.assertFalse(list((tmp / "datos").glob("*.dmg")))
+        return [line.split()[:2] for line in (tmp / "discos").read_text(encoding="utf-8").splitlines()]
+
+    def test_cambia_la_app_y_desmonta_la_imagen(self):
+        self.assertEqual(self._install(hdiutil=True), [["hdiutil", "attach"], ["hdiutil", "detach"]])
+
+    def test_sin_hdiutil_usa_lo_que_lo_sustituye(self):
+        """D-158: Apple ha relevado `hdiutil attach` y `detach`. Las apps instaladas no se podrían
+        actualizar para dejar de usarlos."""
+        self.assertEqual(self._install(hdiutil=False), [["diskutil", "image"], ["diskutil", "eject"]])
 
 
 class UpdateDialogTest(unittest.TestCase):

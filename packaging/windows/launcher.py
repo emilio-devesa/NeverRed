@@ -41,6 +41,7 @@ import email.utils  # noqa: F401
 import gzip  # noqa: F401
 import hashlib  # noqa: F401
 import hmac  # noqa: F401
+import html  # noqa: F401
 import http.server  # noqa: F401
 import io  # noqa: F401
 import ipaddress  # noqa: F401

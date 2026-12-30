@@ -82,7 +82,11 @@ DMG="$DATA/NeverRed-update.dmg"
 if ! download_signed "$ASSET" "$DMG" "$ASSET_SIG" 120; then
   if [ "$DOWNLOAD_ERR" = "signature" ]; then fallo "firma inválida $REMOTE"; else fallo "falló descarga $REMOTE"; fi
 fi
-MNT="$(hdiutil attach -nobrowse -readonly "$DMG" 2>/dev/null | awk -F'\t' '/Volumes/ {print $3; exit}')"
+# Apple ha relevado estas órdenes de hdiutil por las de diskutil: se usan si un día faltan,
+# porque a una app instalada no se le puede cambiar el actualizador sin él (D-158).
+MNT="$({ hdiutil attach -nobrowse -readonly "$DMG" || diskutil image attach --nobrowse --readOnly "$DMG"
+  } 2>/dev/null | awk -F'\t' '/Volumes/ {print $3; exit}')"
+unmount() { hdiutil detach "$MNT" >/dev/null 2>&1 || diskutil eject "$MNT" >/dev/null 2>&1; }
 [ -z "$MNT" ] || [ ! -d "$MNT/NeverRed.app" ] && { rm -f "$DMG"; fallo "montaje fallido $REMOTE"; }
 # Destino: el bundle que ejecuta este actualizador (respeta dónde lo puso
 # el usuario en su día; antes iba fijo a /Applications).
@@ -100,12 +104,12 @@ OLD="$PARENT/.$BASE.viejo.$$"
 rm -rf "$STAGE"
 if ! cp -R "$MNT/NeverRed.app" "$STAGE" 2>/dev/null; then
   rm -rf "$STAGE"
-  hdiutil detach "$MNT" >/dev/null 2>&1
+  unmount
   rm -f "$DMG"
   fallo "copia fallida (destino=$PARENT); se conserva la versión actual"
 fi
 STAGED="$(defaults read "$STAGE/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || echo ?)"
-hdiutil detach "$MNT" >/dev/null 2>&1
+unmount
 rm -f "$DMG"
 if [ "${REMOTE#v}" != "$STAGED" ]; then
   rm -rf "$STAGE"

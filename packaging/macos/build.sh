@@ -28,6 +28,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$RES/backend" "$RES/li
 
 # Ficheros de la app (solo lo necesario para correr)
 cp index.html privacidad.html condiciones.html styles.css app.js icon.svg manifest.webmanifest sw.js "$RES/"
+cp LICENSE AVISOS.md "$RES/"
 cp -R assets "$RES/assets"
 cp -R js "$RES/js"
 cp lib/contabilidad.js lib/served.js lib/theme.js "$RES/lib/"

@@ -2095,6 +2095,40 @@ async function copiesScenario(cdp, dataDir) {
  * enlace, el nombre, la contraseña y las condiciones. Usa su propio servidor.
  * No hay servidor de correo: el enlace se pone en la base con un token conocido.
  */
+/** Los textos fijos de la aplicación y las páginas legales están en las nueve tablas, y los datos
+ *  de quien presta el servicio (W-21) salen en cualquier idioma. */
+async function legalScenario(cdp, app) {
+  const open = async (page, lang) => {
+    await cdp.send('Page.navigate', { url: app + page });
+    await cdp.waitFor(`location.pathname === '/${page}' && document.documentElement.lang === '${lang}'
+      && document.readyState === 'complete' && !!document.querySelector('main.legal')`, `${page} en ${lang}`);
+  };
+  await open('privacidad.html', 'es');
+  const missing = await cdp.evaluate(`(async () => {
+    const { extractKeys } = await import('/js/i18n/dom.mjs'), missing = new Set();
+    const tables = await Promise.all(['gl', 'en', 'pt', 'de', 'fr', 'it', 'ja', 'zh', 'ru']
+      .map(async lang => (await fetch('/js/i18n/' + lang + '.json')).json()));
+    for (const page of ['/', '/condiciones.html', '/privacidad.html']) {
+      const doc = new DOMParser().parseFromString(await (await fetch(page)).text(), 'text/html');
+      for (const key of extractKeys(doc.documentElement)) if (!tables.every(t => Object.hasOwn(t, key))) missing.add(key);
+    }
+    return [...missing];
+  })()`);
+  const texts = missing.filter(key => key !== 'NeverRed' && !/^https?:\S+$/.test(key));
+  assert(texts.length === 0, `textos sin traducir: ${texts.join(' | ')}`);
+  await cdp.evaluate("localStorage.setItem('neverred_lang', 'ja')");
+  for (const [page, parts] of [
+    ['privacidad.html', ['Ana & Cía、税番号 B00000000、所在地 Calle Mayor, 1', 'IPアドレスを 30 日間', 'バックアップは 14 日間', 'Proveedor A, Francia']],
+    ['condiciones.html', ['Ana & Cía（税番号 B00000000）', 'privacidad@libro.example']],
+  ]) {
+    await open(page, 'ja');
+    const text = await cdp.evaluate("document.querySelector('main').innerText");
+    for (const part of parts) assert(text.includes(part), `${page} no dice «${part}»:\n${text}`);
+    assert(!/[[\]]/.test(text), `${page} tiene huecos`);
+  }
+  await cdp.evaluate("localStorage.removeItem('neverred_lang')");
+}
+
 async function signupScenario(cdp, dataDir) {
   const port = await freePort();
   const app = `http://127.0.0.1:${port}/`;
@@ -2102,6 +2136,9 @@ async function signupScenario(cdp, dataDir) {
   const server = startServer(port, dataDir, {
     NEVERRED_DB: db, NEVERRED_VERIFY_EMAIL: '1', NEVERRED_APP_URL: app,
     NEVERRED_SMTP_HOST: '127.0.0.1', NEVERRED_SMTP_PORT: String(await freePort()),
+    NEVERRED_LEGAL_NAME: 'Ana & Cía', NEVERRED_LEGAL_ID: 'B00000000', NEVERRED_LEGAL_ADDRESS: 'Calle Mayor, 1',
+    NEVERRED_LEGAL_CONTACT: 'privacidad@libro.example', NEVERRED_LEGAL_HOSTING: 'Proveedor A, Francia',
+    NEVERRED_LEGAL_MAIL: 'Proveedor B, España', NEVERRED_LEGAL_IP_DAYS: '30', NEVERRED_LEGAL_BACKUP_DAYS: '14',
   });
   const js = expr => cdp.evaluate(expr);
   const visible = () => js(`['regName', 'regEmail', 'regPassword', 'regTerms']
@@ -2113,6 +2150,7 @@ async function signupScenario(cdp, dataDir) {
   })()`);
   try {
     await waitHttp(`${app}api/health`);
+    await legalScenario(cdp, app);
     await cdp.send('Page.navigate', { url: app });
     await cdp.waitFor('!!document.getElementById("regHint")?.textContent', 'registro en dos pasos');
     cdp.errors = []; // los de apagar el servidor anterior ya no interesan

@@ -33,6 +33,14 @@ import server  # noqa: E402
 import ratelimit  # noqa: E402
 
 
+def tearDownModule():
+    for suffix in ("", "-wal", "-shm"):
+        try:
+            os.remove(_tmp.name + suffix)
+        except OSError:
+            pass
+
+
 def call(port, path, method="GET", payload=None, token=None):
     req = urllib.request.Request(
         "http://127.0.0.1:%d%s" % (port, path), method=method,
@@ -175,7 +183,6 @@ class MarketApiCase(unittest.TestCase):
         market._av_get = cls._orig_av
         cls.srv.shutdown()
         cls.srv.server_close()
-        os.unlink(os.environ["NEVERRED_DB"])
 
     def setUp(self):
         ratelimit._rate.clear()

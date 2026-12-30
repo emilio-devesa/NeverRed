@@ -6,14 +6,14 @@
 
 ## 1. Antes de abrir
 
-- [ ] Textos legales: rellenar los datos marcados de `privacidad.html` y
-      `condiciones.html` (responsable, NIF, contacto, URL, fecha, proveedores,
-      registro de IP del proxy, plazo de las copias) y hacer que los revise un
+- [ ] Textos legales: poner los datos de quien presta el servicio en
+      `NEVERRED_LEGAL_*` (sección 2), abrir `privacidad.html` y `condiciones.html` y
+      comprobar que no queda nada entre corchetes, y hacer que los revise un
       profesional. Si cambia algo esencial más adelante, subir `TERMS_VERSION`
       en `backend/config.py`.
 - [ ] Disco del servidor **cifrado**: la contabilidad se guarda sin cifrado de
-      extremo a extremo hasta la 3.0.0, como avisa `privacidad.html`, y quien se
-      llevara el disco podría leerla.
+      extremo a extremo, como avisa `privacidad.html`, y quien se llevara el disco
+      podría leerla.
 - [ ] Dominio con TLS en Caddy (`Caddyfile`) y NeverRed escuchando solo en
       `127.0.0.1`.
 - [ ] Correo con SPF, DKIM y DMARC (sección 3).
@@ -45,6 +45,15 @@ NEVERRED_BACKUP_DIR=/copias      # copia diaria local (14); además, la externa
 NEVERRED_USER_MAX_BYTES=5242880  # 5 MB por libro (por defecto con VERIFY_EMAIL)
 NEVERRED_REGISTER_PER_IP_DAY=5   # cuentas nuevas por IP y día (0 = sin tope)
 NEVERRED_SNAPSHOT_TOTAL_MB=1024  # historial de versiones de todo el servidor
+# Lo que dicen privacidad.html y condiciones.html de quien presta el servicio
+NEVERRED_LEGAL_NAME=<nombre o razón social>
+NEVERRED_LEGAL_ID=<NIF>
+NEVERRED_LEGAL_ADDRESS=<dirección postal>
+NEVERRED_LEGAL_CONTACT=<correo de contacto>
+NEVERRED_LEGAL_HOSTING=<proveedor del servidor, país>
+NEVERRED_LEGAL_MAIL=<proveedor del correo, país>
+NEVERRED_LEGAL_IP_DAYS=0         # días que Caddy guarda las visitas; 0 si no las registra
+NEVERRED_LEGAL_BACKUP_DAYS=14    # días que se guardan las copias, contando las de fuera
 ```
 
 `/claves` y `/copias` son carpetas aparte de `/data`. El contenedor solo puede
@@ -77,6 +86,9 @@ Las dos carpetas tienen que ser del usuario 1000, el del contenedor:
   menos la última. Súbelo según crezca el servicio y el disco.
 - Sin `NEVERRED_SMTP_HOST` o `NEVERRED_APP_URL`, el servidor **no arranca** con
   `NEVERRED_VERIFY_EMAIL=1` ni con `NEVERRED_INACTIVE_DAYS`.
+- `NEVERRED_LEGAL_*`: el servidor arranca aunque falten, pero lo avisa en el registro y las
+  dos páginas enseñan el hueco. El `Caddyfile` del repositorio no registra las visitas; si le
+  añades `log`, pon en `NEVERRED_LEGAL_IP_DAYS` los días que se guardan.
 - `secret.key` cifra las claves de Alpha Vantage y las de la verificación en dos
   pasos. El servidor la crea al arrancar si no existe. Guárdala aparte de las
   copias de la BD (otro volumen montado en `/claves`) y haz copia de ella por

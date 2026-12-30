@@ -207,7 +207,7 @@ ask_tk() { # $1=update-dialog.py $2=remota $3=notas $4=local
 }
 
 # Aviso de fallo en Linux con zenity (GNOME) o kdialog (KDE), si hay entorno
-# gráfico (U-19). Como ask_tk, las pruebas de extremo a extremo lo sustituyen.
+# gráfico (U-19).
 ask_notice() { # $1=texto
   GUI="${DISPLAY:-}${WAYLAND_DISPLAY:-}"
   if [ -n "$GUI" ] && command -v zenity >/dev/null 2>&1; then

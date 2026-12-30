@@ -8,9 +8,9 @@
  *
  * Un párrafo con enlaces o negritas se traduce entero, para que cada idioma
  * pueda ordenar la frase: sus hijos se escriben como `<0>texto</0>`, y los que
- * tienen identificador o hijos propios como `<0/>`, que se conservan tal cual
- * (con sus atributos y sus manejadores). `extractKeys()` usa las mismas reglas
- * para generar el catálogo.
+ * tienen identificador, hijos propios o `translate="no"` como `<0/>`, que se
+ * conservan tal cual (con sus atributos y sus manejadores). `extractKeys()` usa
+ * las mismas reglas para generar el catálogo.
  *
  * Una palabra con dos sentidos lleva `data-i18n-key` con una clave propia: el
  * grupo «Cuenta» del menú es la cuenta de usuario, no una cuenta contable. Sin
@@ -30,7 +30,7 @@ function skipped(el) {
 }
 
 function isOpaque(child) {
-  return OPAQUE.has(child.nodeName) || child.id || child.children.length > 0;
+  return OPAQUE.has(child.nodeName) || child.id || child.children.length > 0 || child.getAttribute('translate') === 'no';
 }
 
 /** Un elemento se traduce entero si mezcla texto con hijos en línea. */

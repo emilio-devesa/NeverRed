@@ -9,6 +9,7 @@ Uso desde la raíz del repo:
 """
 import json
 import os
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -20,7 +21,8 @@ import urllib.error
 import uuid
 from unittest import mock
 
-_tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+_tmpdir = tempfile.mkdtemp()  # la app deja además install.id y sus claves
+_tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False, dir=_tmpdir)
 _tmp.close()
 os.environ["NEVERRED_DB"] = _tmp.name
 os.environ["NEVERRED_RATE_MAX"] = "1000"
@@ -31,6 +33,10 @@ import telemetry  # noqa: E402
 import telemetry_common as _tc  # noqa: E402
 import telemetry_forward  # noqa: E402
 from fake_receiver import FakeReceiver  # noqa: E402
+
+
+def tearDownModule():
+    shutil.rmtree(_tmpdir, ignore_errors=True)
 
 
 class ForwardCase(unittest.TestCase):
