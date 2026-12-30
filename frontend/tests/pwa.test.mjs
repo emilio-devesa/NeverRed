@@ -140,6 +140,46 @@ test('D-112: sin autoapagado no se envía ningún latido después del primero', 
   }
 });
 
+test('D-113: al cerrar la pestaña en Safari, la página también se despide', async () => {
+  // Safari mata la página tras «beforeunload»: no llega a «pagehide».
+  const app = read('app.js'), code = app.slice(app.indexOf('let tabId = uid();'));
+  const open = () => {
+    const sent = [], on = {}, timers = new Map(), listen = { addEventListener: (type, fn) => { on[type] = fn; } };
+    let n = 0;
+    vm.runInNewContext(code, {
+      uid: () => 'carga' + n++, ctx: { api: p => p }, window: listen, document: { hidden: false, ...listen }, setInterval: () => 7, clearInterval() {},
+      setTimeout: (fn, ms) => { timers.set(++n, { fn, ms }); return n; },
+      fetch: async (url, opts) => { sent.push(JSON.parse(opts.body)); return { json: async () => ({ quit_when_idle: true }) }; },
+    });
+    const wait = () => { for (const [id, { fn, ms }] of timers) { assert.ok(ms < 20000, 'el servidor se apaga a los 20 s'); timers.delete(id); fn(); } };
+    return { sent, on, wait };
+  };
+
+  let page = open();
+  page.on.beforeunload({ defaultPrevented: false });
+  assert.equal(page.sent.at(-1).closing, true, 'no se despide');
+  // Una descarga o un enlace de correo también lo lanzan, y la página sigue: vuelve a contar con otro identificador.
+  const gone = page.sent.at(-1).tab;
+  page.wait();
+  assert.equal(page.sent.at(-1).closing, false);
+  assert.notEqual(page.sent.at(-1).tab, gone, 'el servidor no hace caso de quien ya se ha despedido');
+
+  // Si se pregunta antes de cerrar, la página sigue abierta mientras se contesta.
+  page = open();
+  page.on.beforeunload({ defaultPrevented: true });
+  assert.ok(page.sent.every(b => !b.closing), 'se despide con la pregunta en pantalla');
+
+  // Los demás navegadores siguen con «pagehide»: al volver con «Atrás» cuenta una sola página.
+  page = open();
+  page.on.beforeunload({ defaultPrevented: false });
+  page.on.pagehide();
+  page.on.visibilitychange();
+  assert.ok(page.sent.slice(1).every(b => b.closing));
+  page.on.pageshow({ persisted: true });
+  page.wait();
+  assert.equal(new Set(page.sent.filter(b => !b.closing).map(b => b.tab)).size, 2, 'la primera carga y la vuelta');
+});
+
 test('D-93: solo se pide almacenamiento persistente con la app instalada', async () => {
   let f = fakeNavigator();
   assert.equal(await requestPersistence(f.nav, f.win), false);

@@ -232,10 +232,15 @@ function pingTab() {
 }
 pingTab();
 document.addEventListener('visibilitychange', pingTab);
-window.addEventListener('pagehide', () => { closing = true; pingTab(); });
-window.addEventListener('pageshow', ev => {
-  if (!ev.persisted) return; // vuelta con «Atrás»: el identificador anterior ya se despidió
-  tabId = uid();
-  closing = false;
-  pingTab();
+function leave() { closing = true; pingTab(); }
+function stay() { tabId = uid(); closing = false; pingTab(); } // el identificador anterior ya se despidió
+window.addEventListener('pagehide', leave);
+window.addEventListener('pageshow', ev => { if (ev.persisted) stay(); }); // vuelta con «Atrás»
+// Safari cierra la pestaña sin llegar a «pagehide» (D-113). Si al final no se cierra, porque
+// era una descarga o un enlace de correo, vuelve a contar. Con la pregunta de sync.mjs en
+// pantalla no se despide: aún se puede quedar.
+window.addEventListener('beforeunload', ev => {
+  if (ev.defaultPrevented) return;
+  leave();
+  setTimeout(() => { if (closing) stay(); }, 5000);
 });
