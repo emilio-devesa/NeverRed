@@ -192,17 +192,34 @@ def pestana():
 
 
 PAGINA = b"""<!doctype html><title>prueba</title><p>prueba</p><script>
-const via = new URLSearchParams(location.search).get('v');
-const manda = ev => { const body = JSON.stringify({ ev, hidden: document.hidden });
-  if (via === 'fetch') fetch('/p', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
-  else navigator.sendBeacon('/p', new Blob([body], { type: 'application/json' })); };
-for (const [t, ev] of [[document, 'visibilitychange'], [window, 'pagehide'], [window, 'beforeunload'], [window, 'unload'], [window, 'blur']]) t.addEventListener(ev, () => manda(ev));
-setInterval(() => manda('late'), 2000);
+const manda = ev => { const body = via => JSON.stringify({ via, ev, hidden: document.hidden });
+  fetch('/p', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body('fetch'), keepalive: true }).catch(() => {});
+  navigator.sendBeacon('/p', new Blob([body('beacon')], { type: 'application/json' })); };
+for (const [t, ev] of [[document, 'visibilitychange'], [window, 'pagehide'], [window, 'beforeunload'], [window, 'unload']]) t.addEventListener(ev, () => manda(ev));
+manda('carga'); setInterval(() => manda('late'), 2000);
 </script>"""
+NUEVA, OTRA, W, SOLO, Q, R = 'keystroke "t" using command down', "key code 48 using control down", 'keystroke "w" using command down', 'keystroke "w" using {command down, option down}', 'keystroke "q" using command down', 'keystroke "r" using command down'
+CIERRES = {"unica pestana, Cmd+W": ("sola", W), "a la vista entre otras, Cmd+W": ("varias", W), "oculta, cerrar las demas": ("oculta", SOLO), "a la vista, salir de Safari": ("varias", Q), "oculta, salir de Safari": ("oculta", Q), "recargar": ("sola", R)}
+
+
+def teclas(k=""): return E.osascript('tell application "System Events" to tell process "Safari"\nset frontmost to true\ndelay 0.8\n%s\ndelay 1.2\nget name of front window\nend tell' % k)
+
+
+def coloca(title, como):
+    """Deja la pagina sola, a la vista entre otras u oculta, haya lo que haya en Safari."""
+    for _ in range(15):
+        if teclas(OTRA if _ else "").startswith(title): break
+    else: print("   NO ESTA A LA VISTA:", teclas(), flush=True)
+    if como == "sola": return teclas(SOLO)
+    teclas(NUEVA)
+    if como == "varias":
+        for _ in range(6):
+            if teclas(OTRA).startswith(title): return
+        print("   NO VUELVE", flush=True)
 
 
 def cierre():
-    """D-113: que llega al servidor cuando Safari cierra una pestana."""
+    """D-113: que llega al servidor cuando Safari cierra una pestana, y si la app se apaga."""
     import http.server, json, threading
     instala(); pide("nada"); log = DATA / "server.log"; visto = []
     s = APP / "Contents/Resources/app/backend/server.py"; t = s.read_text(encoding="utf-8"); a = '        tab_seen(tab, hidden=body.get("hidden") is True,'
@@ -214,29 +231,43 @@ def cierre():
         def log_message(self, *a): pass
         def responde(self, tipo, b): self.send_response(200); self.send_header("Content-Type", tipo); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
         def do_GET(self): self.responde("text/html", PAGINA)
-        def do_POST(self): b = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); visto.append((time.time(), "%(ev)s hidden=%(hidden)s" % b)); self.responde("application/json", b"{}")
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); srv.daemon_threads = True; threading.Thread(target=srv.serve_forever, daemon=True).start()
-    teclas = lambda k: E.osascript('tell application "System Events" to tell process "Safari"\nset frontmost to true\ndelay 1\n%s\ndelay 2\nget name of front window\nend tell' % k)
-    W, NUEVA, ATRAS, Q = 'keystroke "w" using command down', 'keystroke "t" using command down', "key code 48 using control down", 'keystroke "q" using command down'
+        def do_POST(self): b = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); visto.append((time.time(), "%(ev)s hidden=%(hidden)s %(via)s" % b)); self.responde("application/json", b"{}")
+    class S(http.server.ThreadingHTTPServer):
+        daemon_threads = True
+        def handle_error(self, *a): pass
+    srv = S(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
 
-    def cierra_con(orden, title):
-        for _ in range(12):
-            if teclas("").startswith(title): break
-        time.sleep(3)
-        for k in orden[:-1]: teclas(k)
-        t0 = time.time(); print("   queda a la vista:", teclas(orden[-1])[:70], flush=True); return t0
     def lista(items, t0):
         for at, x in items:
-            if at > t0 - 3: print("     %+7.2f s  %s" % (at - t0, x), flush=True)
+            if at > t0 - 1.5: print("     %+7.2f s  %s" % (at - t0, x), flush=True)
+    for name, (como, orden) in CIERRES.items():
+        print("==> Pagina de prueba: " + name, flush=True); del visto[:]; subprocess.run(["open", "-a", "Safari", "http://127.0.0.1:%d/" % srv.server_port]); time.sleep(3); coloca("prueba", como)
+        t0 = time.time(); print("   queda:", teclas(orden)[:60], flush=True); time.sleep(5); lista([v for v in visto if "late" not in v[1] or v[0] > t0 + 2], t0)
+        if orden is R: coloca("prueba", "sola"); teclas(W)
+        subprocess.run(["pkill", "-x", "Safari"]); time.sleep(1.5)
+    for name, (como, orden) in CIERRES.items():
+        abre("NeverRed: " + name); nace = time.time(); time.sleep(3); coloca("NeverRed", como); t0 = time.time(); print("   queda:", teclas(orden)[:60], flush=True)
+        while time.time() < max(t0 + 34, nace + 70) and vivo(): time.sleep(.5)
+        print("   %s · servidor %s a los %.1f s de cerrar" % (name, "VIVO" if vivo() else "parado", time.time() - t0), flush=True)
+        lista([(float(l.split(" ", 2)[1]), l.split(" ", 2)[2]) for l in log.read_text(errors="replace").splitlines() if l.startswith("PING")], t0); time.sleep(3); print("   ", todo(), flush=True); cierra()
 
-    for via in ("fetch", "beacon"):
-        print("==> Página de prueba, sin service worker: " + via, flush=True); subprocess.run(["pkill", "-x", "Safari"]); time.sleep(1.5); del visto[:]
-        subprocess.run(["open", "-a", "Safari", "http://127.0.0.1:%d/?v=%s" % (srv.server_port, via)]); t0 = cierra_con((NUEVA, ATRAS, W), "prueba"); time.sleep(25); lista(visto, t0)
-    for name, orden, seconds in (("la única pestaña, Cmd+W", (W,), 40), ("dos pestañas, Cmd+W", (NUEVA, ATRAS, W), 150), ("salir de Safari, Cmd+Q", (Q,), 60)):
-        subprocess.run(["pkill", "-x", "Safari"]); time.sleep(1.5); abre(name); t0 = cierra_con(orden, "NeverRed")
-        while time.time() - t0 < seconds and vivo(): time.sleep(.5)
-        print("   servidor %s a los %.1f s" % ("VIVO" if vivo() else "parado", time.time() - t0), flush=True)
-        lista([(float(l.split(" ", 2)[1]), l.split(" ", 2)[2]) for l in log.read_text(errors="replace").splitlines() if l.startswith("PING")], t0); cierra()
+
+def notas():
+    """U-95: ¿se leen las novedades desde la primera línea?"""
+    instala(); src = (MAC / "dock.js").read_text(); pone = "    view.string = notes || texts.update_fallback;\n"; fin_ = "    alert.window.title = texts.update_title;\n"; assert src.count(pone) == src.count(fin_) == 1
+    tk1 = lambda c: c.replace(pone, "    view.layoutManager;\n" + pone)
+    sube = lambda c, s_: c.replace(fin_, fin_ + "    view.performSelectorWithObjectAfterDelayInModes('scrollToBeginningOfDocument:', $(), %s, modes);\n" % s_)
+    log_ = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"); k = log_.index("\n## v2.23.0"); reales = log_[k:log_.index("\n## v", k + 5)]
+    textos = {"líneas": "Novedades\n\n- Una prueba con tildes: áéíóú\n" + "".join("- Línea %d\n" % i for i in range(40)), "párrafos": "Novedades\n\n" + "\n\n".join("• " + "Una explicación larga que ocupa varias líneas del campo de las novedades. " * 4 for _ in range(9)), "reales": reales}
+    for name, code in (("como está", src), ("tk1", tk1(src)), ("sube 0", sube(src, 0)), ("sube 0.3", sube(src, 0.3)), ("tk1, sube 0", sube(tk1(src), 0))):
+        (MAC / "dock.js").write_text(code)
+        for k_, texto in textos.items():
+            (T / "notas.txt").write_text(texto); r = []
+            for _ in range(2):
+                pide("update"); subprocess.run("env -u LANG -u LC_ALL -u LC_CTYPE open /Applications/NeverRed.app", shell=True); time.sleep(3.4); r.append(desplaza())
+                if name == "tk1, sube 0" and not _: foto("n" + k_[0])
+                ev("key code 53"); time.sleep(.6); cierra()
+            print("   %-12s %-9s %s" % (name, k_, r), flush=True)
 
 
 VIEJA = Path("/Applications/Anterior/NeverRed.app")
@@ -265,10 +296,11 @@ def limpio():
     sh("curl -fsSL -o /tmp/python.pkg https://www.python.org/ftp/python/3.14.6/python-3.14.6-macos11.pkg; pkgutil --check-signature /tmp/python.pkg | head -4; ls -la /usr/local/bin/python3* /opt/homebrew/bin/python3 /Library/Frameworks/Python.framework/Versions; xcode-select -p", 150)
     quita = "for f in /Applications/Xcode*.app; do sudo mv \"$f\" \"$f.quitada\"; done; sudo mv /Library/Developer/CommandLineTools /Library/Developer/CommandLineTools.quitada; for f in /usr/local/bin/python3 /opt/homebrew/bin/python3; do [ -L $f ] && sudo mv $f $f.quitado; done; ls -la /var/db/xcode_select_link; sudo rm -f /var/db/xcode_select_link"
     pone = "for f in /Applications/Xcode*.quitada /Library/Developer/CommandLineTools.quitada; do sudo mv \"$f\" \"${f%.quitada}\"; done; sudo xcode-select -r; xcode-select -p"
+    apple = "env -i HOME=$HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin sh -c 'command -v python3; python3 -c \"import sys; print(sys.version.split()[0], sys.executable)\"; echo rc=$?'"
     try:
-        sh(quita); sh("xcode-select -p; echo rc=$?; ls /usr/local/bin /opt/homebrew/bin | grep -i python", 20)
+        sh(quita); sh(apple, 20); sh("xcode-select -p; echo rc=$?; ls /usr/local/bin /opt/homebrew/bin | grep -i python", 20)
         como_finder("sin ningún Python", APP, "limpio0", 8)
-        sh("sudo installer -pkg /tmp/python.pkg -target /; ls -la /usr/local/bin/python3; /usr/local/bin/python3 -V", 200)
+        sh("sudo installer -pkg /tmp/python.pkg -target /; ls -la /usr/local/bin/python3; /usr/local/bin/python3 -V", 200); sh(apple, 20)
         como_finder("2.22.0 con el Python de python.org", VIEJA, "limpio1", 12)
         como_finder("esta versión con el Python de python.org", APP, "limpio2")
         web = "/usr/local/bin/python3 -c \"import urllib.request as u; print(u.urlopen('https://www.python.org/', timeout=10).status)\" 2>&1 | tail -1"
@@ -277,4 +309,4 @@ def limpio():
         sh(pone)
 
 
-{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana, "cierre": cierre}[sys.argv[1]]()
+{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana, "cierre": cierre, "notas": notas}[sys.argv[1]]()

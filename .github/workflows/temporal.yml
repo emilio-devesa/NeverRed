@@ -1,4 +1,4 @@
-# TEMPORAL: qué hace Safari al cerrar una pestaña, y un Mac sin las herramientas de Apple.
+# TEMPORAL: qué hace Safari al cerrar una pestaña, las novedades y un Mac sin las herramientas de Apple.
 name: Temporal
 on:
   push:
@@ -13,10 +13,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26, xcode-27]  # xcode-27 es macOS 27
-        tarea: [cierre, limpio]
+        include:
+          - { os: xcode-27, tareas: cierre }  # macOS 27
+          - { os: xcode-27, tareas: notas limpio }
+          - { os: macos-15, tareas: cierre notas limpio }
+          - { os: macos-26, tareas: cierre notas limpio }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 14
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: '"$(readlink -f "$(command -v python3)")" -u packaging/macos/temporal_mac.py ${{ matrix.tarea }}'
+      - run: P="$(readlink -f "$(command -v python3)")"; for t in ${{ matrix.tareas }}; do "$P" -u packaging/macos/temporal_mac.py $t || echo "FALLA $t"; done
