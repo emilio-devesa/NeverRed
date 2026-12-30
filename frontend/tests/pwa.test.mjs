@@ -126,7 +126,7 @@ test('D-112: sin autoapagado no se envía ningún latido después del primero', 
     const sent = [], on = {}, listen = { addEventListener: (type, fn) => { on[type] = fn; } };
     let tick = null, n = 0;
     vm.runInNewContext(code, {
-      uid: () => 'pestaña' + n++, ctx: { api: p => p }, window: listen, document: { hidden: false, ...listen },
+      uid: () => 'pestaña' + n++, ctx: { api: p => p }, navigator: {}, window: listen, document: { hidden: false, ...listen },
       setInterval: fn => { tick = fn; return 7; }, clearInterval: id => { assert.equal(id, 7); tick = null; },
       // `null`: un proxy responde con una página de error, no con JSON.
       fetch: async (url, opts) => { sent.push(JSON.parse(opts.body)); return { json: async () => { if (!answer) throw new Error('HTML'); return answer; } }; },
@@ -143,13 +143,15 @@ test('D-112: sin autoapagado no se envía ningún latido después del primero', 
 test('D-113: al cerrar la pestaña en Safari, la página también se despide', async () => {
   // Safari mata la página tras «beforeunload»: no llega a «pagehide».
   const app = read('app.js'), code = app.slice(app.indexOf('let tabId = uid();'));
-  const open = () => {
+  const open = (beacon = true) => {
     const sent = [], on = {}, timers = new Map(), listen = { addEventListener: (type, fn) => { on[type] = fn; } };
     let n = 0;
     vm.runInNewContext(code, {
       uid: () => 'carga' + n++, ctx: { api: p => p }, window: listen, document: { hidden: false, ...listen }, setInterval: () => 7, clearInterval() {},
       setTimeout: (fn, ms) => { timers.set(++n, { fn, ms }); return n; },
-      fetch: async (url, opts) => { sent.push(JSON.parse(opts.body)); return { json: async () => ({ quit_when_idle: true }) }; },
+      fetch: async (url, opts) => { sent.push({ ...JSON.parse(opts.body), url, via: 'fetch' }); return { json: async () => ({ quit_when_idle: true }) }; },
+      Blob: class { constructor(parts, { type }) { Object.assign(this, { text: parts.join(''), type }); } },
+      navigator: { sendBeacon: (url, { text, type }) => { if (beacon) sent.push({ ...JSON.parse(text), url, via: type }); return beacon; } },
     });
     const wait = () => { for (const [id, { fn, ms }] of timers) { assert.ok(ms < 20000, 'el servidor se apaga a los 20 s'); timers.delete(id); fn(); } };
     return { sent, on, wait };
@@ -168,6 +170,14 @@ test('D-113: al cerrar la pestaña en Safari, la página también se despide', a
   page = open();
   page.on.beforeunload({ defaultPrevented: true });
   assert.ok(page.sent.every(b => !b.closing), 'se despide con la pregunta en pantalla');
+
+  // Si está oculta, solo llega a «pagehide», y un `fetch` se pierde en el service worker.
+  page = open();
+  page.on.pagehide();
+  assert.deepEqual(page.sent.map(b => [b.url, b.via, b.closing]), [['/api/ping', 'fetch', false], ['/api/ping', 'application/json', true]]);
+  page = open(false); // el navegador no admite el envío
+  page.on.pagehide();
+  assert.deepEqual(page.sent.map(b => [b.via, b.closing]), [['fetch', false], ['fetch', true]]);
 
   // Los demás navegadores siguen con «pagehide»: al volver con «Atrás» cuenta una sola página.
   page = open();

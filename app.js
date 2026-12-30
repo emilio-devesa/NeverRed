@@ -219,11 +219,14 @@ let closing = false;
 let beat = setInterval(pingTab, 10000);
 function pingTab() {
   if (!beat) return;
+  const url = ctx.api('/api/ping'), body = JSON.stringify({ tab: tabId, hidden: document.hidden, closing });
   try {
-    fetch(ctx.api('/api/ping'), {
+    // Un `fetch` pasa por el service worker, que en Safari se va con la pestaña: no llegaba.
+    if (closing && navigator.sendBeacon?.(url, new Blob([body], { type: 'application/json' }))) return;
+    fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tab: tabId, hidden: document.hidden, closing }),
+      body,
       keepalive: true,
     }).then(r => r.json()).then(answer => {
       if (answer.quit_when_idle === false) { clearInterval(beat); beat = null; }
