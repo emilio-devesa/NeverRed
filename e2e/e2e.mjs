@@ -2385,6 +2385,21 @@ async function run() {
       'la UI no avisa de los decimales de más');
     await cdp.evaluate('document.getElementById("btnCancelEntry").click()');
     await cdp.waitFor('document.getElementById("entryModal").hidden', 'cierre del asiento');
+
+    // U-92: el navegador lee «120.000» como 120, y el simulador calculaba con eso.
+    await cdp.evaluate('document.getElementById("tab-herramientas").click(); document.getElementById("subtab-prestamos").click()');
+    for (const [text, fee] of [['120.000', false], ['120000', true]]) {
+      await cdp.evaluate('(() => { const el = document.getElementById("loanAmount"); el.focus(); el.select(); })()');
+      await cdp.send('Input.insertText', { text });
+      const said = await cdp.evaluate(`(() => {
+        document.getElementById('btnLoanCalc').click();
+        return [document.getElementById('loanError').textContent, document.getElementById('loanResults').textContent];
+      })()`);
+      assert(fee ? !said[0] && said[1].includes('569') : said[0].includes('sin separar los miles') && !said[1],
+        `un préstamo de «${text}» da ${JSON.stringify(said)}`);
+    }
+    await cdp.evaluate('document.getElementById("tab-contabilidad").click()'); // de vuelta al diario
+
     const diag = await cdp.evaluate(
       'fetch("/api/diagnose").then(r => r.json()).then(d => d.ok)');
     assert(diag === true, `el diagnóstico ve problemas tras guardar: ${diag}`);

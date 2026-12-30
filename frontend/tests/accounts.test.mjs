@@ -214,7 +214,7 @@ test('D-106: un importe que el navegador no puede leer se señala y no se descar
   $('entryDesc').value = 'Compra';
   submit($, 'entryForm');
   assert.equal(ctx.state.entries.length, 0, 'se ha guardado sin la línea ilegible');
-  assert.match($('entryError').textContent, /Cada importe admite/);
+  assert.match($('entryError').textContent, /^Escribe los importes sin separar los miles/);
   rows[2] = row('comida', cell(''), cell('')); // una línea vacía sí se descarta
   submit($, 'entryForm');
   assert.deepEqual(ctx.state.entries[0].lines, [line('casa', 10, 0), line('banco', 0, 10)]);
@@ -408,7 +408,7 @@ test('U-30: el asiento de apertura va a sus cuentas en cualquier idioma', () => 
   $('wBank').validity = { badInput: true };
   submit($, 'welcomeForm');
   assert.equal(ctx.state.entries.length, 0, 'D-106: un importe ilegible no es un cero');
-  assert.match(ctx.alerts.pop().message, /Cada importe admite/);
+  assert.match(ctx.alerts.pop().message, /^Escribe los importes sin separar los miles/);
   $('wBank').validity = { badInput: false };
   for (const wrong of ['10.999', '-50', '99999999999999']) { // D-109: ni se redondea ni se da por cero
     $('wDebt').value = wrong;
@@ -664,7 +664,7 @@ test('N-20: un saldo que no se puede guardar tal cual se señala y no crea nada'
   for (const [opening, badInput] of [['10.999'], ['-5'], ['1e3'], ['10000000000000'], ['', true]]) {
     await saveAccount(page, { opening, badInput });
     assert.equal(JSON.stringify(ctx.state), before, opening || 'ilegible');
-    assert.match($('accError').textContent, /como máximo dos decimales/);
+    assert.match($('accError').textContent, /sin separar los miles, como 1234,56\. Cada uno admite como máximo dos decimales/);
     assert.deepEqual([ctx.saves, $('accountModal').hidden], [0, false]);
   }
   await saveAccount(page, { opening: '9999999999999.99' }); // el máximo exacto sí cabe

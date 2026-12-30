@@ -4,6 +4,7 @@ import { chartWidth, monthStarts, niceTicks, paintList, prepareCanvas, setFieldE
 import { axisWidth, fmtTick } from '../core/format.mjs';
 import { selectTab, tabKeys } from '../ui/nav.mjs';
 import { EXPENSE_COLOR, GAIN_COLOR, INCOME_COLOR, SIM_DEFAULTS } from '../core/constants.mjs';
+import { AMOUNT_HELP, isAmountText } from '../core/document.mjs';
 import { currentLang, N_, serverText, t, tn } from '../i18n/i18n.mjs';
 
 const TREND_COLOR = { up: 'var(--green-text)', down: 'var(--red-text)', flat: 'var(--muted)' };
@@ -309,7 +310,7 @@ export function createToolsView(ctx) {
       : { month: N_('Mes de la retirada {n}'), amount: N_('Importe de la retirada {n}'), remove: N_('Quitar la retirada {n}') });
     paintList(document.getElementById(listId), simRows[listId].map((r, i) => `<div class="sim-row${loan ? ' sim-row-3' : ''}">
         <label>${t('Mes')}<input type="number" min="1" step="1" value="${ctx.esc(r.month)}" data-i="${i}" data-f="month" aria-label="${t(lbl.month, { n: i + 1 })}" /></label>
-        <label>${t('Importe')}<input type="number" min="0.01" step="100" value="${ctx.esc(r.amount)}" data-i="${i}" data-f="amount" aria-label="${t(lbl.amount, { n: i + 1 })}" /></label>
+        <label>${t('Importe')}<input type="number" min="0.01" step="100" value="${ctx.esc(r.amount)}" data-i="${i}" data-f="amount" aria-label="${t(lbl.amount, { n: i + 1 })}" aria-describedby="${loan ? 'loanError' : 'yieldError'}" /></label>
         ${loan ? `<label>${t('Reduce')}<select data-i="${i}" data-f="mode" aria-label="${t('Qué reduce la amortización {n}', { n: i + 1 })}">
           <option value="cuota"${r.mode === 'cuota' ? ' selected' : ''}>${t('la cuota')}</option>
           <option value="plazo"${r.mode === 'plazo' ? ' selected' : ''}>${t('el plazo')}</option></select></label>` : ''}
@@ -342,11 +343,24 @@ export function createToolsView(ctx) {
     document.getElementById(prefix + 'Chart').hidden = !ok;
     document.getElementById(prefix + 'Details').hidden = !ok;
   }
+  /** El navegador lee «120.000» como 120: se dice, en vez de calcular con 120 (U-92). */
+  function wrongAmount(prefix, ids, listId) {
+    const wrong = v => String(v ?? '').trim() !== '' && !isAmountText(String(v).trim());
+    const field = ids.map(id => document.getElementById(id)).find(el => el.validity?.badInput || wrong(el.value));
+    const i = simRows[listId].findIndex(r => wrong(r.amount));
+    if (!field && i < 0) return false;
+    setFieldError(document.getElementById(prefix + 'Error'), t(AMOUNT_HELP),
+      field || document.querySelector(`#${listId} [data-i="${i}"][data-f="amount"]`));
+    document.getElementById(prefix + 'Results').innerHTML = '';
+    showSim(prefix, false);
+    return true;
+  }
   const row = (label, value, cls = '') => `<tr><td>${label}</td><td class="num${cls ? ' ' + cls : ''}">${value}</td></tr>`;
 
   function calcLoan(byUser) {
     const err = document.getElementById('loanError');
     setFieldError(err, '');
+    if (wrongAmount('loan', ['loanAmount'], 'loanExtras')) return;
     const extras = completeRows(simRows.loanExtras);
     const q = NR.loanPlan({
       principal: val('loanAmount'), rate: val('loanRate'), years: val('loanYears'),
@@ -388,6 +402,7 @@ export function createToolsView(ctx) {
   function calcYield(byUser) {
     const err = document.getElementById('yieldError');
     setFieldError(err, '');
+    if (wrongAmount('yield', ['yldInitial', 'yldContrib'], 'yieldWithdrawals')) return;
     const wd = completeRows(simRows.yieldWithdrawals);
     const g = NR.yieldPlan({
       initial: val('yldInitial'), contribution: val('yldContrib'), freq: val('yldFreq'), timing: val('yldTiming'),

@@ -19,7 +19,9 @@ Con una base de datos temporal y un servidor real:
    abren, enfocan su primer campo, se cierran y el foco vuelve al disparador
    cuando corresponde (incluido `Escape`).
 5. Un asiento cuadrado creado por la UI aparece en el diario y queda en el
-   servidor (el estado ya no es global: `app.js` se carga como módulo).
+   servidor (el estado ya no es global: `app.js` se carga como módulo). Un importe
+   con más de dos decimales o con el punto de los miles se rechaza con su motivo,
+   también en los simuladores (`U-92`).
 6. La carcasa ESM se carga: `/js/main.mjs` responde como JavaScript y el aviso
    de `file://` queda oculto al servir por HTTP.
 7. Al salir, vuelve el acceso, el fondo queda inerte y el foco entra dentro.
@@ -44,7 +46,8 @@ Con una base de datos temporal y un servidor real:
 16. Registro del servicio público (`S-51`), con su propio servidor: el primer
     paso solo pide el correo; el enlace pide el nombre, la contraseña y las
     condiciones, y sin aceptarlas no se crea la cuenta. Cambiar de idioma a medias no
-    pierde el enlace. Después, la verificación en dos pasos (`N-10`): sin activarla no se
+    pierde el enlace. Las páginas legales llevan los datos de quien presta el servicio
+    (`W-21`). Después, la verificación en dos pasos (`N-10`): sin activarla no se
     entra, se vuelve a entrar con un código y se borra el libro con otro.
 17. Accesibilidad y móvil: ningún control sin nombre (`U-13`), Escape y subpestañas
     con el teclado (`U-12`, `U-14`), el foco no se pierde al borrar o reordenar, y
