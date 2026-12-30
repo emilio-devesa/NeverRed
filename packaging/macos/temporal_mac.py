@@ -178,4 +178,55 @@ def dock():
         pide("update"); abre("Salir con la ventana abierta: " + k, 4); f(); fin(); print("   respuesta=%r" % (T / "r.txt").read_text(), "delante", front()); cierra()
 
 
-{"ventanas": ventanas, "dock": dock}[sys.argv[1]]()
+
+def pestana():
+    """D-113: ¿se puede ocultar y cerrar la pestaña con el teclado?"""
+    instala(); pide("nada"); subprocess.run(["pkill", "-x", "Safari"]); abre("Pestaña oculta")
+    teclas = lambda k: E.osascript('tell application "System Events" to tell process "Safari"\nset frontmost to true\ndelay 1\n%s\ndelay 2\nget name of front window\nend tell' % k)
+    for _ in range(20):
+        if teclas("").startswith("NeverRed"): break
+    print("   al abrir:", teclas(""), "· ventanas:", ev('get name of windows of process "Safari"'), flush=True); foto("p1", arriba=300)
+    print("   ⌘T:", teclas('keystroke "t" using command down'), flush=True); foto("p2", arriba=300); time.sleep(45); print("   a los 45 s:", todo(), flush=True)
+    print("   ⌃⇥:", teclas("key code 48 using control down"), flush=True); foto("p3", arriba=300)
+    print("   ⌘W:", teclas('keystroke "w" using command down'), flush=True); foto("p4", arriba=300); fin(14); cierra()
+
+
+VIEJA = Path("/Applications/Anterior/NeverRed.app")
+
+
+def como_finder(name, app_, foto_, seconds=14):
+    """La abre System Events, que como el Finder tiene el PATH de serie y no el de este CI."""
+    print("==> " + name, flush=True); t0 = time.time(); print("   abrir:", ev('open (POSIX file "%s" as alias)' % app_)[:120], flush=True)
+    while not vivo() and time.time() - t0 < seconds: time.sleep(.3)
+    print("   %s a los %.1f s" % ("RESPONDE" if vivo() else "NO RESPONDE", time.time() - t0), flush=True)
+    for p_ in pids("NeverRed.app/Contents/MacOS/NeverRed")[:1]:
+        e = subprocess.run(["ps", "eww", "-o", "command=", "-p", p_], stdout=subprocess.PIPE).stdout.decode(errors="replace").split()
+        print("   lanzador:", [x for x in e if x.startswith(("PATH=", "LANG=", "DEVELOPER_DIR="))], flush=True)
+    for p_ in pids("Resources/app/backend/server.py")[:1]:
+        e = subprocess.run(["ps", "eww", "-o", "command=", "-p", p_], stdout=subprocess.PIPE).stdout.decode(errors="replace").split()
+        print("   servidor:", e[0], [x for x in e if x.startswith("SSL_CERT_FILE=")], flush=True)
+    print("   avisos:", ev('get {name, name of windows, value of static texts of windows, name of buttons of windows} of (every process whose name is "osascript" or name is "NeverRed")')[:500], "· herramientas de Apple:", ev('get name of every process whose name contains "Developer Tools"'), flush=True)
+    sh("tail -3 '%s/update.log'" % DATA); foto(foto_)
+    subprocess.run(["pkill", "-f", "Install Command Line Developer Tools"]); cierra(); sh("cat '%s/server.log' | grep -v GET | tail -5" % DATA)
+
+
+def limpio():
+    """D-163: un Mac sin las herramientas de Apple y con el Python que se baja de python.org."""
+    instala()
+    sh("git fetch -q --depth 1 origin tag v2.22.0 && rm -rf /tmp/v222 && mkdir /tmp/v222 && git archive v2.22.0 | tar -x -C /tmp/v222 && cd /tmp/v222 && sh packaging/macos/build.sh 2.22.0 2>&1 | tail -1 && hdiutil attach -quiet -nobrowse dist/NeverRed-macOS-2.22.0.dmg && mkdir -p '%s' && cp -R /Volumes/NeverRed/NeverRed.app '%s' && hdiutil detach -quiet /Volumes/NeverRed; ls '%s/Contents/MacOS'" % (VIEJA.parent, VIEJA.parent, VIEJA), 200)
+    sh("curl -fsSL -o /tmp/python.pkg https://www.python.org/ftp/python/3.14.6/python-3.14.6-macos11.pkg; pkgutil --check-signature /tmp/python.pkg | head -4; ls -la /usr/local/bin/python3* /opt/homebrew/bin/python3 /Library/Frameworks/Python.framework/Versions; xcode-select -p", 150)
+    quita = "for f in /Applications/Xcode*.app; do sudo mv \"$f\" \"$f.quitada\"; done; sudo mv /Library/Developer/CommandLineTools /Library/Developer/CommandLineTools.quitada; for f in /usr/local/bin/python3 /opt/homebrew/bin/python3; do [ -L $f ] && sudo mv $f $f.quitado; done; ls -la /var/db/xcode_select_link; sudo rm -f /var/db/xcode_select_link"
+    pone = "for f in /Applications/Xcode*.quitada /Library/Developer/CommandLineTools.quitada; do sudo mv \"$f\" \"${f%.quitada}\"; done; sudo xcode-select -r; xcode-select -p"
+    try:
+        sh(quita); sh("xcode-select -p; echo rc=$?; ls /usr/local/bin /opt/homebrew/bin | grep -i python", 20)
+        como_finder("sin ningún Python", APP, "limpio0", 8)
+        sh("sudo installer -pkg /tmp/python.pkg -target /; ls -la /usr/local/bin/python3; /usr/local/bin/python3 -V", 200)
+        como_finder("2.22.0 con el Python de python.org", VIEJA, "limpio1", 12)
+        como_finder("esta versión con el Python de python.org", APP, "limpio2")
+        web = "/usr/local/bin/python3 -c \"import urllib.request as u; print(u.urlopen('https://www.python.org/', timeout=10).status)\" 2>&1 | tail -1"
+        sh("env -u SSL_CERT_FILE " + web); sh("SSL_CERT_FILE=/etc/ssl/cert.pem " + web); sh("ls -la /etc/ssl/cert.pem")
+    finally:
+        sh(pone)
+
+
+{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana}[sys.argv[1]]()

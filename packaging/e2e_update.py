@@ -624,6 +624,12 @@ def macos(release, src, key, wrong_key):
             return wanted in seen[0] and not seen[0].startswith("error: ")
         until(done, "ventana: «%s»" % wanted, 60)
 
+    def safari(keys=""):
+        """Pulsa eso en Safari y dice el título de la pestaña que queda a la vista. Con el teclado,
+        porque para darle órdenes directas macOS pide un permiso que en el CI nadie puede dar."""
+        return osascript('tell application "System Events" to tell process "Safari"\nset frontmost to true\n'
+                         'delay 1\n%s\ndelay 2\nget name of front window\nend tell' % keys)
+
     def mounted(image, name):
         run(["hdiutil", "attach", "-quiet", "-nobrowse", image])
         return Path("/Volumes") / name
@@ -682,20 +688,15 @@ def macos(release, src, key, wrong_key):
 
         say("macOS: con la pestaña oculta en Safari, la app sigue (D-113)")
         release.online = False
-        tell = 'tell application "Safari" to '
-        osascript(tell + "close every window")
+        subprocess.run(["pkill", "-x", "Safari"])  # con las pestañas de los arranques anteriores
         launch()
         app.wait(NEW)
-        tab = '(first tab of front window whose URL starts with "http://127.0.0.1:%d")' % app.port
-        until(lambda: "Entrar" in osascript(tell + "get text of " + tab), "Safari abre la app", 60)
-        osascript(tell + "set current tab of front window to (make new tab at end of tabs of front window "
-                         "with properties {URL:\"about:blank\"})")
+        until(lambda: safari().startswith("NeverRed"), "Safari abre la app", 60)
+        check(not safari('keystroke "t" using command down').startswith("NeverRed"), "la pestaña queda oculta")
         time.sleep(150)  # más que el plazo de una pestaña visible (VISIBLE_TIMEOUT)
-        check(osascript(tell + "get visible of " + tab) == "false", "la pestaña está oculta")
         check(app.version() == NEW, "sigue en marcha")
-        osascript(tell + "set current tab of front window to " + tab)
-        check("Entrar" in osascript(tell + "get text of " + tab), "y al volver, ahí está")
-        osascript(tell + "close " + tab)
+        check(safari("key code 48 using control down").startswith("NeverRed"), "y al volver, ahí está")
+        safari('keystroke "w" using command down')
         until(lambda: app.version() is None and closed(), "se cierra sola al cerrar la pestaña", 60)
 
         say("macOS: «Forzar salida» también lo cierra todo")

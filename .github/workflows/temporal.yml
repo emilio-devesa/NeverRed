@@ -1,4 +1,4 @@
-# TEMPORAL: mirar una vez Firefox, el aviso de macOS y el icono del Dock.
+# TEMPORAL: mirar una vez la pestaña de Safari, un Mac sin las herramientas de Apple y macOS 27.
 name: Temporal
 on:
   push:
@@ -15,12 +15,18 @@ jobs:
       matrix:
         os: [macos-15, macos-26, xcode-27]  # xcode-27 es macOS 27
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: python3 -u packaging/macos/temporal_mac.py ventanas
+      - run: python3 -u packaging/macos/temporal_mac.py pestana
+        timeout-minutes: 6
         if: always()
+      - run: python3 -u packaging/macos/temporal_mac.py ventanas
+        if: always() && matrix.os == 'xcode-27'
         timeout-minutes: 8
       - run: python3 -u packaging/macos/temporal_mac.py dock
-        if: always()
+        if: always() && matrix.os == 'xcode-27'
         timeout-minutes: 11
+      - run: '"$(readlink -f "$(command -v python3)")" -u packaging/macos/temporal_mac.py limpio'
+        if: always()
+        timeout-minutes: 9
