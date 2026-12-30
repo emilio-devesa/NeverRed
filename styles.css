@@ -475,14 +475,16 @@ circle.pt.last, circle.pt:hover { opacity: 1; }
 /* Verificación en dos pasos (N-10) */
 .factor-options { display: grid; gap: 8px; }
 .qr { display: grid; place-items: center; margin: 12px 0; }
-/* Administrar cuentas (N-21): con la lista larga, «Ver más» y «Cerrar» siguen a la vista. */
-#adminList { margin-top: 12px; }
+/* Administrar cuentas (N-21): con la lista larga, «Ver más», «Cerrar» y los errores siguen a la vista. */
+#adminStatus { margin: 12px 0 8px; }
+#adminError { flex: 1 0 100%; margin: 0; }
+#adminError:empty { min-height: 0; }
 #copiesForm .check { margin-bottom: 12px; }
 #adminList .acc-row { display: block; overflow-wrap: anywhere; }
 #adminList .acc-end { justify-content: flex-start; margin: 8px 0 0; }
 #adminList .badge { display: inline-block; padding: 1px 8px; }
 #adminModal .modal { scroll-padding-bottom: 76px; }
-#adminModal .modal-actions { position: sticky; bottom: -20px; margin-bottom: -20px; padding: 10px 0 20px; background: var(--panel); }
+#adminModal .modal-actions { position: sticky; bottom: -20px; flex-wrap: wrap; margin-bottom: -20px; padding: 2px 0 20px; background: var(--panel); }
 .codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 16px; margin: 12px 0; padding: 12px; list-style: none; background: var(--panel2); border-radius: 10px; font: 14px/1.6 ui-monospace, monospace; }
 .copyable { -webkit-user-select: all; user-select: all; }
 

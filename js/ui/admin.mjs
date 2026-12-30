@@ -62,6 +62,13 @@ export function createAdmin(ctx) {
     el('adminStatus').textContent = status;
   }
 
+  /** Cuántas hay, encima de la lista: si en una pantalla pequeña el corte cae entre dos cuentas,
+   *  no se nota que hay más (U-91). */
+  function count() {
+    say('', accounts.length ? t('Cuentas encontradas: {n}', { n: accounts.length + (next ? '+' : '') })
+      : query ? t('Ninguna cuenta tiene eso en el nombre ni en el correo.') : '');
+  }
+
   /** Deja la lista vacía, como al abrir. */
   function clear() {
     clearTimeout(typing);
@@ -123,8 +130,7 @@ export function createAdmin(ctx) {
     next = data.next;
     bookMax = data.book_max;
     render();
-    say('', !query ? '' : accounts.length ? t('Cuentas encontradas: {n}', { n: accounts.length + (next ? '+' : '') })
-      : t('Ninguna cuenta tiene eso en el nombre ni en el correo.'));
+    count();
     if (seen && accounts[seen]) focusRow(accounts[seen]);
   }
 
@@ -192,6 +198,7 @@ export function createAdmin(ctx) {
   function remove(a) {
     accounts = accounts.filter(b => b !== a);
     render();
+    count();
     el('adminTitle').focus();
   }
 

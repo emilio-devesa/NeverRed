@@ -84,7 +84,7 @@ test('cada fila dice de quién es, qué es y cuánto ocupa, y sus botones', asyn
   assert.match(row(3), /Sin verificación en dos pasos/);
   assert.deepEqual(buttons(3).map(b => b[2]), ['Hacer normal', 'Restablecer contraseña'], 'a quien administra no se le suspende ni se le elimina');
   assert.equal($('btnAdminMore').hidden, true);
-  assert.equal($('adminStatus').textContent, '', 'ya no dice «Cargando…»');
+  assert.equal($('adminStatus').textContent, 'Cuentas encontradas: 3', 'ya no dice «Cargando…»');
 });
 
 test('sin límite de espacio no se inventa uno', async () => {
@@ -247,7 +247,7 @@ test('N-22: buscar por nombre o correo', async () => {
     [[], 'Ninguna cuenta tiene eso en el nombre ni en el correo.', '']);
   answer = () => page([FIRST]);
   await type('', true);
-  assert.deepEqual([ids(), $('adminStatus').textContent], [[1], '']);
+  assert.deepEqual([ids(), $('adminStatus').textContent], [[1], 'Cuentas encontradas: 1']);
   // Al cerrar no queda lo que se buscaba, ni se pide lo que estaba a medio escribir.
   const before = calls.length;
   await type('eva');
@@ -255,6 +255,15 @@ test('N-22: buscar por nombre o correo', async () => {
   assert.equal(box.value, '');
   await new Promise(r => setTimeout(r, 320));
   assert.equal(calls.length, before);
+});
+
+test('U-91: cuántas hay, antes de la lista; los errores, con los botones que no se mueven', async () => {
+  const { $ } = await setup(() => page([FIRST, account(2)], { next: 2 }));
+  assert.equal($('adminStatus').textContent, 'Cuentas encontradas: 2+');
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const [status, list, actions, error] = ['id="adminStatus"', 'id="adminList"', 'class="modal-actions"', 'id="adminError"']
+    .map(what => html.indexOf(what, html.indexOf('id="adminModal"')));
+  assert.ok(status < list && list < actions && actions < error);
 });
 
 test('N-11: el panel dice si se avisa por correo a su titular', async () => {
@@ -281,7 +290,7 @@ test('si no se puede, se dice por qué y no cambia nada', async () => {
   answer = () => [404, { error: 'Esa cuenta ya no existe.' }];
   await press(2, 'reset');
   assert.equal(ctx.alerts.at(-1).message, 'Esa cuenta ya no existe.');
-  assert.deepEqual([row(2), typeof row(3)], [undefined, 'string']);
+  assert.deepEqual([row(2), typeof row(3), $('adminStatus').textContent], [undefined, 'string', 'Cuentas encontradas: 2']);
   // Si le han quitado el rol entretanto, se cierra; si ha terminado la sesión, se sale.
   answer = () => [403, { error: 'Solo para administradores.', code: 'admin' }];
   await press(3, 'role');
