@@ -57,6 +57,17 @@ def run(args, **kw):
     return subprocess.run([str(a) for a in args], check=True, **kw)
 
 
+def picture(name, command):  # TEMPORAL: para ver las ventanas una vez (U-19)
+    import base64
+    time.sleep(1.5)
+    shot = str(WORK / (name + ".jpg"))
+    for args in command:
+        subprocess.run([a.replace("SHOT", shot) for a in args])
+    data = base64.b64encode(open(shot, "rb").read()).decode() if os.path.exists(shot) else ""
+    for i in range(0, len(data), 2000):
+        print("CAPTURA %s %s" % (name, data[i:i + 2000]), flush=True)
+
+
 def until(fn, text, seconds=90):
     end = time.time() + seconds
     while time.time() < end:
@@ -438,6 +449,7 @@ def linux(release, src, key, wrong_key):
         """Espera a una ventana de zenity, la cierra y devuelve lo que dice."""
         until(lambda: subprocess.run(["xdotool", "search", "--name", name], stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL).stdout.split(), "aparece la ventana del aviso", 60)
+        picture("linux%d" % time.monotonic(), [["import", "-window", "root", "-quality", "60", "SHOT"]])
         text = subprocess.run(["ps", "-C", "zenity", "-o", "args="], stdout=subprocess.PIPE).stdout.decode("utf-8")
         subprocess.run(["pkill", "zenity"])
         return text
@@ -590,6 +602,10 @@ def macos(release, src, key, wrong_key):
         def done():
             seen[:] = [osascript(PRESS, wanted, label)]
             return wanted in seen[0] and not seen[0].startswith("error: ")
+        look = PRESS.replace("click button", "-- click button")
+        until(lambda: wanted in osascript(look, wanted, label), "a la vista: «%s»" % wanted, 60)
+        picture("macos%d" % time.monotonic(), [["screencapture", "-x", "-t", "jpg", "SHOT"],
+                                               ["sips", "-Z", "1300", "-s", "formatOptions", "50", "SHOT"]])
         until(done, "ventana: «%s»" % wanted, 60)
 
     def mounted(image, name):
