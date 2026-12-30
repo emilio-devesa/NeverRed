@@ -254,6 +254,10 @@ PIE_COLORS_LIGHT = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008
 # Altas sin aprobar: cuántas se admiten a la vez y cuánto esperan.
 PENDING_MAX = 500
 PENDING_DAYS = 30
+# Las que se pueden quitar: si la instalación es de verdad, su app lo vuelve a pedir
+# al minuto. Las que ya tienen datos, como las de una copia importada, no se tocan.
+WAITING_SQL = (" FROM sink_identities WHERE status = 'pending' AND install_id NOT IN"
+               " (SELECT install_id FROM sink_batches)")
 # El panel es local y de consulta: no necesita cargar todas las instalaciones.
 DASHBOARD_MAX_IDENTITIES = 100
 # Actualizador automático (monitor_update.py): deja junto a los módulos la
@@ -2094,6 +2098,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Permissions-Policy",
                          "camera=(), microphone=(), geolocation=()")
+        # El panel no tiene contraseña: dentro de un marco, otra web podía colocar
+        # sus botones debajo de los suyos (S-81).
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
         super().end_headers()
 
     def _loopback_host(self):
@@ -2245,18 +2253,14 @@ class Handler(BaseHTTPRequestHandler):
                           " WHERE install_id = ?", (iid,)).fetchone()
         if row is None:
             # Cualquiera puede pedir el alta: las que nadie aprueba caducan y
-            # hay un máximo en espera (S-29). Las que ya tienen datos, como las
-            # de una copia importada, esperan sin plazo.
-            con.execute("DELETE FROM sink_identities WHERE status = 'pending'"
-                        " AND updated_at < ? AND install_id NOT IN"
-                        " (SELECT install_id FROM sink_batches)",
+            # hay un máximo en espera (S-29). Al llegar a él sale la más antigua:
+            # rechazar las nuevas dejaba bloquearlas un mes a quien lo llenara (S-73).
+            con.execute("DELETE" + WAITING_SQL + " AND updated_at < ?",
                         (now - PENDING_DAYS * 86400,))
-            waiting = con.execute("SELECT COUNT(*) FROM sink_identities"
-                                  " WHERE status = 'pending'").fetchone()[0]
-            if waiting >= PENDING_MAX:
-                con.commit()
-                con.close()
-                return self._json(503, {"error": "Demasiadas altas en espera."})
+            waiting = con.execute("SELECT COUNT(*)" + WAITING_SQL).fetchone()[0]
+            con.execute("DELETE FROM sink_identities WHERE install_id IN (SELECT install_id"
+                        + WAITING_SQL + " ORDER BY updated_at, rowid LIMIT ?)",
+                        (max(0, waiting - PENDING_MAX + 1),))
             try:
                 con.execute("INSERT INTO sink_identities (install_id, pubkey, status,"
                             " first_seen, updated_at) VALUES (?,?,?,?,?)",
@@ -2312,21 +2316,27 @@ class Handler(BaseHTTPRequestHandler):
         action = str(body.get("action") or "")
         new = {"approve": "approved", "reject": "rejected",
                "revoke": "rejected"}.get(action)
-        if not iid or not new:
+        if action != "clear" and (not iid or not new):
             return self._json(400, {"error": "Acción inválida."})
         con = db()
-        cur = con.execute("UPDATE sink_identities SET status = ?, updated_at = ?"
-                          " WHERE install_id = ?", (new, int(time.time()), iid))
+        if action == "clear":
+            # Todas las pendientes (S-73). Se quitan en vez de rechazarse porque una
+            # rechazada no puede volver a pedirlo, y entre ellas puede haber de verdad.
+            answer = {"removed": con.execute("DELETE" + WAITING_SQL).rowcount}
+        else:
+            cur = con.execute("UPDATE sink_identities SET status = ?, updated_at = ?"
+                              " WHERE install_id = ?", (new, int(time.time()), iid))
+            answer = {"enroll": new} if cur.rowcount else None
         con.commit()
         con.close()
-        if cur.rowcount == 0:
+        if answer is None:
             return self._json(404, {"error": "Instalación desconocida."})
         if from_form:
             self.send_response(303)
             self.send_header("Location", "/")
             self.end_headers()
             return None
-        return self._json(200, {"enroll": new})
+        return self._json(200, answer)
 
     def _import(self, raw, ctype):
         # Misma batería que las otras rutas de control locales.
@@ -2445,6 +2455,7 @@ class Handler(BaseHTTPRequestHandler):
             " WHERE l < ?", ((today - datetime.timedelta(days=30)).isoformat(),)).fetchone()[0]
         pending = con.execute("SELECT COUNT(*) FROM sink_identities"
                               " WHERE status = 'pending'").fetchone()[0]
+        waiting = con.execute("SELECT COUNT(*)" + WAITING_SQL).fetchone()[0]
         stats = con.execute(
             "SELECT COALESCE(SUM(total_sends), 0), COALESCE(SUM(total_fails), 0)"
             " FROM sink_stats").fetchone()
@@ -2973,14 +2984,20 @@ class Handler(BaseHTTPRequestHandler):
             nav = sort_nav("sort_install", _INSTALL_SORTS, "Instalaciones",
                            {"name": "Nombre", "recent": "Recientes"},
                            ("recent", "desc"))
+            clear = ("<form class=clear method=post action='/api/sink-identity'>%s"
+                     "<input type=hidden name=action value=clear>"
+                     "<button aria-describedby=clear-note>Quitar las %d pendientes</button>"
+                     " <span id=clear-note class=muted>Las que sean de verdad volverán a pedir"
+                     " el alta solas.</span></form>"
+                     % (csrf_field, waiting)) if waiting > 1 else ""
             return block("Instalaciones (%d)" % ident_total, meta,
-                         "%s%s"
+                         "%s%s%s"
                          "<p class=muted>Solo las aceptadas cuentan en las "
                          "estadísticas. Lo pendiente se queda en la app emisora "
                          "sin perderse. La fecha exacta, en la hora local de "
                          "este equipo, aparece al pasar el ratón; la plataforma "
                          "es la del último envío.%s</p>"
-                         % (nav, table, more), anchor="instalaciones")
+                         % (nav, clear, table, more), anchor="instalaciones")
 
         def backup_section():
             banner = ""
@@ -3142,6 +3159,8 @@ details.block>.body{padding:0 1.2em 1.2em}
 .sortbar a[aria-current=true]{color:var(--accent);border-bottom-color:var(--accent)}
 .sortbar a:hover,.sortbar a:focus-visible{color:var(--text);border-bottom-color:var(--text)}
 form.importform{display:block;margin-top:1em}
+form.clear{display:block;margin:0 0 .9em}
+form.clear .muted{font-size:.85em;margin-left:.4em}
 .importform label{display:block;margin:.6em 0;color:var(--muted);font-size:.85em}
 .importform input[type=file],.importform textarea{display:block;width:100%%;margin-top:.35em;background:var(--panel2);color:var(--text);border:1px solid var(--control);border-radius:8px;padding:.5em;font:inherit}
 .row{display:grid;grid-template-columns:170px 1fr 52px 56px;gap:.6em;align-items:center;padding:.28em .4em;margin:0 -.4em;border-radius:6px;font-size:.88em}

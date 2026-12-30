@@ -151,9 +151,11 @@ Despliega antes el monitor y el relay que los conocen.
     curl -s -X POST http://127.0.0.1:8140/api/sink-identity \
       -H "Content-Type: application/json" \
       -d "{\"install_id\": \"...\",
-           \"action\": \"approve\",      # reject | revoke
+           \"action\": \"approve\",      # reject | revoke | clear
            \"csrf\": \"$CSRF\"}"
     ```
+  `clear` quita todas las pendientes que aún no tienen datos y no lleva
+  `install_id`.
 - El bearer compartido sigue disponible como modo legacy si el monitor define
   `NEVERRED_SINK_TOKEN`; el camino recomendado es la firma.
 
@@ -332,7 +334,10 @@ reciente y el último envío sale de las estadísticas de cliente, que se
 actualizan con cada lote. Las fechas van en la hora local del equipo del
 monitor. Una instalación pendiente o rechazada no tiene envíos aceptados, así
 que esas columnas quedan en «—». En pantallas estrechas la tabla se desplaza
-en horizontal dentro de su ficha.
+en horizontal dentro de su ficha. Con dos pendientes o más, un botón las quita
+todas a la vez, salvo las que ya tienen datos (las de una copia importada). No
+las rechaza: una rechazada no puede volver a pedir el alta, y las que sean de
+verdad la piden solas en un minuto.
 Debe escucharse en loopback o en una red privada, nunca expuesto
 directamente. Aunque se enlace a `0.0.0.0`, el panel y
 `/api/sink-summary` solo responden a clientes cuya IP de origen sea
@@ -429,11 +434,23 @@ defensas, por este orden:
 
 Además ambos servicios (app y monitor) mandan `Referrer-Policy:
 no-referrer` y `Permissions-Policy`
-`camera=(), microphone=(), geolocation=()` en toda respuesta.
+`camera=(), microphone=(), geolocation=()` en toda respuesta. Desde
+`monitor-v1.5.0`, el monitor también manda `X-Frame-Options: DENY` y
+`Content-Security-Policy: frame-ancestors 'none'`: sin ellas, otra web podía
+mostrar el panel en un marco invisible y aprovechar un clic para aceptar una
+instalación (S-81).
 
 La copia desplegada en `~/Library/Application Support/NeverRed-monitor/` se
 pone al día sola con cada etiqueta `monitor-vX.Y.Z` publicada (ver
 [Actualización automática](#actualización-automática)).
+
+### Cuánto se guardan los datos
+
+El monitor guarda sin plazo lo que recibe: los recuentos por instalación, día y
+hora, el país y los envíos acumulados (decisión del 30/12/2026, DP-34). No hay
+limpieza automática, y retirar el permiso en la app o expulsar una instalación
+no borra lo que ya envió. Las altas sin aprobar y sin datos sí caducan, a los 30
+días.
 
 ## Despliegue permanente (monitor + relay + funnel)
 
@@ -455,10 +472,8 @@ instalación de la app esté abierta:
   `/api/sink-identity` (aprobar/vetar) y `/api/sink-export`/`/api/sink-import`
   **no se exponen**: el proxy de Tailscale entra como 127.0.0.1 y el control
   «Solo local.» del monitor vendría de menos — por eso no sale por el funnel.
-  Rate-limit por IP
-  con `X-Forwarded-For` (60 en 600 s, `NEVERRED_RELAY_RATE_MAX/WINDOW`,
-  fail-closed) y prefijo de camino por `NEVERRED_RELAY_PREFIX`
-  (`/telemetry`).
+  Limita lo que puede enviar cada red (ver [Relay](#relay)) y admite un
+  prefijo de camino por `NEVERRED_RELAY_PREFIX` (`/telemetry`).
   - Límite de confianza (auditoría 2.6.9, T-4; endurecido en 2.8.0): el
     rate-limit solo acepta `X-Forwarded-For` si el cliente directo es
     loopback (el proxy del funnel entra como 127.0.0.1). Cualquier otro
@@ -488,15 +503,20 @@ Los clientes apuntan `NEVERRED_TELEMETRY_SINK` a la URL pública del host
 `ingest` inválido → 401 del monitor, `enroll` válido →
 `{"enroll": "pending"}`; el `approve` sigue siendo solo local.
 
-Nota Sybil: el `enroll` público sigue aceptando altas pendientes sin
-límite de registro (quedan en el dashboard para aprobar/vetar); nada se
-almacena como telemetría hasta que la identidad esté aprobada y la firma
-verificar.
+Nota Sybil: cualquiera puede pedir el alta, y nada se almacena como telemetría
+hasta que la identidad esté aprobada y la firma verifique. Las altas en espera
+tienen tres límites: 20 nuevas por red y día, 500 en total (al llegar una más,
+sale la más antigua) y 30 días sin aprobar (S-29, S-73). Quien disponga de
+muchas redes puede llenar la lista igualmente; el panel las quita de una vez y
+las de verdad vuelven a pedirla solas.
 
 > **Decisión 24/10/2026 (auditoría 2.6.9, D-13):** el riesgo se **acepta
 > tal cual** — la barrera real es la aprobación manual y no cambia nada el
 > que haya pendientes de más. El «pendiente de protocolo» (ventanas/
 > límites) queda como opción futura si la superficie del funnel crece.
+>
+> Revisada en `monitor-v1.5.0` (S-73): sí cambiaba algo, porque con la lista
+> llena no entraba ninguna alta nueva durante 30 días.
 
 ### Actualización automática
 
@@ -569,14 +589,34 @@ Las betas sin acceso directo al monitor pueden enviar a
 (`telemetry_relay.py`, el funnel). Desde la 2.17.0 es el único: la app ya no
 lleva uno dentro. El relay:
 
-- valida tamaño y JSON,
-- aplica rate-limit,
+- valida tamaño (1 MB; 4 KB en un alta) y JSON,
+- limita lo que puede enviar cada red (tabla de abajo),
 - atiende una sola petición por conexión,
 - reenvía al monitor local, siempre el mismo (`--sink`, por defecto
   `http://127.0.0.1:8140`),
 - conserva la autenticación para que el monitor la valide.
 
 El destino no lo elige el cliente: no hay SSRF.
+
+Límites desde `monitor-v1.5.0` (S-73). Una red es una dirección IPv4 o una /48
+de IPv6, que es lo máximo que recibe una línea; se recuerda solo en memoria.
+
+| Límite | Valor | Al pasarse |
+|---|---|---|
+| Peticiones por red | 60 cada 600 s (`NEVERRED_RELAY_RATE_MAX/WINDOW`) | `429` |
+| Altas nuevas por red | 20 al día; repetir la misma no cuenta | `429` |
+| Peticiones a la vez por red | 8 | `503` |
+| Peticiones a la vez en total | 128 | `503` |
+| Tiempo para que llegue entera | 15 s | `408` |
+| Redes que se recuerdan | 10 000; después se olvida la más antigua | — |
+
+La app reintenta todas esas respuestas y no pierde nada; solo descarta un lote
+con `400` o `413`. Las peticiones pasan al monitor de 4 en 4: solo guarda 5 en
+espera y, en una ráfaga, cortaba la mitad.
+
+Con 16 redes a la vez se puede llenar el relay un momento; mantenerlo lleno pide
+unas 85, porque cada una tiene 60 peticiones cada 10 minutos y ninguna dura más
+de 15 s. Mientras tanto, los demás reciben `503`; al parar, se recupera solo.
 
 ## Reintentos e idempotencia
 
@@ -589,6 +629,5 @@ El destino no lo elige el cliente: no hay SSRF.
 
 ## Pendiente de protocolo
 
-Ventanas de enrolamiento, límite de altas por periodo y alertas de lote para
-mitigar Sybil si el endpoint público se expone. Opción futura: la decisión
-de 24/10/2026 fue aceptar el riesgo actual (ver nota de arriba).
+Ventanas de enrolamiento y alertas de lote para mitigar Sybil. Opción futura: el
+límite de altas por periodo ya está en `monitor-v1.5.0` (ver la nota Sybil).
