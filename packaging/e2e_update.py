@@ -57,17 +57,6 @@ def run(args, **kw):
     return subprocess.run([str(a) for a in args], check=True, **kw)
 
 
-def picture(name, command):  # TEMPORAL: para ver las ventanas una vez (U-19)
-    import base64
-    time.sleep(1.5)
-    shot = str(WORK / (name + ".jpg"))
-    for args in command:
-        subprocess.run([a.replace("SHOT", shot) for a in args])
-    data = base64.b64encode(open(shot, "rb").read()).decode() if os.path.exists(shot) else ""
-    for i in range(0, len(data), 2000):
-        print("CAPTURA %s %s" % (name, data[i:i + 2000]), flush=True)
-
-
 def until(fn, text, seconds=90):
     end = time.time() + seconds
     while time.time() < end:
@@ -542,6 +531,7 @@ mkdir squashfs-root && echo %s > squashfs-root/VERSION
 # busca la que dice `wanted` y se pulsa su botón `label` o, sin él, el primero.
 PRESS = """
 on run {wanted, label}
+  set others to ""
   tell application "System Events"
     repeat with p in (every process whose name is "osascript")
       repeat with w in (every window of p)
@@ -557,10 +547,11 @@ on run {wanted, label}
           end if
           return said
         end if
+        set others to others & "[" & said & "]"
       end repeat
     end repeat
   end tell
-  return ""
+  return others
 end run"""
 
 
@@ -614,10 +605,6 @@ def macos(release, src, key, wrong_key):
         def done():
             seen[:] = [osascript(PRESS, wanted, label)]
             return wanted in seen[0] and not seen[0].startswith("error: ")
-        look = PRESS.replace("click button", "-- click button")
-        until(lambda: wanted in osascript(look, wanted, label), "a la vista: «%s»" % wanted, 60)
-        picture("macos%d" % time.monotonic(), [["screencapture", "-x", "-t", "jpg", "SHOT"],
-                                               ["sips", "-Z", "1300", "-s", "formatOptions", "50", "SHOT"]])
         until(done, "ventana: «%s»" % wanted, 60)
 
     def mounted(image, name):
@@ -682,15 +669,6 @@ def macos(release, src, key, wrong_key):
         until(lambda: "Entrar" in osascript(tell + "get text of " + tab), "Safari abre la app", 60)
         osascript(tell + "set current tab of front window to (make new tab at end of tabs of front window "
                          "with properties {URL:\"about:blank\"})")
-        def dock():  # TEMPORAL: qué hace el icono del Dock (en un guion no hay aplicación que «termine de abrirse»)
-            t0 = time.time()
-            for when in (0, 8, 20, 40, 70, 110):
-                time.sleep(max(0, t0 + when - time.time()))
-                for k in range(3):
-                    picture("dock%03d%s" % (when, "abc"[k]), [["screencapture", "-x", "-t", "jpg", "SHOT"], ["sips", "-Z", "1300", "SHOT"],
-                        ["sips", "-c", "100", "1300", "--cropOffset", "875", "0", "-s", "formatOptions", "50", "SHOT"]])
-                print("TEMPORAL dock", when, subprocess.run("lsappinfo list | grep -A6 '\"NeverRed\"'", shell=True, stdout=subprocess.PIPE).stdout.decode()[:700], flush=True)
-        threading.Thread(target=dock, daemon=True).start()
         time.sleep(150)  # más que el plazo de una pestaña visible (VISIBLE_TIMEOUT)
         check(osascript(tell + "get visible of " + tab) == "false", "la pestaña está oculta")
         check(app.version() == NEW, "sigue en marcha")
@@ -698,26 +676,6 @@ def macos(release, src, key, wrong_key):
         check("Entrar" in osascript(tell + "get text of " + tab), "y al volver, ahí está")
         osascript(tell + "close " + tab)
         until(lambda: app.version() is None and closed(), "se cierra sola al cerrar la pestaña", 60)
-
-        say("TEMPORAL: «Salir» en el menú del Dock")
-        launch()
-        app.wait(NEW)
-        time.sleep(6)
-        menu = 'tell application "System Events" to tell process "Dock" to tell (first UI element of list 1 whose name is "NeverRed")\n%s\nend tell'
-        print("TEMPORAL en el Dock:", osascript('tell application "System Events" to tell process "Dock" to get name of UI elements of list 1'), flush=True)
-        print("TEMPORAL menú:", osascript(menu % 'perform action "AXShowMenu"\ndelay 1.5\nget name of menu items of menu 1'), flush=True)
-        picture("dockmenu", [["screencapture", "-x", "-t", "jpg", "SHOT"], ["sips", "-Z", "1300", "-s", "formatOptions", "50", "SHOT"]])
-        print("TEMPORAL pulsar:", osascript(menu % 'click (last menu item of menu 1 whose name is not missing value)'), flush=True)
-        for t in range(12):
-            time.sleep(2.5)
-            print("TEMPORAL tras %.1f s: versión %s, app cerrada %s" % (t * 2.5 + 2.5, app.version(), closed()), flush=True)
-            if app.version() is None and closed():
-                break
-        picture("docksalir", [["screencapture", "-x", "-t", "jpg", "SHOT"], ["sips", "-Z", "1300", "-s", "formatOptions", "50", "SHOT"]])
-        subprocess.run(["pkill", "-f", "NeverRed.app/Contents/MacOS/NeverRed"])
-        subprocess.run(["pkill", "-f", "Resources/app/backend/server.py"])
-        until(lambda: app.version() is None and closed(), "cerrada", 60)
-        osascript(tell + "close every window")
 
         say("macOS: puertos ocupados por otros programas")
         for port in range(8000, 8010):

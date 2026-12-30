@@ -14,6 +14,7 @@ const click = async css => S('POST', `/element/${await el(css)}/click`);
 const type = async (css, text) => { const e = await el(css); await S('POST', `/element/${e}/clear`).catch(() => {}); await S('POST', `/element/${e}/value`, { text }); };
 const key = async (k, shift) => S('POST', '/actions', { actions: [{ type: 'key', id: 'k', actions: [...(shift ? [{ type: 'keyDown', value: '\uE008' }] : []), { type: 'keyDown', value: k }, { type: 'keyUp', value: k }, ...(shift ? [{ type: 'keyUp', value: '\uE008' }] : [])] }] });
 const raton = async (css, press) => S('POST', '/actions', { actions: [{ type: 'pointer', id: 'm', parameters: { pointerType: 'mouse' }, actions: [{ type: 'pointerMove', duration: 60, origin: { 'element-6066-11e4-a52e-4f735466cecf': await el(css) }, x: 0, y: 0 }, ...(press ? [{ type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }] : [])] }] });
+const entero = f => f && !fs.readdirSync(DL).some(x => x.endsWith('.part')) && fs.statSync(path.join(DL, f)).size > 0;
 const falla = async e => { bad.push(String(e)); console.log('FALLA:', e.stack?.slice(0, 900)); for (let i = 0; i < 3; i++) await key(ESC).catch(() => {}); await size(1280).catch(() => {}); };
 const TAB = '\uE004', ENTER = '\uE007', ESC = '\uE00C';
 const vis = id => `!!document.getElementById('${id}')?.checkVisibility()`;
@@ -91,12 +92,12 @@ try {
   check(combos === 140, combos + ' combinaciones'); await size(1280);
 
   } catch (e) { await falla(e); }
-  try { console.log('==> Exportar e importar'); await js(`document.getElementById('btnExport').click()`); let file; for (let i = 0; i < 60 && !(file = fs.readdirSync(DL).find(f => f.endsWith('.json'))); i++) await sleep(150);
+  try { console.log('==> Exportar e importar'); await js(`document.getElementById('btnExport').click()`); let file; for (let i = 0; i < 60 && !entero(file = fs.readdirSync(DL).find(f => f.endsWith('.json'))); i++) await sleep(150);
   check(!!file, 'se descarga ' + file); const doc = JSON.parse(fs.readFileSync(path.join(DL, file), 'utf8')); check(doc.schema_version === 2 && doc.amount_unit === 'decimal' && doc.entries.length === 161, 'el archivo está entero'); await settle();
   doc.entries = doc.entries.slice(0, 100); const less = path.join(TMP, 'menos.json'); fs.writeFileSync(less, JSON.stringify(doc)); await js(`document.getElementById('fileImport').removeAttribute('hidden')`); await S('POST', `/element/${await el('#fileImport')}/value`, { text: less });
   await until(vis('confirmModal') + ' || ' + vis('msgModal'), 'pregunta al importar'); console.log('    pregunta:', (await js(`document.getElementById('confirmText').textContent || document.getElementById('msgText').textContent`)).slice(0, 200)); if (await js(vis('confirmModal'))) await click('#confirmOk'); await sleep(1500); await settle();
   check((await api('GET', 'data')).data.entries.length === 100, 'importado: 100 asientos en el servidor');
-  await go('informes'); await js(`document.getElementById('btnCsvTrial').click()`); let csv; for (let i = 0; i < 60 && !(csv = fs.readdirSync(DL).find(f => f.endsWith('.csv'))); i++) await sleep(150); check(!!csv, 'el balance de sumas se descarga en ' + csv);
+  await go('informes'); await js(`document.getElementById('btnCsvTrial').click()`); let csv; for (let i = 0; i < 60 && !entero(csv = fs.readdirSync(DL).find(f => f.endsWith('.csv'))); i++) await sleep(150); check(!!csv, 'el balance de sumas se descarga en ' + csv);
 
   } catch (e) { await falla(e); }
   try { console.log('==> Sin servidor'); await until(`navigator.serviceWorker.controller !== null`, 'service worker'); await stop(); await S('POST', '/refresh'); await sleep(1500);

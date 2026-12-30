@@ -1,4 +1,4 @@
-# TEMPORAL: recorrido común en Firefox, una vez.
+# TEMPORAL: mirar una vez Firefox, el aviso de macOS y el icono del Dock.
 name: Temporal
 on:
   push:
@@ -17,4 +17,14 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-      - run: firefox --version; geckodriver --version | head -1; node e2e/firefox_temporal.mjs
+      - run: node e2e/firefox_sinred.mjs; node e2e/firefox_temporal.mjs
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [dialogo, dock]
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 -u packaging/macos/temporal_mac.py ${{ matrix.parte }}
