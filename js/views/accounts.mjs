@@ -207,7 +207,7 @@ export function createAccountsView(ctx) {
       input.value = 0;
       renderBudgets(true);
       input.focus(); // al cerrar el aviso se vuelve a esta casilla
-      ctx.showAlert(t('El límite admite como máximo dos decimales, no puede ser negativo ni pasar de 9.999.999.999.999,99. Se conserva el anterior.'), t('Presupuesto'));
+      ctx.showAlert(t('Escribe el límite sin separar los miles, como 1234,56. Admite como máximo dos decimales, no puede ser negativo ni pasar de 9.999.999.999.999,99. Se conserva el anterior.'), t('Presupuesto'));
     }
     // Sin límite anterior, escribir algo ilegible no es un «cambio» para el
     // navegador: el valor sigue siendo ''. Se mira al salir de la casilla (D-106).

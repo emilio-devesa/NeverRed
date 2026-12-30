@@ -5,8 +5,7 @@ La clave del servidor vive fuera de la BD: en NEVERRED_SECRET_KEY o, si no
 está, en un fichero (600) que se crea la primera vez: el que indique
 NEVERRED_SECRET_KEY_FILE o, por defecto, `secret.key` junto a la BD. En
 desarrollo conviene sacarlo del repositorio con NEVERRED_SECRET_KEY_FILE. Quien se lleve solo la BD (o una copia de seguridad) no puede leer los
-secretos. No protege frente a quien controle el servidor: eso llegará con el
-cifrado de extremo a extremo (3.0.0).
+secretos. No protege frente a quien controle el servidor.
 
 La biblioteca estándar no trae AES, así que se usa HMAC-SHA256 en modo
 contador como flujo de cifrado y una etiqueta HMAC-SHA256 sobre el nonce y

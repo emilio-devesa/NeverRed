@@ -4,10 +4,12 @@ La clase se mezcla en el `Handler` de server.py, que aporta la sesión, la
 respuesta JSON, la auditoría y los límites de intentos.
 """
 import json
+import threading
 import time
 
 import config
 
+from auth import ServerBusy
 from validation import repair_data, validate_data
 from integrity import analyze_data
 from money import (
@@ -28,6 +30,18 @@ from schema import db, etag_of, etag_of_text
 SNAPSHOT_INTERVAL = 3600
 SNAPSHOT_KEEP = 20
 SNAPSHOT_BYTES = 5 * 1024 * 1024
+
+# Leer, comprobar o guardar un libro ocupa mientras tanto unas 20 veces su tamaño: con doce
+# de 9 MB a la vez, el servidor llegaba a 1,9 GB (S-70). Los grandes pasan de uno en uno y
+# los demás, de cuatro en cuatro y sin esperar a los grandes. Quien no entra en BOOK_WAIT
+# segundos recibe un 503, y la app lo reintenta.
+BIG_BOOK = 1_000_000
+BOOK_WAIT = 30
+_big_books = threading.BoundedSemaphore(1)
+_small_books = threading.BoundedSemaphore(4)
+BOOK_BODY = 10_000_000  # el mayor que se acepta
+# Lo que pueden sumar los libros de un mismo cliente que esperan turno o se están enviando.
+CLIENT_BOOKS = 4 * BOOK_BODY
 
 
 # ---------------- Snapshots de datos (P-F2) ----------------
@@ -97,6 +111,21 @@ def _read_blob(payload):
         raise DataUnreadable(DATA_UNREADABLE) from exc
 
 
+def _payload_of(data):
+    """(texto que se guarda, None) o (None, por qué no vale). El documento ocupa mucho
+    más que su texto: quien llama no se lo queda."""
+    err = validate_data(data)
+    if err:
+        return None, err
+    try:
+        # La API sigue siendo decimal; se guarda el blob en céntimos.
+        return dump_blob(api_data_to_blob(data)), None
+    except AmountError as exc:
+        return None, str(exc)
+    except RecursionError:  # algo desconocido, anidado cientos de veces (D-146)
+        return None, "Los datos tienen demasiados niveles, unos dentro de otros."
+
+
 def _is_readable(row):
     """¿Se puede leer el libro guardado? Si su texto da el ETag anotado, es el
     que escribió este servidor tras validarlo: interpretarlo otra vez en cada
@@ -139,18 +168,74 @@ def _snapshot_due(con, user_id, now):
 
 
 class DataRoutes:
+    # -- turno de los libros (S-70) --
+    _turn = None      # el que tiene esta petición; lo suelta Handler._dispatch
+    _held = None      # (cliente, bytes) de sus libros en curso
+
+    def _take_turn(self, user_id, sent=0, snap_id=None):
+        """Espera a que haya sitio para el libro de esta cuenta: el guardado, los `sent`
+        bytes que manda o la versión `snap_id`, lo que más ocupe. Hasta que se suelta no
+        se espera a la red: `_send_json` guarda la respuesta y sale después."""
+        self._wait_turn(_small_books)
+        con = db()
+        size = max(sent, con.execute(
+            "SELECT COALESCE(MAX(LENGTH(CAST(data AS BLOB))), 0) FROM ("
+            "SELECT data FROM user_data WHERE user_id = ? UNION ALL"
+            " SELECT data FROM data_snapshots WHERE id = ? AND user_id = ?)",
+            (user_id, snap_id, user_id)).fetchone()[0])
+        con.close()
+        self._hold(size)
+        if size > BIG_BOOK:
+            self._end_turn()
+            self._wait_turn(_big_books)
+
+    def _wait_turn(self, turns):
+        if not turns.acquire(timeout=BOOK_WAIT):
+            raise ServerBusy()
+        self._turn = turns
+
+    def _end_turn(self):
+        if self._turn is not None:
+            self._turn.release()
+            self._turn = None
+
+    def _hold(self, size):
+        """Cuenta un libro de `size` bytes entre los que tiene en curso este cliente, hasta
+        que acabe la petición. Sin tope, bastaba con dejar muchos a medias."""
+        client, held = self._held or ("libros:" + self.client_ip(), 0)
+        if size <= held:
+            return
+        if not self.server.enter(client, size - held, CLIENT_BOOKS):
+            raise ServerBusy()
+        self._held = (client, size)
+
+    def _read_book(self, user_id):
+        """El JSON con un libro: el único cuerpo grande, y solo de quien ya ha entrado
+        (S-69). El turno se pide después de recibirlo, para que una conexión lenta no
+        haga esperar a nadie."""
+        raw = None
+        if self._length <= BOOK_BODY:
+            self._hold(self._length)
+            raw = self._read_body()
+        self._take_turn(user_id, sent=len(raw or b""))
+        return self._parse_body(raw, parse_json_exact)
+
     def _api_get_data(self):
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
         con = db()
+        row = con.execute("SELECT etag FROM user_data WHERE user_id = ?",
+                          (user["id"],)).fetchone()
+        con.close()
+        if row and row["etag"] and self._etag_matches(
+                self.headers.get("If-None-Match"), row["etag"]):
+            return self._send_not_modified(row["etag"])
+        self._take_turn(user["id"])
+        con = db()
         row = con.execute(
             "SELECT data, etag FROM user_data WHERE user_id = ?", (user["id"],)
         ).fetchone()
-        if row and row["etag"] and self._etag_matches(
-                self.headers.get("If-None-Match"), row["etag"]):
-            con.close()
-            return self._send_not_modified(row["etag"])
         data, etag = {}, etag_of({})
         try:
             if row:
@@ -176,6 +261,7 @@ class DataRoutes:
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
+        self._take_turn(user["id"])
         con = db()
         row = con.execute(
             "SELECT data FROM user_data WHERE user_id = ?", (user["id"],)
@@ -191,16 +277,9 @@ class DataRoutes:
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
-        body = self._read_json(exact=True)
-        err = validate_data(body)
+        payload, err = _payload_of(self._read_book(user["id"]))
         if err:
             return self._send_json(400, {"error": err})
-        try:
-            # La API sigue siendo decimal; se guarda el blob en céntimos.
-            blob = api_data_to_blob(body)
-        except AmountError as exc:
-            return self._send_json(400, {"error": str(exc)})
-        payload = dump_blob(blob)
         size = len(payload.encode("utf-8"))
         new_etag = etag_of_text(payload)
         want = self.headers.get("If-Match")
@@ -314,7 +393,11 @@ class DataRoutes:
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
-        body = self._read_json(exact=True) or {}
+        body = self._read_book(user["id"])
+        if not self._length:
+            body = {}
+        # Un cuerpo ilegible no es «sin cuerpo»: se copiaba lo del servidor y se daba por
+        # guardado lo que ese equipo iba a descartar (D-152).
         if not isinstance(body, dict):
             return self._send_json(400, {"error": "Cuerpo JSON inválido."})
         reason = str(body.get("reason") or "import").strip().lower()
@@ -323,12 +406,7 @@ class DataRoutes:
         sent = None
         if "data" in body:
             # Las mismas reglas y la misma cuota que al guardar.
-            err = validate_data(body["data"])
-            if not err:
-                try:
-                    sent = dump_blob(api_data_to_blob(body["data"]))
-                except AmountError as exc:
-                    err = str(exc)
+            sent, err = _payload_of(body.pop("data"))
             if err:
                 return self._send_json(400, {"error": err})
         con = db()
@@ -366,6 +444,7 @@ class DataRoutes:
             return self._send_json(428, {
                 "error": "Falta la versión actual de los datos (If-Match)."
                          " Recarga la página e inténtalo de nuevo."})
+        self._take_turn(user["id"], snap_id=snap_id)
         con = db()
         snap = con.execute(
             "SELECT * FROM data_snapshots WHERE id = ? AND user_id = ?",
@@ -468,6 +547,7 @@ class DataRoutes:
         user = self._auth_user()
         if user is None:
             return self._send_json(401, {"error": "Sesión no válida."})
+        self._take_turn(user["id"], snap_id=snap_id)
         con = db()
         snap = con.execute(
             "SELECT created_at, data FROM data_snapshots WHERE id = ? AND user_id = ?",
@@ -502,6 +582,7 @@ class DataRoutes:
         if not self._password_ok(user, body, "wipe_denied") \
                 or not self._second_factor(user, body.get("code")):
             return None
+        self._take_turn(user["id"])
         con = db()
         previous = con.execute("SELECT data, etag FROM user_data WHERE user_id = ?",
                                (user["id"],)).fetchone()

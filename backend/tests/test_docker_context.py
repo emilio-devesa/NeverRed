@@ -37,6 +37,8 @@ RUNTIME = [
     "sw.js",
     "manifest.webmanifest",
     "icon.svg",
+    "LICENSE",
+    "AVISOS.md",
     "lib/contabilidad.js",
     "lib/served.js",
     "js/main.mjs",

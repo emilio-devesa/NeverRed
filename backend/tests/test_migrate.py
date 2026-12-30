@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import sqlite3
 import stat
 import sys
@@ -31,8 +32,15 @@ def copy_of(data):
     return json.loads(json.dumps(data))
 
 
+_tmpdir = tempfile.mkdtemp()
+
+
+def tearDownModule():
+    shutil.rmtree(_tmpdir, ignore_errors=True)
+
+
 def make_db(rows):
-    tmp = tempfile.mkdtemp()
+    tmp = tempfile.mkdtemp(dir=_tmpdir)
     path = os.path.join(tmp, "neverred.db")
     con = sqlite3.connect(path)
     con.execute(

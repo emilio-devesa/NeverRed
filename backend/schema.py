@@ -1,6 +1,8 @@
 """Esquema SQLite y conexiones del backend."""
 import hashlib
 import json
+import os
+import shutil
 import sqlite3
 import time
 
@@ -21,7 +23,8 @@ CONSENT_NOTICE = 3
 # quede fuera (S-36: la demo heredaba el consentimiento de telemetría).
 # test_security falla si aparece una tabla con user_id sin clasificar.
 USER_TABLES = ("user_data", "data_snapshots", "sessions", "password_resets",
-               "email_verifications", "recovery_codes", "user_flags", "market_tickers", "market_keys",
+               "email_verifications", "recovery_codes", "known_devices", "user_flags",
+               "market_tickers", "market_keys",
                "telemetry_consent", "telemetry_events", "telemetry_milestones")
 # audit_log no se borra: se anonimiza y conserva el recuento de hechos.
 USER_TABLES_KEPT = ("audit_log",)
@@ -82,7 +85,54 @@ def db():
     con.execute("PRAGMA busy_timeout=%d" % (DB_BUSY_SECONDS * 1000))
     # Las FK del esquema (CASCADE) solo se aplican si se activan por conexión.
     con.execute("PRAGMA foreign_keys=ON")
+    # Lo que se borra se sobrescribe. Si no, los asientos de una cuenta eliminada seguían
+    # en páginas libres del archivo y pasaban a las copias posteriores (S-71).
+    con.execute("PRAGMA secure_delete=ON")
     return con
+
+
+# PRAGMA user_version del archivo. 1: ya se le ha quitado lo que dejaron sin sobrescribir
+# las versiones anteriores a la 2.23.0.
+FILE_VERSION = 1
+
+
+def _erases_by_default():
+    """¿Este SQLite ya borraba así? Debian lo compila de ese modo, y con ella la imagen de
+    Docker. El de macOS responde 2: no toca las páginas libres."""
+    con = sqlite3.connect(":memory:")
+    try:
+        return con.execute("PRAGMA secure_delete").fetchone()[0] == 1
+    finally:
+        con.close()
+
+
+def _wipe_leftovers(con):
+    """Reescribe el archivo entero, una sola vez, para que no quede nada de lo borrado con
+    versiones anteriores (S-71). Si no puede, el servidor arranca igual y lo intenta en el
+    siguiente arranque. Donde no hace falta se evita: el archivo temporal de VACUUM iría a
+    /tmp, que en el contenedor es memoria."""
+    if con.execute("PRAGMA user_version").fetchone()[0] >= FILE_VERSION:
+        return
+    if not _erases_by_default():
+        size = (con.execute("PRAGMA page_count").fetchone()[0]
+                * con.execute("PRAGMA page_size").fetchone()[0])
+        problem = ""
+        try:
+            # Una copia temporal y otra en el -wal hasta que termina.
+            if shutil.disk_usage(os.path.dirname(os.path.abspath(DB_PATH))).free < 2 * size:
+                problem = "faltan %d MB de espacio libre" % (2 * size // 10 ** 6 + 1)
+            else:
+                con.execute("PRAGMA busy_timeout=2000")  # si otro proceso la usa, no se espera
+                con.execute("VACUUM")
+                con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except (OSError, sqlite3.Error) as e:
+            problem = type(e).__name__
+        if problem:
+            print("[neverred] Aviso: no se ha podido limpiar la base de datos (%s). "
+                  "Se intentará la próxima vez que arranque." % problem)
+            return
+    con.execute("PRAGMA user_version=%d" % FILE_VERSION)
+    con.commit()
 
 
 def init_db():
@@ -136,6 +186,14 @@ def init_db():
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             code_hash TEXT NOT NULL,
             PRIMARY KEY (user_id, code_hash)
+        );
+        -- Navegadores desde los que ya se ha entrado en cada cuenta (N-11): solo una huella de
+        -- su cookie, que no dice cuál es. Al entrar desde otro se avisa por correo.
+        CREATE TABLE IF NOT EXISTS known_devices (
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            device_hash TEXT NOT NULL,
+            seen_at INTEGER NOT NULL,
+            PRIMARY KEY (user_id, device_hash)
         );
         CREATE TABLE IF NOT EXISTS audit_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -343,8 +401,12 @@ def init_db():
     if "admin" not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
         con.execute("ALTER TABLE users ADD COLUMN admin INTEGER NOT NULL DEFAULT 0")
         con.commit()
-    con.execute("UPDATE users SET admin = ? WHERE id = (SELECT MIN(id) FROM users WHERE "
-                + REAL_ACCOUNT_SQL + ") AND NOT EXISTS (SELECT 1 FROM users WHERE admin > 0)",
+    # Migración (2.23.0): cuentas suspendidas (N-22), con la fecha; 0 = puede entrar.
+    if "suspended" not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
+        con.execute("ALTER TABLE users ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0")
+        con.commit()
+    con.execute("UPDATE users SET admin = ? WHERE id = (SELECT MIN(id) FROM users WHERE suspended = 0"
+                " AND " + REAL_ACCOUNT_SQL + ") AND NOT EXISTS (SELECT 1 FROM users WHERE admin > 0)",
                 (FIRST_ADMIN,))
     con.commit()
     # Migración (2.21.0): paso del recorrido de primeros pasos (N-19). 0 = sin empezar;
@@ -373,4 +435,5 @@ def init_db():
     # PRIMARY KEY de sessions) se quitó del esquema; se limpia de BDs anteriores.
     con.execute("DROP INDEX IF EXISTS idx_sessions_token")
     con.commit()
+    _wipe_leftovers(con)
     con.close()

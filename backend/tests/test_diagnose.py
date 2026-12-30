@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -38,8 +39,15 @@ BROKEN = {
 }
 
 
+_tmpdir = tempfile.mkdtemp()
+
+
+def tearDownModule():
+    shutil.rmtree(_tmpdir, ignore_errors=True)
+
+
 def make_db(rows):
-    tmp = tempfile.mkdtemp()
+    tmp = tempfile.mkdtemp(dir=_tmpdir)
     path = os.path.join(tmp, "neverred.db")
     con = sqlite3.connect(path)
     con.execute(

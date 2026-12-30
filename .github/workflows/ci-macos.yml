@@ -6,17 +6,24 @@ name: CI macOS
 on:
   push:
     branches: [main, beta, 'v*-development']
-  pull_request:
   workflow_dispatch:
+  workflow_call:   # los pull requests, como en ci.yml
 
 permissions:
   contents: read
 
+# Como en ci.yml.
+concurrency:
+  group: ci-macos-${{ (github.ref_name == 'main' || github.ref_type == 'tag') && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   selftest:
     runs-on: macos-15
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Diálogo de actualización e icono
         run: sh packaging/macos/selftest.sh
+      - name: Actualización completa de la app, y Safari con su pestaña oculta
+        run: python3 -u packaging/e2e_update.py macos

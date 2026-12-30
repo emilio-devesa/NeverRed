@@ -38,7 +38,7 @@ class SistemaTest(unittest.TestCase):
             self.assertIn(telemetry.os_event(plat, ver, build), tc.TELEMETRY_EVENTS)
 
     def test_modo(self):
-        none = os.path.join(tempfile.mkdtemp(), "no-existe")
+        none = os.path.join(os.path.dirname(__file__), "no-existe")
         self.assertEqual(telemetry.install_mode({"NEVERRED_QUIT_WHEN_IDLE": "1"}, (none,)),
                          "modo_escritorio")
         self.assertEqual(telemetry.install_mode({}, (none,)), "modo_servidor")

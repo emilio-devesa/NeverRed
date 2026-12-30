@@ -1,4 +1,4 @@
-// Panel «Administrar cuentas» (N-21). Lo que se permite lo decide el servidor: se prueba en
+// Panel «Administrar cuentas» (N-21, N-22). Lo que se permite lo decide el servidor: se prueba en
 // backend/tests/test_admin.py.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,19 +17,22 @@ globalThis.localStorage = { getItem: k => disk.get(k) ?? null, setItem: (k, v) =
 const settle = () => new Promise(r => setTimeout(r, 5));
 const ANA = { id: 1, name: 'Ana', email: 'ana@t.local', admin: true };
 const account = (id, more) => ({ id, name: 'N' + id, email: `n${id}@t.local`, admin: false, first: false,
-  second_factor: false, book_bytes: 2048, history_bytes: 0, ...more });
+  second_factor: false, suspended: 0, book_bytes: 2048, history_bytes: 0, ...more });
 const FIRST = account(1, { name: 'Ana', email: 'ana@t.local', admin: true, first: true });
 const page = (accounts, more) => [200, { accounts, next: null, book_max: 0, ...more }];
+const LIST = '/api/admin/accounts';
+/** Los nombres van aislados dentro de las frases (S-78). */
+const plain = text => text.replace(/[\u2068\u2069]/g, '');
 
 /** El panel abierto con un servidor de mentira: `answer(camino, cuerpo)` da [estado, cuerpo],
  *  o solo el estado si no responde la aplicación, o lanza un error, como si no hubiera red. */
-async function setup(answer, user = ANA) {
+async function setup(answer, user = ANA, server = {}) {
   const { $ } = installDom();
   for (const id of ['adminModal', 'adminLinkModal']) $(id).hidden = true;
   const calls = [], prompts = [], painted = [];
   const escape = new Map();
   const ctx = makeCtx({}, {
-    currentUser: { ...user }, ended: [],
+    currentUser: { ...user }, ended: [], server,
     endSession: keep => ctx.ended.push(keep),
     auth: { paintAccount: u => painted.push({ ...u }) },
     dialogs: { guardModal: (modal, dirty, close) => escape.set(modal, close), registerModal() {} },
@@ -67,21 +70,21 @@ test('cada fila dice de quién es, qué es y cuánto ocupa, y sus botones', asyn
   const { $, row, calls } = await setup(() => page([FIRST,
     account(2, { name: '<b>Luis</b>', email: '"l"@t.local', second_factor: true, book_bytes: 1536 * 1024, history_bytes: 700 }),
     account(3, { name: '', admin: true })], { book_max: 5 * 1024 * 1024 }));
-  assert.deepEqual(calls, [['GET', '/api/admin/accounts', undefined]]);
+  assert.deepEqual(calls, [['POST', LIST, { q: '', after: 0 }]]);
   const buttons = id => [...row(id).matchAll(/data-admin="([^"]+)" aria-describedby="adminWho(\d+)">([^<]+)</g)].map(m => m.slice(1));
-  assert.match(row(1), /<strong>Ana \(tú\)<\/strong> <span class="badge">Administradora \(primera cuenta\)<\/span>/);
+  assert.match(row(1), /<strong><bdi>Ana<\/bdi> \(tú\)<\/strong> <span class="badge">Administradora \(primera cuenta\)<\/span>/);
   assert.deepEqual(buttons(1), [['reset', '1', 'Restablecer contraseña']], 'a la primera no se le quita el rol');
-  assert.match(row(2), /&lt;b&gt;Luis&lt;\/b&gt;<\/strong> <span class="badge">Normal<\/span><br \/>&quot;l&quot;@t\.local/);
+  assert.match(row(2), /<bdi>&lt;b&gt;Luis&lt;\/b&gt;<\/bdi><\/strong> <span class="badge">Normal<\/span><br \/><bdi>&quot;l&quot;@t\.local<\/bdi>/);
   assert.match(row(2), /Libro: 1,5 MB de 5,0 MB · Historial: 700 B · Con verificación en dos pasos/);
   assert.deepEqual(buttons(2), [['role', '2', 'Hacer administradora'], ['reset', '2', 'Restablecer contraseña'],
-    ['second-factor-off', '2', 'Quitar la verificación']]);
+    ['second-factor-off', '2', 'Quitar la verificación'], ['suspend', '2', 'Suspender'], ['delete', '2', 'Eliminar']]);
   // Sin nombre, el correo hace de nombre y sale una vez.
   assert.equal(row(3).split('n3@t.local').length, 2);
   assert.match(row(3), /<span class="badge">Administradora<\/span>/);
   assert.match(row(3), /Sin verificación en dos pasos/);
-  assert.deepEqual(buttons(3).map(b => b[2]), ['Hacer normal', 'Restablecer contraseña']);
+  assert.deepEqual(buttons(3).map(b => b[2]), ['Hacer normal', 'Restablecer contraseña'], 'a quien administra no se le suspende ni se le elimina');
   assert.equal($('btnAdminMore').hidden, true);
-  assert.equal($('adminStatus').textContent, '', 'ya no dice «Cargando…»');
+  assert.equal($('adminStatus').textContent, 'Cuentas encontradas: 3', 'ya no dice «Cargando…»');
 });
 
 test('sin límite de espacio no se inventa uno', async () => {
@@ -90,14 +93,14 @@ test('sin límite de espacio no se inventa uno', async () => {
 });
 
 test('«Ver más» añade las siguientes y no repite ninguna', async () => {
-  const { $, calls } = await setup(path => (path.endsWith('?after=20') ? page([account(21)])
+  const { $, calls } = await setup((path, body) => (body.after === 20 ? page([account(21)])
     : page(Array.from({ length: 20 }, (_, i) => account(i + 1)), { next: 20 })));
   assert.equal($('btnAdminMore').hidden, false);
   // Dos pulsaciones seguidas son dos peticiones, pero una sola tanda en la lista.
   $('btnAdminMore').click();
   $('btnAdminMore').click();
   await settle();
-  assert.deepEqual(calls.map(c => c[1]), ['/api/admin/accounts', '/api/admin/accounts?after=20', '/api/admin/accounts?after=20']);
+  assert.deepEqual(calls.map(c => c[2].after), [0, 20, 20]);
   const ids = [...$('adminList').innerHTML.matchAll(/data-account="(\d+)"/g)].map(m => Number(m[1]));
   assert.deepEqual(ids, Array.from({ length: 21 }, (_, i) => i + 1));
   assert.equal($('btnAdminMore').hidden, true);
@@ -126,15 +129,15 @@ test('al terminar la sesión tampoco', async () => {
 test('el rol: explica lo que supone, pide tu contraseña y cambia la fila', async () => {
   const { ctx, calls, prompts, press, row } = await setup(path => (path === '/api/admin/accounts' ? page([FIRST, account(2)]) : [200, { ok: true }]));
   await press(2, 'role');
-  assert.match(prompts[0].message, /^N2 podrá hacer lo mismo que tú aquí/);
+  assert.match(prompts[0].message, /^\u2068N2\u2069 podrá hacer lo mismo que tú aquí/);
   assert.deepEqual([prompts[0].title, prompts[0].ok, prompts[0].label], ['Hacer administradora', 'Hacer administradora', 'Tu contraseña']);
   assert.deepEqual(calls[1], ['POST', '/api/admin/accounts/2/role', { current: 'clave', admin: true }]);
   assert.match(row(2), /Administradora<\/span>/);
   await press(2, 'role');
-  assert.match(prompts[1].message, /^N2 dejará de poder administrar cuentas/);
+  assert.match(plain(prompts[1].message), /^N2 dejará de poder administrar cuentas/);
   assert.deepEqual(calls[2][2], { current: 'clave', admin: false });
   assert.match(row(2), /Normal<\/span>/);
-  assert.deepEqual(ctx.alerts.map(a => a.message), ['N2 ya puede administrar cuentas.', 'N2 ya no puede administrar cuentas.']);
+  assert.deepEqual(ctx.alerts.map(a => plain(a.message)), ['N2 ya puede administrar cuentas.', 'N2 ya no puede administrar cuentas.']);
   assert.deepEqual(ctx.tracked, [], 'no envía telemetría');
 });
 
@@ -159,12 +162,12 @@ test('restablecer: con correo se dice adónde ha ido y sin él se enseña el enl
   let answer = [200, { sent: true }];
   const { $, ctx, press, escape } = await setup(path => (path === '/api/admin/accounts' ? page([FIRST, account(2)]) : answer));
   await press(2, 'reset');
-  assert.deepEqual(ctx.alerts.map(a => a.message), ['Enlace enviado a n2@t.local.']);
+  assert.deepEqual(ctx.alerts.map(a => plain(a.message)), ['Enlace enviado a n2@t.local.']);
   assert.equal($('adminLinkModal').hidden, true);
   answer = [200, { link, expires_at: new Date(2026, 11, 29, 14, 30).getTime() / 1000 }];
   await press(2, 'reset');
   assert.deepEqual([$('adminLinkModal').hidden, $('adminLink').value, ctx.alerts.length], [false, link, 1]);
-  assert.match($('adminLinkHelp').textContent, /a N2, y a nadie más.*caduca el 29\/12\/26, 14:30\.$/);
+  assert.match(plain($('adminLinkHelp').textContent), /a N2, y a nadie más.*caduca el 29\/12\/26, 14:30\.$/);
   escape.get($('adminLinkModal'))();
   assert.deepEqual([$('adminLinkModal').hidden, $('adminLink').value, $('adminModal').hidden], [true, '', false]);
 });
@@ -178,6 +181,96 @@ test('quitar la verificación: a otra persona y a uno mismo', async () => {
   assert.equal(ctx.currentUser.second_factor, true);
   await press(1, 'second-factor-off');
   assert.equal(ctx.currentUser.second_factor, undefined, 'ya no se le pide el código');
+});
+
+test('N-22: suspender y reactivar', async () => {
+  const { ctx, calls, prompts, press, row } = await setup(path => (path === LIST ? page([FIRST, account(2, { second_factor: true })]) : [200, { ok: true }]));
+  const shown = () => [...row(2).matchAll(/data-admin="([^"]+)"/g)].map(m => m[1]);
+  await press(2, 'suspend');
+  assert.match(plain(prompts[0].message), /^N2 no podrá entrar y se cerrarán sus sesiones\. Su contabilidad no se toca/);
+  assert.deepEqual([prompts[0].title, prompts[0].okClass], ['Suspender', 'btn danger']);
+  assert.deepEqual(calls[1], ['POST', LIST + '/2/suspend', { current: 'clave', suspended: true }]);
+  assert.match(row(2), /<span class="badge bad">Suspendida<\/span>/);
+  assert.deepEqual(shown(), ['suspend', 'delete'], 'lo demás no serviría de nada: no puede entrar');
+  await press(2, 'suspend');
+  assert.deepEqual([prompts[1].title, prompts[1].okClass, calls[2][2]], ['Reactivar', undefined, { current: 'clave', suspended: false }]);
+  assert.match(row(2), /<span class="badge">Normal<\/span>/);
+  assert.deepEqual(shown(), ['role', 'reset', 'second-factor-off', 'suspend', 'delete']);
+  assert.deepEqual(ctx.alerts.map(a => plain(a.message)), ['N2 ya no puede entrar.', 'N2 ya puede volver a entrar.']);
+});
+
+test('N-22: eliminar dice de quién es y que no tiene vuelta atrás, y la cuenta sale de la lista', async () => {
+  const { $, ctx, calls, prompts, press, row } = await setup(path => (path === LIST ? page([FIRST, account(2)]) : [200, { ok: true }]));
+  ctx.backup.copiesKeep = () => ' Y las copias.';
+  let focused = 0;
+  $('adminTitle').focus = () => { focused++; };
+  await press(2, 'delete');
+  assert.match(plain(prompts[0].message), /la cuenta de N2 \(n2@t\.local\) y toda su contabilidad\. No se puede deshacer\..* Y las copias\.$/);
+  assert.deepEqual([prompts[0].title, prompts[0].okClass], ['Eliminar cuenta', 'btn danger']);
+  assert.deepEqual(calls[1], ['POST', LIST + '/2/delete', { current: 'clave' }]);
+  assert.equal(row(2), undefined);
+  assert.equal(focused, 1, 'el botón que tenía el foco ya no está');
+  assert.deepEqual(ctx.alerts.map(a => plain(a.message)), ['La cuenta de N2 se ha eliminado.']);
+});
+
+test('N-22: buscar por nombre o correo', async () => {
+  const everyone = Array.from({ length: 20 }, (_, i) => account(i + 1));
+  let answer = (path, { q, after }) => (!q ? page(everyone, { next: 20 }) : after ? page([account(40)]) : page([account(30)], { next: 30 }));
+  const { $, calls, escape } = await setup((path, body) => answer(path, body));
+  const box = $('adminSearch');
+  const ids = () => [...$('adminList').innerHTML.matchAll(/data-account="(\d+)"/g)].map(m => Number(m[1]));
+  const type = async (text, enter) => {
+    box.value = text;
+    box.handlers.input();
+    if (enter) box.handlers.keydown({ key: 'Enter' });
+    await settle();
+  };
+  // Escribir no pide nada hasta que se para; Intro, al momento. Lo que se busca no va en la dirección.
+  await type('m');
+  await type(' maría ');
+  assert.equal(calls.length, 1);
+  await type(' maría ', true);
+  assert.deepEqual(calls.slice(1), [['POST', LIST, { q: 'maría', after: 0 }]]);
+  assert.deepEqual([ids(), $('adminStatus').textContent, $('btnAdminMore').hidden], [[30], 'Cuentas encontradas: 1+', false]);
+  $('btnAdminMore').click();
+  await settle();
+  assert.deepEqual([calls.at(-1)[2], ids(), $('adminStatus').textContent], [{ q: 'maría', after: 30 }, [30, 40], 'Cuentas encontradas: 2']);
+  await new Promise(r => setTimeout(r, 320));
+  assert.equal(calls.length, 3, 'Intro ya lo había pedido');
+  // Sin red se queda la lista que había; al buscar otra vez no se mezclan.
+  answer = () => { throw new Error('sin red'); };
+  await type('x', true);
+  assert.deepEqual([ids(), $('adminError').textContent], [[30, 40], 'Sin conexión con el servidor. Inténtalo de nuevo.']);
+  answer = () => page([]);
+  await type('x', true);
+  assert.deepEqual([ids(), $('adminStatus').textContent, $('adminError').textContent],
+    [[], 'Ninguna cuenta tiene eso en el nombre ni en el correo.', '']);
+  answer = () => page([FIRST]);
+  await type('', true);
+  assert.deepEqual([ids(), $('adminStatus').textContent], [[1], 'Cuentas encontradas: 1']);
+  // Al cerrar no queda lo que se buscaba, ni se pide lo que estaba a medio escribir.
+  const before = calls.length;
+  await type('eva');
+  escape.get($('adminModal'))();
+  assert.equal(box.value, '');
+  await new Promise(r => setTimeout(r, 320));
+  assert.equal(calls.length, before);
+});
+
+test('U-91: cuántas hay, antes de la lista; los errores, con los botones que no se mueven', async () => {
+  const { $ } = await setup(() => page([FIRST, account(2)], { next: 2 }));
+  assert.equal($('adminStatus').textContent, 'Cuentas encontradas: 2+');
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const [status, list, actions, error] = ['id="adminStatus"', 'id="adminList"', 'class="modal-actions"', 'id="adminError"']
+    .map(what => html.indexOf(what, html.indexOf('id="adminModal"')));
+  assert.ok(status < list && list < actions && actions < error);
+});
+
+test('N-11: el panel dice si se avisa por correo a su titular', async () => {
+  for (const [server, text] of [[{ mail: true }, /se le avisa por correo/], [{ mail: false }, /no puede enviar correos.*avísala tú/]]) {
+    const { $ } = await setup(() => page([FIRST]), ANA, server);
+    assert.match($('adminMail').textContent, text);
+  }
 });
 
 test('si no se puede, se dice por qué y no cambia nada', async () => {
@@ -197,7 +290,7 @@ test('si no se puede, se dice por qué y no cambia nada', async () => {
   answer = () => [404, { error: 'Esa cuenta ya no existe.' }];
   await press(2, 'reset');
   assert.equal(ctx.alerts.at(-1).message, 'Esa cuenta ya no existe.');
-  assert.deepEqual([row(2), typeof row(3)], [undefined, 'string']);
+  assert.deepEqual([row(2), typeof row(3), $('adminStatus').textContent], [undefined, 'string', 'Cuentas encontradas: 2']);
   // Si le han quitado el rol entretanto, se cierra; si ha terminado la sesión, se sale.
   answer = () => [403, { error: 'Solo para administradores.', code: 'admin' }];
   await press(3, 'role');

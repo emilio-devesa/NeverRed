@@ -130,6 +130,32 @@ test('D-52: la versión 2 exige la unidad; la versión 1 no', async () => {
   }
 });
 
+test('D-149: al importar, ningún asiento comparte número y el siguiente recibe uno libre', async () => {
+  const numbered = (...list) => list.map(([id, n, date = '2025-01-31']) => ({ ...entry(id, date), n }));
+  const load = async over => {
+    const { ctx, backup } = open();
+    await backup.importJson(JSON.stringify(file(over)));
+    const { entries, seq } = ctx.state;
+    assert.equal(new Set(entries.map(e => e.n)).size, entries.length, 'números repetidos');
+    assert.ok(entries.every(e => Number.isSafeInteger(e.n) && e.n > 0 && e.n < seq), 'el siguiente ya está usado');
+    assert.equal(ctx.sent.seq, seq);
+    return [entries.map(e => e.n), seq, /(\d+|1) asientos? tenían? un número/.exec(ctx.confirms[0].message)?.[1]];
+  };
+  // Un archivo de NeverRed no cambia, ni se dice nada.
+  assert.deepEqual(await load({ entries: numbered(['a', 2], ['b', 1]), seq: 3 }), [[2, 1], 3, undefined]);
+  assert.deepEqual(await load({ entries: numbered(['a', 2], ['b', 7]), seq: 40 }), [[2, 7], 40, undefined]);
+  // Un contador bajo, o sin él, repetiría el número de los siguientes.
+  for (const seq of [1, 9, undefined, null, 0, -4, '12', 1e21, Number.MAX_SAFE_INTEGER]) {
+    assert.deepEqual(await load({ entries: numbered(['a', 5], ['b', 9]), seq }), [[5, 9], 10, undefined], `contador ${seq}`);
+  }
+  // Repetidos: se lo queda el primero. Los demás siguen a los que hay, por orden de fecha.
+  assert.deepEqual(await load({ entries: numbered(['a', 5], ['b', 5, '2025-03-01'], ['c', 5, '2025-02-01'], ['d', 8]), seq: 6 }), [[5, 10, 9, 8], 11, '2']);
+  for (const n of [undefined, null, 0, -3, 1.5, '7', 'x', 1e21, Number.MAX_SAFE_INTEGER, [3], { a: 1 }]) {
+    assert.deepEqual(await load({ entries: numbered(['a', n], ['b', 4]), seq: 5 }), [[5, 4], 6, '1'], `número ${JSON.stringify(n)}`);
+  }
+  assert.deepEqual(await load({ entries: [], seq: 12 }), [[], 12, undefined]);
+});
+
 test('D-50: la divisa sobrevive a exportar e importar, también en archivos antiguos', async () => {
   const { created, backup } = open({ state: { user: { name: 'Ana', currency: 'USD' } } });
   const blobs = [];
@@ -233,6 +259,10 @@ test('D-85: «Borrar todo» pide la contraseña y la manda; sin ella no se borra
   ctx.showPrompt = async () => null;
   await $('btnWipe').click();
   assert.equal(sent.length, 0, 'cancelar la contraseña no borra nada');
+  assert.doesNotMatch(ctx.confirms[0].message, /copias de seguridad/);
+  ctx.server.backup = 'ok'; // las hace el servidor, y ahí siguen los datos (N-23)
+  await $('btnWipe').click();
+  assert.match(ctx.confirms.at(-1).message, /\n\nLas copias de seguridad que ya se han hecho conservan estos datos hasta que se borran\.$/);
   ctx.showPrompt = prompt;
   ctx.answers.prompt = 'mi-clave';
   await $('btnWipe').click();

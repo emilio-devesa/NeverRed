@@ -414,6 +414,16 @@ async function savingScenarios(cdp, app, dataDir) {
   assert(discarded.reason === 'conflict' && discarded.id !== copied.id, 'no se guardó antes lo que se descarta');
   assert((await js(`nrFetch('/api/data/snapshots/${discarded.id}/download').then(r => r.text())`)).includes('Descartado'), 'la copia no es la de este navegador');
 
+  // N-24: al volver a la pestaña se ve lo del otro equipo, sin conflicto y sin guardarlo otra vez.
+  const etag = () => js('nrFetch("/api/data").then(r => r.headers.get("etag"))');
+  await elsewhere('Visto al volver');
+  const theirs = await etag();
+  await js('document.dispatchEvent(new Event("visibilitychange"))');
+  await cdp.waitFor('document.getElementById("diarioList").textContent.includes("Visto al volver")', 'lo cambiado en otro equipo');
+  await sleep(1200);
+  await noConflict();
+  assert(await etag() === theirs, 'lo que solo se ha leído se ha vuelto a guardar');
+
   // D-97: borrado desde otro equipo; al recargar se pregunta antes de volver a subirlo.
   await js(`nrFetch('/api/data', { method: 'DELETE', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ current: ${JSON.stringify(PASSWORD)} }) })`);
@@ -1290,6 +1300,43 @@ async function quickScenario(cdp) {
   await js(`window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }`); // lo borró la recarga
 }
 
+/** N-17: «Nuevo asiento» del icono de la app instalada, con ella cerrada y abierta. */
+async function shortcutScenario(cdp, app) {
+  const js = expr => cdp.evaluate(expr);
+  const opened = async what => {
+    await cdp.waitFor('document.getElementById("entryModal")?.hidden === false', `asiento nuevo ${what}`);
+    assert(await js('document.activeElement.id === "entryDesc" && location.hash === ""'), `foco o dirección inesperados ${what}`);
+    await js('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))');
+    assert(await js('document.getElementById("entryModal").hidden'), `no se cierra ${what}`);
+  };
+  await cdp.send('Page.navigate', { url: 'about:blank' });
+  await cdp.send('Page.navigate', { url: `${app}#asiento` });
+  await opened('al abrir la app');
+  await js('location.hash = "asiento"');
+  await opened('con la app abierta');
+  await js(`window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }`); // lo borró la recarga
+}
+
+/** N-12: cambiar el correo de ida y de vuelta. Este servidor no puede enviar el código: basta la contraseña. */
+async function emailScenario(cdp) {
+  const js = expr => cdp.evaluate(expr);
+  const answer = async (type, text) => {
+    await cdp.waitFor(`!document.getElementById("promptModal").hidden && document.getElementById("promptInput").type === "${type}"`, `pregunta (${type})`);
+    await cdp.send('Input.insertText', { text });
+    await js('document.getElementById("promptOk").click()');
+  };
+  const mine = () => js('fetch("/api/me").then(r => r.json()).then(d => d.user.email)');
+  for (const email of [`nuevo-${EMAIL}`, await mine()]) {
+    await js('e2eClick("btnEmail")');
+    await answer('email', email);
+    await answer('password', PASSWORD);
+    await cdp.waitFor('!document.getElementById("msgModal").hidden', 'correo cambiado');
+    assert((await js('document.getElementById("msgText").textContent')).includes(email), 'no dice con qué correo se entra ahora');
+    await js('document.getElementById("msgOk").click()');
+    assert(await mine() === email, 'la cuenta sigue con otro correo');
+  }
+}
+
 /** Telemetría e importes fuera de límites (2.9.2, fase 2). */
 async function privacyScenarios(cdp, dataDir) {
   const js = expr => cdp.evaluate(expr);
@@ -1353,8 +1400,8 @@ c.commit()`, path.join(dataDir, 'neverred.db')]);
   await js('window.e2eClick = id => { const el = document.getElementById(id); el.focus(); el.click(); }');
 }
 
-/** N-21: la primera cuenta administra las demás: da el rol, quita la verificación en dos pasos y
- *  saca un enlace para elegir contraseña. Todo con el teclado. */
+/** N-21 y N-22: la primera cuenta administra las demás: busca, suspende, elimina, da el rol, quita
+ *  la verificación en dos pasos y saca un enlace para elegir contraseña. Todo con el teclado. */
 async function adminScenario(cdp, app, dataDir) {
   const js = expr => cdp.evaluate(expr);
   const send = async (method, route, body, token) => {
@@ -1370,8 +1417,9 @@ async function adminScenario(cdp, app, dataDir) {
   };
   const email = 'luis@e2e.local';
   const luis = await post('register', { name: 'Luis', email, password: PASSWORD });
-  assert(luis.status === 201, 'no se crea otra cuenta');
-  assert((await send('GET', 'admin/accounts', null, luis.token)).status === 403 && !('admin' in luis.user), 'una cuenta normal puede ver las demás');
+  const eva = await post('register', { name: 'Eva', email: 'eva@e2e.local', password: PASSWORD });
+  assert(luis.status === 201 && eva.status === 201, 'no se crean otras cuentas');
+  assert((await send('POST', 'admin/accounts', {}, luis.token)).status === 403 && !('admin' in luis.user), 'una cuenta normal puede ver las demás');
   execFileSync('python3', ['-c', `
 import sqlite3, sys
 c = sqlite3.connect(sys.argv[1], timeout=10)
@@ -1379,7 +1427,7 @@ c.execute("UPDATE users SET totp_secret = 'x' WHERE name = 'Luis'")
 c.executemany("INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, '', 1)",
               [("Persona %d" % i, "p%d@e2e.local" % i) for i in range(21)])
 c.commit()`, path.join(dataDir, 'neverred.db')]);
-  const total = await js('fetch("/api/admin/accounts?after=0").then(r => r.json()).then(d => d.accounts.length)');
+  const total = await js('fetch("/api/admin/accounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(r => r.json()).then(d => d.accounts.length)');
   assert(total === 20, `la primera página trae ${total} cuentas`);
 
   await js('document.getElementById("accountMenu").open = true');
@@ -1394,8 +1442,8 @@ c.commit()`, path.join(dataDir, 'neverred.db')]);
   await cdp.waitFor(`${count} > 20 && document.getElementById("btnAdminMore").hidden`, 'las demás cuentas');
   assert(await js('document.activeElement === document.querySelectorAll("#adminList .acc-row")[20]'), 'el foco no va a la primera cuenta nueva');
 
-  const row = `[...document.querySelectorAll('#adminList .acc-row')].find(el => el.textContent.includes('${email}'))`;
-  /** Un botón de la fila de Luis, y la contraseña de quien administra. */
+  let row = `[...document.querySelectorAll('#adminList .acc-row')].find(el => el.textContent.includes('${email}'))`;
+  /** Un botón de la fila de esa persona, y la contraseña de quien administra. */
   const act = async (what, result) => {
     await js(`${row}.querySelector('[data-admin="${what}"]').focus()`);
     await press('Enter', 13, '\r');
@@ -1406,6 +1454,34 @@ c.commit()`, path.join(dataDir, 'neverred.db')]);
     await cdp.waitFor(`!document.getElementById('${result}').hidden`, `resultado de «${what}»`);
   };
   const back = what => js(`document.activeElement === (${row}.querySelector('[data-admin="${what}"]') || ${row})`);
+  // N-22: se busca a Eva, se suspende, se reactiva y se elimina.
+  const luisRow = row;
+  row = 'document.querySelector("#adminList .acc-row")';
+  const search = async text => {
+    await js('document.getElementById("adminSearch").focus(); document.getElementById("adminSearch").select()');
+    if (text) await cdp.send('Input.insertText', { text });
+    else await press('Delete', 46);
+    await press('Enter', 13, '\r');
+  };
+  await search('EVA@');
+  await cdp.waitFor(`${count} === 1 && ${row}.textContent.includes("eva@e2e.local")`, 'búsqueda de una cuenta');
+  const login = () => post('login', { email: 'eva@e2e.local', password: PASSWORD });
+  const status = [];
+  for (const badge of ['Suspendida', 'Normal']) {
+    await act('suspend', 'msgModal');
+    await press('Enter', 13, '\r');
+    assert(await js(`${row}.querySelector('.badge').textContent`) === badge && await back('suspend'), `la fila no dice ${badge}`);
+    status.push((await send('GET', 'me', null, eva.token)).status, (await login()).status);
+  }
+  assert(status.join() === '401,403,401,200', `suspender no cierra la puerta, o reactivar no la abre: ${status}`);
+  await act('delete', 'msgModal');
+  await press('Enter', 13, '\r');
+  assert(await js(`${count} === 0 && document.activeElement.id === 'adminTitle'`), 'la cuenta eliminada sigue en la lista o el foco se pierde');
+  assert((await login()).status === 401, 'la cuenta eliminada sigue entrando');
+  await search('');
+  await cdp.waitFor(`${count} === 20`, 'la lista entera otra vez');
+  row = luisRow;
+
   await act('role', 'msgModal');
   await press('Enter', 13, '\r');
   assert(await js(`${row}.querySelector('.badge').textContent`) === 'Administradora' && await back('role'), 'el rol no cambia en su fila');
@@ -1961,11 +2037,98 @@ async function longContentScenario(cdp) {
   await cdp.waitFor('document.readyState === "complete" && !document.getElementById("authOverlay").hidden', 'acceso tras el contenido largo');
 }
 
+/** N-23: la app de escritorio hace la copia del día al abrirse, y se elige otra carpeta para ellas. */
+async function copiesScenario(cdp, dataDir) {
+  const [data, chosen] = ['escritorio', 'otro disco'].map(name => path.join(dataDir, name));
+  [data, chosen].forEach(dir => fs.mkdirSync(dir));
+  const port = await freePort(), app = `http://127.0.0.1:${port}/`;
+  const server = startServer(port, data, { NEVERRED_DESKTOP_DIR: data });
+  const js = expr => cdp.evaluate(expr);
+  const shown = id => `document.getElementById("${id}")?.hidden === false`;
+  const copies = dir => fs.readdirSync(dir).filter(name => /^neverred-\d{8}-\d{6}\.db$/.test(name)).length;
+  try {
+    await waitHttp(`${app}api/health`);
+    await cdp.send('Page.navigate', { url: app });
+    await cdp.waitFor(shown('authOverlay'), 'acceso de la app de escritorio');
+    assert(await js(`fetch('/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'E2E', email: 'e2e@neverred.test', password: ${JSON.stringify(PASSWORD)} }) }).then(r => r.status)`) === 201, 'no se crea la cuenta');
+    await cdp.send('Page.reload');
+    await cdp.waitFor(shown('factorModal'), 'verificación en dos pasos ofrecida');
+    await js('document.getElementById("btnFactorStop").click()');
+    await cdp.waitFor(shown('welcomeModal'), 'bienvenida');
+    cdp.errors = [];
+    await js('document.getElementById("btnSkipWelcome").click()');
+    // Aquí el menú de la cuenta tiene todas sus opciones, y en un portátil también se ve entero (U-50).
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 740, deviceScaleFactor: 1, mobile: false });
+    await sleep(100);
+    await js('document.getElementById("accountMenu").open = true');
+    await cdp.waitFor(`(() => { const list = document.querySelector("#accountMenu .menu-list"), r = list.getBoundingClientRect();
+      return ${shown('updatesOption')} && ${shown('btnCopies')} && ${shown('btnAdmin')} && r.left >= 0 && r.right <= innerWidth && list.scrollHeight <= list.clientHeight; })()`,
+      'el menú de la cuenta, entero en la app de escritorio');
+    await js('document.getElementById("accountMenu").open = false');
+    await cdp.send('Emulation.clearDeviceMetricsOverride');
+    const before = path.join(data, 'backups');
+    assert(copies(before) === 1, 'la app de escritorio no ha hecho su copia al abrirse');
+    await js('document.getElementById("btnCopies").click()');
+    await cdp.waitFor(shown('copiesModal'), 'copias automáticas');
+    await js(`document.getElementById('copiesFolder').value = ${JSON.stringify(chosen)}; document.getElementById('copiesForm').requestSubmit()`);
+    await cdp.waitFor(shown('promptModal'), 'contraseña para cambiar las copias');
+    await cdp.send('Input.insertText', { text: PASSWORD });
+    await js('document.getElementById("promptOk").click()');
+    await cdp.waitFor(shown('msgModal'), 'carpeta cambiada');
+    assert((await js('document.getElementById("msgText").textContent')).includes(before), 'no dice dónde siguen las copias de antes');
+    const [mine] = fs.readdirSync(chosen);
+    assert(/^NeverRed-/.test(mine) && copies(path.join(chosen, mine)) === 1, `no hay copia en la carpeta elegida: ${mine}`);
+    assert((await waitHttp(`${app}api/health`)).backup === 'ok', 'el servidor no da las copias por buenas');
+    const errors = consoleErrors(cdp);
+    assert(errors.length === 0, `errores de consola con las copias:\n${errors.join('\n')}`);
+  } catch (error) {
+    console.error(`--- log de la app de escritorio ---\n${server.logs.join('').slice(-2000)}`);
+    throw error;
+  } finally {
+    await stop(server);
+  }
+}
+
 /**
  * Registro del servicio público (S-51): primero solo el correo y, al abrir el
  * enlace, el nombre, la contraseña y las condiciones. Usa su propio servidor.
  * No hay servidor de correo: el enlace se pone en la base con un token conocido.
  */
+/** Los textos fijos de la aplicación y las páginas legales están en las nueve tablas, y los datos
+ *  de quien presta el servicio (W-21) salen en cualquier idioma. */
+async function legalScenario(cdp, app) {
+  const open = async (page, lang) => {
+    await cdp.send('Page.navigate', { url: app + page });
+    await cdp.waitFor(`location.pathname === '/${page}' && document.documentElement.lang === '${lang}'
+      && document.readyState === 'complete' && !!document.querySelector('main.legal')`, `${page} en ${lang}`);
+  };
+  await open('privacidad.html', 'es');
+  const missing = await cdp.evaluate(`(async () => {
+    const { extractKeys } = await import('/js/i18n/dom.mjs'), missing = new Set();
+    const tables = await Promise.all(['gl', 'en', 'pt', 'de', 'fr', 'it', 'ja', 'zh', 'ru']
+      .map(async lang => (await fetch('/js/i18n/' + lang + '.json')).json()));
+    for (const page of ['/', '/condiciones.html', '/privacidad.html']) {
+      const doc = new DOMParser().parseFromString(await (await fetch(page)).text(), 'text/html');
+      for (const key of extractKeys(doc.documentElement)) if (!tables.every(t => Object.hasOwn(t, key))) missing.add(key);
+    }
+    return [...missing];
+  })()`);
+  const texts = missing.filter(key => key !== 'NeverRed' && !/^https?:\S+$/.test(key));
+  assert(texts.length === 0, `textos sin traducir: ${texts.join(' | ')}`);
+  await cdp.evaluate("localStorage.setItem('neverred_lang', 'ja')");
+  for (const [page, parts] of [
+    ['privacidad.html', ['Ana & Cía、税番号 B00000000、所在地 Calle Mayor, 1', 'IPアドレスを 30 日間', 'バックアップは 14 日間', 'Proveedor A, Francia']],
+    ['condiciones.html', ['Ana & Cía（税番号 B00000000）', 'privacidad@libro.example']],
+  ]) {
+    await open(page, 'ja');
+    const text = await cdp.evaluate("document.querySelector('main').innerText");
+    for (const part of parts) assert(text.includes(part), `${page} no dice «${part}»:\n${text}`);
+    assert(!/[[\]]/.test(text), `${page} tiene huecos`);
+  }
+  await cdp.evaluate("localStorage.removeItem('neverred_lang')");
+}
+
 async function signupScenario(cdp, dataDir) {
   const port = await freePort();
   const app = `http://127.0.0.1:${port}/`;
@@ -1973,6 +2136,9 @@ async function signupScenario(cdp, dataDir) {
   const server = startServer(port, dataDir, {
     NEVERRED_DB: db, NEVERRED_VERIFY_EMAIL: '1', NEVERRED_APP_URL: app,
     NEVERRED_SMTP_HOST: '127.0.0.1', NEVERRED_SMTP_PORT: String(await freePort()),
+    NEVERRED_LEGAL_NAME: 'Ana & Cía', NEVERRED_LEGAL_ID: 'B00000000', NEVERRED_LEGAL_ADDRESS: 'Calle Mayor, 1',
+    NEVERRED_LEGAL_CONTACT: 'privacidad@libro.example', NEVERRED_LEGAL_HOSTING: 'Proveedor A, Francia',
+    NEVERRED_LEGAL_MAIL: 'Proveedor B, España', NEVERRED_LEGAL_IP_DAYS: '30', NEVERRED_LEGAL_BACKUP_DAYS: '14',
   });
   const js = expr => cdp.evaluate(expr);
   const visible = () => js(`['regName', 'regEmail', 'regPassword', 'regTerms']
@@ -1984,6 +2150,7 @@ async function signupScenario(cdp, dataDir) {
   })()`);
   try {
     await waitHttp(`${app}api/health`);
+    await legalScenario(cdp, app);
     await cdp.send('Page.navigate', { url: app });
     await cdp.waitFor('!!document.getElementById("regHint")?.textContent', 'registro en dos pasos');
     cdp.errors = []; // los de apagar el servidor anterior ya no interesan
@@ -2218,6 +2385,21 @@ async function run() {
       'la UI no avisa de los decimales de más');
     await cdp.evaluate('document.getElementById("btnCancelEntry").click()');
     await cdp.waitFor('document.getElementById("entryModal").hidden', 'cierre del asiento');
+
+    // U-92: el navegador lee «120.000» como 120, y el simulador calculaba con eso.
+    await cdp.evaluate('document.getElementById("tab-herramientas").click(); document.getElementById("subtab-prestamos").click()');
+    for (const [text, fee] of [['120.000', false], ['120000', true]]) {
+      await cdp.evaluate('(() => { const el = document.getElementById("loanAmount"); el.focus(); el.select(); })()');
+      await cdp.send('Input.insertText', { text });
+      const said = await cdp.evaluate(`(() => {
+        document.getElementById('btnLoanCalc').click();
+        return [document.getElementById('loanError').textContent, document.getElementById('loanResults').textContent];
+      })()`);
+      assert(fee ? !said[0] && said[1].includes('569') : said[0].includes('sin separar los miles') && !said[1],
+        `un préstamo de «${text}» da ${JSON.stringify(said)}`);
+    }
+    await cdp.evaluate('document.getElementById("tab-contabilidad").click()'); // de vuelta al diario
+
     const diag = await cdp.evaluate(
       'fetch("/api/diagnose").then(r => r.json()).then(d => d.ok)');
     assert(diag === true, `el diagnóstico ve problemas tras guardar: ${diag}`);
@@ -2232,7 +2414,7 @@ async function run() {
       '!!document.querySelector("#historyList [data-restore]")',
       'copia en el historial');
     assert(await cdp.evaluate(
-      'document.querySelector("#historyList a[href*=\'/download\']") !== null'),
+      'document.querySelector("#historyList [data-download]") !== null'),
       'el historial no ofrece descarga');
     await cdp.evaluate('document.querySelector("#historyList [data-restore]").click()');
     await cdp.waitFor('!document.getElementById("confirmModal").hidden', 'confirmación de restaurar');
@@ -2256,6 +2438,8 @@ async function run() {
     await archivedScenario(cdp);
     await openingScenario(cdp);
     await quickScenario(cdp);
+    await shortcutScenario(cdp, app);
+    await emailScenario(cdp);
     await importScenario(cdp);
     await interfaceScenario(cdp);
     await focusScenario(cdp);
@@ -2288,7 +2472,8 @@ async function run() {
     };
     await offlineScenario(cdp, () => stop(server), restart);
     await offlineAfterLogout(cdp, () => stop(server)); // el último: apaga el servidor
-    await signupScenario(cdp, dataDir); // con el suyo
+    await copiesScenario(cdp, dataDir); // con el suyo, como el siguiente
+    await signupScenario(cdp, dataDir);
 
     console.log('e2e OK: registro, vistas, modales, foco, asiento y cierre de sesión.');
   } catch (error) {

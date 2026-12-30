@@ -9,6 +9,7 @@ REPO="emilio-devesa/NeverRed"
 RELEASE_PUBKEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBXSqPW7x7HSHNj8akFRTv2dX7dUq1ZGnxwO5x3yRkCM"
 SIGN_ID="neverred-release"
 SIGN_NS="neverred-update"
+PY=python3  # en macOS puede ser otro: lo elige Launcher.sh (D-163)
 
 # Idioma de las ventanas (U-51): el del sistema, si está en i18n/, o español, como la
 # app. En macOS no hay LANG cuando se abre con doble clic.
@@ -98,7 +99,7 @@ verify_sig() { # $1=fichero $2=url-de-su-.sig — 0=válido, 1=rechazado
 # en texto llano (sin Markdown). $1 = sufijo del activo (.dmg o .AppImage).
 # Lee el JSON por stdin. plain_notes es la misma que en update_run.py.
 release_eval() {
-  RELEASE_SUFFIX="$1" python3 -c '
+  RELEASE_SUFFIX="$1" "$PY" -c '
 import json, os, re, sys
 
 def plain_notes(md, limit=1500):
@@ -158,7 +159,7 @@ print(body)
 
 # ¿La versión remota es mayor que la local? Imprime 1 o 0.
 version_newer() { # $1=remota $2=local
-  REMOTE="$1" LOCAL="$2" python3 -c '
+  REMOTE="$1" LOCAL="$2" "$PY" -c '
 import os
 def v(s):
     return [int(x) for x in s.lstrip("v").split(".") if x.isdigit()]
@@ -206,8 +207,23 @@ ask_tk() { # $1=update-dialog.py $2=remota $3=notas $4=local
   return 1
 }
 
+# Ventanas de macOS: las enseña macos/dock.js, que Launcher.sh deja escuchando en el
+# descriptor 3 y contestando en el 4. Imprime lo elegido, o nada si no ha podido. La
+# petición se escribe en un proceso aparte, porque si dock.js ya no está se corta; y se
+# lee igual, porque si se ha salido desde el Dock hay una respuesta: «más tarde».
+ask_dock() { # $1=update|notice y, detrás, sus textos
+  (printf '%s\037' "$@" | LC_ALL=C tr '\n' '\036'; echo) >&3
+  read -r _a <&4 && printf '%s' "$_a"
+}
+
+notice_macos() { # $1=título $2=texto $3=segundos hasta que se cierra solo
+  [ -n "$(ask_dock notice "$@" 2>/dev/null)" ] || osascript -e 'on run argv' \
+    -e 'display alert (item 1 of argv) message (item 2 of argv) as warning giving up after ((item 3 of argv) as integer)' \
+    -e 'end run' "$@" >/dev/null 2>&1 || true
+}
+
 # Aviso de fallo en Linux con zenity (GNOME) o kdialog (KDE), si hay entorno
-# gráfico (U-19). Como ask_tk, las pruebas de extremo a extremo lo sustituyen.
+# gráfico (U-19).
 ask_notice() { # $1=texto
   GUI="${DISPLAY:-}${WAYLAND_DISPLAY:-}"
   if [ -n "$GUI" ] && command -v zenity >/dev/null 2>&1; then

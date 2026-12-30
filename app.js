@@ -27,6 +27,7 @@ import { createReportsView } from './js/views/reports.mjs';
 import { createToolsView } from './js/views/tools.mjs';
 import { createCsvImport } from './js/data/csv.mjs';
 import { createBackup } from './js/data/backup.mjs';
+import { createCopies } from './js/data/copies.mjs';
 import { createHistory } from './js/data/history.mjs';
 import { createWelcome } from './js/data/welcome.mjs';
 import { createSettings } from './js/ui/settings.mjs';
@@ -39,7 +40,7 @@ import { createAuth } from './js/auth.mjs';
 // versión de release. Debe coincidir con SHELL (backend/config.py), con
 // styles.css?v= (index.html) y con CACHE (sw.js); /api/health lo publica para
 // detectar carcasas mezcladas. Súbelo al cambiar cualquier asset de la carcasa.
-const NEVERRED_BUILD = '2026-12-29.3';
+const NEVERRED_BUILD = '2026-12-30.1';
 
 // Idioma (2.15.0): antes de pintar nada. El HTML estático se traduce una vez
 // aquí; las vistas traducen lo suyo con `t()` al pintarse. Primero, lo elegido
@@ -69,6 +70,7 @@ const dialogs = createDialogs();
 /** Contexto explícito: lo que cada módulo necesita, sin variables globales. */
 const ctx = {
   build: NEVERRED_BUILD,
+  server: {}, // lo que dice de sí el servidor al arrancar (/api/health)
   store,
   api: api.api,
   authHeaders: api.authHeaders,
@@ -136,6 +138,7 @@ ctx.views = {
   tools: createToolsView(ctx),
 };
 ctx.backup = createBackup(ctx);
+ctx.copies = createCopies(ctx);
 ctx.csv = createCsvImport(ctx);
 ctx.welcome = createWelcome(ctx);
 ctx.settings = createSettings(ctx);
@@ -169,6 +172,7 @@ ctx.settings.bind();
 ctx.twofactor.bind();
 ctx.csv.bind();
 ctx.backup.bind();
+ctx.copies.bind();
 ctx.history.bind();
 ctx.welcome.bind();
 ctx.language.bind();
@@ -223,15 +227,29 @@ function pingTab() {
       keepalive: true,
     }).then(r => r.json()).then(answer => {
       if (answer.quit_when_idle === false) { clearInterval(beat); beat = null; }
+      else if (/^Apple/.test(navigator.vendor)) watch();
     }).catch(() => {});
   } catch {}
 }
+// Safari mata la página al cerrarla, y si estaba oculta casi nunca llega a despedirse. Lo hace
+// por ella el service worker, que espera el cerrojo que la página tiene mientras existe (sw.js).
+let held = '';
+function watch() {
+  const tell = () => navigator.serviceWorker?.controller?.postMessage({ tab: held });
+  if (held === tabId) tell();
+  else navigator.locks?.request(tabId, lock => { held = lock.name; tell(); return new Promise(() => {}); });
+}
 pingTab();
 document.addEventListener('visibilitychange', pingTab);
-window.addEventListener('pagehide', () => { closing = true; pingTab(); });
-window.addEventListener('pageshow', ev => {
-  if (!ev.persisted) return; // vuelta con «Atrás»: el identificador anterior ya se despidió
-  tabId = uid();
-  closing = false;
-  pingTab();
+function leave() { closing = true; pingTab(); }
+function stay() { tabId = uid(); closing = false; pingTab(); } // el identificador anterior ya se despidió
+window.addEventListener('pagehide', leave);
+window.addEventListener('pageshow', ev => { if (ev.persisted) stay(); }); // vuelta con «Atrás»
+// Al salir de Safari no se llega a «pagehide», ni queda service worker. Si al final la página no
+// se cierra, porque era una descarga o un enlace de correo, vuelve a contar. Con la pregunta de
+// sync.mjs en pantalla no se despide: aún se puede quedar.
+window.addEventListener('beforeunload', ev => {
+  if (ev.defaultPrevented) return;
+  leave();
+  setTimeout(() => { if (closing) stay(); }, 5000);
 });

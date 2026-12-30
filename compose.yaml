@@ -20,7 +20,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # Con 20 personas guardando y 64 entrando a la vez ocupa unos 130 MB. Si lo
+    # Con doce libros de 9 MB a la vez ocupa unos 270 MB; con libros normales, 65. Si lo
     # supera, Docker lo reinicia en vez de dejar sin memoria a todo el equipo.
     # Súbelo si el servicio crece (docs/ops/produccion.md, «Capacidad»).
     mem_limit: 512m

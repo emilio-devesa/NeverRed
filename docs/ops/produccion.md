@@ -6,14 +6,14 @@
 
 ## 1. Antes de abrir
 
-- [ ] Textos legales: rellenar los datos marcados de `privacidad.html` y
-      `condiciones.html` (responsable, NIF, contacto, URL, fecha, proveedores,
-      registro de IP del proxy, plazo de las copias) y hacer que los revise un
+- [ ] Textos legales: poner los datos de quien presta el servicio en
+      `NEVERRED_LEGAL_*` (sección 2), abrir `privacidad.html` y `condiciones.html` y
+      comprobar que no queda nada entre corchetes, y hacer que los revise un
       profesional. Si cambia algo esencial más adelante, subir `TERMS_VERSION`
       en `backend/config.py`.
 - [ ] Disco del servidor **cifrado**: la contabilidad se guarda sin cifrado de
-      extremo a extremo hasta la 3.0.0, como avisa `privacidad.html`, y quien se
-      llevara el disco podría leerla.
+      extremo a extremo, como avisa `privacidad.html`, y quien se llevara el disco
+      podría leerla.
 - [ ] Dominio con TLS en Caddy (`Caddyfile`) y NeverRed escuchando solo en
       `127.0.0.1`.
 - [ ] Correo con SPF, DKIM y DMARC (sección 3).
@@ -45,6 +45,15 @@ NEVERRED_BACKUP_DIR=/copias      # copia diaria local (14); además, la externa
 NEVERRED_USER_MAX_BYTES=5242880  # 5 MB por libro (por defecto con VERIFY_EMAIL)
 NEVERRED_REGISTER_PER_IP_DAY=5   # cuentas nuevas por IP y día (0 = sin tope)
 NEVERRED_SNAPSHOT_TOTAL_MB=1024  # historial de versiones de todo el servidor
+# Lo que dicen privacidad.html y condiciones.html de quien presta el servicio
+NEVERRED_LEGAL_NAME=<nombre o razón social>
+NEVERRED_LEGAL_ID=<NIF>
+NEVERRED_LEGAL_ADDRESS=<dirección postal>
+NEVERRED_LEGAL_CONTACT=<correo de contacto>
+NEVERRED_LEGAL_HOSTING=<proveedor del servidor, país>
+NEVERRED_LEGAL_MAIL=<proveedor del correo, país>
+NEVERRED_LEGAL_IP_DAYS=0         # días que Caddy guarda las visitas; 0 si no las registra
+NEVERRED_LEGAL_BACKUP_DAYS=14    # días que se guardan las copias, contando las de fuera
 ```
 
 `/claves` y `/copias` son carpetas aparte de `/data`. El contenedor solo puede
@@ -77,6 +86,9 @@ Las dos carpetas tienen que ser del usuario 1000, el del contenedor:
   menos la última. Súbelo según crezca el servicio y el disco.
 - Sin `NEVERRED_SMTP_HOST` o `NEVERRED_APP_URL`, el servidor **no arranca** con
   `NEVERRED_VERIFY_EMAIL=1` ni con `NEVERRED_INACTIVE_DAYS`.
+- `NEVERRED_LEGAL_*`: el servidor arranca aunque falten, pero lo avisa en el registro y las
+  dos páginas enseñan el hueco. El `Caddyfile` del repositorio no registra las visitas; si le
+  añades `log`, pon en `NEVERRED_LEGAL_IP_DAYS` los días que se guardan.
 - `secret.key` cifra las claves de Alpha Vantage y las de la verificación en dos
   pasos. El servidor la crea al arrancar si no existe. Guárdala aparte de las
   copias de la BD (otro volumen montado en `/claves`) y haz copia de ella por
@@ -94,20 +106,42 @@ Las dos carpetas tienen que ser del usuario 1000, el del contenedor:
 Desde la 2.22.0, la cuenta más antigua es administradora. En su menú, **Administrar
 cuentas** enseña todas (nombre, correo, espacio que ocupan y si usan la verificación en dos
 pasos) y permite elegir quién más administra, enviar un enlace para cambiar la contraseña y
-quitar la verificación. No enseña la contabilidad de nadie.
+quitar la verificación. Desde la 2.23.0, también buscar, suspender y eliminar. No enseña la
+contabilidad de nadie.
 
 - Todas las administradoras pueden lo mismo, también quitarse el rol entre ellas, salvo a la
   primera. Cuantas menos, mejor: quien se haga con una puede quitar la verificación a
-  cualquier cuenta, y entonces basta con su contraseña o con su correo.
+  cualquier cuenta, y entonces basta con su contraseña o con su correo; y puede eliminar todas
+  las cuentas normales, que solo se recuperarían de una copia de seguridad.
 - Si la más antigua no es la tuya, añade `NEVERRED_ADMIN=<correo>` al `.env`, repite
   `docker compose up -d`, busca `NEVERRED_ADMIN` en `docker compose logs` y borra la línea.
   La primera sigue siendo administradora mientras exista.
 - Cada cambio pide la contraseña y el código de quien lo hace, avisa por correo a la otra
-  persona y queda en la tabla `audit_log` 90 días (`admin_on`, `admin_off`, `admin_reset` y
-  `2fa_off`, con el número de quien lo hizo).
-- Las administradoras no se borran por inactividad.
-- **Volver a una versión anterior a la 2.22.0** quita el panel mientras tanto. Los roles se
-  conservan.
+  persona y queda en la tabla `audit_log` 90 días (`admin_on`, `admin_off`, `admin_reset`,
+  `2fa_off`, `admin_suspend`, `admin_resume` y `admin_delete`, con el número de quien lo hizo).
+  Estas filas, y las de los cambios de contraseña, de correo y de verificación, no cuentan
+  para `NEVERRED_AUDIT_MAX`.
+- Las administradoras no se borran por inactividad, ni las suspendidas.
+- **Suspender** sirve ante un abuso o si alguien ha perdido el control de su cuenta. Quien
+  intenta entrar lo lee solo tras acertar la contraseña.
+- **Volver a una versión anterior a la 2.23.0** deja entrar otra vez a las cuentas suspendidas.
+  A una anterior a la 2.22.0, además, quita el panel mientras tanto. Los roles y las
+  suspensiones se conservan.
+
+### Peticiones de los titulares
+
+Quien puede entrar en su cuenta lo hace todo desde ella: descargar sus datos, cambiar su
+nombre o su correo y eliminarla. Si alguien escribe porque no puede entrar:
+
+1. Comprobar que es su titular con algo más que el correo desde el que escribe. Si ha perdido
+   la contraseña o el móvil, casi siempre basta con ayudarle a entrar.
+2. Para eliminarla: **Administrar cuentas**, buscarla por su correo y **Eliminar**. Al titular
+   le llega un aviso. No se puede deshacer.
+3. Sus datos siguen en las copias de seguridad hasta que se borran: 14 días en
+   `NEVERRED_BACKUP_DIR`, y lo que duren las de fuera. Si se restaura una copia anterior,
+   hay que eliminar la cuenta otra vez: apuntar la fecha y el número de cuenta de cada petición,
+   sin el correo.
+4. Responder en el plazo que diga la ley (en la Unión Europea, un mes) y contar lo anterior.
 
 ### Verificación en dos pasos
 
@@ -137,6 +171,11 @@ guardar; lo que tuvieran sin subir sigue en su navegador.
 - Un proveedor SMTP con dominio propio verificado. Publicar SPF, firmar con
   DKIM y una política DMARC (al principio `p=none` con informes; después
   `quarantine`).
+- Puerto 587 (STARTTLS) o 465 (cifrado desde el principio, desde la 2.23.0).
+- Además de los enlaces, salen avisos de seguridad (2.23.0): contraseña, correo,
+  verificación, cuenta eliminada y acceso desde un navegador nuevo, como mucho 5 al día de
+  cada clase y cuenta. El día que se actualiza, cada persona recibe uno al volver a entrar:
+  tenlo en cuenta si tu proveedor limita los envíos.
 - Prueba antes de abrir: registrarse con direcciones de dos o tres
   proveedores grandes y comprobar que el enlace llega a la bandeja de entrada,
   no a spam, y que abre el formulario para crear la cuenta.
@@ -208,14 +247,15 @@ el navegador verán el aviso de conflicto al volver.
 
 Medida con `e2e/carga.py` (servidor local, BD temporal, usuarios sintéticos,
 PBKDF2 real, libros de 1000 asientos y 198 KB por guardado), en un Mac de 10
-núcleos con Python 3.9:
+núcleos con Python 3.9 y la 2.23.0:
 
 | Escenario | Por segundo | p50 | p95 |
 |---|---|---|---|
-| Inicios de sesión, 10 a la vez | 45–52 | 0,2 s | 0,2–0,3 s |
-| Guardados, 20 usuarios a la vez | 53 | 0,3 s | 1,0 s |
-| Guardados durante 64 inicios de sesión a la vez | 25 | 0,2 s | 3,6–4,3 s |
-| Esos 64 inicios de sesión | 37 | 1,1 s | 5,8 s |
+| Inicios de sesión, 10 a la vez | 48–53 | 0,2 s | 0,2 s |
+| Guardados, 20 usuarios a la vez | 84–86 | 0,2 s | 0,3–0,4 s |
+| Guardados durante 64 inicios de sesión a la vez | 34–36 | 0,5 s | 0,9–1,1 s |
+| Esos 64 inicios de sesión | 45–49 | 1,0–1,3 s | 2,8–3,6 s |
+| Guardados de 9 MB, 12 equipos a la vez | 1,8 | 6,6 s | 6,7 s |
 
 - Cada comprobación de contraseña ocupa un núcleo. El servidor admite tantas a
   la vez como núcleos (mínimo 2); quien espera más de 5 s recibe `503
@@ -225,14 +265,22 @@ núcleos con Python 3.9:
   Hasta 2.13.1 la espera por el bloqueo era de 5 s y, en esa ráfaga, algunas
   peticiones recibían `500 database is locked`. Desde 2.14.0 es de 30 s
   (`DB_BUSY_SECONDS` en `backend/schema.py`): ningún error, y la petición más
-  lenta tarda unos 11 s. El frontal espera hasta 60 s cada guardado.
-- **Memoria:** con esa carga, 127 MB de pico (24 en reposo). Cada libro que se
-  guarda ocupa mientras tanto unas 20 veces su tamaño: con libros de 4,4 MB, 126 MB
-  uno solo y 480 seis a la vez. `compose.yaml` pone un máximo de 512 MB, de sobra
-  para uso propio; en el servicio público, donde un libro puede llegar a 5 MB, pon
-  1 GB o más (`mem_limit`). Al superarlo, Docker reinicia el contenedor: no se pierde
-  nada guardado, pero se corta lo que estuviera a medias. Sin sesión, ninguna
-  petición pasa de 64 KB (`S-69`).
+  lenta tarda unos 12 s. El frontal espera hasta 60 s cada guardado.
+- **Memoria:** con libros normales, 65 MB de pico (26 en reposo). Leer, comprobar o
+  guardar un libro ocupa mientras tanto unas 20 veces su tamaño; por eso, desde la
+  2.23.0, los de más de 1 MB pasan de uno en uno y los demás, de cuatro en cuatro y
+  sin esperar a los grandes (`S-70`). Con doce guardados de 9 MB a la vez, el pico es
+  de 270 MB, y de 330 si los doce acaban en conflicto; la 2.22.0 llegaba a 1,9 y a
+  3 GB. Mientras tanto, `/api/health` responde en menos de 0,3 s y un guardado
+  normal, en menos de 0,7.
+- Quien no entra en 30 s recibe `503` con `Retry-After: 5`, y la app lo reintenta.
+  Una misma IP puede tener a la vez 40 MB de libros en curso; lo que pase de ahí
+  recibe también `503`. Sin sesión, ninguna petición pasa de 64 KB (`S-69`).
+- `compose.yaml` pone un máximo de 512 MB, y el CI comprueba que esos doce guardados
+  caben. Un libro que espera su turno ocupa lo que mide: en el servicio público,
+  donde puede haber más equipos a la vez, pon 1 GB (`mem_limit`). Al superarlo,
+  Docker reinicia el contenedor: no se pierde nada guardado, pero se corta lo que
+  estuviera a medias.
 - Además, como mucho 256 conexiones a la vez, y 128 peticiones a la vez de una
   misma IP; las siguientes reciben `503`. Las cabeceras de una petición tienen
   20 s para llegar y el cuerpo, 1 KB/s como mínimo. El `Caddyfile` del
@@ -274,3 +322,11 @@ núcleos con Python 3.9:
 4. Comprobar `/api/health` (la `version` nueva) y entrar con la cuenta de
    prueba. Los navegadores con la app abierta ven «Hay una versión nueva» y
    recargan cuando no hay nada a medias.
+
+**De una versión anterior a la 2.23.0:** hasta entonces, lo que se borraba podía seguir
+en el archivo de la BD y en las copias hechas después (`S-71`). La imagen de Docker no
+tenía el problema: su SQLite ya sobrescribe lo borrado. Donde no lo hacía, como con el
+Python de macOS o el de Homebrew, el primer arranque reescribe la BD una vez; necesita
+libre en el disco el doble de lo que ocupa y, si no puede, lo avisa en los registros («no
+se ha podido limpiar la base de datos») y lo intenta en el siguiente. Las copias
+anteriores conservan los restos hasta que caducan.

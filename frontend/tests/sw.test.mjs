@@ -206,6 +206,41 @@ describe('service worker', () => {
     assert.equal((await visit(env, '/perdida.html', { client: 'c', page: true, net: down })).res, html);
   });
 
+  it('S-75: no guarda lo que lleva la dirección, ni pierde la carcasa por ello', async () => {
+    const env = makeEnv();
+    await install(env);
+    const shell = [...env.store.keys()];
+    const open = url => visit(env, url, { client: 'c', page: true, net: async () => response(), wait: 50 });
+    // Los enlaces de los correos llevan un código de un solo uso.
+    await open('/?reset=SECRETO');
+    await open('/#verify=SECRETO');
+    await open('/index.html?reset=SECRETO#x');
+    // Cada dirección distinta ocupaba un sitio y, a partir de la décima, echaba un archivo de la app.
+    for (let i = 0; i < 40; i++) await open('/?utm_source=' + i);
+    await fetchThrough(env, '/styles.css?v=2', response());
+    await settle();
+    assert.deepEqual([...env.store.keys()].sort(), shell.sort());
+    // Y sin red se abre igual, venga con lo que venga.
+    const down = async () => { throw new Error('sin red'); };
+    assert.equal((await visit(env, '/?utm_source=99', { client: 'd', page: true, net: down })).res, env.store.get(env.abs('/')));
+  });
+
+  it('da por cerrada una página cuando consigue su cerrojo (D-113)', async () => {
+    const env = makeEnv(), sent = [], locks = [], waits = [];
+    env.sandbox.navigator = { locks: { request: (name, fn) => new Promise(done => { locks.push({ name, free: () => done(fn({ name })) }); }) } };
+    env.sandbox.fetch = async (url, opts) => { await settle(); sent.push([url, opts.method, opts.headers['Content-Type'], JSON.parse(opts.body)]); return response(); };
+    const tell = data => env.listeners.message[0]({ data, waitUntil: p => waits.push(p) });
+    // La página lo repite en cada latido: se espera una sola vez.
+    for (const data of [{ tab: 'a' }, { tab: 'a' }, { tab: 'b' }, null, {}, { otro: 1 }]) tell(data);
+    assert.deepEqual(locks.map(l => l.name), ['a', 'b']);
+    await settle();
+    assert.deepEqual(sent, [], 'se despide de una página abierta');
+    locks[0].free();
+    assert.equal(waits.length, 2);
+    await waits[0]; // hasta que sale el aviso, el navegador no puede parar el service worker
+    assert.deepEqual(sent, [['/api/ping', 'POST', 'application/json', { tab: 'a', closing: true }]]);
+  });
+
   it('precarga las tablas de idioma y las pide primero a la red (2.15.0)', async () => {
     const env = makeEnv();
     await install(env);

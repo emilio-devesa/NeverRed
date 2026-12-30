@@ -15,3 +15,4 @@ update_failed=Не удалось установить версию {remote}. У
 install=Установить
 later=Позже
 skip=Пропустить эту версию
+quit=Завершить NeverRed

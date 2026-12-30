@@ -56,6 +56,10 @@ class TelemetryRoutes:
             con.close()
             return self._send_json(429, {"error": "Demasiados intentos. Espera unos minutos."})
         now = int(time.time())
+        if any(e["event"] == "app_opened" for e in events):
+            con.close()
+            self._take_turn(user["id"])  # se cuentan los asientos del libro (S-70)
+            con = db()
         events = enrich_events(con, user, events, now)
         con.executemany(
             "INSERT INTO telemetry_events (ts, user_id, event, props) VALUES (?,?,?,?)",

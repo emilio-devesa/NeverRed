@@ -19,7 +19,9 @@ Con una base de datos temporal y un servidor real:
    abren, enfocan su primer campo, se cierran y el foco vuelve al disparador
    cuando corresponde (incluido `Escape`).
 5. Un asiento cuadrado creado por la UI aparece en el diario y queda en el
-   servidor (el estado ya no es global: `app.js` se carga como módulo).
+   servidor (el estado ya no es global: `app.js` se carga como módulo). Un importe
+   con más de dos decimales o con el punto de los miles se rechaza con su motivo,
+   también en los simuladores (`U-92`).
 6. La carcasa ESM se carga: `/js/main.mjs` responde como JavaScript y el aviso
    de `file://` queda oculto al servir por HTTP.
 7. Al salir, vuelve el acceso, el fondo queda inerte y el foco entra dentro.
@@ -44,7 +46,8 @@ Con una base de datos temporal y un servidor real:
 16. Registro del servicio público (`S-51`), con su propio servidor: el primer
     paso solo pide el correo; el enlace pide el nombre, la contraseña y las
     condiciones, y sin aceptarlas no se crea la cuenta. Cambiar de idioma a medias no
-    pierde el enlace. Después, la verificación en dos pasos (`N-10`): sin activarla no se
+    pierde el enlace. Las páginas legales llevan los datos de quien presta el servicio
+    (`W-21`). Después, la verificación en dos pasos (`N-10`): sin activarla no se
     entra, se vuelve a entrar con un código y se borra el libro con otro.
 17. Accesibilidad y móvil: ningún control sin nombre (`U-13`), Escape y subpestañas
     con el teclado (`U-12`, `U-14`), el foco no se pierde al borrar o reordenar, y
@@ -53,6 +56,12 @@ Con una base de datos temporal y un servidor real:
     navegador y al volver sube lo hecho, dos cuentas en el mismo navegador no se
     mezclan y salir sin conexión cierra también la sesión del servidor.
 19. Service worker: la carcasa queda en la caché y ninguna respuesta de la API.
+20. Cuentas (`N-21`, `N-22`, `N-12`): la primera administra las demás con el teclado
+    (rol, enlace, buscar, suspender, reactivar y eliminar) y cambia su propio correo.
+21. App de escritorio (`N-23`), con su propio servidor: hace una copia al abrirse,
+    se elige otra carpeta y el menú de la cuenta cabe entero en un portátil.
+22. Lo cambiado en otro dispositivo se ve al volver (`N-24`), y el atajo del icono abre
+    un asiento nuevo con la app cerrada y abierta (`N-17`).
 
 ## Requisitos
 
@@ -87,12 +96,15 @@ solo en ese proceso, con una BD desechable. Nunca toca la base de datos real.
 ## Medición de capacidad (`carga.py`, `D-95`)
 
 ```bash
-python3 e2e/carga.py [--segundos 10] [--usuarios 20] [--rafaga 64]
+python3 e2e/carga.py [--segundos 10] [--usuarios 20] [--rafaga 64] [--solo-grandes]
 ```
 
 Arranca su propio servidor con una BD temporal, usuarios y libros sintéticos
 (1000 asientos) y PBKDF2 real, y mide inicios de sesión y guardados por
-segundo, con su latencia, también durante una ráfaga de inicios de sesión.
+segundo, con su latencia, también durante una ráfaga de inicios de sesión. Al
+final guarda libros de 9 MB desde doce equipos a la vez y dice cuánta memoria ha
+ocupado el servidor (`S-70`); con `--solo-grandes` hace solo eso, y falla si el
+servidor no aguanta. El CI lo ejecuta así en un contenedor de 512 MB.
 `--registro FICHERO` guarda la salida del servidor. Lo borra todo al terminar
 y no contacta con nada externo. Las cifras y cómo repetirlas en el servidor
 de destino están en `docs/ops/produccion.md`.

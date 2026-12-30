@@ -119,6 +119,23 @@ export function hidePasswords() {
   }
 }
 
+/** Cerrojo para lo que espera al servidor: hasta que `work` acaba, otro Intro u otro clic no
+ *  lo repiten (U-48, U-86). El botón lo dice, y sigue activo para no perder el foco. */
+export function createOnce() {
+  let busy = false;
+  return async (button, work, form = button) => {
+    if (busy) return;
+    busy = true;
+    button.setAttribute('aria-disabled', 'true');
+    form.setAttribute('aria-busy', 'true');
+    try { await work(); } finally {
+      busy = false;
+      button.removeAttribute('aria-disabled');
+      form.removeAttribute('aria-busy');
+    }
+  };
+}
+
 /** Aplica por CSSOM el ancho (data-w) y la posición (data-l) de las barras
  *  dinámicas, en %, y la opacidad (data-o): la CSP (style-src 'self')
  *  prohíbe los atributos style inline. */

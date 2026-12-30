@@ -2,14 +2,14 @@
  * HTML/JS/CSS/JSON en red-primero para recibir actualizaciones; el resto, caché-primero. */
 // Lleva el identificador de la carcasa (SHELL en backend/config.py): si no cambiaran
 // a la vez, quien tiene mala conexión se quedaría con la versión guardada (D-117).
-const CACHE = 'neverred-2026-12-29.3';
-// Cabe la carcasa (54 archivos con las tablas de idioma) y algo más.
+const CACHE = 'neverred-2026-12-30.1';
+// Cabe la carcasa (55 archivos con las tablas de idioma) y algo más.
 const MAX_ENTRIES = 64;
 const ASSETS = [
   './', 'index.html', 'styles.css', 'app.js', 'js/auth.mjs',
   'js/core/api.mjs', 'js/core/constants.mjs', 'js/core/document.mjs', 'js/core/format.mjs',
   'js/core/nr.mjs', 'js/core/store.mjs', 'js/core/sync.mjs',
-  'js/core/telemetry.mjs', 'js/core/util.mjs', 'js/data/backup.mjs',
+  'js/core/telemetry.mjs', 'js/core/util.mjs', 'js/data/backup.mjs', 'js/data/copies.mjs',
   'js/data/csv.mjs', 'js/data/history.mjs', 'js/data/welcome.mjs',
   'js/i18n/dom.mjs', 'js/i18n/i18n.mjs', 'js/i18n/legal.mjs',
   'js/i18n/gl.json', 'js/i18n/en.json', 'js/i18n/pt.json', 'js/i18n/de.json', 'js/i18n/fr.json', 'js/i18n/it.json', 'js/i18n/ja.json', 'js/i18n/zh.json', 'js/i18n/ru.json',
@@ -23,7 +23,7 @@ const SHELL = new Set([
   '/', '/index.html', '/styles.css', '/app.js', '/js/auth.mjs',
   '/js/core/api.mjs', '/js/core/constants.mjs', '/js/core/document.mjs', '/js/core/format.mjs',
   '/js/core/nr.mjs', '/js/core/store.mjs', '/js/core/sync.mjs',
-  '/js/core/telemetry.mjs', '/js/core/util.mjs', '/js/data/backup.mjs',
+  '/js/core/telemetry.mjs', '/js/core/util.mjs', '/js/data/backup.mjs', '/js/data/copies.mjs',
   '/js/data/csv.mjs', '/js/data/history.mjs', '/js/data/welcome.mjs',
   '/js/i18n/dom.mjs', '/js/i18n/i18n.mjs', '/js/i18n/legal.mjs',
   '/js/i18n/gl.json', '/js/i18n/en.json', '/js/i18n/pt.json', '/js/i18n/de.json', '/js/i18n/fr.json', '/js/i18n/it.json', '/js/i18n/ja.json', '/js/i18n/zh.json', '/js/i18n/ru.json',
@@ -77,11 +77,8 @@ async function trim(cache) {
   const keys = await cache.keys();
   const extra = keys.length - MAX_ENTRIES;
   if (extra <= 0) return;
-  // Primero fuera lo prescindible; la carcasa (offline) se conserva.
+  // Solo lo prescindible: sin un archivo de la carcasa no se abre sin conexión (S-75).
   const victims = keys.filter(k => !isShell(k)).slice(0, extra);
-  if (victims.length < extra) {
-    victims.push(...keys.filter(isShell).slice(0, extra - victims.length));
-  }
   await Promise.all(victims.map(k => cache.delete(k)));
 }
 
@@ -90,8 +87,11 @@ function stash(cache, req, res) {
   if (!res || !res.ok || req.method !== 'GET') return;
   if ((res.headers.get('Cache-Control') || '').includes('no-store')) return;
   const copy = res.clone();
+  // Sin parámetros: pueden ser el código de un correo, y cada dirección distinta
+  // ocupaba un sitio hasta echar los archivos de la carcasa (S-75).
+  const { origin, pathname } = new URL(req.url);
   caches.open(cache)
-    .then(c => c.put(req, copy).then(() => trim(c)))
+    .then(c => c.put(origin + pathname, copy).then(() => trim(c)))
     .catch(() => {});
 }
 
@@ -132,4 +132,16 @@ self.addEventListener('fetch', e => {
       return r;
     }).catch(() => offlineFallback(e.request, u)))
   );
+});
+
+// En Safari, cada página de la app de escritorio tiene un cerrojo mientras existe (app.js). Al
+// conseguirlo aquí, ya se ha cerrado: se le dice al servidor, para que pueda apagarse (D-113).
+const watched = new Set();
+self.addEventListener('message', e => {
+  const tab = e.data && e.data.tab;
+  if (!tab || watched.has(tab)) return;
+  watched.add(tab);
+  e.waitUntil(navigator.locks.request(tab, () => fetch('/api/ping', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tab, closing: true }),
+  })));
 });

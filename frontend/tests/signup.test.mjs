@@ -424,6 +424,81 @@ test('S-49: condiciones pendientes se aceptan antes de entrar', async () => {
   assert.equal(entered, 2);
 });
 
+/** Entra con las condiciones pendientes, tras el código de la verificación en dos pasos. */
+async function pendingTerms(account = {}) {
+  const all = setup();
+  const { $, ctx, auth } = all;
+  const nothing = () => {};
+  const view = new Proxy({}, { get: () => nothing });
+  const entries = [{ id: 'e1' }];
+  let entered = 0, exported = null, unsaved = false;
+  Object.assign(ctx, {
+    views: new Proxy({}, { get: () => view }), csv: { reset: nothing }, history: { reset: nothing }, admin: { reset: nothing },
+    tour: { end: nothing, enter: nothing }, telemetry: { reset: nothing }, state: {},
+    switchTab() { entered++; },
+    backup: { exportJson() { exported = ctx.state.entries; }, copiesKeep: () => ' Y las copias.' },
+    sync: { reset: nothing, setSync: nothing, flush: async () => !unsaved, syncToServer: async () => true },
+  });
+  ctx.dialogs.closeAll = nothing;
+  ctx.showConfirm = async text => { all.asked = text; return true; };
+  ctx.showAlert = async text => { all.said = text; };
+  ctx.showPrompt = async (text, { code }) => (code ? { value: 'secreta123', code: '123456' } : 'secreta123');
+  auth.bind();
+  const net = server(PUBLIC, {
+    '/api/login': () => [401, { ticket: 'permiso', code: 'second_factor' }],
+    '/api/login/code': () => [200, { user: { id: 7, name: 'Ana', email: 'ana@t.local', second_factor: true, terms_required: 2 } }],
+    '/api/data': () => [200, { etag: 'e', data: { accounts: [{ id: 'a' }], entries, seq: 2 } }],
+    '/api/logout': () => [200, {}],
+    '/api/account': body => account[body.code] || [200, { ok: true }],
+  });
+  await auth.boot();
+  await submit($, 'formLogin');
+  assert.equal($('codeForm').hidden, false);
+  await submit($, 'codeForm');
+  const parts = () => ['authForms', 'codeForm', 'termsBox'].filter(id => !$(id).hidden);
+  return Object.assign(all, { net, parts, entries, entered: () => entered, exported: () => exported, leave: on => { unsaved = on; } });
+}
+
+test('U-89: tras el código solo se ven las condiciones, sin el formulario que ya no vale', async () => {
+  const { parts, entered } = await pendingTerms();
+  assert.deepEqual(parts(), ['termsBox']);
+  assert.equal(entered(), 0);
+});
+
+test('U-84: sin aceptar las condiciones se pueden exportar los datos y eliminar la cuenta', async () => {
+  const all = await pendingTerms();
+  const { $, ctx, net, parts, entries, entered, exported } = all;
+  $('btnTermsExport').handlers.click();
+  assert.deepEqual(exported(), entries, 'no exporta el libro');
+  assert.deepEqual(parts(), ['termsBox']);
+  $('btnTermsDelete').handlers.click();
+  await settle();
+  assert.deepEqual(net.to('/api/account'), [{ current: 'secreta123', code: '123456' }], 'sin la contraseña y el código');
+  assert.match(all.asked, / Y las copias\.$/, 'no dice dónde siguen los datos (N-23)');
+  assert.deepEqual(parts(), ['authForms'], 'las condiciones de una cuenta que ya no existe');
+  assert.deepEqual([ctx.currentUser, entered()], [null, 0]);
+  assert.equal(net.to('/api/terms').length, 0, 'consta que las ha aceptado');
+});
+
+test('U-84: si no se elimina o no se sale, las condiciones siguen ahí', async () => {
+  const all = await pendingTerms({ 123456: [409, { error: 'Tu cuenta es la única administradora.' }] });
+  const { $, ctx, parts, entered } = all;
+  $('btnTermsDelete').handlers.click();
+  await settle();
+  assert.match(all.said, /única administradora/);
+  assert.deepEqual([parts(), ctx.currentUser.id], [['termsBox'], 7]);
+  // «Salir» con cambios sin guardar pregunta; si se cancela, no puede quedar la tarjeta vacía.
+  all.leave(true);
+  ctx.showConfirm = async () => false;
+  $('btnDeclineTerms').handlers.click();
+  await settle();
+  assert.deepEqual([parts(), ctx.currentUser.id], [['termsBox'], 7]);
+  all.leave(false);
+  $('btnDeclineTerms').handlers.click();
+  await settle();
+  assert.deepEqual([parts(), ctx.currentUser, entered()], [['authForms'], null, 0]);
+});
+
 test('S-67: ninguna contraseña se queda escrita al entrar ni al cerrar la sesión', async () => {
   const { $, ctx, auth } = setup();
   const nothing = () => {};
@@ -691,12 +766,114 @@ test('U-50: solo la app de escritorio ofrece buscar actualizaciones', async () =
   }
 });
 
+test('S-79: solo lo cambia quien administra; los demás ven cómo está y por qué no pueden', async () => {
+  const { $, auth } = setup();
+  const state = user => { auth.paintAccount(user); return [$('updatesToggle').disabled, $('updatesWhy').hidden]; };
+  assert.deepEqual(state(ANA), [true, true], 'en un servidor no hay nada que explicar');
+  server({ updates: true });
+  await auth.boot();
+  assert.deepEqual([{ ...ANA, admin: true }, ANA, { ...ANA, email: 'demo-1@demo.neverred.local' }].map(state),
+    [[false, true], [true, false], [true, false]]);
+  assert.match(read('index.html'), /id="updatesToggle" aria-describedby="updatesWhy"/);
+});
+
+test('N-12: tras cambiar de correo, el de antes sale de los accesos de este navegador; la demo no tiene correo que cambiar', () => {
+  disk.clear();
+  const { $, auth } = setup();
+  auth.rememberKnown({ id: 2, name: 'Luis', email: 'luis@t.local' });
+  auth.rememberKnown(ANA);
+  auth.rememberKnown({ ...ANA, email: 'nueva@t.local' });
+  assert.deepEqual(JSON.parse(disk.get(KNOWN_KEY)).map(u => u.email), ['nueva@t.local', 'luis@t.local']);
+  const hidden = user => { auth.paintAccount(user); return $('btnEmail').hidden; };
+  assert.deepEqual([ANA, { ...ANA, demo: true }].map(hidden), [false, true]);
+});
+
+test('N-23: las copias automáticas solo salen en la app de escritorio y a quien administra', async () => {
+  for (const [health, user, shown] of [[{ copies: true }, { ...ANA, admin: true }, true], [{ copies: true }, ANA, false],
+    [{ backup: 'ok' }, { ...ANA, admin: true }, false]]) {
+    const { $, auth } = setup();
+    server(health);
+    await auth.boot();
+    auth.paintAccount(user);
+    assert.equal(!$('btnCopies').hidden, shown, JSON.stringify(health));
+  }
+});
+
+test('N-17: «Nuevo asiento» del icono se abre al entrar, una vez y si no hay nada antes', async () => {
+  const opened = [], urls = [];
+  const enter = ({ hash = '#asiento', dialogs = [], user = {} } = {}) => {
+    disk.clear();
+    const all = setup({ search: '', hash, pathname: '/' });
+    globalThis.history = { replaceState(a, b, url) { urls.push(url); all.auth && (globalThis.location.hash = ''); } };
+    const quiet = new Proxy({}, { get: () => () => {} });
+    inside(all.ctx, { views: new Proxy({}, { get: (_, name) => (name === 'journal' ? { ...quiet, openQuick: kind => opened.push(kind) } : quiet) }) });
+    all.ctx.dialogs.openDialogs = () => dialogs;
+    all.ctx.currentUser = { ...ANA, ...user };
+    all.auth.enterApp();
+    return all;
+  };
+  enter({ user: { tour: -1 } }); // primeros pasos terminados
+  assert.deepEqual([opened.splice(0), urls.splice(0)], [['entry'], ['/']], 'la dirección se queda limpia');
+  enter({ user: { tour: 0 } }); // cuentas anteriores a la 2.21.0
+  assert.deepEqual(opened.splice(0), ['entry']);
+  enter({ hash: '' });
+  enter({ dialogs: [{}] }); // la bienvenida, un aviso de los datos…
+  enter({ user: { tour: 3 } }); // los primeros pasos a medias
+  assert.deepEqual(opened, []);
+  // Con condiciones pendientes espera a que se acepten: la dirección no se toca, tampoco
+  // si se vuelve a pulsar el acceso mientras tanto.
+  const { ctx, auth } = (urls.length = 0, enter({ user: { terms_required: 2 } }));
+  const listeners = {};
+  globalThis.window.addEventListener = (type, fn) => { listeners[type] = fn; };
+  auth.bind();
+  listeners.hashchange();
+  assert.deepEqual([opened, urls], [[], []]);
+  delete ctx.currentUser.terms_required;
+  auth.enterApp();
+  assert.deepEqual(opened.splice(0), ['entry']);
+  // Con la app ya abierta, Android le pasa la dirección sin recargarla.
+  globalThis.location.hash = '#asiento';
+  listeners.hashchange();
+  assert.deepEqual(opened, ['entry']);
+  globalThis.history = { replaceState() {} };
+});
+
 test('U-48: la demo se pide en el idioma de la interfaz', async () => {
   const { $, auth } = setup();
   auth.bind();
   const net = server({}, { '/api/demo': () => [503, { error: 'La demo está muy solicitada. Prueba de nuevo en un rato.' }] });
-  $('knownList').handlers.click({ target: { closest: sel => sel === '[data-demo]' } });
+  $('knownList').handlers.click({ target: { closest: sel => sel === '[data-demo]' && $('demo') } });
   await settle();
   assert.deepEqual(net.to('/api/demo'), [{ lang: 'es' }]);
   assert.match($('authBackendNote').textContent, /muy solicitada/);
+});
+
+test('U-86: con la red lenta, otro clic no pide otra demo ni otro enlace', async () => {
+  const { $, ctx, auth } = setup();
+  const nothing = () => {};
+  ctx.views = new Proxy({}, { get: () => new Proxy({}, { get: () => nothing }) });
+  auth.bind();
+  const asked = [];
+  globalThis.fetch = path => new Promise(done => asked.push([path, (status, data) => { done({ ok: status < 400, status, json: async () => data }); return settle(); }]));
+  const sent = path => asked.filter(([p]) => p === path).length;
+  const reply = (path, status, data) => asked.findLast(([p]) => p === path)[1](status, data);
+  const demo = () => $('knownList').handlers.click({ target: { closest: sel => sel === '[data-demo]' && $('demo') } });
+  demo(); demo(); demo();
+  assert.deepEqual([sent('/api/demo'), $('demo').attributes['aria-disabled'], $('demo').disabled], [1, 'true', false]);
+  await reply('/api/demo', 503, { error: 'La demo está muy solicitada.' });
+  assert.equal($('demo').attributes['aria-disabled'], undefined);
+  demo();
+  assert.equal(sent('/api/demo'), 2, 'tras un fallo se puede repetir');
+  await reply('/api/demo', 200, { token: 'x', user: { id: 7, name: 'Demo', email: 'demo-1@demo.neverred.local', demo: true } });
+  assert.equal(sent('/api/data'), 1);
+  demo(); // la demo ya está hecha y su libro aún no ha llegado
+  assert.equal(sent('/api/demo'), 2);
+  for (const [form, path] of [['resetStepEmail', '/api/reset-request'], ['resetStepNew', '/api/reset-confirm']]) {
+    send($, form); send($, form);
+    assert.equal(sent(path), 1, form);
+    await reply(path, 400, { error: 'x' });
+    send($, form);
+    assert.equal(sent(path), 2, form + ' no se puede repetir');
+    await reply(path, 200, { ok: true });
+  }
 });

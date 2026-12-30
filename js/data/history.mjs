@@ -1,6 +1,7 @@
 /* NeverRed — historial de versiones del servidor (P-F2).
  * Lista, descarga y restaura los snapshots que crea el backend; restaurar
  * exige confirmación y guarda antes una copia del estado actual. */
+import { createOnce } from '../core/util.mjs';
 import { currentLocale, t } from '../i18n/i18n.mjs';
 export function reasonLabel(reason) {
   const labels = {
@@ -31,6 +32,7 @@ export function fmtWhen(ts) {
 export function createHistory(ctx) {
   let snapshots = [];
   const modal = document.getElementById('historyModal');
+  const once = createOnce();
 
   async function load() {
     const res = await fetch(ctx.api('/api/data/snapshots'), { headers: ctx.authHeaders() });
@@ -54,7 +56,7 @@ export function createHistory(ctx) {
       <span class="bal muted small">${ctx.esc(snapshotSize(s.size))}</span>
       <span class="spacer"></span>
       <button class="btn ghost small" type="button" data-restore="${s.id}">${t('Restaurar')}</button>
-      <a class="btn ghost small" href="${ctx.esc(ctx.api('/api/data/snapshots/' + s.id + '/download'))}">${t('Descargar')}</a>
+      <button class="btn ghost small" type="button" data-download="${s.id}">${t('Descargar')}</button>
     </div>`).join('');
   }
 
@@ -70,6 +72,27 @@ export function createHistory(ctx) {
       document.getElementById('historyList').innerHTML = '';
       err.textContent = e.message || t('No se pudo leer el historial.');
     }
+  }
+
+  /** Guarda una versión en un archivo. Con un enlace, si la sesión había terminado, el
+   *  mensaje de la API sustituía a la aplicación (U-85). */
+  async function download(id) {
+    const { created_at: when } = snapshots.find(s => String(s.id) === String(id));
+    const tell = text => ctx.showAlert(text, t('Historial de versiones'));
+    try {
+      const res = await fetch(ctx.api('/api/data/snapshots/' + id + '/download'), { headers: ctx.authHeaders() });
+      if (res.status === 401) { ctx.endSession(true); return; }
+      if (!res.ok) {
+        const { error } = await res.json().catch(() => ({}));
+        await tell(t(error) || t('No se pudo descargar la versión.'));
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await res.blob());
+      a.download = `neverred-version-${new Date(when * 1000).toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch { await tell(t('Sin conexión con el servidor. Inténtalo de nuevo.')); }
   }
 
   async function restore(id) {
@@ -135,8 +158,10 @@ export function createHistory(ctx) {
     document.getElementById('btnHistory').addEventListener('click', open);
     document.getElementById('btnCloseHistory').addEventListener('click', () => ctx.closeModal(modal));
     document.getElementById('historyList').addEventListener('click', ev => {
-      const btn = ev.target.closest ? ev.target.closest('[data-restore]') : null;
-      if (btn) restore(btn.dataset.restore);
+      const btn = ev.target.closest('[data-restore]');
+      if (btn) return restore(btn.dataset.restore);
+      const file = ev.target.closest('[data-download]');
+      if (file) return once(file, () => download(file.dataset.download));
     });
     ctx.dialogs.registerModal(modal);
   }

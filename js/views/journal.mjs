@@ -432,7 +432,7 @@ export function createJournalView(ctx) {
   return {
     reset,
     render, bind, setMonth, jumpToMonth, clearFilters: clearDiarioFilters,
-    accFor,
+    accFor, openQuick,
     get month() { return diarioMonth; },
   };
 }

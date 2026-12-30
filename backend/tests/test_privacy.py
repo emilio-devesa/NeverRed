@@ -4,7 +4,9 @@ condiciones (S-49), cuentas inactivas (D-94) y claves de Mercado cifradas
 
 Servidor local y BD temporal; ningún correo sale: los envíos se capturan.
 """
+import contextlib
 import http.client
+import io
 import json
 import os
 import re
@@ -239,6 +241,62 @@ class PaginasLegalesTest(Base):
             self.assertNotIn("style=", body, "la CSP no admite estilos en línea")
 
 
+# Datos inventados de quien presta el servicio.
+LEGAL = {"url": "https://libro.example", "name": "Ana & Cía <S.L.>", "id": "B00000000",
+         "address": "Calle Mayor, 1, Madrid", "contact": "privacidad@libro.example",
+         "hosting": "Proveedor A, Francia", "mail": "Proveedor B, España",
+         "ip_days": "30", "backup_days": "14"}
+
+
+class DatosDelServicioTest(Base):
+    """W-21: lo que los textos legales dicen de quien presta el servicio está en la
+    configuración, no en el código."""
+
+    def page(self, file, **legal):
+        with mock.patch.dict(config.LEGAL, dict(dict.fromkeys(config.LEGAL, ""), **legal)):
+            con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            con.request("GET", "/" + file)
+            res = con.getresponse()
+            body = res.read().decode("utf-8")
+            con.close()
+        return body, res.headers["ETag"]
+
+    def test_sin_datos_se_ven_los_huecos(self):
+        used = set()
+        for name in ("privacidad.html", "condiciones.html"):
+            with open(os.path.join(config.BASE_DIR, name), encoding="utf-8") as f:
+                self.assertEqual(self.page(name)[0], f.read())
+            used.update(re.findall(r'data-legal="(\w+)">\[', self.page(name)[0]))
+        self.assertEqual(used, set(config.LEGAL_VARS))
+
+    def test_con_los_datos_no_queda_ninguno(self):
+        text = {}
+        for name in ("privacidad.html", "condiciones.html"):
+            body, etag = self.page(name, **LEGAL)
+            self.assertNotIn("data-legal", body)
+            self.assertNotIn('class="todo"', body)
+            self.assertNotEqual(etag, self.page(name)[1], "el navegador se quedaría con la anterior")
+            text[name] = " ".join(re.sub(r"<[^>]+>", "", body.split("<main", 1)[1]).split())
+            self.assertNotRegex(text[name], r"\[|\]")
+        self.assertIn("Ana &amp; Cía &lt;S.L.&gt;, con NIF B00000000 y domicilio en Calle Mayor, 1, Madrid. "
+                      "Contacto para cualquier asunto de privacidad: privacidad@libro.example.",
+                      text["privacidad.html"])
+        for part in ("el servicio NeverRed de https://libro.example, para qué",
+                     "guarda la dirección IP de cada visita durante 30 días.",
+                     "Las copias de seguridad del servidor se conservan 14 días;",
+                     "Alojamiento: Proveedor A, Francia.", "Envío de correos: Proveedor B, España.",
+                     "escribe a privacidad@libro.example."):
+            self.assertIn(part, text["privacidad.html"])
+        self.assertIn("NeverRed, en https://libro.example, lo presta Ana &amp; Cía &lt;S.L.&gt;, con NIF "
+                      "B00000000. Contacto: privacidad@libro.example.", text["condiciones.html"])
+
+    def test_si_no_se_registran_las_visitas_no_se_dice(self):
+        for days, said in (("0", False), ("7", True), ("", True)):
+            body = self.page("privacidad.html", **dict(LEGAL, ip_days=days))[0]
+            self.assertEqual("Registro del servidor web" in body, said, days)
+            self.assertIn("no se guarda en la base de datos.</li>", body)
+
+
 class ActividadTest(Base):
     def test_entrar_y_usar_la_sesion_actualizan_la_actividad(self):
         token = self.make_user("activa@t.local", last_active=5)
@@ -383,6 +441,28 @@ class ArranqueTest(unittest.TestCase):
         with mock.patch.object(config, "INACTIVE_DAYS", -1):
             with self.assertRaises(SystemExit):
                 config.check_public_setup()
+
+    def test_avisa_de_los_datos_legales_que_faltan(self):
+        """W-21: un servicio público tiene que decir quién lo presta."""
+        def start(verify=True, **changes):
+            out = io.StringIO()
+            with mock.patch.dict(config.LEGAL, dict(LEGAL, **changes)), \
+                    mock.patch.object(config, "VERIFY_EMAIL", verify), \
+                    mock.patch.dict(os.environ, {"NEVERRED_SMTP_HOST": "smtp.example.invalid",
+                                                 "NEVERRED_APP_URL": "https://libro.example",
+                                                 "NEVERRED_TRUST_PROXY": "1"}), \
+                    contextlib.redirect_stdout(out):
+                config.check_public_setup()
+            return out.getvalue()
+        self.assertEqual(start(), "")
+        self.assertEqual(start(ip_days="0"), "", "0 es que no se registran")
+        said = start(name="", backup_days="")
+        self.assertIn("NEVERRED_LEGAL_NAME, NEVERRED_LEGAL_BACKUP_DAYS.", said)
+        self.assertEqual(start(verify=False, name=""), "", "un servidor propio no los necesita")
+        for days in ("-1", "14 días", "1.5"):
+            with self.assertRaises(SystemExit) as stop:
+                start(backup_days=days)
+            self.assertIn("NEVERRED_LEGAL_BACKUP_DAYS", str(stop.exception))
 
 
 class SecretboxTest(unittest.TestCase):

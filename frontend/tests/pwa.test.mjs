@@ -48,6 +48,12 @@ test('U-26: el manifiesto tiene identidad, iconos PNG, maskable y capturas', () 
   for (const s of MANIFEST.screenshots) assert.ok(s.label, `${s.src} sin texto alternativo`);
 });
 
+test('N-17: el icono de la app instalada lleva a un asiento nuevo', () => {
+  assert.deepEqual(MANIFEST.shortcuts.map(s => [s.name, s.url]), [['Nuevo asiento', './#asiento']]);
+  for (const icon of MANIFEST.shortcuts[0].icons) assert.deepEqual(imageSize(icon.src), icon.sizes.split('x').map(Number));
+  assert.match(read('js/auth.mjs'), /location\.hash !== '#asiento'/);
+});
+
 test('U-26: el servidor sirve los ficheros nuevos y el SW precarga el módulo', () => {
   // backend/static.py sirve assets/ completo; pwa.mjs es parte de la carcasa.
   assert.match(SW, /'js\/ui\/pwa\.mjs'/);
@@ -120,7 +126,7 @@ test('D-112: sin autoapagado no se envía ningún latido después del primero', 
     const sent = [], on = {}, listen = { addEventListener: (type, fn) => { on[type] = fn; } };
     let tick = null, n = 0;
     vm.runInNewContext(code, {
-      uid: () => 'pestaña' + n++, ctx: { api: p => p }, window: listen, document: { hidden: false, ...listen },
+      uid: () => 'pestaña' + n++, ctx: { api: p => p }, navigator: {}, window: listen, document: { hidden: false, ...listen },
       setInterval: fn => { tick = fn; return 7; }, clearInterval: id => { assert.equal(id, 7); tick = null; },
       // `null`: un proxy responde con una página de error, no con JSON.
       fetch: async (url, opts) => { sent.push(JSON.parse(opts.body)); return { json: async () => { if (!answer) throw new Error('HTML'); return answer; } }; },
@@ -132,6 +138,98 @@ test('D-112: sin autoapagado no se envía ningún latido después del primero', 
     assert.equal(sent.length, wanted, JSON.stringify(answer));
     if (wanted > 1) assert.deepEqual(sent.map(b => b.closing), [false, false, false, true]);
   }
+});
+
+/** El final de app.js en un navegador mínimo, con el servidor que se apaga solo. */
+function openPage({ vendor = 'Google Inc.', quits = true, worker = true } = {}) {
+  const app = read('app.js'), code = app.slice(app.indexOf('let tabId = uid();'));
+  const sent = [], told = [], locks = [], on = {}, timers = new Map(), listen = { addEventListener: (type, fn) => { on[type] = fn; } };
+  const document = { hidden: false, ...listen }, controller = { postMessage: m => told.push(m.tab) };
+  let n = 0, tick = null;
+  const navigator = {
+    vendor, serviceWorker: { controller: worker ? controller : null },
+    locks: { request: (name, fn) => { locks.push({ name, grant: () => fn({ name }) }); } },
+  };
+  vm.runInNewContext(code, {
+    uid: () => 'carga' + n++, ctx: { api: p => p }, window: listen, document, navigator, setInterval: fn => { tick = fn; return 7; }, clearInterval() {},
+    setTimeout: (fn, ms) => { timers.set(++n, { fn, ms }); return n; },
+    fetch: async (url, opts) => { sent.push(JSON.parse(opts.body)); return { json: async () => ({ quit_when_idle: quits }) }; },
+  });
+  const wait = () => { for (const [id, { fn, ms }] of timers) { assert.ok(ms < 20000, 'el servidor se apaga a los 20 s'); timers.delete(id); fn(); } };
+  return { sent, told, locks, on, wait, navigator, controller, beat: () => tick(), settle: () => new Promise(r => setTimeout(r, 2)) };
+}
+
+test('D-113: al salir de Safari, la página también se despide', async () => {
+  // Safari mata la página tras «beforeunload»: no llega a «pagehide».
+  let page = openPage();
+  page.on.beforeunload({ defaultPrevented: false });
+  assert.equal(page.sent.at(-1).closing, true, 'no se despide');
+  // Una descarga o un enlace de correo también lo lanzan, y la página sigue: vuelve a contar con otro identificador.
+  const gone = page.sent.at(-1).tab;
+  page.wait();
+  assert.equal(page.sent.at(-1).closing, false);
+  assert.notEqual(page.sent.at(-1).tab, gone, 'el servidor no hace caso de quien ya se ha despedido');
+
+  // Si se pregunta antes de cerrar, la página sigue abierta mientras se contesta.
+  page = openPage();
+  page.on.beforeunload({ defaultPrevented: true });
+  assert.ok(page.sent.every(b => !b.closing), 'se despide con la pregunta en pantalla');
+
+  // Los demás navegadores siguen con «pagehide»: al volver con «Atrás» cuenta una sola página.
+  page = openPage();
+  page.on.beforeunload({ defaultPrevented: false });
+  page.on.pagehide();
+  page.on.visibilitychange();
+  assert.ok(page.sent.slice(1).every(b => b.closing));
+  page.on.pageshow({ persisted: true });
+  page.wait();
+  assert.equal(new Set(page.sent.filter(b => !b.closing).map(b => b.tab)).size, 2, 'la primera carga y la vuelta');
+});
+
+test('D-113: en Safari, el service worker sabe de cada página, y solo cuando ella ya tiene su cerrojo', async () => {
+  const page = openPage({ vendor: 'Apple Computer, Inc.' });
+  await page.settle();
+  const [first] = page.locks;
+  assert.equal(first.name, page.sent[0].tab);
+  // Antes de tenerlo no se dice: lo conseguiría el service worker, y daría por cerrada una página abierta.
+  assert.deepEqual(page.told, []);
+  assert.equal(await Promise.race([first.grant(), 'lo sigue teniendo']), 'lo sigue teniendo');
+  assert.deepEqual(page.told, [first.name]);
+  // Safari puede reiniciar el service worker: se le repite en cada latido, sin pedir otro cerrojo.
+  page.beat();
+  await page.settle();
+  assert.deepEqual([page.told, page.locks.length], [[first.name, first.name], 1]);
+  // Tras una descarga vuelve a contar con otro identificador, y con otro cerrojo.
+  page.on.beforeunload({ defaultPrevented: false });
+  await page.settle();
+  page.wait();
+  await page.settle();
+  assert.equal(page.locks.length, 2);
+  page.locks[1].grant();
+  assert.equal(page.told.at(-1), page.sent.at(-1).tab);
+  assert.notEqual(page.told.at(-1), first.name);
+
+  // La primera vez que se abre aún no hay service worker: se le dice en cuanto lo haya.
+  const fresh = openPage({ vendor: 'Apple Computer, Inc.', worker: false });
+  await fresh.settle();
+  fresh.locks[0].grant();
+  assert.deepEqual(fresh.told, []);
+  fresh.navigator.serviceWorker.controller = fresh.controller;
+  fresh.beat();
+  await fresh.settle();
+  assert.deepEqual(fresh.told, [fresh.sent[0].tab]);
+
+  // Ni en los demás navegadores ni en un servidor que no se apaga solo. Y sin cerrojos, nada falla.
+  for (const how of [{}, { vendor: 'Apple Computer, Inc.', quits: false }]) {
+    const other = openPage(how);
+    await other.settle();
+    assert.deepEqual([other.locks, other.told], [[], []], JSON.stringify(how));
+  }
+  const old = openPage({ vendor: 'Apple Computer, Inc.' });
+  delete old.navigator.locks;
+  await old.settle();
+  old.beat();
+  assert.equal(old.sent.length, 2);
 });
 
 test('D-93: solo se pide almacenamiento persistente con la app instalada', async () => {

@@ -256,6 +256,36 @@ describe('Simuladores en pantalla', () => {
     assert.equal($('loanChart').hidden, true);
   });
 
+  test('U-92: «120.000» no es un préstamo de 120', () => {
+    open();
+    $('btnLoanExtra').click();
+    $('btnYieldWithdrawal').click();
+    const loanForm = ['loanForm', 'loanError', loan, 'loanChart'], yieldForm = ['yieldForm', 'yieldError', yld, 'yieldChart'];
+    for (const [id, right, wrong, [form, error, results, chart]] of [
+      ['loanAmount', '120000', ['120.000', '1.200000', '-5'], loanForm], ['yldInitial', '10000', ['10.000'], yieldForm], ['yldContrib', '200', ['1.250'], yieldForm]]) {
+      for (const value of [...wrong, null]) { // null: ilegible para el navegador, que lo da vacío
+        Object.assign($(id), { value: value ?? '', validity: { badInput: value === null } });
+        submit(form);
+        assert.match($(error).textContent, /^Escribe los importes sin separar los miles, como 1234,56\./, `${id} ${value}`);
+        assert.deepEqual([results(), $(chart).hidden], ['', true]);
+      }
+      Object.assign($(id), { value: right, validity: { badInput: false } });
+      submit(form);
+      assert.deepEqual([$(error).textContent, results() !== ''], ['', true]);
+    }
+    // En las amortizaciones y retiradas, igual.
+    for (const [form, error, results] of [loanForm, yieldForm]) {
+      const put = (f, value) => $(form).handlers.change({ target: { dataset: { i: '0', f }, value } });
+      put('month', '24');
+      put('amount', '5.000');
+      assert.deepEqual([/sin separar los miles/.test($(error).textContent), results()], [true, '']);
+      put('amount', '5000');
+      assert.deepEqual([$(error).textContent, results() !== ''], ['', true]);
+    }
+    assert.match($('loanExtras').innerHTML, /data-f="amount"[^>]*aria-describedby="loanError"/);
+    assert.match($('yieldWithdrawals').innerHTML, /data-f="amount"[^>]*aria-describedby="yieldError"/);
+  });
+
   test('amortizaciones: añadir una fila, rellenarla y ver el ahorro; quitarla lo deshace', () => {
     open();
     $('btnLoanExtra').click();

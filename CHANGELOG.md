@@ -1,5 +1,151 @@
 # NeverRed — Historial de cambios
 
+## v2.23.0 — Cuentas, avisos y copias automáticas
+No cambia lo que ya tengas apuntado, el formato de los datos ni la telemetría. La base de datos
+añade una columna y una tabla; si vuelves a la 2.22.0, esa versión las ignora, y las cuentas
+suspendidas podrían entrar otra vez.
+
+**Novedades**
+
+- **Copias automáticas en la app de escritorio:** cada día que se usa, guarda una copia de
+  todas las cuentas junto a tus datos y conserva las 14 últimas. Vienen activadas. En el menú
+  de tu cuenta, una administradora puede elegir otra carpeta, por ejemplo en otro disco o en
+  la de tu nube, o apagarlas. Si dejan de hacerse, la app lo dice en Inicio. Van sin cifrar.
+  El README explica cómo recuperar una.
+- **Administrar cuentas:** se puede buscar por nombre o por correo, **suspender** una cuenta
+  (cierra sus sesiones y no la deja entrar, sin tocar sus datos, y se puede deshacer) y
+  **eliminarla** con toda su contabilidad, por ejemplo si lo pide alguien que ya no puede
+  entrar. No vale con las administradoras. Pide la contraseña y el código, y se avisa por
+  correo a la otra persona.
+- **Avisos por correo:** si el servidor envía correos, te llega uno cuando cambian tu
+  contraseña, tu correo, tu verificación en dos pasos o tus códigos de recuperación, cuando se
+  elimina tu cuenta y cuando se entra en ella desde un navegador nuevo. Al actualizar, el
+  primer acceso desde cada navegador también avisa.
+- **Cambiar el correo** de tu cuenta, en su menú. Antes había que crear otra y pasar los datos.
+  Si el servidor envía correos, pide el código que llega a la dirección nueva.
+- **Dos dispositivos:** al volver a la app se ve lo que hayas cambiado en el otro. Antes seguía
+  lo de antes, y al editar había que elegir entre dos copias.
+- **«Nuevo asiento» desde el icono** de la app instalada, en Android y en ordenadores. El
+  iPhone y el iPad no lo permiten.
+- **Licencia:** NeverRed es software libre, con la GNU GPL versión 3 o cualquiera posterior. El
+  texto (`LICENSE`) y los avisos de lo que incluye de otros autores (`AVISOS.md`) van dentro de
+  todos los paquetes.
+
+**Datos y guardado**
+
+- **Cuentas eliminadas:** lo que se borraba seguía dentro del archivo de la base de datos
+  hasta que otra cosa ocupaba su sitio, y pasaba a las copias de seguridad que se hacían
+  después. Ahora se sobrescribe. La primera vez que arranca, NeverRed limpia lo que quedara
+  de antes: necesita libre en el disco el doble de lo que ocupa la base de datos y, si no
+  puede, lo avisa y lo intenta en el siguiente arranque. Las copias ya hechas no cambian: si
+  te importa, haz una nueva y borra las anteriores.
+- **Conflictos entre dispositivos:** la copia que descartas pasa antes al historial. Si no
+  llegaba bien al servidor, por ejemplo porque pasa de 10 MB, este guardaba la suya como si
+  fuera la descartada. Ahora la rechaza, y la app te avisa antes de descartar nada.
+- **Volver a tener conexión:** si trabajas sin conexión, la app busca el servidor cada 20
+  segundos y sube lo que hayas cambiado. Antes esperaba a que hicieras otro cambio o pulsaras
+  «Reintentar conexión».
+- **Cerrar la pestaña en Safari:** un cambio hecho justo antes se quedaba en el navegador hasta
+  la siguiente visita. Ahora suele llegar antes al servidor.
+- **Importar:** si el archivo trae números de asiento repetidos, se vuelven a numerar y el
+  resumen dice cuántos. Antes se importaban así, y podían seguir repitiéndose en los nuevos.
+- **Importes con separador de miles:** en los simuladores, «120.000» se tomaba por 120 y el
+  cálculo salía mal sin decir nada; ahora se avisa. En los asientos ya se rechazaban, pero el
+  aviso no decía que van sin separar los miles, como 1234,56.
+
+**Interfaz**
+
+- **Menú de tu cuenta** en dos columnas en las ventanas anchas: con las opciones nuevas ya no
+  cabía entero en un portátil.
+- **Condiciones de uso:** cuando un servidor público pide aceptarlas otra vez, se pueden
+  exportar los datos y eliminar la cuenta sin aceptarlas. Antes solo se podía salir, y si al
+  salir se cancelaba la pregunta de los cambios sin guardar, la pantalla se quedaba vacía.
+  Con la verificación en dos pasos, las condiciones salían debajo del formulario del código,
+  que ya no servía.
+- **Abrir sin conexión:** cada dirección con parámetros (`?utm=…`, un enlace de un correo)
+  ocupaba un sitio entre los archivos guardados en el navegador, hasta echar a los de la
+  aplicación. Ya no se guardan los parámetros.
+- **Historial de versiones:** al descargar una versión con la sesión terminada o sin conexión,
+  la aplicación desaparecía y en su lugar quedaba un mensaje de error.
+- **Pulsar dos veces:** en la demo, al cambiar la contraseña y al recuperarla, cada clic
+  mandaba otra petición. Dos clics en la demo creaban dos.
+- **Textos:** el aviso de «sin conexión» ya no pide arrancar el servidor desde el código, los
+  gráficos de evolución dicen que también se pueden tocar y Mercado explica que tu clave se
+  envía a Alpha Vantage para pedir las cotizaciones.
+
+**Seguridad**
+
+- **Contraseñas fáciles:** al elegir una ya no se admiten las que se prueban primero: las más
+  comunes, una fila del teclado, algo repetido, o tu nombre o tu correo. Con la que ya tengas
+  sigues entrando.
+- **Cambiar la contraseña** anula los enlaces de recuperación que estuvieran pendientes. Valían
+  hasta una hora.
+- **Buscar actualizaciones al abrir** vale para todos los que usan la instalación, y ahora solo
+  lo cambia una cuenta administradora. A las demás se les explica.
+- **Registro de actividad:** muchos accesos fallidos podían borrar lo que había hecho quien
+  administra. Los cambios de seguridad ahora se guardan siempre 90 días.
+- **Nombres y correos** con caracteres que no se ven: podían desordenar la lista de cuentas o
+  hacer que un correo pareciera otro. Se quitan de los nombres y no se admiten en los correos.
+- **Vulnerabilidades:** `SECURITY.md` explica cómo contar una en privado.
+
+**Paquetes de escritorio**
+
+- **Windows:** la ventana de actualización salía borrosa con la pantalla al 125 % o al 150 %,
+  partía las palabras de las novedades y llevaba el icono de otro programa. Además,
+  certificados raíz de diciembre de 2026 e instalador hecho con Inno Setup 6.7.4.
+- **macOS:**
+  - El icono del Dock es ya como el de las demás apps: al pulsarlo, NeverRed se abre en el
+    navegador, y con «Salir» se cierra del todo. Antes saltaba más de un minuto y solo dejaba
+    «Forzar salida».
+  - La ventana de una versión nueva responde al teclado y a VoiceOver.
+  - Con Safari, la app seguía en marcha después de cerrar su pestaña: dos minutos, o hasta una
+    hora si no estaba a la vista. Ahora se cierra en medio minuto, como con los demás navegadores.
+  - En un Mac con Apple Silicon ya no necesita Rosetta. Sin ella, no se abría en macOS 15 ni en
+    macOS 26.
+  - Con el Python de python.org, el que propone la app si falta, macOS preguntaba por los
+    dispositivos de la red y la app no arrancaba. Además viene sin certificados, y Mercado no
+    podía pedir cotizaciones.
+  - Apple anuncia que retirará la orden con la que se abre el `.dmg` de cada actualización. Si
+    falta, se usa la que la sustituye.
+
+**Si alojas tu propio servidor**
+
+- **Memoria:** varios libros grandes a la vez podían dejarlo sin ella. Con doce de 9 MB llegaba
+  a 1,9 GB; ahora, a 270 MB. Los de más de 1 MB pasan de uno en uno y los demás, de cuatro en
+  cuatro y sin esperar a los grandes. Quien no entra en 30 segundos recibe un `503`, y la app
+  lo reintenta sola.
+- **Quién presta el servicio:** los datos que la ley pide en la política de privacidad y en las
+  condiciones (nombre, NIF, dirección, contacto, alojamiento y plazos) se ponen con
+  `NEVERRED_LEGAL_*` y salen en los diez idiomas. Hasta ahora había que editar las páginas y
+  cada actualización lo deshacía: si lo hiciste, pasa esos datos a las variables. Con
+  `NEVERRED_VERIFY_EMAIL=1`, el arranque avisa de los que falten.
+- **Política de privacidad y ajuste de telemetría:** dicen que los datos de uso enviados se
+  guardan sin plazo, qué puede hacer quien administra, la cookie que reconoce tu navegador y
+  cómo ejercer tus derechos sin entrar en la cuenta. Los servidores públicos piden aceptar de
+  nuevo las condiciones.
+- **Copias del servidor (`NEVERRED_BACKUP_DIR` y `backup.py`):** al quitar las antiguas borraba
+  también cualquier otro `neverred-….db` de esa carpeta. No funcionaban si la ruta tenía `%`,
+  `#` o `?`, y una hecha con el reloj adelantado impedía las siguientes.
+- **Servidor de correo por el puerto 465**, el cifrado desde el principio: no se podía usar. Los
+  correos llevan además fecha e identificador, que algunos filtros exigen. En portugués e
+  italiano, el de «ya tienes una cuenta» llamaba al botón de recuperar la contraseña por otro
+  nombre.
+- **Mercado:** la espera entre consultas a Alpha Vantage se saltaba cambiando de clave. Ahora
+  cuenta también por cuenta, y la clave se puede cambiar 10 veces cada 10 minutos.
+- **Docker:** `latest` y `X.Y` cambian al publicar la versión, a la vez que los demás paquetes.
+  Antes cambiaban al construirla, sin revisar, y corregir una versión antigua habría
+  devuelto a ella a quien usa `latest`.
+- **API:**
+  - Nuevas: `POST /api/email` y `/api/email/confirm`; `POST /api/admin/accounts` (buscar),
+    `…/<id>/suspend` y `…/<id>/delete`; `GET` y `PUT /api/backups`.
+  - `PUT /api/updates` responde `403` a quien no es administradora.
+  - Con correo configurado, entrar pone la cookie `nr_device`. Un programa que no la guarde es
+    cada vez un navegador nuevo.
+  - `503` con `Retry-After` si el servidor está ocupado con otros libros.
+  - `POST /api/data/snapshots` con un cuerpo ilegible o de más de 10 MB responde `400`.
+  - Guardar un libro con cientos de niveles anidados, o una clave de Mercado que no es texto,
+    da `400` y no `500`.
+
 ## v2.22.0 — Administradores y accesos rápidos
 No cambia lo que ya tengas apuntado, el formato de los datos ni la telemetría. La base de
 datos añade una columna, el rol de cada cuenta; si vuelves a la 2.21.1, esa versión la

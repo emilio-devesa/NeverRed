@@ -9,6 +9,8 @@ packaging/windows/README.md ("Pendiente de probar en Windows").
 
 Uso: python3 packaging/windows/selftest.py    (unittest, sin dependencias)
 """
+import ctypes
+import glob
 import http.server
 import os
 import re
@@ -20,6 +22,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 import zipfile
 from unittest import mock
@@ -64,8 +67,8 @@ class CAs(unittest.TestCase):
 
 class Versiones(unittest.TestCase):
     def test_version_oficial(self):
-        self.assertEqual(launcher.config_version(REPO), "2.22.0")
-        self.assertEqual(update_run.read_installed_version(REPO), "2.22.0")
+        self.assertEqual(launcher.config_version(REPO), "2.23.0")
+        self.assertEqual(update_run.read_installed_version(REPO), "2.23.0")
 
     def test_version_otro_arbol(self):
         with tempfile.TemporaryDirectory() as d:
@@ -751,6 +754,30 @@ class DialogoDeRespaldo(unittest.TestCase):
             self.assertEqual(titulo, "Actualización de NeverRed")
             self.assertEqual(tipo & 0xF, 0x4)  # MB_YESNO: sin «Omitir» por accidente
 
+    def test_la_ventana_se_ve_nitida_no_parte_palabras_y_lleva_el_icono(self):
+        """U-93, sin abrir ninguna: un tkinter de mentira apunta lo que se le pide."""
+        pedido = []
+
+        class Pieza:
+            def __init__(self, *a, **k):
+                pedido.append(("nueva", a, k))
+
+            def __getattr__(self, nombre):
+                return lambda *a, **k: pedido.append((nombre, a, k))
+        tk = types.ModuleType("tkinter")
+        tk.Tk = tk.Label = tk.Frame = tk.Button = Pieza
+        tk.scrolledtext = types.SimpleNamespace(ScrolledText=Pieza)
+        windows = types.SimpleNamespace(shcore=types.SimpleNamespace(
+            SetProcessDpiAwareness=lambda n: pedido.append(("escala", (n,), {}))))
+        with mock.patch.dict(sys.modules, {"tkinter": tk}), mock.patch("builtins.print"), \
+                mock.patch.object(ctypes, "windll", windows, create=True), \
+                mock.patch.object(update_run, "app_root", lambda: REPO), \
+                mock.patch.object(update_run.os, "name", "nt"):
+            update_run.run_dialog_inline("2.10.2", None, "2.10.1")
+        self.assertEqual(pedido[0], ("escala", (1,), {}), "antes de crear la ventana")
+        self.assertIn("word", [k.get("wrap") for _, _, k in pedido])
+        self.assertIn(("iconbitmap", (os.path.join(REPO, "assets", "icon.ico"),), {}), pedido)
+
     def test_sin_notas_ni_cuadro_sigue_como_mas_tarde(self):
         def rota(*a):
             raise OSError("sin user32")
@@ -863,6 +890,15 @@ class Telemetria(unittest.TestCase):
                 self.assertTrue(mode & 0o200)
 
 
+class Consola(unittest.TestCase):
+    def test_los_bat_solo_escriben_ascii(self):
+        """La consola de Windows no lee los .bat en UTF-8: «cerró» salía como «cerr├│»."""
+        for path in glob.glob(os.path.join(HERE, "*.bat")):
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    self.assertTrue(line.startswith("rem ") or line.isascii(), "%s: %s" % (path, line))
+
+
 class Instalador(unittest.TestCase):
     """installer.iss (Inno Setup): invariantes verificadas en Windows 11."""
 
@@ -883,7 +919,6 @@ class Instalador(unittest.TestCase):
         # servidor se carga desde disco. En 2.13.0 faltó `platform` y el
         # paquete no arrancaba: cada import del backend tiene que estar aquí.
         import ast
-        import glob
 
         def imports(path):
             with open(path, encoding="utf-8") as f:

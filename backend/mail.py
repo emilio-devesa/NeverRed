@@ -1,12 +1,13 @@
 """Correos de la cuenta: recuperación, confirmación y avisos (smtplib, stdlib)."""
+import datetime
 import os
 import ssl
-import time
 
 import mail_i18n
 from auth import email_ok
 
 APP_URL = os.environ.get("NEVERRED_APP_URL", "http://127.0.0.1:8000").rstrip("/")
+TLS_PORT = 465  # va cifrado desde el principio; por los demás puertos se pide con STARTTLS
 RESET_TTL = int(os.environ.get("NEVERRED_RESET_TTL", "3600"))
 
 
@@ -36,17 +37,26 @@ def _send(to, subject, text, what):
         return
     import smtplib
     from email.message import EmailMessage
+    from email.utils import make_msgid, parseaddr
+    sender = os.environ.get("NEVERRED_SMTP_FROM", "neverred@localhost")
     msg = EmailMessage()
     msg["Subject"] = subject
-    msg["From"] = os.environ.get("NEVERRED_SMTP_FROM", "neverred@localhost")
+    msg["From"] = sender
     msg["To"] = to
+    # Sin fecha ni identificador, algunos filtros lo toman por correo basura (D-147). El
+    # dominio es el de quien envía: por defecto pondría el nombre de este equipo.
+    msg["Date"] = datetime.datetime.now(datetime.timezone.utc)
+    msg["Message-ID"] = make_msgid(domain=parseaddr(sender)[1].rpartition("@")[2] or "localhost")
+    msg["Auto-Submitted"] = "auto-generated"  # RFC 3834: que nadie responda «estoy de vacaciones»
     msg.set_content(text)
     port = int(os.environ.get("NEVERRED_SMTP_PORT", "587"))
-    with smtplib.SMTP(host, port, timeout=15) as s:
-        # Sin contexto, smtplib acepta cualquier certificado y entregaría las
-        # credenciales y el enlace a quien se interponga (S-25).
-        s.starttls(context=ssl.create_default_context(
-            cafile=os.environ.get("NEVERRED_SMTP_CA") or None))
+    # Sin contexto, smtplib acepta cualquier certificado y entregaría las credenciales y el
+    # enlace a quien se interponga (S-25).
+    tls = ssl.create_default_context(cafile=os.environ.get("NEVERRED_SMTP_CA") or None)
+    with smtplib.SMTP_SSL(host, port, timeout=15, context=tls) if port == TLS_PORT \
+            else smtplib.SMTP(host, port, timeout=15) as s:
+        if port != TLS_PORT:
+            s.starttls(context=tls)
         if os.environ.get("NEVERRED_SMTP_USER"):
             s.login(os.environ["NEVERRED_SMTP_USER"], os.environ.get("NEVERRED_SMTP_PASS", ""))
         s.send_message(msg, to_addrs=[to])
@@ -64,11 +74,17 @@ def _send_admin_reset_email(to, link, lang="es"):
     _send(to, subject, text, "recuperación")
 
 
-def _send_admin_notice(to, kind, link, lang="es"):
-    """Lo que un administrador ha cambiado en la cuenta (N-21): `kind` es admin_on,
-    admin_off o second_factor_off."""
-    subject, text = mail_i18n.message(kind, lang, link=link)
+def _send_notice(to, kind, link, lang="es", **values):
+    """Un cambio en la seguridad de la cuenta, hecho por su titular (N-11) o por quien
+    administra (N-21). `kind` es su texto en mail_i18n."""
+    subject, text = mail_i18n.message(kind, lang, link=link, **values)
     _send(to, subject, text, "aviso de la cuenta")
+
+
+def _send_email_code(to, code, lang="es"):
+    """El código para usar esta dirección en una cuenta que ya existe (N-12)."""
+    subject, text = mail_i18n.message("email_code", lang, ttl=ttl_text(RESET_TTL, lang), code=code)
+    _send(to, subject, text, "confirmación")
 
 
 def _send_verify_email(to, link, ttl, lang="es"):
@@ -99,11 +115,11 @@ def lang_args(lang):
     return () if lang == mail_i18n.DEFAULT else (lang,)
 
 
-def deliver(send, *args):
+def deliver(send, *args, **values):
     """Envía en segundo plano sin propagar errores: esperar el envío delataría
     si la cuenta existe (S-32), y un fallo de SMTP no debe romper la petición."""
     try:
-        send(*args)
+        send(*args, **values)
     except Exception as e:
         print("[neverred] No se pudo enviar el correo: %s" % e)
 

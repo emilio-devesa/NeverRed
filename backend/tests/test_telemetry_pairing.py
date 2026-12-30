@@ -15,7 +15,8 @@ import tempfile
 import time
 import unittest
 
-_tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+_tmpdir = tempfile.mkdtemp()  # la app deja además install.id y sus claves
+_tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False, dir=_tmpdir)
 _tmp.close()
 os.environ["NEVERRED_DB"] = _tmp.name
 os.environ.pop("NEVERRED_TELEMETRY_TOKEN", None)
@@ -29,6 +30,10 @@ import telemetry_common as common  # noqa: E402
 from fake_receiver import FakeReceiver  # noqa: E402
 
 HAVE_SSH = shutil.which("ssh-keygen") is not None
+
+
+def tearDownModule():
+    shutil.rmtree(_tmpdir, ignore_errors=True)
 
 
 @unittest.skipUnless(HAVE_SSH, "sin ssh-keygen")

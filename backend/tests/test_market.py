@@ -16,6 +16,7 @@ import time
 import unittest
 import urllib.request
 import urllib.error
+from unittest import mock
 
 _tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 _tmp.close()
@@ -30,6 +31,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import market  # noqa: E402
 import server  # noqa: E402
 import ratelimit  # noqa: E402
+
+
+def tearDownModule():
+    for suffix in ("", "-wal", "-shm"):
+        try:
+            os.remove(_tmp.name + suffix)
+        except OSError:
+            pass
 
 
 def call(port, path, method="GET", payload=None, token=None):
@@ -153,7 +162,7 @@ class MarketApiCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         server.init_db()
-        cls.srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.srv = server.Server(("127.0.0.1", 0), server.Handler)
         cls.port = cls.srv.server_address[1]
         cls.th = threading.Thread(target=cls.srv.serve_forever, daemon=True)
         cls.th.start()
@@ -174,7 +183,6 @@ class MarketApiCase(unittest.TestCase):
         market._av_get = cls._orig_av
         cls.srv.shutdown()
         cls.srv.server_close()
-        os.unlink(os.environ["NEVERRED_DB"])
 
     def setUp(self):
         ratelimit._rate.clear()
@@ -223,6 +231,13 @@ class MarketApiCase(unittest.TestCase):
             self.assertFalse(sA["configured"])
         finally:
             os.environ["NEVERRED_ALPHA_VANTAGE_KEY"] = saved
+
+    def test_una_clave_que_no_es_texto_se_rechaza(self):
+        """D-146: un número o una lista eran un error interno (500)."""
+        tok = mkuser(self.port, "mktipo")
+        for key in (1234567890123456, 1.5, True, ["ABCDEFGH12345678"], {"key": "x"}, None, ""):
+            st, body = call(self.port, "/api/market/key", "POST", {"key": key}, token=tok)
+            self.assertEqual((st, body["error"]), (400, "Clave no válida."), key)
 
     def test_borrado_cuenta_limpia_mercado(self):
         tok = mkuser(self.port, "mkdel")
@@ -428,6 +443,33 @@ class MarketApiCase(unittest.TestCase):
         stored = "".join(r[0] for r in con.execute("SELECT key FROM market_meta"))
         con.close()
         self.assertNotIn("ClavePrimera", stored)
+
+    def test_cambiar_de_clave_no_salta_la_pausa(self):
+        """S-77: la pausa era solo por clave: con una inventada en cada petición, la misma cuenta
+        consultaba a Alpha Vantage sin parar desde este servidor."""
+        tok = mkuser(self.port, "mkprisa")
+        waits = []
+        for i in range(3):
+            self.assertEqual(call(self.port, "/api/market/key", "POST",
+                                  {"key": "ClaveInventada%04d" % i}, token=tok)[0], 200)
+            st, body = call(self.port, "/api/market/tickers", "POST",
+                            {"symbol": "PRISA%d" % i}, token=tok)
+            waits.append((st, body.get("retry_after", 0) > 0))
+        self.assertEqual(waits, [(200, False), (429, True), (429, True)])
+        # Y dos cuentas con la misma clave la comparten también al esperar.
+        for name in ("mkprisa2", "mkprisa3"):
+            tok = mkuser(self.port, name)
+            call(self.port, "/api/market/key", "POST", {"key": "ClaveCompartida1"}, token=tok)
+            waits.append(call(self.port, "/api/market/tickers", "POST", {"symbol": name.upper()}, token=tok)[0])
+        self.assertEqual((waits[3:], len(type(self).calls)), ([200, 429], 2))
+
+    def test_los_cambios_de_clave_tienen_tope(self):
+        """S-77: y cada cuenta puede cambiarla unas cuantas veces, sin frenar a las demás."""
+        one, other = mkuser(self.port, "mktope1"), mkuser(self.port, "mktope2")
+        with mock.patch.object(ratelimit, "RATE_MAX", 3):
+            codes = [call(self.port, "/api/market/key", "POST", {"key": "ClaveCualquiera%d" % i},
+                          token=tok)[0] for tok in (one, other) for i in range(4)]
+        self.assertEqual(codes, [200, 200, 200, 429] * 2)
 
     def test_limpieza_de_restos(self):
         # D-79: 30 días de contadores y valores que ya no sigue nadie.

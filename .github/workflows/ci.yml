@@ -5,13 +5,19 @@ name: CI
 on:
   push:
     branches: [main, beta, 'v*-development']
-  pull_request:
   workflow_dispatch:
-  # La publicación (release.yml) pasa antes por estas mismas pruebas.
+  # La publicación (release.yml) pasa antes por estas mismas pruebas. Los pull
+  # requests llegan por ci-pr.yml, si su rama no las ha pasado ya al subirse.
   workflow_call:
 
 permissions:
   contents: read
+
+# Un cambio nuevo en la rama cancela las pruebas del anterior, que ya no sirven. En
+# `main` y al publicar, cada ejecución tiene su grupo y llega al final (D-150).
+concurrency:
+  group: ci-${{ (github.ref_name == 'main' || github.ref_type == 'tag') && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # Job rápido: sintaxis y selftest sin esperar a la matriz nativa (AD-20).
@@ -65,14 +71,18 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-      # Todas las suites de la carpeta: una nueva no se puede quedar fuera.
+      # Todas las suites de la carpeta: una nueva no se puede quedar fuera, ni dejar
+      # archivos temporales (D-153).
       - name: Suites del backend
         run: |
           set -e
+          export TMPDIR="$(mktemp -d)"
           for f in backend/tests/test_*.py; do
             echo "::group::$f"
             python3 "$f"
             echo "::endgroup::"
+            left="$(ls -A "$TMPDIR")"
+            [ -z "$left" ] || { echo "::error::$f deja archivos temporales: $left"; exit 1; }
           done
 
   frontend:
@@ -133,6 +143,17 @@ jobs:
           for c in http puerto tls; do
             docker exec "$c" python3 backend/healthcheck.py || { docker logs "$c"; exit 1; }
           done
+      - name: Doce libros de 9 MB a la vez caben en la memoria que da compose.yaml
+        run: |
+          grep -q 'mem_limit: 512m' compose.yaml
+          docker run --rm --memory 512m --memory-swap 512m -v "$PWD:/src:ro" neverred-ci \
+            python3 /src/e2e/carga.py --solo-grandes
+      - name: El SQLite de la imagen sobrescribe lo que se borra
+        # Por eso el contenedor no reescribe la base de datos al actualizar (S-71).
+        run: |
+          docker run --rm neverred-ci python3 -c "
+          import sqlite3
+          assert sqlite3.connect(':memory:').execute('PRAGMA secure_delete').fetchone() == (1,)"
       - name: Con compose.yaml guarda y hace copias, sin permisos de más
         run: |
           set -e
@@ -190,9 +211,12 @@ jobs:
       # y las DLL solo son los de verdad en Windows (D-137).
       - name: Selftest del paquete
         run: python -X utf8 -u packaging/windows/selftest.py
+      - name: Lo que se borra no queda en la base de datos
+        # El SQLite de Windows es otro, y es el que llevan los paquetes (S-71).
+        run: python -X utf8 -u backend/tests/test_accounts.py RastroTest
       - name: Herramientas (las mismas versiones que packaging-windows.yml)
         run: |
-          choco install innosetup --version 6.7.1 -y --no-progress
+          ./packaging/windows/innosetup.ps1
           python -m pip install --quiet --require-hashes --only-binary :all: -r packaging/windows/requirements.txt
       - name: Actualización completa del instalador y del portable
         run: python -X utf8 -u packaging/e2e_update.py windows

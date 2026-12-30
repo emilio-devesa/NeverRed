@@ -1,4 +1,4 @@
-// Ajustes de la cuenta: nombre (N-9, D-91), moneda (U-42), sesiones (U-48),
+// Ajustes de la cuenta: nombre (N-9, D-91), correo (N-12), moneda (U-42), sesiones (U-48),
 // contraseña (U-37) y búsqueda de actualizaciones (U-50).
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -148,6 +148,88 @@ test('U-37: la contraseña se puede ver, y al enviar se vuelve a ocultar', async
   $('pwNew').value = 'nueva4567';
   await submit($, 'passwordForm');
   assert.deepEqual([sent.at(-1).url, JSON.parse(sent.at(-1).body)], ['/api/password', { current: 'secreta123', new: 'nueva4567' }]);
+});
+
+test('U-86: con la red lenta, otro Intro no envía dos veces la contraseña', async () => {
+  const waiting = [];
+  const { $, ctx, sent, settings } = open(() => new Promise(done => waiting.push(done)));
+  settings.bind();
+  const first = submit($, 'passwordForm');
+  submit($, 'passwordForm');
+  assert.equal(sent.length, 1);
+  assert.equal($('passwordForm').attributes['aria-busy'], 'true');
+  waiting[0](answer(403, { error: 'La contraseña actual no es correcta.' }));
+  await first;
+  assert.match($('pwError').textContent, /no es correcta/);
+  assert.equal($('passwordForm').attributes['aria-busy'], undefined);
+  const second = submit($, 'passwordForm');
+  waiting[1](answer(200, { ok: true }));
+  await second;
+  assert.deepEqual([sent.length, ctx.alerts.length], [2, 1]);
+});
+
+/** «Cambiar correo» con lo que se va contestando a cada pregunta y lo que responde el servidor. */
+async function changeEmail(answers, replies, user = {}) {
+  const all = open(() => { const [status, body] = replies.shift(); return answer(status, body); });
+  const { $, ctx, settings } = all;
+  const asked = [];
+  Object.assign(ctx.currentUser, user);
+  ctx.store.rememberSession = () => { ctx.stored = ctx.currentUser.email; };
+  ctx.endSession = () => { ctx.ended = (ctx.ended || 0) + 1; };
+  ctx.showPrompt = async (message, opts) => { asked.push({ message, ...opts }); return answers.shift(); };
+  settings.bind();
+  await $('btnEmail').click();
+  assert.deepEqual([answers, replies], [[], []], 'queda algo por preguntar o por enviar');
+  return { ...all, asked, bodies: all.sent.map(s => [s.url, JSON.parse(s.body)]) };
+}
+const NEW = { id: 1, name: 'contable', email: 'nueva@t.local' };
+
+test('N-12: con correo, el código que llega a la dirección nueva', async () => {
+  const { ctx, asked, bodies, remembered, painted } = await changeEmail(
+    [' Nueva@t.local ', { value: 'clave', code: '123456' }, '000000', '654321'],
+    [[202, { ticket: 'permiso' }], [403, { error: 'Ese no es el código que te hemos enviado.', code: 'mail_code' }], [200, { user: NEW }]],
+    { second_factor: true });
+  assert.deepEqual(bodies, [
+    ['/api/email', { current: 'clave', code: '123456', email: 'Nueva@t.local' }],
+    ['/api/email/confirm', { ticket: 'permiso', code: '000000' }],
+    ['/api/email/confirm', { ticket: 'permiso', code: '654321' }]]);
+  assert.match(asked[0].message, /Ahora es a@t\.local/);
+  assert.deepEqual([asked[0].type, asked[0].autocomplete, asked[1].code], ['email', 'email', true]);
+  assert.match(asked[2].message, /un código a Nueva@t\.local.*caduca en 1 hora/);
+  assert.deepEqual([asked[2].inputmode, asked[2].autocomplete, asked[2].error, asked[3].error],
+    ['numeric', 'one-time-code', '', 'Ese no es el código que te hemos enviado.']);
+  // La cabecera, los accesos de la pantalla de entrar y la copia sin conexión.
+  assert.deepEqual([ctx.currentUser.email, remembered, ctx.stored, painted], ['nueva@t.local', [NEW], 'nueva@t.local', ['contable']]);
+  assert.match(ctx.alerts.at(-1).message, /entra con nueva@t\.local/);
+});
+
+test('N-12: una errata se corrige sin volver a empezar, y sin pedir la contraseña para nada', async () => {
+  const { ctx, asked } = await changeEmail(['sin-arroba', 'otra@t.local', 'clave', 'nueva@t.local', 'clave'],
+    [[409, { error: 'Ese correo ya es de otra cuenta de este servidor.' }], [200, { user: NEW }]]);
+  assert.deepEqual(asked.map(a => a.error), ['', 'Correo electrónico no válido.', '', 'Ese correo ya es de otra cuenta de este servidor.', '']);
+  assert.deepEqual([asked[1].value, asked[3].value], ['sin-arroba', 'otra@t.local'], 'lo escrito sigue ahí');
+  assert.equal(ctx.currentUser.email, 'nueva@t.local', 'sin correo en el servidor cambia ya');
+});
+
+test('N-12: al cancelar, o si no se puede, no cambia nada', async () => {
+  for (const [answers, replies, said] of [
+    [[null], [], undefined],
+    [['nueva@t.local', null], [], undefined],
+    [['nueva@t.local', 'mala'], [[403, { error: 'La contraseña no es correcta.' }]], 'La contraseña no es correcta.'],
+    [['nueva@t.local', 'clave', null], [[202, { ticket: 'permiso' }]], undefined],
+    [['nueva@t.local', 'clave', '1'], [[202, { ticket: 'permiso' }], [429, { error: 'Demasiados intentos. Espera unos minutos.' }]], 'Demasiados intentos. Espera unos minutos.'],
+    [['nueva@t.local', 'clave', '1'], [[202, { ticket: 'permiso' }], [502, {}]], 'Error inesperado.']]) {
+    const { ctx, remembered } = await changeEmail(answers, replies);
+    assert.deepEqual([ctx.currentUser.email, remembered, ctx.alerts.at(-1)?.message], ['a@t.local', [], said]);
+  }
+  // Si la sesión caduca entre las dos preguntas, se sale sin más avisos.
+  const { ctx: expired } = await changeEmail(['nueva@t.local', 'clave', '123456'], [[202, { ticket: 'permiso' }], [401, {}]]);
+  assert.deepEqual([expired.ended, expired.alerts], [1, []]);
+  const { $, ctx, settings } = open(() => { throw new TypeError('red'); });
+  ctx.answers.prompt = 'nueva@t.local';
+  settings.bind();
+  await $('btnEmail').click();
+  assert.match(ctx.alerts.at(-1).message, /^Sin conexión con el servidor/);
 });
 
 test('U-50: apagar la búsqueda de actualizaciones se explica; si no se guarda, la casilla no miente', async () => {

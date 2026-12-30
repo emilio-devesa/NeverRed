@@ -22,6 +22,7 @@ import re
 import secrets
 import shutil
 import socket
+import socketserver
 import sqlite3  # re-export histórico para tests
 import ssl
 import sys
@@ -42,7 +43,7 @@ from auditlog import AUDIT_DAYS, audit
 from auth import ServerBusy, device_name, token_hash
 from config import BASE_DIR, DB_PATH, SHELL, VERSION  # BASE_DIR se re-exporta para tests
 from demo import DEMO_DOMAIN, DEMO_EMAIL, DEMO_NAME  # noqa: F401 - para tests
-from money import parse_json, parse_json_exact
+from money import parse_json
 from ratelimit import client_key, ping_limited, rate_limited, rate_refund
 from routes_admin import AdminRoutes
 from routes_auth import AuthRoutes
@@ -217,7 +218,15 @@ def idle_sweep(server):
 # Carpeta de la copia diaria (N-8); vacía = sin copias automáticas.
 BACKUP_DIR = os.environ.get("NEVERRED_BACKUP_DIR", "").strip()
 SESSION_COOKIE = "nr_session"
+DEVICE_COOKIE = "nr_device"
+DEVICE_DAYS = 365  # sin entrar en ese tiempo, un navegador vuelve a ser nuevo
+MAX_DEVICES = 20   # por cuenta; un programa que entre sin guardar la cookie es siempre nuevo
 COOKIE_SECURE = False  # se activa al servir por TLS (ver main)
+
+
+def _own_copies():
+    """¿Son las copias automáticas de la app de escritorio? (N-23)"""
+    return bool(config.DESKTOP_DIR) and not BACKUP_DIR
 
 
 def _no_updates():
@@ -345,8 +354,8 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
 
     def handle_one_request(self):
         # La instancia se reutiliza en keep-alive: el estado de una respuesta
-        # (cookie, ETag extra, HEAD) no debe filtrarse a la siguiente.
-        self._cookie = None
+        # (cookies, ETag extra, HEAD) no debe filtrarse a la siguiente.
+        self._cookies = []
         self._extra = None
         self._head = False
         self._body_read = False
@@ -355,6 +364,7 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
         self._status_code = 0
         self._user_id = None
         self._client = None  # cliente contado en Server.enter, si hay proxy
+        self._answer = None  # respuesta que espera a que se suelte el turno (S-70)
         self._io.wait_request()
         started = time.perf_counter()
         try:
@@ -380,6 +390,9 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
         finally:
             if self._client:
                 self.server.leave(self._client)
+            if self._held:
+                self.server.leave(*self._held)
+                self._held = None
             if METRICS and self.command and self.path and self._status_code:
                 path = urlparse(self.path).path
                 if path != "/api/ping":
@@ -451,7 +464,7 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
         if os.environ.get("NEVERRED_TRUST_PROXY") != "1":
             return None
         client = "proxy:" + self.client_ip()
-        if not self.server.enter(client):
+        if not self.server.enter(client, limit=self.server.MAX_PER_CLIENT):
             return 503, {"error": "Demasiadas peticiones a la vez desde tu red. "
                                   "Inténtalo de nuevo en unos segundos."}
         self._client = client
@@ -615,6 +628,12 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
         packed = compress and len(body) >= GZIP_MIN_BYTES and self._accepts_gzip()
         if packed:
             body = gzip.compress(body, 6)
+        if self._turn is None:
+            self._write_json(code, body, packed, compress)
+        else:  # la manda _dispatch: el turno no espera a la red (S-70)
+            self._answer = (code, body, packed, compress)
+
+    def _write_json(self, code, body, packed, compress):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         if packed:
@@ -627,8 +646,8 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
         self._cors_headers()
         for k, v in (getattr(self, "_extra", None) or {}).items():
             self.send_header(k, v)
-        if getattr(self, "_cookie", None):
-            self.send_header("Set-Cookie", self._cookie)
+        for cookie in getattr(self, "_cookies", ()):
+            self.send_header("Set-Cookie", cookie)
         if not self._body_read:
             self._discard_body()
         if self.close_connection:
@@ -637,33 +656,43 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
         if not getattr(self, "_head", False):
             self.wfile.write(body)
 
-    def _cookie_name(self):
+    def _cookie_name(self, name=SESSION_COOKIE):
         """Con HTTPS lleva `__Host-`: el navegador solo admite ese nombre si la pone
         este mismo servidor, y otro subdominio no puede colar la suya (S-60)."""
-        return ("__Host-" if self._is_https() else "") + SESSION_COOKIE
+        return ("__Host-" if self._is_https() else "") + name
 
-    def _set_session_cookie(self, token, days):
-        parts = ["%s=%s" % (self._cookie_name(), token), "Path=/", "HttpOnly", "SameSite=Lax"]
-        if days:
-            parts.append("Max-Age=%d" % (days * 86400))
-        if self._is_https():
-            parts.append("Secure")
-        self._cookie = "; ".join(parts)
-
-    def _clear_session_cookie(self):
-        # Sin `Secure`, el navegador rechazaría también el borrado de `__Host-`.
-        self._cookie = "%s=; Path=/; Max-Age=0%s" % (
-            self._cookie_name(), "; Secure" if self._is_https() else "")
-
-    def _current_token(self):
-        # Cookie HttpOnly primero; Bearer para scripts (docs/api.md). El token
-        # sigue en el cuerpo de login/registro/demo por eso (DP-10, S-43).
-        name = self._cookie_name()
+    def _read_cookie(self, name=SESSION_COOKIE):
+        name = self._cookie_name(name)
         for part in (self.headers.get("Cookie") or "").split(";"):
             if "=" in part:
                 k, v = part.strip().split("=", 1)
                 if k == name and v:
                     return v
+        return ""
+
+    def _set_cookie(self, name, value, days):
+        """Con `days` a cero se va al cerrar el navegador."""
+        parts = ["%s=%s" % (self._cookie_name(name), value), "Path=/", "HttpOnly", "SameSite=Lax"]
+        if days:
+            parts.append("Max-Age=%d" % (days * 86400))
+        if self._is_https():
+            parts.append("Secure")
+        self._cookies.append("; ".join(parts))
+
+    def _set_session_cookie(self, token, days):
+        self._set_cookie(SESSION_COOKIE, token, days)
+
+    def _clear_session_cookie(self):
+        # Sin `Secure`, el navegador rechazaría también el borrado de `__Host-`.
+        self._cookies.append("%s=; Path=/; Max-Age=0%s" % (
+            self._cookie_name(), "; Secure" if self._is_https() else ""))
+
+    def _current_token(self):
+        # Cookie HttpOnly primero; Bearer para scripts (docs/api.md). El token
+        # sigue en el cuerpo de login/registro/demo por eso (DP-10, S-43).
+        token = self._read_cookie()
+        if token:
+            return token
         auth = self.headers.get("Authorization") or ""
         if auth.startswith("Bearer "):
             return auth[len("Bearer "):].strip() or None
@@ -683,24 +712,21 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
             return None
         return raw
 
-    def _read_json(self, exact=False):
-        # `exact` es para el libro, el único cuerpo grande, y esas rutas ya han
-        # comprobado la sesión. Los demás son formularios y los manda cualquiera:
-        # leer 9 MB de JSON ocupa 130 de memoria (S-69).
-        if self._length > (10_000_000 if exact else 65_536):
-            return None
-        raw = self._read_body()
-        if not raw:
-            return None
+    @staticmethod
+    def _parse_body(raw, parse):
+        """El JSON de un cuerpo, o None si no lo es o no ha llegado."""
         try:
-            text = _whole_text(raw.decode("utf-8"))
-            if exact:
-                return parse_json_exact(text)
-            body = parse_json(text)
-            # Los handlers leen campos: una lista o un texto no valen (D-74).
-            return body if isinstance(body, dict) else None
+            return parse(_whole_text(raw.decode("utf-8"))) if raw else None
         except Exception:
             return None
+
+    def _read_json(self):
+        # Son formularios y los manda cualquiera: leer 9 MB de JSON ocupa 130 de memoria
+        # (S-69). El libro, que sí puede ser grande, va por DataRoutes._read_book.
+        raw = self._read_body() if self._length <= 65_536 else None
+        body = self._parse_body(raw, parse_json)
+        # Los handlers leen campos: una lista o un texto no valen (D-74).
+        return body if isinstance(body, dict) else None
 
     def _other_page(self, user_id):
         """La página que pide es de otra cuenta. La cookie es una para todas las
@@ -721,7 +747,7 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
             "SELECT u.*, s.last_seen AS session_last_seen,"
             " s.expires_at - s.created_at AS session_seconds "
             "FROM sessions s JOIN users u ON u.id = s.user_id "
-            "WHERE s.token_hash = ? AND s.expires_at > ? AND s.last_seen > ?",
+            "WHERE s.token_hash = ? AND s.expires_at > ? AND s.last_seen > ? AND u.suspended = 0",
             (token_hash(token), now, now - SESSION_IDLE_DAYS * 86400),
         ).fetchone()
         if row is not None and self._other_page(row["id"]):
@@ -770,6 +796,45 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
         con.close()
         return token
 
+    @staticmethod
+    def _device_hash(user_id, value):
+        """Huella de la cookie de un navegador para esa cuenta: con dos cuentas en el mismo,
+        la base de datos no dice que lo comparten."""
+        return token_hash("%d:%s" % (user_id, value)) if value else ""
+
+    def _known_device(self, user_id, remember):
+        """¿Se había entrado ya en la cuenta desde este navegador? Desde ahora sí (N-11). Lo dice
+        una cookie, y no «Chrome · Windows»: así avisa también si quien entra usa lo mismo.
+        Sin «Recuérdame» se va al cerrar el navegador, como la de la sesión."""
+        value, now = self._read_cookie(DEVICE_COOKIE), int(time.time())
+        if remember or not value:
+            value = value or secrets.token_urlsafe(32)
+            self._set_cookie(DEVICE_COOKIE, value, DEVICE_DAYS if remember else 0)
+        mine = (user_id, self._device_hash(user_id, value))
+        con = db()
+        try:
+            con.execute("DELETE FROM known_devices WHERE seen_at <= ?", (now - DEVICE_DAYS * 86400,))
+            known = con.execute("UPDATE known_devices SET seen_at = ? WHERE user_id = ?"
+                                " AND device_hash = ?", (now,) + mine).rowcount > 0
+            if not known:
+                con.execute("INSERT INTO known_devices VALUES (?,?,?)", mine + (now,))
+                con.execute("DELETE FROM known_devices WHERE user_id = ? AND rowid NOT IN (SELECT"
+                            " rowid FROM known_devices WHERE user_id = ? ORDER BY seen_at DESC,"
+                            " rowid DESC LIMIT ?)", (user_id, user_id, MAX_DEVICES))
+            con.commit()
+        finally:
+            con.close()
+        return known
+
+    def _close_others(self, con, user_id, mine=True):
+        """Cierra las sesiones de la cuenta, menos esta si es suya, y olvida los demás
+        navegadores: si alguien había entrado, su próximo acceso vuelve a avisar. Devuelve
+        cuántas ha cerrado. No confirma."""
+        con.execute("DELETE FROM known_devices WHERE user_id = ? AND device_hash != ?",
+                    (user_id, self._device_hash(user_id, self._read_cookie(DEVICE_COOKIE))))
+        return con.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?", (
+            user_id, token_hash(self._current_token() or "") if mine else "")).rowcount
+
     # -- API --
     def _api_export_log(self):
         user = self._auth_user()
@@ -800,10 +865,10 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
     def _api_updates(self):
         """¿Busca la app de escritorio una versión nueva al abrirse? (U-50). Se guarda
         en un fichero de su carpeta porque lo lee el lanzador, antes de que haya
-        servidor. Vale para toda la instalación, no para una cuenta."""
-        user = self._auth_user()
-        if user is None:
-            return self._send_json(401, {"error": "Sesión no válida."})
+        servidor. Vale para toda la instalación, y por eso solo lo cambia quien administra:
+        cualquiera, también la demo, podía dejar a los demás sin avisos (S-79)."""
+        if self._admin() is None:
+            return None
         if not config.DESKTOP_DIR:
             return self._send_json(404, {"error": "Ruta no encontrada."})
         body = self._read_json()
@@ -818,6 +883,40 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
             return self._send_json(500, {"error": "No se ha podido guardar el ajuste."})
         self._send_json(200, {"ok": True, "updates": body["enabled"]})
 
+    def _api_backups(self):
+        """Las copias automáticas de la app de escritorio (N-23): cómo están y, con PUT, si se
+        hacen y en qué carpeta. Llevan la contabilidad de todos: para cambiarlas se pide la
+        contraseña y, si se usa, el código."""
+        user = self._admin()
+        if user is None:
+            return None
+        if not _own_copies():
+            return self._send_json(404, {"error": "Ruta no encontrada."})
+        if self.command == "PUT":
+            body = self._read_json() or {}
+            enabled, folder = body.get("enabled"), body.get("folder", "")
+            if not isinstance(enabled, bool) or not isinstance(folder, str) or "\0" in folder:
+                return self._send_json(400, {"error": "Cuerpo JSON inválido."})
+            # Windows copia las rutas entre comillas; «~» es como se escribe la carpeta personal.
+            folder = os.path.expanduser(folder.strip().strip('"').strip())
+            if not enabled:
+                folder = backup.desktop_settings(config.DESKTOP_DIR)["folder"]  # dónde siguen las que hay
+            if enabled and folder and not os.path.isabs(folder):
+                return self._send_json(400, {"error": "Escribe la ruta completa de la carpeta, "
+                                                      "desde el principio.", "code": "folder"})
+            if enabled and folder and not os.path.isdir(folder):
+                return self._send_json(400, {"error": "No se encuentra esa carpeta. Créala antes y "
+                                                      "escribe su ruta completa.", "code": "folder"})
+            if not self._password_ok(user, body) or not self._second_factor(user, body.get("code")):
+                return None
+            try:
+                backup.set_desktop(DB_PATH, config.DESKTOP_DIR, enabled, folder)
+            except (OSError, sqlite3.Error) as exc:
+                print("[neverred] No se ha podido cambiar el ajuste de las copias (%s)." % type(exc).__name__)
+                return self._send_json(400, {"error": "No se ha podido hacer una copia en esa carpeta. "
+                                                      "Comprueba que hay sitio y que se puede escribir "
+                                                      "en ella.", "code": "folder"})
+        self._send_json(200, backup.desktop_status(config.DESKTOP_DIR))
 
     # -- enrutado --
     # Tabla de rutas de la API: método y ruta exacta -> manejador. Los
@@ -847,6 +946,9 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
         ("POST", "/api/second-factor/later"): "_api_second_factor_later",
         ("POST", "/api/logout"): "_api_logout",
         ("POST", "/api/password"): "_api_password",
+        ("POST", "/api/email"): "_api_email",
+        ("POST", "/api/email/confirm"): "_api_email_confirm",
+        ("POST", "/api/admin/accounts"): "_api_admin_accounts",
         ("POST", "/api/reset-request"): "_api_reset_request",
         ("POST", "/api/reset-confirm"): "_api_reset_confirm",
         ("POST", "/api/verify"): "_api_verify",
@@ -865,6 +967,8 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
         ("PUT", "/api/market/order"): "_api_market_order",
         ("PUT", "/api/telemetry-consent"): "_api_telemetry_consent_put",
         ("PUT", "/api/updates"): "_api_updates",
+        ("GET", "/api/backups"): "_api_backups",
+        ("PUT", "/api/backups"): "_api_backups",
         ("DELETE", "/api/account"): "_api_delete_account",
         ("DELETE", "/api/data"): "_api_delete_data",
         ("DELETE", "/api/market/key"): "_api_market_key_del",
@@ -877,17 +981,23 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
         ("POST", re.compile(r"^/api/data/snapshots/(\d{1,18})/restore$"), "_api_snapshot_restore"),
         ("POST", re.compile(r"^/api/admin/accounts/(\d{1,18})/role$"), "_api_admin_role"),
         ("POST", re.compile(r"^/api/admin/accounts/(\d{1,18})/reset$"), "_api_admin_reset"),
+        ("POST", re.compile(r"^/api/admin/accounts/(\d{1,18})/suspend$"), "_api_admin_suspend"),
+        ("POST", re.compile(r"^/api/admin/accounts/(\d{1,18})/delete$"), "_api_admin_delete"),
         ("POST", re.compile(r"^/api/admin/accounts/(\d{1,18})/second-factor-off$"),
          "_api_admin_second_factor_off"),
     )
 
     def _dispatch(self, method):
         try:
-            return self._route(method)
+            try:
+                self._route(method)
+            finally:
+                self._end_turn()
         except ServerBusy:
-            # Demasiadas contraseñas a la vez (D-95): mejor un 503 claro que
-            # dejar sin CPU al resto. Nada se ha escrito todavía.
+            # Demasiadas contraseñas (D-95) o libros (S-70) a la vez: mejor un 503 claro
+            # que dejar sin CPU o sin memoria al resto. Nada se ha escrito todavía.
             self._discard_body()
+            self._extra = {"Retry-After": "5"}
             return self._send_json(503, {"error": "El servidor está ocupado. "
                                                   "Inténtalo de nuevo en unos segundos."})
         except twofactor.NotEnrolled:
@@ -895,6 +1005,9 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
             return self._send_json(403, {
                 "error": "Este servidor exige la verificación en dos pasos. Recarga la página "
                          "para activarla.", "code": "second_factor_required"})
+        answer, self._answer = self._answer, None
+        if answer:
+            self._write_json(*answer)
 
     def _route(self, method):
         path = urlparse(self.path).path
@@ -925,7 +1038,9 @@ class Handler(AuthRoutes, TwoFactorRoutes, AdminRoutes, DataRoutes, MarketRoutes
                 "terms": config.TERMS_VERSION if config.TERMS_REQUIRED else 0}
         if config.DESKTOP_DIR and os.environ.get("NEVERRED_NO_UPDATE") != "1":
             body["updates"] = not os.path.exists(_no_updates())
-        if BACKUP_DIR:
+        if _own_copies():
+            body["copies"] = True  # se eligen en la app (N-23)
+        if BACKUP_DIR or _own_copies():
             # Para que lo vea el monitor (D-101). No es motivo para un 503: sin la
             # copia de hoy, el servicio sigue funcionando.
             body["backup"] = backup.state
@@ -1008,21 +1123,29 @@ class Server(ThreadingHTTPServer):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._slots = threading.BoundedSemaphore(self.MAX_CONNECTIONS)
-        self._clients = {}  # cliente -> conexiones (o peticiones, tras un proxy)
+        # cliente -> conexiones (o peticiones, tras un proxy) y, aparte, bytes de libros
+        self._clients = {}
         self._clients_lock = threading.Lock()
 
-    def enter(self, client, limited=True):
-        """Cuenta una conexión más de `client`. False si ya tiene demasiadas."""
+    def server_bind(self):
+        # El de HTTPServer busca en la red cómo se llama la dirección, que aquí no se usa. Con
+        # algunos Python, macOS lo toma por un acceso a la red local: pregunta si se permite y
+        # el arranque se queda esperando (D-161).
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+    def enter(self, client, n=1, limit=None):
+        """Suma `n` a lo que tiene en curso `client`. False si pasaría de `limit`."""
         with self._clients_lock:
-            n = self._clients.get(client, 0)
-            if limited and n >= self.MAX_PER_CLIENT:
+            total = self._clients.get(client, 0) + n
+            if limit is not None and total > limit:
                 return False
-            self._clients[client] = n + 1
+            self._clients[client] = total
             return True
 
-    def leave(self, client):
+    def leave(self, client, n=1):
         with self._clients_lock:
-            self._clients[client] -= 1
+            self._clients[client] -= n
             if not self._clients[client]:
                 del self._clients[client]
 
@@ -1030,8 +1153,8 @@ class Server(ThreadingHTTPServer):
         client = client_key(client_address[0])
         room = self._slots.acquire(blocking=False)
         # Tras un proxy, su dirección es la de todos: ahí cuenta Handler._crowd_error.
-        if room and not self.enter(
-                client, limited=os.environ.get("NEVERRED_TRUST_PROXY") != "1"):
+        if room and not self.enter(client, limit=(
+                None if os.environ.get("NEVERRED_TRUST_PROXY") == "1" else self.MAX_PER_CLIENT)):
             self._slots.release()
             room = False
         if not room:
@@ -1145,12 +1268,12 @@ def main():
     srv.tls = tls
     scheme = "https" if tls else "http"
     port = srv.server_port
-    print("NeverRed en {}://{}:{}  (BD: {})".format(scheme, args.host, port, DB_PATH))
-    if not os.environ.get("NEVERRED_APP_URL"):
-        mail.APP_URL = "%s://127.0.0.1:%d" % (scheme, port)
     if config.DESKTOP_DIR:
         with open(os.path.join(config.DESKTOP_DIR, "server.port"), "w") as f:
             f.write(str(port))
+    print("NeverRed en {}://{}:{}  (BD: {})".format(scheme, args.host, port, DB_PATH))
+    if not os.environ.get("NEVERRED_APP_URL"):
+        mail.APP_URL = "%s://127.0.0.1:%d" % (scheme, port)
     if QUIT_WHEN_IDLE:
         threading.Thread(target=idle_sweep, args=(srv,), daemon=True).start()
         print("[neverred] Autoapagado activo: sin pestañas durante %ds." % IDLE_TIMEOUT)
@@ -1158,6 +1281,9 @@ def main():
         threading.Thread(target=backup.backup_loop, args=(DB_PATH, BACKUP_DIR),
                          daemon=True).start()
         print("[neverred] Copias automáticas diarias activas (se conservan 14).")
+    elif config.DESKTOP_DIR:
+        threading.Thread(target=backup.backup_loop, daemon=True, args=(
+            DB_PATH, lambda: backup.desktop_dest(config.DESKTOP_DIR))).start()
     # Demos y cuentas sin confirmar caducan (S-44, S-48); la primera pasada
     # borra también la demo compartida de versiones anteriores.
     threading.Thread(target=accounts.sweep_loop, daemon=True).start()

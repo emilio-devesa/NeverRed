@@ -8,16 +8,22 @@ import os
 import re
 import secrets
 import threading
+import unicodedata
 
 import config
 from demo import is_demo_email
 
 
+# Lo que no se ve o cambia el sentido de lo que se lee: controles, espacios sin ancho y
+# marcas de dirección. Con ellas un nombre desordenaba la lista de cuentas y un correo podía
+# parecer otro (S-78).
+_HIDDEN = (r"\x00-\x1f\x7f-\x9f\xad\u061c\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f"
+           r"\ufeff\ufff9-\ufffb")
 # Una dirección y solo una. Sin comas, comillas, paréntesis ni <>: con «x,ana@y.com»
 # o «x<ana@y.com>» se abría otra cuenta, pero el correo le llegaba a ana@y.com, y
 # así no contaba el tope de envíos por cuenta (S-56). Se mira al registrarse y al
 # enviar; para entrar, las cuentas que ya existen siguen valiendo.
-_ATOM = r'[^\s@<>()\[\],;:\\"\x00-\x1f\x7f'
+_ATOM = r'[^\s@<>()\[\],;:\\"\u200c\u200d\U000e0000-\U000e007f' + _HIDDEN
 EMAIL_RE = re.compile(r"%s]+@(?:%s.]+\.)+%s.]{2,}" % (_ATOM, _ATOM, _ATOM))
 MAX_EMAIL_LEN = 254
 MIN_PASSWORD_LEN = 8
@@ -122,8 +128,63 @@ def email_ok(email):
     return len(email) <= MAX_EMAIL_LEN and EMAIL_RE.fullmatch(email) is not None
 
 
+def clean_name(name):
+    """El nombre de una cuenta sin lo que no se ve; un salto de línea queda en un espacio. Las
+    uniones de los emojis y del persa (ZWJ y ZWNJ) se quedan: cambian lo que se ve."""
+    return re.sub("[%s]" % _HIDDEN, lambda m: " " if m.group().isspace() else "", name).strip()
+
+
 def password_ok(pw):
     return isinstance(pw, str) and MIN_PASSWORD_LEN <= len(pw) <= MAX_PASSWORD_LEN
+
+
+def plain(text):
+    """Sin mayúsculas ni tildes, para comparar."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text.casefold())
+                   if not unicodedata.combining(c))
+
+
+def _core(text):
+    """Las letras de `text`, sin mayúsculas ni tildes; si apenas tiene, las cifras; si tampoco,
+    todo."""
+    text = plain(text)
+    for rest in (r"[\W\d_]", r"\D"):
+        if len(re.sub(rest, "", text)) > 2:
+            return re.sub(rest, "", text)
+    return text
+
+
+# Las palabras con las que se empieza a probar en una cuenta ajena (S-82), en los idiomas de la
+# aplicación y sin tildes. Con lo que se les suele añadir: «Contraseña2026!» es «contrasena».
+_COMMON = frozenset("""
+    password passwrd psswrd pssword passwd letmein iloveyou welcome admin administrator login user
+    test guest root changeme default secret master access hello sunshine princess football baseball
+    superman batman pokemon starwars dragon monkey shadow michael jennifer jessica ashley charlie
+    jordan daniel freedom whatever trustno computer internet google facebook samsung minecraft
+    liverpool chelsea arsenal chocolate lovely summer winter killer cookie zaqwsx
+    contrasena contrasinal clave hola usuario administrador prueba teamo tequiero amor mivida corazon
+    princesa estrella mariposa bonita barcelona realmadrid madrid futbol espana alejandro fernando
+    senha palavrapasse portugal benfica sporting brasil passwort kennwort hallo schatz ichliebedich
+    fussball motdepasse bonjour soleil doudou loulou jetaime marseille france ciao amore juventus
+    napoli italia пароль привет любовь parol privet sakura woaini
+    neverred contabilidad finanzas dinero
+    11223344 11112222 12344321 123454321 123654789 147258369 789456123 987456321 10203040
+""".split())
+# Lo que se escribe recorriendo el teclado, en un sentido o en el otro.
+_ROWS = [way for row in map(_core, (
+    "01234567890123456789", "abcdefghijklmnopqrstuvwxyz", "qwertyuiopasdfghjklzxcvbnm",
+    "qazwsxedcrfvtgbyhnujmikolp", "azertyuiopqsdfghjklmwxcvbn", "!@#$%^&*()_+",
+    "йцукенгшщзхъфывапролджэячсмитьбю")) for way in (row, row[::-1])]
+
+
+def password_easy(pw, name="", email=""):
+    """¿Es de las que se prueban primero: muy común, una fila del teclado, algo repetido, o el
+    nombre o el correo de la cuenta? Solo se mira al elegirla: con la que ya se tenga se sigue
+    entrando."""
+    core, local = _core(pw), email.split("@")[0]
+    own = {_core(word) for word in [name, email, local] + re.split(r"[\W_]+", name + " " + local) if word}
+    return (core in _COMMON or core in own or core in (core + core)[1:-1]
+            or any(core in row for row in _ROWS))
 
 
 # Reexportado: la validación vivía aquí hasta la 2.11.0.

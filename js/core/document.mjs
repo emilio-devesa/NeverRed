@@ -16,7 +16,7 @@ const AMOUNT_RE = /^(-?)(\d{1,40})(?:\.(\d{1,40}))?$/;
 export const MAX_AMOUNT = 9999999999999.99;
 const MAX_CENTS = 999999999999999n;
 export const TOO_BIG = N_('un importe por encima del máximo permitido (9.999.999.999.999,99)');
-export const AMOUNT_HELP = N_('Cada importe admite como máximo dos decimales, no puede ser negativo ni pasar de 9.999.999.999.999,99.');
+export const AMOUNT_HELP = N_('Escribe los importes sin separar los miles, como 1234,56. Cada uno admite como máximo dos decimales, no puede ser negativo ni pasar de 9.999.999.999.999,99.');
 
 /** ¿Es un importe escrito que se puede guardar tal cual? Dos decimales como
  *  máximo: no se redondea en silencio lo que el usuario escribe. */

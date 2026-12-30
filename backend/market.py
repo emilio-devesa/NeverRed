@@ -24,7 +24,7 @@ MARKET_MAX_TICKERS = 20  # con 25 consultas al día, más no se podrían renovar
 MARKET_SYMBOL_RE = re.compile(r"^[A-Z0-9.\-:]{1,12}$")
 MARKET_KEY_RE = re.compile(r"^[A-Za-z0-9]{8,32}$")
 _market_lock = threading.Lock()
-_market_calls = {}  # huella de la clave -> última consulta
+_market_calls = {}  # huella de la clave, o cuenta -> última consulta
 
 
 def user_market_key(user_id):
@@ -47,7 +47,7 @@ def user_market_key(user_id):
 
 def set_user_market_key(user_id, key):
     """Guarda la clave propia del usuario. None = formato inválido."""
-    key = (key or "").strip()
+    key = key.strip() if isinstance(key, str) else ""  # un número era un 500 (D-146)
     if not MARKET_KEY_RE.match(key):
         return None
     con = db()
@@ -270,7 +270,7 @@ def _history(symbol, data, fetched_at, stale, **extra):
             "cached_at": fetched_at, "stale": stale, **extra}
 
 
-def market_history(symbol, key, force=False):
+def market_history(symbol, key, user_id, force=False):
     """Serie de un símbolo. (code, obj) con code 200/400/403/404/429.
 
     Usa caché de 24 h; `force` la salta (respetando la pausa entre llamadas).
@@ -295,19 +295,20 @@ def market_history(symbol, key, force=False):
     fresh = bool(row and cached and now - row["fetched_at"] < MARKET_TTL)
     if cached and fresh and not force:
         return 200, _history(symbol, cached, row["fetched_at"], False)
-    mark = _key_mark(key)
+    marks = (_key_mark(key), user_id)
     with _market_lock:
-        # Pausa por clave: la consulta de un usuario no frena a otro.
+        # Pausa por clave: la consulta de un usuario no frena a otro. Y por cuenta: cambiando
+        # de clave en cada petición no se esperaba nunca (S-77).
         for old in [k for k, ts in _market_calls.items() if now - ts >= MARKET_MIN_GAP]:
             del _market_calls[old]
-        wait = MARKET_MIN_GAP - (now - _market_calls.get(mark, 0))
+        wait = MARKET_MIN_GAP - (now - max(_market_calls.get(m, 0) for m in marks))
         if wait > 0:
             if cached:
                 return 200, _history(symbol, cached, row["fetched_at"], True,
                                      retry_after=wait)
             return 429, dict(text_with("Cuota de la API: reintenta en {seconds} s.",
                                        seconds=wait), retry_after=wait)
-        _market_calls[mark] = int(time.time())
+        _market_calls.update(dict.fromkeys(marks, int(time.time())))
     # Ajustado en compact: 1 llamada siempre, sin sonseo premium. La cuota se
     # computa solo si la petición SALIÓ de verdad y hubo respuesta (antes se
     # sumaba también ante fallo de red/timeout, perdiendo cómputo del día).

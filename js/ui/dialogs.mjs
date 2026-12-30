@@ -185,6 +185,7 @@ export function createDialogs() {
       input.value = opts.value || '';
       input.type = opts.type || 'password';
       input.autocomplete = opts.autocomplete || 'current-password';
+      input.inputMode = opts.inputmode || '';
       document.getElementById('promptCodeRow').hidden = !opts.code;
       document.getElementById('promptCode').value = '';
       setFieldError(document.getElementById('promptError'), opts.error, document.getElementById(opts.code ? 'promptCode' : 'promptInput'));

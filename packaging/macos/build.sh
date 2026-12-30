@@ -28,6 +28,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$RES/backend" "$RES/li
 
 # Ficheros de la app (solo lo necesario para correr)
 cp index.html privacidad.html condiciones.html styles.css app.js icon.svg manifest.webmanifest sw.js "$RES/"
+cp LICENSE AVISOS.md "$RES/"
 cp -R assets "$RES/assets"
 cp -R js "$RES/js"
 cp lib/contabilidad.js lib/served.js lib/theme.js "$RES/lib/"
@@ -50,7 +51,7 @@ _telemetry_sub "$APP/Contents/MacOS/NeverRed"
 cp packaging/macos/check-update.sh "$APP/Contents/MacOS/check-update.sh"
 cp packaging/update-common.sh "$APP/Contents/MacOS/update-common.sh"
 cp -R packaging/i18n "$APP/Contents/MacOS/i18n"
-cp packaging/macos/update-dialog.js "$APP/Contents/MacOS/update-dialog.js"
+cp packaging/macos/dock.js "$APP/Contents/MacOS/dock.js"
 chmod +x "$APP/Contents/MacOS/NeverRed" "$APP/Contents/MacOS/check-update.sh"
 
 # Icono .icns a partir del SVG (AppKit + iconutil, todo de serie): fondo
@@ -76,6 +77,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>NeverRed</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array>
 $ICONKEY
 </dict></plist>
 PLIST

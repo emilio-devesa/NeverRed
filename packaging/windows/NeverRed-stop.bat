@@ -10,4 +10,4 @@ powershell -NoProfile -Command ^
   "      if ($proc.Name -match '^(py|python)') { Stop-Process -Id $p -Force } } catch {}" ^
   "} ; Remove-Item $f -ErrorAction SilentlyContinue;" ^
   "Write-Host 'Servidor de NeverRed detenido.'}" ^
-  "else { Write-Host 'NeverRed no estaba en marcha (o ya se cerró).'}"
+  "else { Write-Host 'NeverRed no estaba en marcha.'}"

@@ -33,7 +33,7 @@ jobs:
       # Versiones fijas: dos compilaciones del mismo tag usan lo mismo. Se
       # suben a propósito, probando después el instalador.
       - name: Inno Setup 6 (instalador)
-        run: choco install innosetup --version 6.7.1 -y --no-progress
+        run: ./packaging/windows/innosetup.ps1
       - name: PyInstaller
         run: |
           python -m pip install --quiet --require-hashes --only-binary :all: -r packaging/windows/requirements.txt

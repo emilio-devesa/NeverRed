@@ -7,6 +7,8 @@ del equipo. Las del monitor (S-29, S-30) están en la rama `telemetry-monitor`.
 import ast
 import collections
 import contextlib
+import email
+import email.policy
 import glob
 import http.client
 import io
@@ -77,12 +79,16 @@ class Base(unittest.TestCase):
         ratelimit._rate.clear()
 
     def call(self, method, path, body=None, token=None, port=None, **headers):
+        body = json.dumps(body) if body is not None else None
+        return self.raw(method, path, body, token, port, **headers)
+
+    def raw(self, method, path, body=None, token=None, port=None, **headers):
         con = http.client.HTTPConnection("127.0.0.1", port or self.port, timeout=10)
         hdrs = {"Content-Type": "application/json"}
         if token:
             hdrs["Authorization"] = "Bearer " + token
         hdrs.update({k.replace("_", "-"): v for k, v in headers.items()})
-        con.request(method, path, json.dumps(body) if body is not None else None, hdrs)
+        con.request(method, path, body, hdrs)
         res = con.getresponse()
         raw = res.read()
         con.close()
@@ -277,6 +283,33 @@ class CuerpoTest(Base):
                     ratelimit._rate.clear()
                     self.assertEqual(
                         self.call(method, path, body, token, If_Match='"x"')[0], 400)
+
+    def test_un_documento_con_demasiados_niveles(self):
+        """D-146: Python se quedaba sin pila y era un error interno (500). Cada versión
+        aguanta una profundidad distinta: lo que sí se guarda se tiene que poder leer."""
+        token = self.register("niveles")
+        book = {"accounts": [{"id": "a", "name": "Caja", "type": "Activo"}], "entries": []}
+        etag = self.call("GET", "/api/data", token=token)[1]["ETag"]
+        seen = set()
+        for levels in (5, 100, 300, 450, 480, 700, 900, 2000, 20000, 200000):
+            extra = "[" * levels + "]" * levels
+            raw = json.dumps(book)[:-1] + ', "extra": ' + extra + "}"
+            with self.subTest(levels):
+                st, headers, data = self.raw("PUT", "/api/data", raw, token, If_Match=etag)
+                self.assertIn(st, (200, 400), data)
+                seen.add(st)
+                if st == 200:
+                    etag = headers["ETag"]
+                    self.assertEqual(self.call("GET", "/api/data", token=token)[0], 200)
+                    self.assertEqual(self.call("GET", "/api/diagnose", token=token)[0], 200)
+                elif levels < 2000:
+                    self.assertIn("niveles", data["error"])
+                # Lo mismo al guardar esa copia en el historial (D-103). Una ilegible se
+                # tomaba por «sin copia»: se guardaba la del servidor y decía que sí (D-152).
+                copy = '{"reason": "conflict", "data": ' + raw + "}"
+                self.assertEqual(self.raw("POST", "/api/data/snapshots", copy, token)[0], st)
+        self.assertEqual(seen, {200, 400})
+        self.assertEqual(self.call("GET", "/api/data", token=token)[2]["etag"], etag)
 
     def test_solo_el_libro_puede_ser_grande(self):
         """S-69: leer 9 MB de JSON ocupa 130, y a /api/login los puede mandar
@@ -474,6 +507,97 @@ class CorreoTest(Base):
         self.assertTrue(received and received[0].startswith(b"AUTH"), received)
 
 
+@unittest.skipUnless(shutil.which("openssl"), "sin openssl")
+class EnvioTest(unittest.TestCase):
+    """Un correo de verdad, contra un servidor SMTP local que guarda lo que recibe."""
+
+    def setUp(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.cert, self.key = make_cert(folder)
+
+    def receive(self, listener, direct):
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(self.cert, self.key)
+        con, _ = listener.accept()
+        con.settimeout(5)
+        try:
+            if direct:
+                con = ctx.wrap_socket(con, server_side=True)
+            con.sendall(b"220 x\r\n")
+            while True:
+                line = con.recv(999)
+                self.commands.append(line.split()[0])
+                if line[:4].upper() == b"EHLO":
+                    con.sendall(b"250-x\r\n250 STARTTLS\r\n")
+                elif line[:8].upper() == b"STARTTLS":
+                    con.sendall(b"220 ok\r\n")
+                    con = ctx.wrap_socket(con, server_side=True)
+                elif line[:4].upper() == b"DATA":
+                    con.sendall(b"354 ok\r\n")
+                    while not self.data.endswith(b"\r\n.\r\n"):
+                        self.data += con.recv(9999)
+                    con.sendall(b"250 ok\r\n")
+                elif line[:4].upper() == b"QUIT":
+                    con.sendall(b"221 ok\r\n")
+                    return
+                else:
+                    con.sendall(b"250 ok\r\n")
+        except (OSError, IndexError):  # el cliente ha colgado
+            pass
+        finally:
+            con.close()
+
+    def send(self, direct=False, **env):
+        self.commands, self.data = [], b""
+        with socket.create_server(("127.0.0.1", 0)) as listener:
+            port = listener.getsockname()[1]
+            th = threading.Thread(target=self.receive, args=(listener, direct), daemon=True)
+            th.start()
+            env = dict({"NEVERRED_SMTP_HOST": "localhost", "NEVERRED_SMTP_PORT": str(port),
+                        "NEVERRED_SMTP_CA": self.cert,
+                        "NEVERRED_SMTP_FROM": "NeverRed <avisos@ejemplo.org>"}, **env)
+            try:
+                with mock.patch.dict(os.environ, env), \
+                        mock.patch.object(mail, "TLS_PORT", port if direct else 465):
+                    mail._send_reset_email("ana@t.local", "https://ejemplo.org/#reset=abc")
+            finally:
+                th.join(6)
+        return email.message_from_bytes(self.data[:-5], policy=email.policy.default)
+
+    def test_lleva_fecha_e_identificador(self):
+        """D-147: sin ellos, algunos filtros lo tratan como correo basura."""
+        msg = self.send()
+        self.assertEqual(msg["To"], "ana@t.local")
+        self.assertLess(abs(msg["Date"].datetime.timestamp() - time.time()), 60)
+        self.assertRegex(msg["Message-ID"], r"^<[^@<>\s]+@ejemplo\.org>$")
+        self.assertNotIn(socket.gethostname().encode(), self.data)
+        self.assertEqual(msg["Auto-Submitted"], "auto-generated")  # nadie contesta «estoy de vacaciones»
+        self.assertIn("https://ejemplo.org/#reset=abc", msg.get_content())
+        self.assertNotEqual(self.send()["Message-ID"], msg["Message-ID"])
+        self.assertRegex(self.send(NEVERRED_SMTP_FROM="neverred@localhost")["Message-ID"], "@localhost>$")
+
+    def test_un_dominio_largo_no_parte_el_identificador(self):
+        domain = "avisos-de-la-contabilidad." + "subdominio-muy-largo." * 4 + "ejemplo.org"
+        self.send(NEVERRED_SMTP_FROM="n@" + domain)
+        self.assertRegex(self.data.decode(), r"\r\nMessage-ID:\s+<[^@<>\s]+@%s>\r\n" % domain)
+
+    def test_por_el_465_va_cifrado_desde_el_principio(self):
+        """D-147: siempre se pedía STARTTLS, y ese puerto no contesta hasta que se cifra."""
+        self.assertEqual(mail.TLS_PORT, 465)  # `send` pone aquí el del servidor de la prueba
+        msg = self.send(direct=True)
+        self.assertIn("https://ejemplo.org/#reset=abc", msg.get_content())
+        self.assertNotIn(b"STARTTLS", self.commands)
+        self.send()
+        self.assertIn(b"STARTTLS", self.commands)
+
+    def test_por_el_465_tambien_se_comprueba_el_certificado(self):
+        """S-25, con la conexión cifrada desde el principio."""
+        with self.assertRaises(ssl.SSLError):
+            self.send(direct=True, NEVERRED_SMTP_CA="")
+        self.assertEqual((self.commands, self.data), ([], b""))
+
+
 class NombreTest(Base):
     def test_cambiar_el_nombre(self):
         """N-9 y D-91: el nombre de la bienvenida no se guardaba en la cuenta."""
@@ -485,6 +609,28 @@ class NombreTest(Base):
             self.assertEqual(self.call("PUT", "/api/me", bad, token)[0], 400, bad)
         self.assertEqual(self.call("PUT", "/api/me", {"name": "Otro"})[0], 401)
         self.assertEqual(self.call("GET", "/api/me", token=token)[2]["user"]["name"], "Ana López")
+
+    # Lo que no se ve se quita y lo que se ve no cambia (S-78).
+    CLEANED = {"Ana\nLópez": "Ana López", "Ana\u2028Ruiz": "Ana Ruiz", "A\x00n\x1b[2Ja": "An[2Ja",
+               "Ana\u202eabc\u202c": "Anaabc", "\u2067Ana\u2069": "Ana", "A\u200bn\ufeffa\u200e": "Ana",
+               "Ana\x85\x9b": "Ana"}
+    KEPT = ("محمد علي", "山田\u3000太郎", "👩‍👩‍👧 Ana", "نیم‌فاصله", "🏴\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f",
+            "O'Brien <b> & Co", "Ñandú", "Zoë")
+
+    def test_un_nombre_no_lleva_nada_que_no_se_vea(self):
+        """S-78: con saltos de línea o marcas de dirección, un nombre podía desordenar la lista
+        de cuentas de quien administra, o parecer otro."""
+        token = self.register("invisible")
+        for i, (name, shown) in enumerate({**self.CLEANED, **{n: n for n in self.KEPT}}.items()):
+            ratelimit._rate.clear()
+            st, _, data = self.call("PUT", "/api/me", {"name": name}, token)
+            self.assertEqual((st, data["user"]["name"]), (200, shown), ascii(name))
+            st, _, data = self.call("POST", "/api/register", {
+                "name": name, "email": "invisible%d@t.local" % i, "password": "secreta123"})
+            self.assertEqual((st, data["user"]["name"]), (201, shown), ascii(name))
+        self.assertEqual(self.call("PUT", "/api/me", {"name": "\u200b\u202e\n"}, token)[0], 400)
+        # El tope de 40 cuenta lo que se ve.
+        self.assertEqual(self.call("PUT", "/api/me", {"name": "\u200b" + "x" * 40}, token)[0], 200)
 
     def test_la_demo_recupera_su_nombre(self):
         first = self.call("POST", "/api/demo")[2]["token"]

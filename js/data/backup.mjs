@@ -28,6 +28,31 @@ export function trialBalanceCsv(accounts, totals) {
   return '﻿' + rows.map(r => r.join(';')).join('\r\n');
 }
 
+/** Un número de asiento que se puede importar: los mismos que en la app nativa. */
+const isEntryNumber = n => Number.isInteger(n) && n >= 1 && n <= 1e9;
+
+/** Deja cada asiento importado con un número suyo y el contador por encima de todos: si no,
+ *  los siguientes repetían los que ya había (D-149). Los repetidos y los que no valen se
+ *  numeran tras los demás, por fecha. No va en `repairDocument()`: el servidor no lo exige,
+ *  y cambiaría los números de libros ya guardados. */
+function numberEntries(doc, notes) {
+  const used = new Set(), loose = [];
+  for (const e of doc.entries) {
+    if (!e || typeof e !== 'object') continue; // lo rechaza la validación
+    if (isEntryNumber(e.n) && !used.has(e.n)) used.add(e.n);
+    else loose.push(e);
+  }
+  let last = 0;
+  for (const n of used) last = Math.max(last, n);
+  loose.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  for (const e of loose) e.n = ++last;
+  if (!isEntryNumber(doc.seq) || doc.seq <= last) doc.seq = last + 1;
+  if (loose.length) {
+    notes.push(tn(loose.length, '1 asiento tenía un número repetido o no válido y se ha vuelto a numerar.',
+      '{n} asientos tenían un número repetido o no válido y se han vuelto a numerar.'));
+  }
+}
+
 export function createBackup(ctx) {
   let lastExport = null; // segundos, 0 si nunca, null si no se sabe
 
@@ -98,12 +123,13 @@ export function createBackup(ctx) {
       user: { ...ctx.state.user },
       accounts: data.accounts,
       entries: data.entries,
-      seq: data.seq || data.entries.length + 1,
+      seq: data.seq,
       budgets: (data.budgets && typeof data.budgets === 'object') ? data.budgets : {},
       recurring: Array.isArray(data.recurring) ? data.recurring : [],
     }, notes);
     // La 2.9.2 y anteriores solo escribían la divisa dentro de `user` (D-50).
     next.user.currency = data.currency || (data.user && data.user.currency) || next.user.currency;
+    numberEntries(next, notes);
     const problem = validateDocument(payloadOf(next));
     if (problem) throw new Error(problem);
     if (!canRender(next)) throw new Error(t('Contiene datos que la aplicación no puede mostrar.'));
@@ -121,6 +147,10 @@ export function createBackup(ctx) {
     } catch { return false; }
     finally { ctx.state = current; ctx.renderAll(); }
   }
+
+  /** Lo que se borra sigue en las copias que hace el servidor, y hay que decirlo antes (N-23). */
+  const copiesKeep = () => (ctx.server.backup
+    ? '\n\n' + t('Las copias de seguridad que ya se han hecho conservan estos datos hasta que se borran.') : '');
 
   const accountsText = n => tn(n, '{n} cuenta', '{n} cuentas');
   const entriesText = n => tn(n, '{n} asiento', '{n} asientos');
@@ -237,7 +267,7 @@ export function createBackup(ctx) {
       ctx.track('informe_exportado_csv');
     });
     document.getElementById('btnWipe').addEventListener('click', async () => {
-      if (!await ctx.showConfirm(t('¿Borrar TODOS los datos de NeverRed? El historial de versiones se vaciará y solo quedará una copia de lo que borras, que podrás restaurar desde «Historial de versiones».'), { title: t('Borrar todo'), ok: t('Borrar todo') })) return;
+      if (!await ctx.showConfirm(t('¿Borrar TODOS los datos de NeverRed? El historial de versiones se vaciará y solo quedará una copia de lo que borras, que podrás restaurar desde «Historial de versiones».') + copiesKeep(), { title: t('Borrar todo'), ok: t('Borrar todo') })) return;
       // D-85: como al eliminar la cuenta, se pide la contraseña.
       // RC-18: datos y snapshots se borran juntos en el servidor; sin
       // conexión no se borra nada (no queda una purga pendiente ni copias
@@ -277,5 +307,5 @@ export function createBackup(ctx) {
     });
   }
 
-  return { bind, exportJson, importJson, takeSnapshot, refreshBackupBanner, logExport, renderBackupReminder };
+  return { bind, copiesKeep, exportJson, importJson, takeSnapshot, refreshBackupBanner, logExport, renderBackupReminder };
 }

@@ -1,13 +1,15 @@
 """Estáticos de la app: lista blanca, caché, ETag/gzip y respuestas HTTP."""
 import gzip
 import hashlib
+import html
 import json
 import os
+import re
 import threading
 from email.utils import formatdate, mktime_tz, parsedate_tz
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from config import BASE_DIR, LANGS
+from config import BASE_DIR, LANGS, LEGAL
 
 MIME = {
     ".html": "text/html; charset=utf-8",
@@ -97,6 +99,13 @@ def lang_table(lang):
         return {}
 
 
+def _with_body(base, text):
+    """El mismo fichero con otro contenido, que no se guarda en la caché."""
+    raw = text.encode("utf-8")
+    return dict(base, raw=raw, gzip=None,
+                etag='"' + hashlib.sha256(raw).hexdigest()[:32] + '"')
+
+
 def _manifest_asset(rel, lang):
     """El manifiesto en `lang` (U-33). Lo lee el navegador al instalar la aplicación,
     así que sus textos no pasan por el traductor de la página."""
@@ -107,11 +116,28 @@ def _manifest_asset(rel, lang):
     data = json.loads(base["raw"].decode("utf-8"))
     data["lang"] = lang
     for item, key in [(data, "name"), (data, "description")] + [
-            (shot, "label") for shot in data.get("screenshots", ())]:
+            (shot, "label") for shot in data.get("screenshots", ())] + [
+            (link, "name") for link in data.get("shortcuts", ())]:
         item[key] = table.get(item[key], item[key])
-    raw = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
-    return dict(base, raw=raw, gzip=None,
-                etag='"' + hashlib.sha256(raw).hexdigest()[:32] + '"')
+    return _with_body(base, json.dumps(data, ensure_ascii=False, indent=2))
+
+
+_LEGAL_GAP = re.compile(r'<span class="todo" translate="no" data-legal="(\w+)">[^<]*</span>')
+_LEGAL_IP_LOG = re.compile(r'\n *<li id="ipLog">.*?</li>', re.S)
+
+
+def _legal_asset(rel):
+    """Los textos legales con los datos de quien presta el servicio (W-21). El hueco de lo
+    que no esté en la configuración se queda, para que se vea."""
+    base = _static_asset(rel)
+    text = base["raw"].decode("utf-8")
+    if LEGAL["ip_days"] == "0":  # el proxy no guarda las visitas: no hay nada que contar
+        text = _LEGAL_IP_LOG.sub("", text)
+
+    def fill(gap):
+        value = LEGAL[gap.group(1)]
+        return '<span translate="no">%s</span>' % html.escape(value) if value else gap.group(0)
+    return _with_body(base, _LEGAL_GAP.sub(fill, text))
 
 
 class StaticMixin:
@@ -147,6 +173,8 @@ class StaticMixin:
             if rel == "manifest.webmanifest":
                 lang = parse_qs(urlsplit(self.path).query).get("lang", [""])[0]
                 entry = _manifest_asset(rel, lang)
+            elif rel in ("privacidad.html", "condiciones.html"):
+                entry = _legal_asset(rel)
             else:
                 entry = _static_asset(rel)
         except OSError:

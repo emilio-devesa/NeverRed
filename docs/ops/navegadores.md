@@ -124,7 +124,7 @@ los cierra.
 
 ### Escritorio
 
-- [ ] Firefox: recorrido común (no instala PWA; basta el uso web).
+- [x] Firefox: recorrido común (no instala PWA; basta el uso web).
 - [ ] Chrome o Edge: instalar desde la barra de direcciones y recorrido común.
 
 ### Lectores de pantalla y teclado
@@ -132,7 +132,7 @@ los cierra.
 - [x] VoiceOver en macOS (`U-13`): el acceso, el diálogo de asiento y los
       avisos se anuncian; con un diálogo abierto no se lee lo de detrás.
 - [ ] VoiceOver en iPhone y TalkBack en Android: el mismo recorrido con gestos.
-- [ ] Solo teclado: Tab no sale de un diálogo abierto, Escape lo cierra y el foco
+- [x] Solo teclado: Tab no sale de un diálogo abierto, Escape lo cierra y el foco
       vuelve al botón que lo abrió.
 - [ ] Windows con un tema de contraste (Configuración → Accesibilidad), claro y oscuro: la
       sección y la subsección elegidas son las únicas con borde, y las casillas se delimitan
@@ -161,12 +161,16 @@ los cierra.
 | Brave (Chromium) y WebKit en macOS: texto de ejemplo de las casillas, claro y oscuro | 2026-12-29 | Correcto tras corregir | Automático y con fotos: 4,6:1 o más. Corregido: 2,1:1 en WebKit con el tema claro, y 4,1:1 y 3,3:1 en Chromium (`U-73`) |
 | Brave (Chromium): contraste alto de Windows simulado, paletas clara y oscura con los dos temas | 2026-12-29 | Correcto tras corregir | Automático y con fotos, en todas las vistas y diálogos: 3:1 o más, y 4,5:1 en los rótulos. También con fotos abriendo el navegador con `--force-high-contrast`. Corregido: desaparecían las barras, las muestras de color, las marcas de error y de arrastre y lo que oscurece los primeros pasos, y con el tema contrario al de Windows los rótulos de los gráficos no se leían (`U-74`) |
 | Brave (Chromium) y WebKit en macOS: el tema o el ancho cambian con una vista abierta | 2026-12-29 | Correcto tras corregir | Automático, en las siete vistas: se repintan los gráficos y no se rehace ningún botón ni campo. Corregido: en Chromium, si se estaba escribiendo en un campo, se perdía el primer clic en un botón de una lista (`D-141`) |
+| Safari de iOS 27.3, simulador de iPhone SE de 3.ª generación (WebDriver): administrar cuentas, condiciones nuevas y descargas | 2026-12-30 | Correcto tras corregir | Con fotos. Corregido: la lista de cuentas podía cortarse justo entre dos y parecer que solo había una (`U-91`) |
+| Firefox 162, Linux (WebDriver BiDi, en el CI) | 2026-12-30 | Correcto tras corregir | Automático, 320–1280 px, claro y oscuro, diez idiomas: acceso con verificación en dos pasos, vistas, diálogos con el teclado, asiento con decimales, exportar e importar, CSV, sin servidor y páginas legales. Contraste mínimo 8:1. Corregido: en los simuladores, «120.000» se tomaba por 120 y, en un asiento, «1.234,56» se rechazaba sin decir por qué (`U-92`) |
+| Safari en macOS 15, 26 y 27, en el CI: app de escritorio con su pestaña oculta y al cerrarla | 2026-12-30 | Correcto tras corregir | Automático: oculta hasta 11 minutos, la app sigue en marcha. Corregido: al cerrarla no se apagaba en dos minutos, o en una hora si estaba oculta (`D-113`), y un cambio hecho justo antes esperaba siempre hasta la siguiente visita |
+| App de macOS en 15, 26 y 27, en el CI: icono del Dock, ventana de una versión nueva y avisos | 2026-12-30 | Correcto tras corregir | Automático y con fotos, con el teclado y con lo que el sistema da a VoiceOver. Corregido: el icono saltaba y no tenía «Salir» (`U-94`), y la ventana no existía para VoiceOver ni hacía caso a Intro y Escape (`U-95`) |
+| App de Windows, en el CI: ventana de actualización, pantalla al 100 y al 150 % | 2026-12-30 | Correcto tras corregir | Con fotos. Corregido: salía borrosa y partía las palabras (`U-93`) |
 | Código QR de la verificación | 2026-12-25 | Correcto en el equipo | Leído por los dos lectores de macOS (Core Image y Vision). Falta la cámara de un móvil |
-| iPhone real (Safari) | — | Pendiente | |
-| Android real (Chrome) | — | Pendiente | |
-| Firefox de escritorio | — | Pendiente | |
+| iPhone real (Safari) | — | Sin probar | Solo en el simulador |
+| Android real (Chrome) | — | Sin probar | |
 | VoiceOver macOS (`U-13`) | 2026-12-24 | Correcto | Revisión manual, sin problemas |
-| VoiceOver iPhone / TalkBack | — | Pendiente | |
+| VoiceOver iPhone / TalkBack | — | Sin probar | |
 
 El simulador no prueba la instalación, la persistencia real ni el teclado
 físico; tampoco sustituye a un dispositivo.

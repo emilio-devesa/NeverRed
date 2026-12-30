@@ -10,6 +10,7 @@ WORKDIR /app
 # claves de mercado o configuración privada.
 COPY backend/*.py backend/
 COPY index.html privacidad.html condiciones.html styles.css app.js sw.js manifest.webmanifest icon.svg ./
+COPY LICENSE AVISOS.md ./
 COPY lib/ lib/
 COPY js/ js/
 COPY assets/ assets/

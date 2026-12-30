@@ -7,12 +7,12 @@ DB_PATH = os.environ.get(
     "NEVERRED_DB",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "neverred.db"),
 )
-VERSION = os.environ.get("NEVERRED_VERSION", "2.22.0")
+VERSION = os.environ.get("NEVERRED_VERSION", "2.23.0")
 # Identificador de la carcasa (assets del frontal), independiente de VERSION.
 # Debe coincidir con NEVERRED_BUILD en app.js, con styles.css?v= en index.html y
 # con CACHE en sw.js; /api/health lo publica para detectar carcasas mezcladas (RC-05).
 # Súbelo al cambiar cualquier asset de la carcasa (ver docs/ops/releases.md).
-SHELL = "2026-12-29.3"
+SHELL = "2026-12-30.1"
 
 # Ambas puertas están abiertas por defecto; en un servidor expuesto se pueden
 # cerrar. Cerrar el registro no afecta a las cuentas que ya existen.
@@ -44,7 +44,21 @@ DEMO_MAX = 1000                 # demos vivas a la vez; por encima, 503
 # condiciones.html y privacidad.html. Subirla pide aceptarlas de nuevo al
 # entrar. Solo se exigen en el servicio público (con VERIFY_EMAIL): en la app
 # de escritorio y en un servidor propio no hay un tercero que trate los datos.
-TERMS_VERSION = 2
+TERMS_VERSION = 3
+# Lo que esos textos dicen de quien presta el servicio (W-21): cada hueco de las dos
+# páginas y la variable que lo rellena. Los dos últimos son números de días.
+LEGAL_VARS = {
+    "url": "NEVERRED_APP_URL",
+    "name": "NEVERRED_LEGAL_NAME",
+    "id": "NEVERRED_LEGAL_ID",
+    "address": "NEVERRED_LEGAL_ADDRESS",
+    "contact": "NEVERRED_LEGAL_CONTACT",
+    "hosting": "NEVERRED_LEGAL_HOSTING",
+    "mail": "NEVERRED_LEGAL_MAIL",
+    "ip_days": "NEVERRED_LEGAL_IP_DAYS",
+    "backup_days": "NEVERRED_LEGAL_BACKUP_DAYS",
+}
+LEGAL = {field: os.environ.get(name, "").strip() for field, name in LEGAL_VARS.items()}
 
 # Idiomas de la interfaz (2.15.0): los de js/i18n/i18n.mjs y backend/mail_i18n.py.
 # Se guarda el de cada cuenta para los demás dispositivos y para los correos.
@@ -52,7 +66,8 @@ LANGS = ("es", "gl", "en", "pt", "de", "fr", "it", "ja", "zh", "ru")
 
 # Carpeta de datos de la app de escritorio. Solo la ponen sus lanzadores, que leen de
 # ahí en qué puerto escucha el servidor (server.port, U-47) y si la persona no quiere
-# que busquen actualizaciones al abrir (no_updates, U-50).
+# que busquen actualizaciones al abrir (no_updates, U-50). El ajuste de las copias
+# automáticas (backups.json, N-23) solo lo lee el servidor.
 DESKTOP_DIR = os.environ.get("NEVERRED_DESKTOP_DIR", "")
 
 
@@ -89,6 +104,9 @@ def check_public_setup():
         raise SystemExit("[neverred] NEVERRED_INACTIVE_DAYS no puede ser negativo.")
     if REGISTER_PER_IP_DAY < 0:
         raise SystemExit("[neverred] NEVERRED_REGISTER_PER_IP_DAY no puede ser negativo.")
+    for field in ("ip_days", "backup_days"):
+        if LEGAL[field] and not LEGAL[field].isdecimal():
+            raise SystemExit("[neverred] %s tiene que ser un número de días." % LEGAL_VARS[field])
     needs = [name for name, on in (("NEVERRED_VERIFY_EMAIL=1", VERIFY_EMAIL),
                                    ("NEVERRED_INACTIVE_DAYS", INACTIVE_DAYS > 0)) if on]
     if not needs:
@@ -105,3 +123,7 @@ def check_public_setup():
         print("[neverred] Aviso: si el servidor está detrás de un proxy (Caddy), activa "
               "NEVERRED_TRUST_PROXY=1; si no, los límites por IP (intentos de acceso y "
               "cuentas nuevas al día) serán para todos los visitantes juntos.")
+    gaps = [LEGAL_VARS[field] for field, value in LEGAL.items() if not value]
+    if gaps:
+        print("[neverred] Aviso: a los textos legales les faltan datos de quien presta el "
+              "servicio. Pon %s." % ", ".join(gaps))

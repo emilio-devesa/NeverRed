@@ -14,6 +14,7 @@ globalThis.document = {
     return elements.get(id);
   },
   querySelector: () => openDialog, // el diálogo abierto, si lo hay
+  addEventListener(t, f) { handlers[t] = f; },
 };
 let openDialog = null;
 globalThis.window = { addEventListener(t, f) { handlers[t] = f; } };
@@ -49,7 +50,11 @@ function makeServer() {
   s.fetch = async (url, opts = {}) => {
     const mode = s.mode;
     if (mode === 'down') throw new TypeError('sin red');
-    if (opts.method !== 'PUT') return reply(200, { data: s.data });
+    if (opts.method !== 'PUT') {
+      if (s.delay) await sleep(s.delay);
+      if (mode === '401') return reply(401, {});
+      return opts.headers['If-None-Match'] === s.etag ? reply(304, {}) : reply(200, { data: s.data });
+    }
     const body = JSON.parse(opts.body);
     s.puts.push({ body, keepalive: !!opts.keepalive });
     s.maxActive = Math.max(s.maxActive, ++s.active);
@@ -78,7 +83,7 @@ function makeTab(server, { slow, base = [] } = {}) {
     store, api: p => p, authHeaders: x => ({ ...x }), snapshot: (reason, data) => server.snapshot(reason, data),
     dialogs: { showAlert: m => alerts.push(m), showConfirm: async m => { tab.asked = m; return tab.answer; } },
     onUnauthorized: () => { tab.loggedOut = true; sync.reset(); store.currentUser = null; },
-    renderAll() {}, track: e => tracked.push(e), delays: slow || { debounce: 5, retry: 10, retryMax: 40 },
+    renderAll() { tab.paints = (tab.paints || 0) + 1; }, track: e => tracked.push(e), delays: slow || { debounce: 5, retry: 10, retryMax: 40 },
   });
   sync.etag = server.etag;
   sync.bind();
@@ -294,7 +299,7 @@ test('D-97: al volver la conexión, un servidor sin datos no recibe la copia sin
 // ---- U-39: abrir la aplicación sin conexión ----
 /** Deja en el navegador la copia de una sesión anterior, ya subida o con el último
  *  cambio pendiente, y la abre sin servidor, como «Trabajar sin conexión». */
-async function openOffline({ pending = false } = {}) {
+async function openOffline({ pending = false, slow } = {}) {
   elements.clear(); disk.clear();
   server = makeServer();
   const before = makeTab(server);
@@ -303,10 +308,10 @@ async function openOffline({ pending = false } = {}) {
   server.mode = 'down';
   if (pending) before.edit('sin subir');
   before.sync.reset();
-  return reload();
+  return reload(slow);
 }
-function reload() {
-  const tab = makeTab(server);
+function reload(slow) {
+  const tab = makeTab(server, { slow });
   tab.store.state = JSON.parse(disk.get('neverred_v1:7'));
   tab.sync.startOffline();
   server.puts.length = 0;
@@ -338,6 +343,197 @@ test('U-39: al volver la conexión solo se pregunta si hay algo que elegir', asy
     assert.equal(tab.sync.hasUnsaved(), asks, label);
     tab.sync.reset();
   }
+});
+
+test('U-88: si vuelve el servidor y el sistema no avisa, los cambios se suben solos', async () => {
+  const fast = { debounce: 5, retry: 10, retryMax: 40, reconnect: 20, again: 20 };
+  let asked = 0;
+  globalThis.fetch = (url, opts = {}) => { if (opts.method !== 'PUT') asked++; return server.fetch(url, opts); };
+  const start = async () => { const tab = await openOffline({ slow: fast }); tab.edit('b'); asked = 0; return tab; };
+  const shown = state => { document.visibilityState = state; handlers.visibilitychange?.(); };
+  let tab = await start();
+  await until(() => asked > 2, 'intentos mientras sigue parado');
+  assert.ok(tab.sync.offline);
+  server.mode = 'ok';
+  await until(() => names(server.data).join() === 'a,b', 'subida sin tocar nada');
+  await until(() => badge() === '✓ sincronizado', 'confirmación');
+  asked = 0;
+  await sleep(60);
+  assert.equal(asked, 0, 'sigue preguntando con la conexión recuperada');
+  // Con cambios también allí, se pregunta, y mientras no se decide no se vuelve a mirar.
+  tab = await start();
+  otherDevice('a', 'z');
+  server.mode = 'ok';
+  await until(conflictVisible, 'la pregunta');
+  asked = 0;
+  await sleep(60);
+  assert.equal(asked, 0, 'se repite la pregunta');
+  assert.deepEqual([names(tab.store.state).join(), names(server.data).join()], ['a,b', 'a,z']);
+  tab.sync.reset();
+  // Ni con la página oculta ni con un diálogo abierto: si la sesión hubiera caducado, lo cerraría.
+  tab = await start();
+  shown('hidden');
+  await sleep(30);
+  asked = 0;
+  server.mode = 'ok';
+  await sleep(60);
+  assert.equal(asked, 0, 'con la página oculta');
+  openDialog = {};
+  shown('visible');
+  await sleep(60);
+  assert.equal(asked, 0, 'con un diálogo abierto');
+  openDialog = null;
+  await until(() => badge() === '✓ sincronizado', 'al cerrar el diálogo');
+  // Al volver a la pestaña no se espera a que toque.
+  tab = await openOffline({ slow: { ...fast, reconnect: 60000 } });
+  server.mode = 'ok';
+  tab.sync.lastReconnectTry = 0;
+  shown('visible');
+  await until(() => !tab.sync.offline, 'al volver a la pestaña');
+  // Al salir se deja de mirar.
+  tab = await start();
+  tab.sync.reset();
+  asked = 0;
+  await sleep(60);
+  assert.equal(asked, 0, 'con la sesión cerrada');
+  delete document.visibilityState;
+});
+
+// ---- N-24: al volver a la pestaña, lo cambiado en otra o en otro dispositivo ----
+const back = () => { document.visibilityState = 'visible'; handlers.visibilitychange(); };
+async function openAnd(...list) {
+  const tab = makeTab(server, { slow: { debounce: 5, retry: 10, retryMax: 40, again: 40 } });
+  for (const name of list) tab.edit(name);
+  await until(() => !tab.sync.hasUnsaved(), 'primer guardado');
+  tab.asks = tab.paints = 0;
+  tab.shown = () => names(tab.store.state).join();
+  globalThis.fetch = (url, opts = {}) => { if (opts.method !== 'PUT') { tab.asks++; tab.asked = opts.headers; } return server.fetch(url, opts); };
+  server.puts.length = 0;
+  return tab;
+}
+
+test('N-24: al volver a la pestaña se ve lo cambiado en otro dispositivo, y editar no pregunta', async () => {
+  const tab = await openAnd('a');
+  back();
+  await sleep(20);
+  assert.deepEqual([tab.asks, tab.shown(), tab.paints], [1, 'a', 0], 'sin cambios, un 304 y nada más');
+  assert.equal(tab.asked['If-None-Match'], server.etag, 'dice la versión que tiene: el servidor no manda el libro');
+  otherDevice('a', 'z');
+  back();
+  await until(() => tab.shown() === 'a,z', 'lo del otro dispositivo');
+  assert.equal(tab.paints, 1);
+  assert.deepEqual([badge(), tab.sync.hasUnsaved(), server.puts.length, conflictVisible()], ['✓ sincronizado', false, 0, false],
+    'no se vuelve a subir lo que se acaba de traer');
+  assert.equal(names(JSON.parse(disk.get('neverred_v1:7'))).join(), 'a,z', 'la copia para trabajar sin conexión');
+  tab.edit('b');
+  await until(() => names(server.data).join() === 'a,z,b', 'el cambio de aquí');
+  assert.equal(conflictVisible(), false);
+  // Un proxy que quite la cabecera recibe el libro entero: si es el mismo, no se repinta.
+  await until(() => !tab.sync.hasUnsaved(), 'segundo guardado');
+  const { fetch } = globalThis;
+  globalThis.fetch = (url, opts) => fetch(url, { ...opts, headers: {} });
+  tab.asks = tab.paints = 0;
+  back();
+  await sleep(20);
+  assert.deepEqual([tab.asks, tab.paints], [1, 0]);
+  tab.sync.reset();
+});
+
+test('N-24: si lo que llega venía mal de una versión anterior, se corrige y se guarda corregido', async () => {
+  const tab = await openAnd('a');
+  otherDevice('a', 'z');
+  server.data.budgets = { 'no existe': 50 };
+  back();
+  await until(() => server.puts.length === 1, 'la corrección');
+  assert.deepEqual([tab.shown(), server.puts[0].body.budgets], ['a,z', {}]);
+  await until(() => !tab.sync.hasUnsaved(), 'guardado');
+  assert.equal(conflictVisible(), false);
+  tab.sync.reset();
+});
+
+test('N-24: se mira otra vez poco después, por si no había red u otra pestaña aún guardaba', async () => {
+  const tab = await openAnd('a');
+  otherDevice('a', 'z');
+  server.mode = 'down';
+  back();
+  await sleep(15);
+  server.mode = 'ok';
+  assert.equal(tab.shown(), 'a');
+  await until(() => tab.shown() === 'a,z', 'al segundo intento');
+  // La marca de la otra pestaña está en el navegador, que es el mismo.
+  otherDevice('a', 'z', 'y');
+  disk.set('neverred_v1:offline:7', '1');
+  tab.asks = 0;
+  back();
+  await sleep(15);
+  assert.equal(tab.asks, 0);
+  disk.delete('neverred_v1:offline:7');
+  await until(() => tab.shown() === 'a,z,y', 'cuando ha terminado');
+  tab.sync.reset();
+});
+
+test('N-24: con algo a medias aquí no se toca nada', async () => {
+  const tab = await openAnd('a');
+  const quiet = async (label, asks = 0) => {
+    tab.asks = 0;
+    back();
+    await sleep(70);
+    assert.deepEqual([tab.asks, tab.shown()], [asks, 'a'], label);
+  };
+  otherDevice('a', 'z');
+  openDialog = {};
+  await quiet('con un diálogo abierto');
+  openDialog = null;
+  document.activeElement = { dataset: { budget: 'a' } };
+  await quiet('escribiendo un límite');
+  document.activeElement = undefined;
+  document.visibilityState = 'hidden';
+  tab.asks = 0;
+  handlers.visibilitychange();
+  await sleep(70);
+  assert.deepEqual([tab.asks, tab.shown()], [0, 'a'], 'al irse');
+  // Lo que se abre o se escribe mientras se espera la respuesta también cuenta.
+  server.delay = 20;
+  back();
+  await sleep(5);
+  openDialog = {};
+  await sleep(70);
+  assert.equal(tab.shown(), 'a', 'un diálogo abierto entretanto');
+  openDialog = null;
+  back();
+  await sleep(5);
+  tab.edit('b');
+  await until(conflictVisible, 'la pregunta de siempre');
+  assert.equal(tab.shown(), 'a,b', 'no se pierde lo que se acaba de escribir');
+  tab.asks = 0;
+  back();
+  await sleep(70);
+  assert.equal(tab.asks, 0, 'con la pregunta a la vista');
+  tab.sync.reset();
+});
+
+test('N-24: si se ha borrado todo desde otro equipo se pregunta, y la sesión cerrada se dice', async () => {
+  for (const max of [1e9, 60]) { // si el libro no cabe en el navegador, no queda anotado como pendiente
+    const restore = limitDisk({ max });
+    const tab = await openAnd('a');
+    server.commit({});
+    back();
+    await until(conflictVisible, 'la pregunta');
+    assert.deepEqual([tab.shown(), server.puts.length], ['a', 0]);
+    assert.match(document.getElementById('conflictText').textContent, /no hay ninguna contabilidad tuya/);
+    tab.asks = 0;
+    back();
+    await sleep(70);
+    assert.deepEqual([tab.asks, tab.store.hasOfflinePending()], [0, max > 60], 'no se pregunta dos veces');
+    tab.sync.reset();
+    document.getElementById('conflictBar').hidden = true;
+    restore();
+  }
+  const other = await openAnd('b');
+  server.mode = '401';
+  back();
+  await until(() => other.loggedOut, 'el cierre');
+  delete document.visibilityState;
 });
 
 test('U-39: con un diálogo abierto no se cambia el libro por debajo: se pregunta', async () => {
@@ -514,6 +710,32 @@ test('D-34: al cerrar se envía lo pendiente y queda anotado para reconocerlo', 
   assert.ok(server.puts[0].keepalive);
   assert.deepEqual(tab.store.pendingDetail().sent, [fingerprint(payloadOf(tab.store.state))]);
   tab.sync.reset();
+});
+
+test('D-34: Safari cierra la pestaña sin «pagehide», y lo pendiente sale justo antes', async () => {
+  const leave = () => handlers.beforeunload({ preventDefault() { assert.fail('pregunta sin motivo'); } });
+  const tab = makeTab(server, { slow: { debounce: 30 } });
+  leave();
+  assert.equal(server.puts.length, 0, 'no había nada pendiente');
+  tab.edit('a');
+  leave();
+  assert.equal(server.puts.length, 1);
+  assert.ok(server.puts[0].keepalive);
+  // Era una descarga y la página sigue: al guardar reconoce lo que ya envió.
+  await until(() => !tab.sync.hasUnsaved(), 'sincronización');
+  assert.deepEqual(names(server.data), ['a']);
+  assert.ok(document.getElementById('conflictBar').hidden, 'conflicto consigo misma');
+  // Con otro envío en marcha no se cruza con él.
+  server.delay = 40;
+  tab.edit('b');
+  await until(() => server.active === 1, 'envío');
+  const { length } = server.puts;
+  tab.edit('c');
+  leave();
+  assert.equal(server.puts.length, length);
+  await until(() => !tab.sync.hasUnsaved(), 'sincronización');
+  assert.deepEqual(names(server.data), names(tab.store.state));
+  assert.ok(document.getElementById('conflictBar').hidden, 'conflicto consigo misma');
 });
 
 test('D-38: replace() no toca el estado si el servidor rechaza el documento', async () => {

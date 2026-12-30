@@ -15,3 +15,4 @@ update_failed=无法安装版本 {remote}。你仍在使用 {local}，数据没�
 install=安装
 later=稍后
 skip=跳过此版本
+quit=退出 NeverRed

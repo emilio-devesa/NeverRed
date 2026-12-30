@@ -5,7 +5,7 @@ import { compareLedgers, fingerprint, hasLedger, payloadOf, repairDocument, vali
 import { saveBucket } from './telemetry.mjs';
 import { serverText, t, tn } from '../i18n/i18n.mjs';
 
-const DEFAULT_DELAYS = { debounce: 800, retry: 2000, retryMax: 60000, request: 60000 };
+const DEFAULT_DELAYS = { debounce: 800, retry: 2000, retryMax: 60000, request: 60000, reconnect: 20000, again: 3000 };
 
 export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, renderAll, snapshot, track, delays }) {
   const wait = { ...DEFAULT_DELAYS, ...delays };
@@ -21,6 +21,9 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
   let untouched = null;   // huella de esa copia si al empezar no tenía nada sin subir (U-39)
   let pendingConflict = null;
   let lastReconnectTry = 0;
+  let reconnectTimer = null;
+  let looking = false;    // se está mirando si hay algo nuevo en el servidor (N-24)
+  let againTimer = null;
   let lastRejection = ''; // evita repetir el mismo aviso de datos rechazados
   let quiet = 0;          // el llamante ya explica el fallo (salir, importar)
   let persisted = true;   // ¿cupo la última copia en el navegador?
@@ -382,6 +385,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     // La marca de pendiente se conserva hasta que el servidor confirme.
     offlineMode = false;
     offlineBase = untouched = null;
+    clearInterval(reconnectTimer);
     hideOfflineBar();
   }
 
@@ -395,11 +399,53 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     offlineBase = (detail && detail.base) || null;
     untouched = detail ? null : fingerprint(payloadOf(store.state));
     sent = detail ? detail.sent || [] : [untouched];
+    clearInterval(reconnectTimer);
+    reconnectTimer = setInterval(() => { lastReconnectTry = 0; lookForServer(); }, wait.reconnect);
   }
 
-  /** Pone en el estado la contabilidad del servidor en lugar de la de aquí. */
-  function takeServer(server, etag) {
-    const s = hasLedger(server) ? repairDocument(server) : store.freshState('');
+  /** Mira si ha vuelto el servidor. El sistema solo avisa cuando vuelve la red, y puede
+   *  que lo parado fuera el servidor (U-88). Si nadie mira o hay algo a medias, se deja
+   *  para después: una sesión caducada cerraría el diálogo con lo que se esté escribiendo. */
+  function lookForServer() {
+    if (conflictData || document.visibilityState === 'hidden' || dialogOpen()) return;
+    maybeReconnect();
+  }
+  const dialogOpen = () => !!document.querySelector('.modal-backdrop:not([hidden])');
+
+  /** Trae lo que se haya cambiado en otra pestaña o en otro dispositivo (N-24). Hasta ahora
+   *  se seguía viendo lo de antes y, al editar, había que elegir entre dos copias. Solo si
+   *  aquí no hay nada a medias. Sin cambios, el servidor contesta 304 sin leer el libro. */
+  async function lookForChanges() {
+    const from = serverEtag, mySession = session;
+    // Un límite de presupuesto a medio escribir se perdería al repintar.
+    const free = () => store.currentUser && mySession === session && from && serverEtag === from && !offlineMode && !conflictData &&
+      !inFlight && !hasUnsaved() && document.visibilityState !== 'hidden' && !dialogOpen() && !document.activeElement?.dataset?.budget;
+    if (looking || !free()) return;
+    looking = true;
+    const info = await fetchServerData(from);
+    looking = false;
+    if (!info || info.etag === from || !free()) return;
+    // Pudo borrarse todo desde otro equipo: vaciar esto sin preguntar asustaría (D-97).
+    if (!hasLedger(info.data)) { enterConflict({ server: info.data, etag: info.etag }); return; }
+    if (adopt(info.data, info.etag)) save(); // venía de una versión anterior y se ha corregido
+    else { persisted = store.persist({ synced: true }); markSynced(); }
+    renderAll();
+  }
+
+  /** Al volver a la pestaña. Se mira otra vez poco después: la red de un móvil que se acaba de
+   *  desbloquear tarda, y otra pestaña puede estar terminando de guardar. */
+  function onReturn() {
+    lookForServer();
+    lookForChanges();
+    clearTimeout(againTimer);
+    againTimer = setTimeout(lookForChanges, wait.again);
+  }
+
+  /** Pone en el estado la contabilidad del servidor en lugar de la de aquí. Devuelve si ha
+   *  habido que corregir algo. */
+  function adopt(server, etag) {
+    const notes = [];
+    const s = hasLedger(server) ? repairDocument(server, notes) : store.freshState('');
     const state = store.state;
     state.accounts = s.accounts || [];
     state.entries = s.entries || [];
@@ -408,16 +454,23 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     state.recurring = s.recurring || [];
     if (s.currency) state.user.currency = s.currency; // si no, se guardaría la de aquí (D-50)
     serverEtag = etag || null;
+    return notes.length > 0;
+  }
+
+  /** Lo mismo cuando se ha elegido, o tras trabajar sin conexión. */
+  function takeServer(server, etag) {
+    adopt(server, etag);
     conflictData = null;
     document.getElementById('conflictBar').hidden = true;
     leaveOffline();
     save(); renderAll();
   }
 
-  /** Lee la copia del servidor; null si no hay conexión (401 cierra sesión). */
-  async function fetchServerData() {
+  /** Lee la copia del servidor; null si no hay conexión (401 cierra sesión) o si sigue siendo
+   *  la versión `known`. */
+  async function fetchServerData(known) {
     try {
-      const res = await fetch(api('/api/data'), { headers: authHeaders() });
+      const res = await fetch(api('/api/data'), { headers: authHeaders(known ? { 'If-None-Match': known } : {}) });
       if (res.status === 401) { onUnauthorized(true); return null; }
       if (!res.ok) return null;
       const body = await res.json();
@@ -447,7 +500,7 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       }
       // Aquí no se ha cambiado nada: vale lo del servidor. Con un diálogo abierto
       // no se cambia el libro por debajo.
-      if (mine === untouched && !document.querySelector('.modal-backdrop:not([hidden])')) {
+      if (mine === untouched && !dialogOpen()) {
         takeServer(info.data, info.etag);
         return;
       }
@@ -523,10 +576,14 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
       maybeReconnect();
       if (isDirty() && !offlineMode) { retries = 0; syncToServer(); }
     });
+    document.addEventListener('visibilitychange', onReturn);
     window.addEventListener('pagehide', sendOnExit);
-    // Solo si la copia local no cupo en el navegador: cerrar perdería datos.
     window.addEventListener('beforeunload', ev => {
+      // Solo si la copia local no cupo en el navegador: cerrar perdería datos.
       if (store.currentUser && isDirty() && !persisted) ev.preventDefault();
+      // Safari cierra la pestaña sin llegar a «pagehide». Con un envío en marcha, no: si la
+      // página sigue abierta, los dos se cruzarían y parecería un conflicto.
+      else if (!inFlight) sendOnExit();
     });
   }
 
@@ -555,6 +612,8 @@ export function createSync({ store, api, authHeaders, dialogs, onUnauthorized, r
     reset() {
       session++;
       stopTimers();
+      clearTimeout(againTimer);
+      clearInterval(reconnectTimer);
       if (aborter) aborter.abort();
       inFlight = null;
       sent = [];

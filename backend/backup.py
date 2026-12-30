@@ -14,20 +14,37 @@ Para comprobar una copia antes de fiarse de ella (simulacro de restauración):
     python3 backend/backup.py --verify backend/backups/neverred-AAAAMMDD-HHMMSS.db
 """
 import argparse
+import json
 import os
+import re
+import secrets
+import socket
 import sqlite3
 import tempfile
+import threading
 import time
+from urllib.parse import quote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# Solo cuentan, y solo se quitan, las que tienen el nombre que se les pone aquí: en la carpeta
+# puede haber otras cosas de su dueño, como un «neverred-antes-del-cambio.db» (N-23).
+NAME_RE = re.compile(r"neverred-\d{8}-\d{6}(-\d+)?\.db")
+PART_RE = re.compile(NAME_RE.pattern + r"\.\w+\.tmp")
+BACKUP_EVERY = 86400
+_one_at_a_time = threading.Lock()
 
 
 def backup_names(dest):
     """Copias de `dest`, de la más antigua a la más reciente."""
     # Sin la extensión: así `…-101500-2` va detrás de `…-101500`.
-    return sorted((f for f in os.listdir(dest)
-                   if f.startswith("neverred-") and f.endswith(".db")),
-                  key=lambda f: f[:-3])
+    return sorted((f for f in os.listdir(dest) if NAME_RE.fullmatch(f)), key=lambda f: f[:-3])
+
+
+def _read_only(path):
+    """La BD de `path`, sin poder cambiarla. En una URI, «%», «#» y «?» tienen otro significado,
+    y pueden estar en el nombre de una carpeta."""
+    return sqlite3.connect("file:%s?mode=ro" % quote(os.path.abspath(path), safe="/\\:"),
+                           uri=True, timeout=30)
 
 
 def create_backup(db_path, dest, keep=14):
@@ -44,12 +61,21 @@ def create_backup(db_path, dest, keep=14):
             "No existe la BD: %s (¿arrancaste el servidor alguna vez?)" % db_path)
     if keep is not None and keep < 1:
         raise ValueError("Hay que conservar al menos 1 copia.")
+    with _one_at_a_time:  # la del programador y la que se pide desde la app (N-23)
+        return _create(db_path, dest, keep)
+
+
+def _create(db_path, dest, keep):
     old_umask = os.umask(0o077)
     try:
         os.makedirs(dest, exist_ok=True)
     except OSError:
         os.umask(old_umask)
         raise
+    for left in os.listdir(dest):  # a medias, de un proceso que se cortó haciéndola
+        path = os.path.join(dest, left)
+        if PART_RE.match(left) and time.time() - os.path.getmtime(path) > BACKUP_EVERY:
+            os.remove(path)
     stem = name = "neverred-%s" % time.strftime("%Y%m%d-%H%M%S")
     n = 1
     while os.path.exists(os.path.join(dest, name + ".db")):
@@ -61,8 +87,7 @@ def create_backup(db_path, dest, keep=14):
     os.close(fd)
     renamed = False
     try:
-        src = sqlite3.connect("file:%s?mode=ro" % os.path.abspath(db_path),
-                              uri=True, timeout=30)
+        src = _read_only(db_path)
         try:
             dst = sqlite3.connect(tmp)
             try:
@@ -97,22 +122,21 @@ def create_backup(db_path, dest, keep=14):
                 pass
 
 
-# Copias automáticas del servidor (N-8): con NEVERRED_BACKUP_DIR, una al día.
-BACKUP_EVERY = 86400
+# Copias automáticas (N-8, N-23): una al día, en NEVERRED_BACKUP_DIR o, en la app de
+# escritorio, donde diga desktop_dest().
 BACKUP_CHECK = 3600
-state = "pending"  # cómo fue la última pasada (ok o failed); sale en /api/health
+state = "pending"  # cómo fue la última pasada (ok, failed u off); sale en /api/health
 
 
 def backup_due(dest, now=None, every=BACKUP_EVERY):
-    """¿Toca copia? Sí si no hay ninguna o la última tiene `every` segundos."""
+    """¿Toca copia? Sí si no hay ninguna o la última tiene `every` segundos. Las que son del
+    futuro no cuentan: con una hecha con el reloj mal puesto, no habría otra en años."""
+    now = time.time() if now is None else now
     try:
-        names = backup_names(dest)
+        times = [os.path.getmtime(os.path.join(dest, name)) for name in backup_names(dest)]
     except OSError:
         return True
-    if not names:
-        return True
-    newest = os.path.getmtime(os.path.join(dest, names[-1]))
-    return (time.time() if now is None else now) - newest >= every
+    return now - max((t for t in times if t <= now + 60), default=0) >= every
 
 
 def scheduled_backup(db_path, dest, keep=14, now=None):
@@ -124,12 +148,14 @@ def scheduled_backup(db_path, dest, keep=14, now=None):
 
 def backup_loop(db_path, dest, keep=14, log=print, check_every=BACKUP_CHECK):
     """Bucle del hilo de copias. Un fallo se anota y se reintenta en la
-    siguiente pasada; nunca detiene el servidor."""
+    siguiente pasada; nunca detiene el servidor. `dest` puede ser una función que
+    dice en cada pasada la carpeta, o None si están apagadas."""
     global state
     while True:
         try:
-            out = scheduled_backup(db_path, dest, keep)
-            state = "ok"
+            folder = dest() if callable(dest) else dest
+            out = scheduled_backup(db_path, folder, keep) if folder else None
+            state = "ok" if folder else "off"
             if out:
                 log("[neverred] Copia de seguridad creada: %s" % os.path.basename(out))
         except Exception as exc:
@@ -137,6 +163,73 @@ def backup_loop(db_path, dest, keep=14, log=print, check_every=BACKUP_CHECK):
             log("[neverred] La copia de seguridad automática ha fallado (%s)."
                 % type(exc).__name__)
         time.sleep(check_every)
+
+
+# ---------------- Las de la app de escritorio (N-23) ----------------
+# Activadas sin configurar nada y en su carpeta de datos. Quien administra puede elegir otra
+# carpeta o apagarlas; el ajuste es un archivo de esa carpeta de datos, como no_updates.
+SETTINGS = "backups.json"
+
+
+def desktop_settings(data):
+    """{enabled, folder, name}. Sin archivo, o si no se entiende, activadas y ahí mismo."""
+    try:
+        with open(os.path.join(data, SETTINGS), encoding="utf-8") as f:
+            saved = json.load(f)
+        if isinstance(saved["enabled"], bool) and isinstance(saved["folder"], str) \
+                and isinstance(saved["name"], str):
+            return saved
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return {"enabled": True, "folder": "", "name": ""}
+
+
+def _desktop_path(data, conf):
+    return os.path.join(conf["folder"], conf["name"]) if conf["folder"] else os.path.join(data, "backups")
+
+
+def desktop_dest(data, conf=None):
+    """La carpeta de las copias, o None si están apagadas. La que se eligió tiene que existir:
+    crearla cuando falta el disco las dejaría en este sin que nadie lo supiera."""
+    conf = conf or desktop_settings(data)
+    if not conf["enabled"]:
+        return None
+    if conf["folder"] and not os.path.isdir(conf["folder"]):
+        raise FileNotFoundError("falta la carpeta elegida")
+    return _desktop_path(data, conf)
+
+
+def desktop_status(data):
+    """Lo que enseña la app: el ajuste, dónde están, la fecha de la última y si algo va mal."""
+    conf = desktop_settings(data)
+    path = _desktop_path(data, conf)
+    try:
+        names = backup_names(path)
+        last = int(os.path.getmtime(os.path.join(path, names[-1]))) if names else 0
+    except OSError:
+        last = 0
+    missing = bool(conf["folder"]) and not os.path.isdir(conf["folder"])
+    return {"enabled": conf["enabled"], "folder": conf["folder"], "path": path, "last": last,
+            "problem": "" if not conf["enabled"] else "missing" if missing
+            else "failed" if state == "failed" else ""}
+
+
+def set_desktop(db_path, data, enabled, folder):
+    """Guarda el ajuste. Antes hace la copia que toque donde se ha elegido: si no se puede,
+    falla y no cambia nada. En una carpeta elegida van a una propia de este equipo, porque dos
+    que usaran la misma, la de una nube por ejemplo, se quitarían las copias el uno al otro."""
+    global state
+    host = re.sub("[^A-Za-z0-9-]+", "-", socket.gethostname().split(".")[0]).strip("-")[:30]
+    conf = {"enabled": enabled, "folder": folder, "name": desktop_settings(data)["name"]
+            or "-".join(filter(None, ("NeverRed", host, secrets.token_hex(2))))}
+    dest = desktop_dest(data, conf)
+    if dest:
+        scheduled_backup(db_path, dest)
+    path = os.path.join(data, SETTINGS)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(conf, f, ensure_ascii=False)
+    os.replace(path + ".tmp", path)
+    state = "ok" if dest else "off"
 
 
 def verify_backup(path):
@@ -147,7 +240,7 @@ def verify_backup(path):
     from validation import repair_data, validate_data
     if not os.path.isfile(path):
         raise FileNotFoundError("No existe la copia: %s" % path)
-    con = sqlite3.connect("file:%s?mode=ro" % os.path.abspath(path), uri=True)
+    con = _read_only(path)
     try:
         check = con.execute("PRAGMA integrity_check").fetchone()[0]
         report = {"integrity": check, "users": 0, "ledgers": 0,

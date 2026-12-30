@@ -1,6 +1,6 @@
 #!/bin/sh
 # NeverRed — comprobación de actualizaciones (solo herramientas de macOS).
-# Uso: check-update.sh <dir-MacOS> <dir-datos>
+# Uso: check-update.sh <dir-MacOS> <dir-datos> <python> [proceso del icono del Dock]
 # Salida: 0 = seguir con el arranque normal; 42 = actualización instalada
 # (la nueva app ya se ha abierto, hay que salir sin arrancar nada).
 set -u
@@ -8,10 +8,10 @@ MACOS_DIR="$1"
 DATA="$2"
 # Funciones comunes (constantes de release, firma, descarga, versiones).
 . "$(dirname "$0")/update-common.sh" 2>/dev/null || exit 0
+PY="$3"
 
 [ "${NEVERRED_NO_UPDATE:-0}" = "1" ] && exit 0
 [ -f "$DATA/no_updates" ] && exit 0  # ajuste de la app: no buscar al abrir (U-50)
-command -v python3 >/dev/null 2>&1 || exit 0
 
 LOCAL="$(defaults read "$MACOS_DIR/../Info.plist" CFBundleShortVersionString 2>/dev/null || echo 0.0.0)"
 # Plazo corto: la app no se abre hasta que esto termina.
@@ -34,14 +34,10 @@ NEWER="$(version_newer "$REMOTE" "$LOCAL")"
 [ "$NEWER" = "1" ] || { ulog "al día ($LOCAL)"; exit 0; }
 ulog "nueva $REMOTE (local=$LOCAL)"
 
-# Diálogo: pregunta separada del changelog (campo con scroll), nativo de
-# AppKit. Antes era de Tkinter, pero el Tk del Python de Apple se cierra de
-# golpe en macOS recientes. Si falla, se recurre al diálogo simple.
-NOTES_FILE="$DATA/release-notes.txt"
-printf '%s' "$NOTES" | tr -d '\r' > "$NOTES_FILE"
+# Pregunta con las novedades en un campo con desplazamiento (dock.js). Si no
+# puede enseñarla, se recurre al diálogo simple.
 ulog "notas: ${#NOTES} caracteres"
-CHOICE="$(osascript -l JavaScript "$MACOS_DIR/update-dialog.js" "$REMOTE" "$NOTES_FILE" "$LOCAL" \
-  "$MACOS_DIR/../Resources/AppIcon.icns" "$MSGS" 2>/dev/null)"
+CHOICE="$(ask_dock update "$REMOTE" "$LOCAL" "$NOTES" 2>/dev/null)"
 [ -n "$CHOICE" ] && ulog "diálogo: $CHOICE"
 if [ -z "$CHOICE" ]; then
   ulog "diálogo sistema"
@@ -68,12 +64,10 @@ case "$CHOICE" in
 esac
 
 # A partir de aquí el usuario pidió instalar: si algo falla se le dice, con
-# el aviso del sistema, y la app sigue con la versión actual (U-19).
+# un aviso, y la app sigue con la versión actual (U-19).
 fallo() { # $1=motivo para update.log
   ulog "$1"
-  osascript -e 'on run argv' \
-    -e 'display alert (item 1 of argv) message (item 2 of argv) as warning giving up after 120' \
-    -e 'end run' "$(msg update_title)" "$(failure_text "$REMOTE" "$LOCAL")" >/dev/null 2>&1 || true
+  notice_macos "$(msg update_title)" "$(failure_text "$REMOTE" "$LOCAL")" 120
   exit 0
 }
 
@@ -82,7 +76,11 @@ DMG="$DATA/NeverRed-update.dmg"
 if ! download_signed "$ASSET" "$DMG" "$ASSET_SIG" 120; then
   if [ "$DOWNLOAD_ERR" = "signature" ]; then fallo "firma inválida $REMOTE"; else fallo "falló descarga $REMOTE"; fi
 fi
-MNT="$(hdiutil attach -nobrowse -readonly "$DMG" 2>/dev/null | awk -F'\t' '/Volumes/ {print $3; exit}')"
+# Apple ha relevado estas órdenes de hdiutil por las de diskutil: se usan si un día faltan,
+# porque a una app instalada no se le puede cambiar el actualizador sin él (D-158).
+MNT="$({ hdiutil attach -nobrowse -readonly "$DMG" || diskutil image attach --nobrowse --readOnly "$DMG"
+  } 2>/dev/null | awk -F'\t' '/Volumes/ {print $3; exit}')"
+unmount() { hdiutil detach "$MNT" >/dev/null 2>&1 || diskutil eject "$MNT" >/dev/null 2>&1; }
 [ -z "$MNT" ] || [ ! -d "$MNT/NeverRed.app" ] && { rm -f "$DMG"; fallo "montaje fallido $REMOTE"; }
 # Destino: el bundle que ejecuta este actualizador (respeta dónde lo puso
 # el usuario en su día; antes iba fijo a /Applications).
@@ -100,12 +98,12 @@ OLD="$PARENT/.$BASE.viejo.$$"
 rm -rf "$STAGE"
 if ! cp -R "$MNT/NeverRed.app" "$STAGE" 2>/dev/null; then
   rm -rf "$STAGE"
-  hdiutil detach "$MNT" >/dev/null 2>&1
+  unmount
   rm -f "$DMG"
   fallo "copia fallida (destino=$PARENT); se conserva la versión actual"
 fi
 STAGED="$(defaults read "$STAGE/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || echo ?)"
-hdiutil detach "$MNT" >/dev/null 2>&1
+unmount
 rm -f "$DMG"
 if [ "${REMOTE#v}" != "$STAGED" ]; then
   rm -rf "$STAGE"
@@ -141,8 +139,10 @@ if [ "${REMOTE#v}" != "$INSTALLED" ]; then
 fi
 ulog "instalada $REMOTE"
 mark_skipped "$REMOTE"
-# Detiene el servidor viejo para que la app nueva arranque limpia
+# Detiene el servidor viejo para que la app nueva arranque limpia, y cierra el icono del Dock:
+# con él, «open» daría la app por abierta y no arrancaría la nueva (U-94).
 if [ -f "$DATA/server.pid" ]; then stop_server "$DATA/server.pid"; fi
+[ -z "${4:-}" ] || kill "$4" 2>/dev/null
 sleep 1
 open "$TARGET"
 exit 42

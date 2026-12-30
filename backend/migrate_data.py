@@ -331,6 +331,7 @@ def main():
             out.line("Sin terminal interactiva: los casos dudosos se dejan intactos.")
 
         con = sqlite3.connect(args.db, timeout=30)
+        con.execute("PRAGMA secure_delete=ON")  # como schema.db (S-71)
         con.isolation_level = None
         con.row_factory = sqlite3.Row
         try:
