@@ -120,7 +120,7 @@ Lo que añadas se guarda en tu libro, y al guardarlo el recorrido pasa al paso s
 
 ## La idea en 30 segundos {#la-idea-en-30-segundos}
 
-Cada movimiento se registra **dos veces** por el mismo importe: un **debe** y un **haber**. Ejemplo: cobras 1.500 € → `Debe: Banco 1.500` / `Haber: Sueldos 1.500`. Si algo no cuadra, NeverRed no te deja guardarlo. Cada importe admite dos decimales y un máximo de 9.999.999.999.999,99.
+Cada movimiento se registra **dos veces** por el mismo importe: un **debe** y un **haber**. Ejemplo: cobras 1.500 € → `Debe: Banco 1.500` / `Haber: Sueldos 1.500`. Si algo no cuadra, NeverRed no te deja guardarlo. Cada importe admite dos decimales y un máximo de 9.999.999.999.999,99. Escríbelo sin separar los miles, como 1234,56.
 
 ## Pestañas {#pestanas}
 
@@ -135,6 +135,8 @@ Vista general: accesos rápidos (nuevo asiento, sueldo, gasto, transferencia) y,
 El libro de todos tus asientos: crear (con N líneas), editar, **duplicar**, marcar como **↻ mensual**, borrar y buscar. Se ven mes a mes con **‹ Mes anterior / Mes siguiente ›** encima de la lista (50 por tanda, con botón **Mostrar más** si hay más). Si eliges un rango de **fechas Desde/Hasta** (aunque cruce meses), la navegación por mes se oculta y el título muestra el rango; **Volver al mes en curso** desactiva el filtro. Botón **Importar CSV** para traer movimientos del banco (`fecha;descripción;importe`): reconoce el separador, la codificación, las fechas y las columnas, y antes de guardar enseña los totales, las filas que no entiende y los posibles duplicados.
 
 Debajo vive **Asientos recurrentes**: plantillas mensuales (nómina, alquiler) y el botón **Generar pendientes del mes**, que crea lo que falte sin duplicar.
+
+Si has instalado NeverRed desde el navegador, mantén pulsado su icono (en un ordenador, clic con el botón derecho) y elige **Nuevo asiento** (desde la 2.23.0; el iPhone y el iPad no lo permiten).
 
 ## Mayor {#mayor}
 
@@ -168,7 +170,13 @@ Todo se calcula en tu navegador: nada se guarda ni se envía.
 
 ## Tu cuenta {#tu-cuenta}
 
-El botón con tu nombre, arriba a la derecha, abre el menú de tu cuenta. Arriba del todo, **Primeros pasos** repite el [recorrido](#primeros-pasos). En **Cuenta**: cambiar tu nombre o tu contraseña, la [verificación en dos pasos](#dos-pasos), el idioma, ver las sesiones activas, con el navegador y el sistema de cada una (y cerrar las demás), la telemetría y, en la app de escritorio, **Buscar actualizaciones al abrir**. Si tu cuenta es administradora, también [**Administrar cuentas**](#administrar-cuentas). En **Datos**: exportar, importar, el historial y la moneda. Aparte y en rojo, **Acciones que borran datos**: borrar todo o eliminar tu cuenta con todos sus datos. **Salir** cierra la sesión. El menú se cierra con Escape o tocando fuera. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no puede enviarlo: sigue los pasos del [apartado siguiente](#recuperar-sin-correo).
+El botón con tu nombre, arriba a la derecha, abre el menú de tu cuenta. Arriba del todo, **Primeros pasos** repite el [recorrido](#primeros-pasos). En **Cuenta**: cambiar tu nombre, tu correo o tu contraseña, la [verificación en dos pasos](#dos-pasos), el idioma, ver las sesiones activas, con el navegador y el sistema de cada una (y cerrar las demás), la telemetría y, en la app de escritorio, **Buscar actualizaciones al abrir**. Si tu cuenta es administradora, también [**Administrar cuentas**](#administrar-cuentas). En **Datos**: exportar, importar, el historial, las [copias automáticas](#copias-automaticas) de la app de escritorio y la moneda. Aparte y en rojo, **Acciones que borran datos**: borrar todo o eliminar tu cuenta con todos sus datos. **Salir** cierra la sesión. El menú se cierra con Escape o tocando fuera. ¿Olvidaste la clave? El enlace de recuperación del acceso llega por correo, y solo si el servidor tiene SMTP configurado (`NEVERRED_SMTP_*`, ver [Despliegue]({{ '/despliegue/' | relative_url }}#variables)). La app de escritorio no puede enviarlo: sigue los pasos del [apartado siguiente](#recuperar-sin-correo).
+
+Desde la 2.23.0, para **Cambiar correo** escribes el nuevo y tu contraseña (y tu código, si usas la verificación). Si el servidor envía correos, llega un código a la dirección nueva y nada cambia hasta que lo escribes; a la anterior se le avisa.
+
+También desde la 2.23.0, si el servidor envía correos, te llega un aviso cuando cambian tu contraseña, tu correo, tu verificación en dos pasos o tus códigos de recuperación, cuando se elimina tu cuenta y cuando se entra en ella desde un navegador nuevo. Si no has sido tú, cambia la contraseña: las demás sesiones se cierran.
+
+Una contraseña lleva 8 caracteres o más. Desde la 2.23.0 no puedes elegir una de las que se prueban primero: las más comunes, una fila del teclado, algo repetido, o tu nombre o tu correo. Tres o cuatro palabras seguidas son una buena.
 
 ## Recuperar la contraseña sin correo {#recuperar-sin-correo}
 
@@ -212,33 +220,50 @@ Si NeverRed está en un servidor, pídeselo a quien lo administra: desde la 2.22
 
 ## Administrar cuentas {#administrar-cuentas}
 
-Desde la 2.22.0, la primera cuenta de cada instalación es **administradora** (si ya había varias, la más antigua). En el menú de su cuenta tiene **Administrar cuentas**: la lista de todas, con su nombre, su correo, el espacio que ocupan y si usan la verificación en dos pasos. De la contabilidad de los demás no ve nada más. En cada cuenta puede:
+Desde la 2.22.0, la primera cuenta de cada instalación es **administradora** (si ya había varias, la más antigua). En el menú de su cuenta tiene **Administrar cuentas**: la lista de todas, con su nombre, su correo, el espacio que ocupan y si usan la verificación en dos pasos. Desde la 2.23.0 se puede buscar por nombre o por correo. De la contabilidad de los demás no ve nada más. En cada cuenta puede:
 
 - **Hacer administradora** o **Hacer normal**. A la primera no se le puede quitar el rol.
 - **Restablecer contraseña**: crea un enlace para elegir otra, que vale una hora y una sola vez. Si el servidor envía correos, le llega a esa persona; si no, como en la app de escritorio, se enseña para que se lo des tú.
 - **Quitar la verificación** en dos pasos a quien se ha quedado sin el móvil y sin los códigos.
+- **Suspender** (desde la 2.23.0): cierra sus sesiones y no la deja entrar. Sus datos no se tocan, y **Reactivar** lo deshace.
+- **Eliminar** (desde la 2.23.0): borra la cuenta y toda su contabilidad, por ejemplo si lo pide alguien que ya no puede entrar. No se puede deshacer.
 
-Cada cambio pide la contraseña de quien lo hace, y su código si usa la verificación. Si hay correo, se avisa a la otra persona. La única cuenta administradora no se puede eliminar mientras haya otras.
+Cada cambio pide la contraseña de quien lo hace, y su código si usa la verificación. Si hay correo, se avisa a la otra persona. La única cuenta administradora no se puede eliminar mientras haya otras. A las administradoras no se las puede suspender ni eliminar: antes hay que hacerlas normales.
 
 Si tienes un servidor, mira en Despliegue [qué hacer con la primera cuenta]({{ '/despliegue/' | relative_url }}#primera-cuenta).
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 
-La píldora de sincronización, en la cabecera, indica el estado: ✓ sincronizado, ● subiendo, ⚠ revisa. Si editas en dos sitios a la vez, la app te avisa y eliges: recargar esos datos o mantener los tuyos. El aviso dice cuántos asientos cambian en cada copia, y la que descartes pasa antes al [historial](#historial). Y si desde otro dispositivo se ha borrado todo, la app te pregunta antes de volver a subir tu copia.
+La píldora de sincronización, en la cabecera, indica el estado: ✓ sincronizado, ● subiendo, ⚠ revisa. Si editas en dos sitios a la vez, la app te avisa y eliges: recargar esos datos o mantener los tuyos. El aviso dice cuántos asientos cambian en cada copia, y la que descartes pasa antes al [historial](#historial). Y si desde otro dispositivo se ha borrado todo, la app te pregunta antes de volver a subir tu copia. Desde la 2.23.0, al volver a la app se ve lo que hayas cambiado en otro dispositivo.
 
-Si el servidor no responde al entrar, la pantalla de acceso ofrece **Reintentar conexión** y **Trabajar sin conexión** ([cuándo se puede](#entrar)). Si la conexión se cae mientras trabajas, un aviso lo dice, los cambios quedan en ese navegador y la app los sube cuando vuelve. Si el libro también ha cambiado en otro sitio, te pregunta antes: tus datos nunca se sustituyen solos. Si cierras sesión con cambios sin sincronizar, te avisa.
+Si el servidor no responde al entrar, la pantalla de acceso ofrece **Reintentar conexión** y **Trabajar sin conexión** ([cuándo se puede](#entrar)). Si la conexión se cae mientras trabajas, un aviso lo dice, los cambios quedan en ese navegador y la app, que busca el servidor cada 20 segundos, los sube cuando vuelve. Si el libro también ha cambiado en otro sitio, te pregunta antes: tus datos nunca se sustituyen solos. Si cierras sesión con cambios sin sincronizar, te avisa.
 
 ## Historial y copias {#historial}
 
 El grupo **Datos** del menú de tu cuenta reúne Exportar, Importar e **Historial**, que muestra las versiones guardadas en el servidor: una automática por hora como máximo, otra al importar, otra de la copia que descartas en un conflicto y otra antes de restaurar. Puedes descargarlas o restaurarlas. Se conservan las 20 últimas (5 MB por usuario), o menos si el servidor se queda sin sitio para el historial. **Borrar todo** pide tu contraseña y las elimina todas salvo una copia de lo que borras, por si te arrepientes. Aun así no sustituyen a una copia: exporta tu JSON de vez en cuando.
 
-Si tus datos guardados se dañan, la app lo explica y te ofrece restaurar la última versión válida. Si importas un archivo que no es válido, tus datos no cambian.
+Si tus datos guardados se dañan, la app lo explica y te ofrece restaurar la última versión válida. Si importas un archivo que no es válido, tus datos no cambian. Si trae números de asiento repetidos, la app los vuelve a numerar y el resumen dice cuántos.
+
+## Copias automáticas (app de escritorio) {#copias-automaticas}
+
+Desde la 2.23.0, cada día que se usa, la app de escritorio guarda una copia de todas las cuentas en la carpeta `backups` de tus datos y conserva las 14 últimas. En el menú de tu cuenta → **Copias automáticas**, una cuenta administradora puede elegir otra carpeta, mejor en otro disco o en la de tu nube, o apagarlas. Allí cada equipo tiene la suya. Si la carpeta no aparece, la app lo avisa en Inicio. Van sin cifrar: quien pueda abrir la carpeta puede leerlas.
+
+## Recuperar una copia automática {#recuperar-copia}
+
+La copia lleva todas las cuentas tal como estaban ese día; lo apuntado después no está. Si solo quieres deshacer algo tuyo, mira antes el **Historial**.
+
+1. Cierra NeverRed y espera medio minuto a que se apague.
+2. En la carpeta de tus datos, cambia el nombre de `neverred.db` a `neverred-antes.db` y haz lo mismo con `neverred.db-wal` y `neverred.db-shm`, si están. Es `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) o `%APPDATA%\NeverRed` (Windows).
+3. Copia ahí la que quieras, por ejemplo `backups/neverred-20261230-101500.db` (año, mes, día y hora), y llámala `neverred.db`.
+4. Abre NeverRed y entra con el correo y la contraseña que tenías ese día. Si avisa de que hay dos versiones, elige **Recargar esos datos**.
+
+En otro equipo, la verificación en dos pasos pide un código de recuperación y hay que volver a escribir la clave de Alpha Vantage.
 
 ## Telemetría (opcional) {#telemetria}
 
 Está **apagada** hasta que la aceptas. Si lo haces, se registra cuántas veces usas cada función y a qué hora, la versión de la app, el sistema operativo y el recuento de envíos. Desde la 2.13.0 también se cuentan los guardados e importaciones fallidos (solo el tipo de error), los tiempos de carga y de guardado por tramos, tus primeros pasos (bienvenida, primera cuenta, primer asiento, primera copia), los asientos de la demo aparte, la forma de instalación (escritorio, Docker o servidor), la versión principal del sistema, las cuentas activas al día y el tamaño del libro por tramos. Desde la 2.15.0, además, el idioma de la interfaz y el país aproximado, que el receptor deduce de la dirección IP de cada envío sin guardar la dirección. Nunca importes, textos, nombres, correos ni mensajes de error.
 
-En los paquetes oficiales esos datos se envían a quien mantiene NeverRed con un identificador aleatorio y fijo de tu instalación: son seudónimos, no anónimos. Desde el código o con Docker no hay receptor y no sale nada de tu servidor.
+En los paquetes oficiales esos datos se envían a quien mantiene NeverRed con un identificador aleatorio y fijo de tu instalación: son seudónimos, no anónimos. Se guardan sin plazo, para comparar cómo se usa NeverRed de un año a otro. Desde el código o con Docker no hay receptor y no sale nada de tu servidor.
 
 Puedes cambiarlo en el menú de tu cuenta → **Telemetría**. Al desactivarla se borra lo guardado en tu equipo, pero lo ya enviado permanece en el receptor. Desde la 2.9.2 se vuelve a preguntar a quien la había aceptado, porque ahora se explica mejor qué se envía, y otra vez en la 2.13.0 y en la 2.15.0, porque se envían más datos. Hasta que respondas no se registra nada.
 
@@ -254,4 +279,4 @@ Desde la 2.18.0, si otro programa usa el puerto 8000, la app de escritorio abre 
 
 Al abrir la app se comprueba si hay versión nueva: verás el diálogo del sistema con los cambios y tres opciones — **Instalar** (descarga, sustituye y reabre sola), **Omitir versión** o **Más tarde**.
 
-Para saberlo, la app pregunta a GitHub, que ve tu dirección IP pero ningún dato tuyo; con mala conexión espera 6 segundos como mucho. Desde la 2.18.0 puedes apagarlo en el menú de tu cuenta → **Buscar actualizaciones al abrir**: vale para todos los que usan esa instalación.
+Para saberlo, la app pregunta a GitHub, que ve tu dirección IP pero ningún dato tuyo; con mala conexión espera 6 segundos como mucho. Desde la 2.18.0 puedes apagarlo en el menú de tu cuenta → **Buscar actualizaciones al abrir**: vale para todos los que usan esa instalación y, desde la 2.23.0, solo lo cambia una cuenta administradora.

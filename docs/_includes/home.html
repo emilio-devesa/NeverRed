@@ -230,7 +230,7 @@ NeverRed-stop.bat</code></pre>
           <button class="copy-button" type="button" data-copy-target="snippet-source">{{ t.copy }}</button>
         </header>
         <p>{{ h.source }}</p>
-        <pre id="snippet-source"><code>git clone https://github.com/emilio-devesa/NeverRed.git
+        <pre id="snippet-source"><code>git clone --branch v2.23.0 https://github.com/emilio-devesa/NeverRed.git
 cd NeverRed
 python3 backend/server.py</code></pre>
       </article>
@@ -315,7 +315,7 @@ python3 backend/server.py</code></pre>
         <p>{{ h.docs[3][1] }}</p>
         <span aria-hidden="true">{{ h.docs[3][2] }}</span>
       </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/blob/main/CHANGELOG.md">
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/blob/v2.23.0/CHANGELOG.md">
         <h3>{{ h.docs[4][0] }}</h3>
         <p>{{ h.docs[4][1] }}</p>
         <span aria-hidden="true">{{ h.docs[4][2] }}</span>
@@ -338,22 +338,22 @@ python3 backend/server.py</code></pre>
     </header>
 
     <div class="doc-grid">
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.23.0">
+        <h3>v2.23.0</h3>
+        <p>{{ h.news[0] }}</p>
+        <span aria-hidden="true">{{ h.see_release }}</span>
+      </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.22.0">
         <h3>v2.22.0</h3>
-        <p>{{ h.news[0] }}</p>
+        <p>{{ h.news[1] }}</p>
         <span aria-hidden="true">{{ h.see_release }}</span>
       </a>
       <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.21.1">
         <h3>v2.21.1</h3>
-        <p>{{ h.news[1] }}</p>
-        <span aria-hidden="true">{{ h.see_release }}</span>
-      </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/releases/tag/v2.21.0">
-        <h3>v2.21.0</h3>
         <p>{{ h.news[2] }}</p>
         <span aria-hidden="true">{{ h.see_release }}</span>
       </a>
-      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/blob/main/CHANGELOG.md">
+      <a class="doc-card" href="https://github.com/emilio-devesa/NeverRed/blob/v2.23.0/CHANGELOG.md">
         <h3>{{ h.all_title }}</h3>
         <p>{{ h.all_text }}</p>
         <span aria-hidden="true">{{ h.docs[4][2] }}</span>

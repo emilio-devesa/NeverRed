@@ -158,9 +158,9 @@
  "n_title": "Últimas versións.",
  "n_lead": "Un repaso rápido ao que cambiou. O historial completo está no CHANGELOG.",
  "news": [
+  "Copias automáticas diarias na app de escritorio. Quen administra pode buscar, suspender e eliminar contas. Se o servidor envía correos, avísate dos cambios de seguridade e dos accesos desde un navegador novo, e podes cambiar o teu enderezo. NeverRed é agora software libre, coa GNU GPL. Os teus datos non cambian.",
   "Administrar contas: a primeira conta de cada instalación é administradora e pode ver as demais, dar o rol a outra, crear unha ligazón para cambiar un contrasinal esquecido e quitar a verificación en dous pasos. Os atallos lembran as contas que usas. En galego, os meses e as datas xa non saen noutro idioma. Os teus datos non cambian.",
-  "Corrección: se o tema ou o largo da xanela cambiaba mentres escribías nun campo, o primeiro clic nun botón dunha lista, como “Editar” no diario, non facía nada. Agora responde á primeira. Os teus datos non cambian.",
-  "Primeiros pasos: a primeira vez, un percorrido de nove pasos ensínache a usar NeverRed co teu propio libro; despois telo no menú da túa conta. Ao engadir unha conta ao teu libro podes poñer o seu saldo inicial. No iPhone, os diálogos altos xa caben na pantalla. Os teus datos non cambian."
+  "Corrección: se o tema ou o largo da xanela cambiaba mentres escribías nun campo, o primeiro clic nun botón dunha lista, como “Editar” no diario, non facía nada. Agora responde á primeira. Os teus datos non cambian."
  ],
  "see_release": "Ver a release →",
  "all_title": "Todas as novidades",

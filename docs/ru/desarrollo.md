@@ -37,8 +37,8 @@ description: Структура кода, тесты и процесс выпу�
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>1080 тестов</h3>
-    <p>510 тестов бэкенда, 517 — фронтенда и 53 в самопроверке Windows. CI при каждом push в <code>main</code> и ветки разработки, а также в pull request.</p>
+    <h3>1227 тестов</h3>
+    <p>617 тестов бэкенда, 555 — фронтенда и 55 в самопроверке Windows. CI при каждом push в <code>main</code> и ветки разработки, а также в pull request.</p>
   </article>
 </div>
 
@@ -53,7 +53,7 @@ description: Структура кода, тесты и процесс выпу�
   - `server.py` — HTTP-сервер (Handler, таблица маршрутов, сеансы) и запуск
   - `routes_auth.py`, `routes_twofactor.py`, `routes_admin.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — маршруты учётной записи, двухэтапной проверки, управления аккаунтами, данных, рынка и телеметрии
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — ограничение попыток, журнал аудита и письма учётной записи на языке каждого пользователя
-  - `config.py` — пути, каталоги и **единая версия** (сейчас `2.22.0`)
+  - `config.py` — пути, каталоги и **единая версия** (сейчас `2.23.0`)
   - `schema.py` — подключение к SQLite (WAL, FK), схема и миграции
   - `auth.py` — пароли (PBKDF2) и пользователи
   - `twofactor.py` — двухэтапная проверка: коды TOTP и коды восстановления (с версии 2.20.0)
@@ -94,3 +94,7 @@ git tag -a vX.Y.Z -m "NeverRed vX.Y.Z" && git push origin vX.Y.Z
 После публикации подпиши ассеты (`ssh-keygen -Y sign`, Ed25519) и загрузи их `.sig` в Release: без подписи приложение не ставит обновления (отказывает безопасно). Полная процедура — в `docs/ops/releases.md` в репозитории.
 
 Код на [github.com/emilio-devesa/NeverRed](https://github.com/emilio-devesa/NeverRed).
+
+## Лицензия {#licencia}
+
+NeverRed — свободное программное обеспечение: его можно использовать, изучать, изменять и распространять на условиях [GNU GPL](https://github.com/emilio-devesa/NeverRed/blob/v2.23.0/LICENSE) версии 3 или любой более поздней. Гарантий нет. То, что включено от других авторов, перечислено в [`AVISOS.md`](https://github.com/emilio-devesa/NeverRed/blob/v2.23.0/AVISOS.md) (на испанском).

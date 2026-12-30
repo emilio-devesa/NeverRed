@@ -125,7 +125,7 @@ Was du anlegst, wird in deinem Buch gespeichert, und danach geht der Rundgang zu
 
 ## Die Idee in 30 Sekunden {#la-idea-en-30-segundos}
 
-Jede Bewegung wird **zweimal** mit demselben Betrag erfasst: einmal im **Soll** und einmal im **Haben**. Beispiel: Du bekommst 1.500 € → `Soll: Bank 1.500` / `Haben: Gehälter 1.500`. Geht etwas nicht auf, lässt NeverRed dich nicht speichern. Jeder Betrag erlaubt zwei Nachkommastellen und höchstens 9.999.999.999.999,99.
+Jede Bewegung wird **zweimal** mit demselben Betrag erfasst: einmal im **Soll** und einmal im **Haben**. Beispiel: Du bekommst 1.500 € → `Soll: Bank 1.500` / `Haben: Gehälter 1.500`. Geht etwas nicht auf, lässt NeverRed dich nicht speichern. Jeder Betrag erlaubt zwei Nachkommastellen und höchstens 9.999.999.999.999,99. Gib ihn ohne Tausendertrennzeichen ein, zum Beispiel 1234,56.
 
 ## Tabs {#pestanas}
 
@@ -140,6 +140,8 @@ Oben gibt es vier Tabs: **Start**, **Buchhaltung**, **Budgets** und **Werkzeuge*
 Das Buch aller deiner Buchungen: anlegen (mit beliebig vielen Zeilen), bearbeiten, **duplizieren**, als **↻ Monatlich** markieren, löschen und suchen. Sie werden Monat für Monat angezeigt, mit **‹ Vorheriger Monat / Nächster Monat ›** über der Liste (50 auf einmal, mit der Taste **Mehr anzeigen**, wenn es mehr gibt). Wählst du einen Zeitraum **Von/Bis** (auch über Monate hinweg), wird die Monatsnavigation ausgeblendet und der Titel zeigt den Zeitraum; **Zurück zum laufenden Monat** hebt den Filter auf. Mit der Taste **CSV importieren** holst du Bewegungen von der Bank (`datum;beschreibung;betrag`): Die App erkennt Trennzeichen, Zeichenkodierung, Datumsangaben und Spalten und zeigt vor dem Speichern die Summen, die Zeilen, die sie nicht versteht, und mögliche Duplikate.
 
 Darunter liegen die **Wiederkehrenden Buchungen**: monatliche Vorlagen (Gehalt, Miete) und die Taste **Ausstehende erzeugen**, die anlegt, was fehlt, ohne etwas doppelt zu erzeugen.
+
+Hast du NeverRed über den Browser installiert, halte das Symbol gedrückt (am Computer: Rechtsklick) und wähle **Neue Buchung** (seit 2.23.0; iPhone und iPad lassen das nicht zu).
 
 ## Hauptbuch {#mayor}
 
@@ -173,7 +175,13 @@ Alles wird in deinem Browser berechnet: Nichts wird gespeichert oder gesendet.
 
 ## Dein Konto {#tu-cuenta}
 
-Die Taste mit deinem Namen oben rechts öffnet das Menü deines Kontos. Ganz oben wiederholt **Erste Schritte** den [Rundgang](#primeros-pasos). Unter **Konto**: Namen oder Passwort ändern, die [Bestätigung in zwei Schritten](#dos-pasos), die Sprache, aktive Sitzungen mit Browser und System ansehen (und die anderen beenden), die Telemetrie und in der Desktop-App **Beim Öffnen nach Updates suchen**. Ist dein Konto Administrator, auch [**Benutzerkonten verwalten**](#administrar-cuentas). Unter **Daten**: Exportieren, Importieren, Verlauf und Währung. Abgesetzt und in Rot die **Aktionen, die Daten löschen**: alles löschen oder dein Konto mit allen Daten entfernen. **Abmelden** beendet die Sitzung. Das Menü schließt sich mit Escape oder einem Tipp daneben. Passwort vergessen? Der Wiederherstellungslink von der Anmeldeseite kommt per E-Mail, und nur, wenn der Server SMTP eingerichtet hat (`NEVERRED_SMTP_*`, siehe [Betrieb]({{ '/de/despliegue/' | relative_url }}#variables)). Die Desktop-App kann ihn nicht senden: Folge den Schritten im [nächsten Abschnitt](#recuperar-sin-correo).
+Die Taste mit deinem Namen oben rechts öffnet das Menü deines Kontos. Ganz oben wiederholt **Erste Schritte** den [Rundgang](#primeros-pasos). Unter **Konto**: Namen, E-Mail-Adresse oder Passwort ändern, die [Bestätigung in zwei Schritten](#dos-pasos), die Sprache, aktive Sitzungen mit Browser und System ansehen (und die anderen beenden), die Telemetrie und in der Desktop-App **Beim Öffnen nach Updates suchen**. Ist dein Konto Administrator, auch [**Benutzerkonten verwalten**](#administrar-cuentas). Unter **Daten**: Exportieren, Importieren, Verlauf, Währung und die [automatischen Sicherungen](#copias-automaticas) der Desktop-App. Abgesetzt und in Rot die **Aktionen, die Daten löschen**: alles löschen oder dein Konto mit allen Daten entfernen. **Abmelden** beendet die Sitzung. Das Menü schließt sich mit Escape oder einem Tipp daneben. Passwort vergessen? Der Wiederherstellungslink von der Anmeldeseite kommt per E-Mail, und nur, wenn der Server SMTP eingerichtet hat (`NEVERRED_SMTP_*`, siehe [Betrieb]({{ '/de/despliegue/' | relative_url }}#variables)). Die Desktop-App kann ihn nicht senden: Folge den Schritten im [nächsten Abschnitt](#recuperar-sin-correo).
+
+Seit 2.23.0 gibst du bei **E-Mail ändern** die neue Adresse und dein Passwort ein (und deinen Code, wenn du die Bestätigung nutzt). Sendet der Server E-Mails, kommt ein Code an die neue Adresse, und nichts ändert sich, bis du ihn eingibst; die bisherige Adresse wird benachrichtigt.
+
+Ebenfalls seit 2.23.0 bekommst du, wenn der Server E-Mails sendet, eine Nachricht, sobald sich dein Passwort, deine E-Mail-Adresse, deine Bestätigung in zwei Schritten oder deine Wiederherstellungscodes ändern, dein Konto gelöscht wird oder sich jemand mit einem neuen Browser anmeldet. Warst du das nicht, ändere dein Passwort: Alle anderen Sitzungen werden beendet.
+
+Ein Passwort hat mindestens 8 Zeichen. Seit 2.23.0 kannst du keines wählen, das zuerst ausprobiert wird: die häufigsten, eine Tastenreihe, etwas Wiederholtes, deinen Namen oder deine E-Mail-Adresse. Drei oder vier Wörter hintereinander sind ein gutes.
 
 ## Passwort ohne E-Mail zurücksetzen {#recuperar-sin-correo}
 
@@ -217,33 +225,50 @@ Läuft NeverRed auf einem Server, wende dich an die Person, die ihn verwaltet. S
 
 ## Benutzerkonten verwalten {#administrar-cuentas}
 
-Seit 2.22.0 ist das erste Konto jeder Installation **Administrator** (gab es schon mehrere, das älteste). In seinem Menü steht **Benutzerkonten verwalten**: die Liste aller Konten mit Name, E-Mail-Adresse, belegtem Speicherplatz und der Angabe, ob sie die Bestätigung in zwei Schritten nutzen. Von der Buchhaltung der anderen ist nichts weiter zu sehen. Für jedes Konto gibt es:
+Seit 2.22.0 ist das erste Konto jeder Installation **Administrator** (gab es schon mehrere, das älteste). In seinem Menü steht **Benutzerkonten verwalten**: die Liste aller Konten mit Name, E-Mail-Adresse, belegtem Speicherplatz und der Angabe, ob sie die Bestätigung in zwei Schritten nutzen. Seit 2.23.0 kann man nach Name oder E-Mail-Adresse suchen. Von der Buchhaltung der anderen ist nichts weiter zu sehen. Für jedes Konto gibt es:
 
 - **Zum Administrator machen** oder **Zum Standardkonto machen**. Dem ersten Konto kann die Rolle nicht entzogen werden.
 - **Passwort zurücksetzen**: erstellt einen Link, um ein neues zu wählen. Er gilt eine Stunde und nur einmal. Sendet der Server E-Mails, bekommt ihn diese Person; sonst, wie in der Desktop-App, wird er angezeigt, damit du ihn weitergeben kannst.
 - **Bestätigung ausschalten**: für alle, die weder ihr Handy noch ihre Codes haben.
+- **Sperren** (seit 2.23.0): beendet die Sitzungen des Kontos und lässt keine Anmeldung mehr zu. Die Daten bleiben unangetastet, und **Entsperren** macht es rückgängig.
+- **Löschen** (seit 2.23.0): löscht das Konto und seine gesamte Buchhaltung, zum Beispiel auf Wunsch einer Person, die sich nicht mehr anmelden kann. Das lässt sich nicht rückgängig machen.
 
-Jede Änderung verlangt das Passwort der Person, die sie vornimmt, und ihren Code, wenn sie die Bestätigung nutzt. Ist E-Mail eingerichtet, wird die andere Person benachrichtigt. Das einzige Administratorkonto lässt sich nicht löschen, solange es andere Konten gibt.
+Jede Änderung verlangt das Passwort der Person, die sie vornimmt, und ihren Code, wenn sie die Bestätigung nutzt. Ist E-Mail eingerichtet, wird die andere Person benachrichtigt. Das einzige Administratorkonto lässt sich nicht löschen, solange es andere Konten gibt. Administratoren lassen sich weder sperren noch löschen: Mach sie vorher zu Standardkonten.
 
 Betreibst du einen Server, lies unter Betrieb, [was beim ersten Konto zu tun ist]({{ '/de/despliegue/' | relative_url }}#primera-cuenta).
 
 ## Synchronisierung zwischen Geräten {#sincronizacion-entre-dispositivos}
 
-Die Synchronisierungsanzeige in der Kopfzeile zeigt den Status: ✓ synchronisiert, ● wird hochgeladen, ⚠ prüfen. Bearbeitest du an zwei Stellen gleichzeitig, warnt dich die App, und du wählst: diese Daten neu laden oder deine behalten. Der Hinweis sagt, wie viele Buchungen sich in jeder Kopie unterscheiden, und die verworfene kommt vorher in den [Verlauf](#historial). Und wenn auf einem anderen Gerät alles gelöscht wurde, fragt dich die App, bevor sie deine Kopie wieder hochlädt.
+Die Synchronisierungsanzeige in der Kopfzeile zeigt den Status: ✓ synchronisiert, ● wird hochgeladen, ⚠ prüfen. Bearbeitest du an zwei Stellen gleichzeitig, warnt dich die App, und du wählst: diese Daten neu laden oder deine behalten. Der Hinweis sagt, wie viele Buchungen sich in jeder Kopie unterscheiden, und die verworfene kommt vorher in den [Verlauf](#historial). Und wenn auf einem anderen Gerät alles gelöscht wurde, fragt dich die App, bevor sie deine Kopie wieder hochlädt. Seit 2.23.0 siehst du beim Zurückkehren zur App, was du auf einem anderen Gerät geändert hast.
 
-Antwortet der Server beim Anmelden nicht, bietet die Anmeldeseite **Verbindung erneut versuchen** und **Offline arbeiten** an ([wann das geht](#entrar)). Bricht die Verbindung während der Arbeit ab, sagt es ein Hinweis, deine Änderungen bleiben in diesem Browser, und die App lädt sie hoch, sobald die Verbindung wieder da ist. Hat sich das Buch auch anderswo geändert, fragt sie dich vorher: Deine Daten werden nie von selbst ersetzt. Meldest du dich mit nicht synchronisierten Änderungen ab, warnt sie dich.
+Antwortet der Server beim Anmelden nicht, bietet die Anmeldeseite **Verbindung erneut versuchen** und **Offline arbeiten** an ([wann das geht](#entrar)). Bricht die Verbindung während der Arbeit ab, sagt es ein Hinweis, deine Änderungen bleiben in diesem Browser, und die App sucht alle 20 Sekunden nach dem Server und lädt sie hoch, sobald die Verbindung wieder da ist. Hat sich das Buch auch anderswo geändert, fragt sie dich vorher: Deine Daten werden nie von selbst ersetzt. Meldest du dich mit nicht synchronisierten Änderungen ab, warnt sie dich.
 
 ## Verlauf und Sicherungen {#historial}
 
 Die Gruppe **Daten** im Menü deines Kontos enthält Exportieren, Importieren und **Verlauf**, der die auf dem Server gespeicherten Versionen zeigt: höchstens eine automatische pro Stunde, eine beim Importieren, eine von der Kopie, die du in einem Konflikt verwirfst, und eine vor dem Wiederherstellen. Du kannst sie herunterladen oder wiederherstellen. Die letzten 20 werden aufbewahrt (5 MB pro Nutzer) oder weniger, wenn dem Server der Platz für den Verlauf ausgeht. **Alles löschen** fragt nach deinem Passwort und löscht sie alle bis auf eine Kopie dessen, was du löschst, falls du es dir anders überlegst. Trotzdem ersetzen sie keine Sicherung: Exportiere dein JSON ab und zu.
 
-Werden deine gespeicherten Daten beschädigt, erklärt die App das und bietet an, die letzte gültige Version wiederherzustellen. Importierst du eine ungültige Datei, ändern sich deine Daten nicht.
+Werden deine gespeicherten Daten beschädigt, erklärt die App das und bietet an, die letzte gültige Version wiederherzustellen. Importierst du eine ungültige Datei, ändern sich deine Daten nicht. Enthält sie doppelte Buchungsnummern, nummeriert die App diese neu, und die Zusammenfassung sagt, wie viele.
+
+## Automatische Sicherungen (Desktop-App) {#copias-automaticas}
+
+Seit 2.23.0 speichert die Desktop-App an jedem Tag, an dem sie benutzt wird, eine Sicherung aller Konten im Ordner `backups` deiner Daten und behält die letzten 14. Im Menü deines Kontos → **Automatische Sicherungen** kann ein Administrator einen anderen Ordner wählen, am besten auf einem anderen Laufwerk oder in deiner Cloud, oder sie ausschalten. Dort hat jeder Computer seinen eigenen. Fehlt der Ordner, sagt es die App unter „Start“. Sie sind nicht verschlüsselt: Wer den Ordner öffnen kann, kann sie lesen.
+
+## Eine automatische Sicherung wiederherstellen {#recuperar-copia}
+
+Die Sicherung enthält alle Konten, wie sie an diesem Tag waren; später Gebuchtes fehlt. Willst du nur etwas Eigenes rückgängig machen, sieh zuerst im **Verlauf** nach.
+
+1. Schließe NeverRed und warte eine halbe Minute, bis es beendet ist.
+2. Benenne im Ordner deiner Daten `neverred.db` in `neverred-vorher.db` um, ebenso `neverred.db-wal` und `neverred.db-shm`, falls vorhanden. Er heißt `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) oder `%APPDATA%\NeverRed` (Windows).
+3. Kopiere die gewünschte Sicherung dorthin, zum Beispiel `backups/neverred-20261230-101500.db` (Jahr, Monat, Tag und Uhrzeit), und nenne sie `neverred.db`.
+4. Öffne NeverRed und melde dich mit der E-Mail-Adresse und dem Passwort von diesem Tag an. Meldet die App zwei Versionen, wähle **Diese Daten neu laden**.
+
+Auf einem anderen Computer verlangt die Bestätigung in zwei Schritten einen Wiederherstellungscode, und der Alpha-Vantage-Schlüssel muss neu eingegeben werden.
 
 ## Telemetrie (optional) {#telemetria}
 
 Sie ist **aus**, bis du zustimmst. Tust du das, wird erfasst, wie oft du jede Funktion nutzt und zu welcher Uhrzeit, die App-Version, das Betriebssystem und die Zahl der Sendungen. Seit 2.13.0 werden außerdem fehlgeschlagene Speichervorgänge und Importe (nur die Art des Fehlers), Lade- und Speicherzeiten in Stufen, deine ersten Schritte (Willkommen, erstes Konto, erste Buchung, erste Sicherung), die Buchungen der Demo getrennt, die Installationsart (Desktop, Docker oder Server), die Hauptversion des Systems, die aktiven Konten pro Tag und die Größe des Buchs in Stufen gezählt. Seit 2.15.0 zusätzlich die Sprache der Oberfläche und das ungefähre Land, das der Empfänger aus der IP-Adresse jeder Sendung ableitet, ohne die Adresse zu speichern. Niemals Beträge, Texte, Namen, E-Mails oder Fehlermeldungen.
 
-In den offiziellen Paketen werden diese Daten mit einer zufälligen, festen Kennung deiner Installation an die Person gesendet, die NeverRed pflegt: Sie sind pseudonym, nicht anonym. Aus dem Quellcode oder mit Docker gibt es keinen Empfänger, und nichts verlässt deinen Server.
+In den offiziellen Paketen werden diese Daten mit einer zufälligen, festen Kennung deiner Installation an die Person gesendet, die NeverRed pflegt: Sie sind pseudonym, nicht anonym. Sie werden unbefristet gespeichert, um zu vergleichen, wie NeverRed von einem Jahr zum nächsten genutzt wird. Aus dem Quellcode oder mit Docker gibt es keinen Empfänger, und nichts verlässt deinen Server.
 
 Du kannst es im Menü deines Kontos → **Telemetrie** ändern. Beim Abschalten wird gelöscht, was auf deinem Rechner gespeichert ist, aber bereits Gesendetes bleibt beim Empfänger. Seit 2.9.2 wird erneut gefragt, wer zugestimmt hatte, weil jetzt besser erklärt wird, was gesendet wird, und noch einmal in 2.13.0 und 2.15.0, weil mehr Daten gesendet werden. Bis du antwortest, wird nichts erfasst.
 
@@ -259,4 +284,4 @@ Seit 2.18.0 öffnet sich die Desktop-App auf dem ersten freien Port bis 8009, we
 
 Beim Öffnen prüft die App, ob es eine neue Version gibt: Du siehst den Systemdialog mit den Änderungen und drei Optionen: **Installieren** (lädt herunter, ersetzt und öffnet sich neu), **Version überspringen** oder **Später**.
 
-Dafür fragt die App bei GitHub nach, das deine IP-Adresse sieht, aber keine deiner Daten; bei schlechter Verbindung wartet sie höchstens 6 Sekunden. Seit 2.18.0 kannst du das im Menü deines Kontos → **Beim Öffnen nach Updates suchen** ausschalten: Es gilt für alle, die diese Installation benutzen.
+Dafür fragt die App bei GitHub nach, das deine IP-Adresse sieht, aber keine deiner Daten; bei schlechter Verbindung wartet sie höchstens 6 Sekunden. Seit 2.18.0 kannst du das im Menü deines Kontos → **Beim Öffnen nach Updates suchen** ausschalten: Es gilt für alle, die diese Installation benutzen, und seit 2.23.0 kann es nur ein Administrator ändern.

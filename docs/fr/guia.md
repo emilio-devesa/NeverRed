@@ -125,7 +125,7 @@ Ce que tu ajoutes est enregistré dans ton livre, puis la visite passe à l’é
 
 ## L’idée en 30 secondes {#la-idea-en-30-segundos}
 
-Chaque mouvement est enregistré **deux fois** pour le même montant : un **débit** et un **crédit**. Exemple : tu touches 1 500 € → `Débit : Banque 1 500` / `Crédit : Salaires 1 500`. Si quelque chose ne s’équilibre pas, NeverRed ne te laisse pas enregistrer. Chaque montant accepte deux décimales et au maximum 9 999 999 999 999,99.
+Chaque mouvement est enregistré **deux fois** pour le même montant : un **débit** et un **crédit**. Exemple : tu touches 1 500 € → `Débit : Banque 1 500` / `Crédit : Salaires 1 500`. Si quelque chose ne s’équilibre pas, NeverRed ne te laisse pas enregistrer. Chaque montant accepte deux décimales et au maximum 9 999 999 999 999,99. Saisis-le sans séparer les milliers, par exemple 1234,56.
 
 ## Onglets {#pestanas}
 
@@ -140,6 +140,8 @@ Vue d’ensemble : raccourcis (nouvelle écriture, salaire, dépense, virement)
 Le livre de toutes tes écritures : créer (avec N lignes), modifier, **dupliquer**, marquer comme **↻ Mensuel**, supprimer et chercher. Elles s’affichent mois par mois avec **‹ Mois précédent / Mois suivant ›** au-dessus de la liste (50 à la fois, avec un bouton **Afficher plus** s’il y en a davantage). Si tu choisis une plage de **dates Du/Au** (même sur plusieurs mois), la navigation par mois disparaît et le titre affiche la plage ; **Revenir au mois en cours** désactive le filtre. Le bouton **Importer un CSV** sert à importer les mouvements de la banque (`date;description;montant`) : l’app reconnaît le séparateur, l’encodage, les dates et les colonnes et, avant d’enregistrer, affiche les totaux, les lignes qu’elle ne comprend pas et les doublons possibles.
 
 En dessous se trouvent les **Écritures récurrentes** : des modèles mensuels (salaire, loyer) et le bouton **Générer les écritures en attente**, qui crée ce qui manque sans doublons.
+
+Si tu as installé NeverRed depuis le navigateur, appuie longuement sur son icône (sur un ordinateur, clic droit) et choisis **Nouvelle écriture** (depuis la 2.23.0 ; l’iPhone et l’iPad ne le permettent pas).
 
 ## Grand livre {#mayor}
 
@@ -173,7 +175,13 @@ Tout est calculé dans ton navigateur : rien n’est enregistré ni envoyé.
 
 ## Ton compte {#tu-cuenta}
 
-Le bouton à ton nom, en haut à droite, ouvre le menu de ton compte. Tout en haut, **Premiers pas** relance la [visite](#primeros-pasos). Dans **Compte** : changer ton nom ou ton mot de passe, la [vérification en deux étapes](#dos-pasos), la langue, voir les sessions actives, avec le navigateur et le système de chacune (et fermer les autres), la télémétrie et, dans l’app de bureau, **Chercher les mises à jour à l’ouverture**. Si ton compte est administrateur, aussi [**Gérer les comptes utilisateur**](#administrar-cuentas). Dans **Données** : exporter, importer, l’historique et la devise. À part et en rouge, les **Actions qui effacent des données** : tout effacer ou supprimer ton compte avec toutes ses données. **Quitter** ferme la session. Le menu se ferme avec Échap ou en touchant à côté. Mot de passe oublié ? Le lien de récupération de l’écran de connexion arrive par e-mail, et seulement si le serveur a un SMTP configuré (`NEVERRED_SMTP_*`, voir [Déploiement]({{ '/fr/despliegue/' | relative_url }}#variables)). L’app de bureau ne peut pas l’envoyer : suis les étapes de la [section suivante](#recuperar-sin-correo).
+Le bouton à ton nom, en haut à droite, ouvre le menu de ton compte. Tout en haut, **Premiers pas** relance la [visite](#primeros-pasos). Dans **Compte** : changer ton nom, ton e-mail ou ton mot de passe, la [vérification en deux étapes](#dos-pasos), la langue, voir les sessions actives, avec le navigateur et le système de chacune (et fermer les autres), la télémétrie et, dans l’app de bureau, **Chercher les mises à jour à l’ouverture**. Si ton compte est administrateur, aussi [**Gérer les comptes utilisateur**](#administrar-cuentas). Dans **Données** : exporter, importer, l’historique, les [sauvegardes automatiques](#copias-automaticas) de l’app de bureau et la devise. À part et en rouge, les **Actions qui effacent des données** : tout effacer ou supprimer ton compte avec toutes ses données. **Quitter** ferme la session. Le menu se ferme avec Échap ou en touchant à côté. Mot de passe oublié ? Le lien de récupération de l’écran de connexion arrive par e-mail, et seulement si le serveur a un SMTP configuré (`NEVERRED_SMTP_*`, voir [Déploiement]({{ '/fr/despliegue/' | relative_url }}#variables)). L’app de bureau ne peut pas l’envoyer : suis les étapes de la [section suivante](#recuperar-sin-correo).
+
+Depuis la 2.23.0, pour **Changer l’e-mail**, tu saisis le nouveau et ton mot de passe (et ton code, si tu utilises la vérification). Si le serveur envoie des e-mails, un code arrive à la nouvelle adresse et rien ne change tant que tu ne l’as pas saisi ; l’ancienne adresse est prévenue.
+
+Depuis la 2.23.0 aussi, si le serveur envoie des e-mails, tu en reçois un quand ton mot de passe, ton e-mail, ta vérification en deux étapes ou tes codes de récupération changent, quand ton compte est supprimé et quand on s’y connecte depuis un nouveau navigateur. Si ce n’était pas toi, change ton mot de passe : les autres sessions se ferment.
+
+Un mot de passe compte au moins 8 caractères. Depuis la 2.23.0, tu ne peux pas en choisir un de ceux qu’on essaie en premier : les plus courants, une rangée du clavier, quelque chose de répété, ou ton nom ou ton e-mail. Trois ou quatre mots à la suite en font un bon.
 
 ## Récupérer le mot de passe sans e-mail {#recuperar-sin-correo}
 
@@ -217,33 +225,50 @@ Si NeverRed est sur un serveur, demande à la personne qui l’administre : dep
 
 ## Gérer les comptes utilisateur {#administrar-cuentas}
 
-Depuis la 2.22.0, le premier compte de chaque installation est **administrateur** (s’il y en avait déjà plusieurs, le plus ancien). Le menu de son compte contient **Gérer les comptes utilisateur** : la liste de tous, avec leur nom, leur e-mail, l’espace qu’ils occupent et s’ils utilisent la vérification en deux étapes. De la comptabilité des autres, il ne voit rien de plus. Pour chaque compte, il peut :
+Depuis la 2.22.0, le premier compte de chaque installation est **administrateur** (s’il y en avait déjà plusieurs, le plus ancien). Le menu de son compte contient **Gérer les comptes utilisateur** : la liste de tous, avec leur nom, leur e-mail, l’espace qu’ils occupent et s’ils utilisent la vérification en deux étapes. Depuis la 2.23.0, on peut chercher par nom ou par e-mail. De la comptabilité des autres, il ne voit rien de plus. Pour chaque compte, il peut :
 
 - **Rendre administrateur** ou **Rendre standard**. Le rôle ne peut pas être retiré au premier compte.
 - **Réinitialiser le mot de passe** : crée un lien pour en choisir un autre, valable une heure et une seule fois. Si le serveur envoie des e-mails, cette personne le reçoit ; sinon, comme dans l’app de bureau, il s’affiche pour que tu le lui donnes.
 - **Désactiver la vérification** en deux étapes pour qui n’a plus ni son téléphone ni ses codes.
+- **Suspendre** (depuis la 2.23.0) : ferme ses sessions et empêche de s’y connecter. Ses données ne sont pas touchées, et **Réactiver** l’annule.
+- **Supprimer** (depuis la 2.23.0) : efface le compte et toute sa comptabilité, par exemple si une personne qui ne peut plus se connecter le demande. C’est irréversible.
 
-Chaque changement demande le mot de passe de la personne qui le fait, et son code si elle utilise la vérification. Si l’e-mail est configuré, l’autre personne est prévenue. Le seul compte administrateur ne peut pas être supprimé tant qu’il y en a d’autres.
+Chaque changement demande le mot de passe de la personne qui le fait, et son code si elle utilise la vérification. Si l’e-mail est configuré, l’autre personne est prévenue. Le seul compte administrateur ne peut pas être supprimé tant qu’il y en a d’autres. Les administrateurs ne peuvent être ni suspendus ni supprimés : il faut d’abord les rendre standard.
 
 Si tu as un serveur, regarde dans Déploiement [que faire du premier compte]({{ '/fr/despliegue/' | relative_url }}#primera-cuenta).
 
 ## Synchronisation entre appareils {#sincronizacion-entre-dispositivos}
 
-La pastille de synchronisation, dans l’en-tête, indique l’état : ✓ synchronisé, ● envoi en cours, ⚠ à vérifier. Si tu modifies à deux endroits en même temps, l’app t’avertit et tu choisis : recharger ces données ou garder les tiennes. L’avis indique combien d’écritures changent dans chaque copie, et celle que tu écartes passe d’abord dans l’[historique](#historial). Et si tout a été effacé depuis un autre appareil, l’app te demande avant de renvoyer ta copie.
+La pastille de synchronisation, dans l’en-tête, indique l’état : ✓ synchronisé, ● envoi en cours, ⚠ à vérifier. Si tu modifies à deux endroits en même temps, l’app t’avertit et tu choisis : recharger ces données ou garder les tiennes. L’avis indique combien d’écritures changent dans chaque copie, et celle que tu écartes passe d’abord dans l’[historique](#historial). Et si tout a été effacé depuis un autre appareil, l’app te demande avant de renvoyer ta copie. Depuis la 2.23.0, en revenant dans l’app, tu vois ce que tu as changé sur un autre appareil.
 
-Si le serveur ne répond pas à la connexion, l’écran de connexion propose **Réessayer la connexion** et **Travailler hors ligne** ([quand c’est possible](#entrar)). Si la connexion tombe pendant que tu travailles, un avis l’indique, tes modifications restent dans ce navigateur et l’app les envoie à son retour. Si le livre a aussi changé ailleurs, elle te demande d’abord : tes données ne sont jamais remplacées toutes seules. Si tu te déconnectes avec des modifications non synchronisées, elle te prévient.
+Si le serveur ne répond pas à la connexion, l’écran de connexion propose **Réessayer la connexion** et **Travailler hors ligne** ([quand c’est possible](#entrar)). Si la connexion tombe pendant que tu travailles, un avis l’indique, tes modifications restent dans ce navigateur et l’app, qui cherche le serveur toutes les 20 secondes, les envoie à son retour. Si le livre a aussi changé ailleurs, elle te demande d’abord : tes données ne sont jamais remplacées toutes seules. Si tu te déconnectes avec des modifications non synchronisées, elle te prévient.
 
 ## Historique et sauvegardes {#historial}
 
 Le groupe **Données** du menu de ton compte réunit Exporter, Importer et **Historique**, qui montre les versions enregistrées sur le serveur : au plus une automatique par heure, une autre à l’import, une autre de la copie que tu écartes dans un conflit et une autre avant de restaurer. Tu peux les télécharger ou les restaurer. Les 20 dernières sont conservées (5 Mo par utilisateur), ou moins si le serveur manque de place pour l’historique. **Tout effacer** demande ton mot de passe et les supprime toutes sauf une copie de ce que tu effaces, au cas où tu changerais d’avis. Elles ne remplacent pas pour autant une sauvegarde : exporte ton JSON de temps en temps.
 
-Si tes données enregistrées sont endommagées, l’app l’explique et te propose de restaurer la dernière version valide. Si tu importes un fichier non valide, tes données ne changent pas.
+Si tes données enregistrées sont endommagées, l’app l’explique et te propose de restaurer la dernière version valide. Si tu importes un fichier non valide, tes données ne changent pas. S’il contient des numéros d’écriture en double, l’app les renumérote et le résumé dit combien.
+
+## Sauvegardes automatiques (app de bureau) {#copias-automaticas}
+
+Depuis la 2.23.0, chaque jour où elle est utilisée, l’app de bureau enregistre une sauvegarde de tous les comptes dans le dossier `backups` de tes données et garde les 14 dernières. Dans le menu de ton compte → **Sauvegardes automatiques**, un compte administrateur peut choisir un autre dossier, de préférence sur un autre disque ou dans celui de ton cloud, ou les désactiver. Chaque ordinateur y a le sien. Si le dossier est introuvable, l’app le signale dans Accueil. Elles ne sont pas chiffrées : toute personne qui peut ouvrir le dossier peut les lire.
+
+## Récupérer une sauvegarde automatique {#recuperar-copia}
+
+La sauvegarde contient tous les comptes tels qu’ils étaient ce jour-là ; ce qui a été saisi après n’y est pas. Si tu veux seulement annuler quelque chose à toi, regarde d’abord l’**Historique**.
+
+1. Ferme NeverRed et attends une demi-minute qu’il s’arrête.
+2. Dans le dossier de tes données, renomme `neverred.db` en `neverred-avant.db`, et fais de même avec `neverred.db-wal` et `neverred.db-shm` s’ils existent. C’est `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) ou `%APPDATA%\NeverRed` (Windows).
+3. Copies-y celle que tu veux, par exemple `backups/neverred-20261230-101500.db` (année, mois, jour et heure), et nomme-la `neverred.db`.
+4. Ouvre NeverRed et connecte-toi avec l’e-mail et le mot de passe que tu avais ce jour-là. Si l’app annonce deux versions, choisis **Recharger ces données**.
+
+Sur un autre ordinateur, la vérification en deux étapes demande un code de récupération et il faut saisir de nouveau la clé Alpha Vantage.
 
 ## Télémétrie (facultative) {#telemetria}
 
 Elle est **désactivée** tant que tu ne l’acceptes pas. Si tu l’acceptes, sont enregistrés le nombre de fois où tu utilises chaque fonction et à quelle heure, la version de l’app, le système d’exploitation et le nombre d’envois. Depuis la 2.13.0, sont aussi comptés les enregistrements et imports échoués (seulement le type d’erreur), les temps de chargement et d’enregistrement par tranches, tes premiers pas (bienvenue, premier compte, première écriture, première sauvegarde), les écritures de la démo à part, le mode d’installation (bureau, Docker ou serveur), la version principale du système, les comptes actifs par jour et la taille du livre par tranches. Depuis la 2.15.0, également la langue de l’interface et le pays approximatif, que le récepteur déduit de l’adresse IP de chaque envoi sans conserver l’adresse. Jamais de montants, textes, noms, e-mails ni messages d’erreur.
 
-Dans les paquets officiels, ces données sont envoyées à la personne qui maintient NeverRed avec un identifiant aléatoire et fixe de ton installation : elles sont pseudonymes, pas anonymes. Depuis le code ou avec Docker, il n’y a pas de récepteur et rien ne sort de ton serveur.
+Dans les paquets officiels, ces données sont envoyées à la personne qui maintient NeverRed avec un identifiant aléatoire et fixe de ton installation : elles sont pseudonymes, pas anonymes. Elles sont conservées sans limite de durée, pour comparer l’utilisation de NeverRed d’une année à l’autre. Depuis le code ou avec Docker, il n’y a pas de récepteur et rien ne sort de ton serveur.
 
 Tu peux la modifier dans le menu de ton compte → **Télémétrie**. La désactiver efface ce qui est enregistré sur ton ordinateur, mais ce qui a déjà été envoyé reste chez le récepteur. Depuis la 2.9.2, la question est reposée à ceux qui l’avaient acceptée, car ce qui est envoyé est mieux expliqué, puis à nouveau dans la 2.13.0 et la 2.15.0, car davantage de données sont envoyées. Tant que tu ne réponds pas, rien n’est enregistré.
 
@@ -259,4 +284,4 @@ Depuis la 2.18.0, si un autre programme utilise le port 8000, l’app de bureau 
 
 À l’ouverture, l’app vérifie s’il y a une nouvelle version : tu verras la boîte de dialogue du système avec les changements et trois options : **Installer** (télécharge, remplace et rouvre toute seule), **Ignorer cette version** ou **Plus tard**.
 
-Pour le savoir, l’app interroge GitHub, qui voit ton adresse IP mais aucune de tes données ; avec une connexion lente, elle attend 6 secondes au maximum. Depuis la 2.18.0, tu peux le désactiver dans le menu de ton compte → **Chercher les mises à jour à l’ouverture** : cela vaut pour toutes les personnes qui utilisent cette installation.
+Pour le savoir, l’app interroge GitHub, qui voit ton adresse IP mais aucune de tes données ; avec une connexion lente, elle attend 6 secondes au maximum. Depuis la 2.18.0, tu peux le désactiver dans le menu de ton compte → **Chercher les mises à jour à l’ouverture** : cela vaut pour toutes les personnes qui utilisent cette installation et, depuis la 2.23.0, seul un compte administrateur peut le changer.

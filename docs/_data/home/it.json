@@ -158,9 +158,9 @@
  "n_title": "Ultime versioni.",
  "n_lead": "Un rapido riepilogo di ciò che è cambiato. La cronologia completa è nel CHANGELOG.",
  "news": [
+  "Backup automatici giornalieri nell’app desktop. Gli amministratori possono cercare, sospendere ed eliminare account. Se il server invia email, ti avvisa delle modifiche di sicurezza e degli accessi da un nuovo browser, e puoi cambiare il tuo indirizzo. NeverRed è ora software libero, con la GNU GPL. I tuoi dati non cambiano.",
   "Gestisci gli account: il primo account di ogni installazione è amministratore e può vedere gli altri, dare il ruolo a un altro, creare un link per cambiare una password dimenticata e togliere la verifica in due passaggi. Le scorciatoie ricordano i conti che usi. In galiziano, i mesi e le date non compaiono più in un’altra lingua. I tuoi dati non cambiano.",
-  "Correzione: se il tema o la larghezza della finestra cambiava mentre scrivevi in un campo, il primo clic su un pulsante di un elenco, come “Modifica” nel libro giornale, non aveva effetto. Ora risponde al primo clic. I tuoi dati non cambiano.",
-  "Primi passi: la prima volta, un tour in nove passi ti insegna a usare NeverRed con il tuo libro; poi resta nel menu del tuo account. Quando aggiungi un conto al tuo libro puoi indicare il suo saldo iniziale. Su iPhone, le finestre di dialogo alte ora stanno nello schermo. I tuoi dati non cambiano."
+  "Correzione: se il tema o la larghezza della finestra cambiava mentre scrivevi in un campo, il primo clic su un pulsante di un elenco, come “Modifica” nel libro giornale, non aveva effetto. Ora risponde al primo clic. I tuoi dati non cambiano."
  ],
  "see_release": "Vedi la release →",
  "all_title": "Tutte le novità",

@@ -32,9 +32,9 @@ description: Docker, VPS mit Python, Umgebungsvariablen und Sicherungen.
 
 ## Docker {#docker}
 
-Das Image baut und veröffentlicht der Release-Workflow zu jedem Tag (`ghcr.io/emilio-devesa/neverred:2.22.0`, außerdem `:2.22` und `:latest`). Du kannst auch die mitgelieferte `compose.yaml` nutzen: `docker compose up -d --build`. Die Datenbank bleibt im Volume erhalten.
+Das Image baut und veröffentlicht der Release-Workflow zu jedem Tag (`ghcr.io/emilio-devesa/neverred:2.23.0`). `:2.23` und `:latest` zeigen erst auf dieses Image, wenn das Release veröffentlicht ist. Du kannst auch die mitgelieferte `compose.yaml` nutzen: `docker compose up -d --build`. Die Datenbank bleibt im Volume erhalten.
 
-Seit 2.19.0 läuft das Image auch auf `arm64` (Raspberry Pi und ARM-Server mit 64-Bit-System). Mit `compose.yaml` darf der Container außerdem nur in `/data` und `/tmp` schreiben und belegt höchstens 512 MB Speicher (`mem_limit`): Liegen die Sicherungen oder der Schlüssel in einem anderen Ordner, binde ihn als Volume ein.
+Seit 2.19.0 läuft das Image auch auf `arm64` (Raspberry Pi und ARM-Server mit 64-Bit-System). Mit `compose.yaml` darf der Container außerdem nur in `/data` und `/tmp` schreiben und belegt höchstens 512 MB Speicher (`mem_limit`): Liegen die Sicherungen oder der Schlüssel in einem anderen Ordner, binde ihn als Volume ein. Bei einem öffentlichen Dienst, wo viele große Bücher gleichzeitig gespeichert werden können, erhöhe dieses Limit auf 1 GB.
 
 Das Beispiel lauscht nur auf deinem Rechner. Für den Zugriff von einem anderen setze einen Proxy mit TLS davor: Öffne den Port nicht unverschlüsselt. Lass den Port auch hinter Caddy auf `127.0.0.1`: Im ganzen Netz veröffentlicht, wäre er unverschlüsselt und an Caddy (und `ufw`) vorbei erreichbar.
 
@@ -62,15 +62,16 @@ Seit 2.22.0 ist das erste angelegte Konto der Administrator, und die Rolle kann 
 | `NEVERRED_IDLE_TIMEOUT` | `20` | Sekunden zwischen dem Schließen des letzten Tabs und dem Beenden des Servers |
 | `NEVERRED_NO_UPDATE` | — | `1` = die Desktop-App sucht nicht nach Updates und blendet diese Einstellung aus |
 | `NEVERRED_RATE_MAX`, `NEVERRED_RATE_WINDOW` | `10`, `600` | Schutz vor Brute Force, pro IP und pro Aktion (anmelden, registrieren, Passwort wiederherstellen …). Ein IPv6-Netz /64 zählt als ein Client |
-| `NEVERRED_BACKUP_DIR` | — | Ordner, in dem der Server täglich eine Kopie der Datenbank anlegt (behält 14). Am besten außerhalb des Volumes oder der Platte der Datenbank. Seit 2.17.0 prüft er jede Kopie, bevor er sie übernimmt |
-| `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | E-Mails zur Wiederherstellung. Ohne SMTP wird kein Link gesendet |
+| `NEVERRED_BACKUP_DIR` | — | Ordner, in dem der Server täglich eine Kopie der Datenbank anlegt (behält 14). Am besten außerhalb des Volumes oder der Platte der Datenbank. Seit 2.17.0 prüft er jede Kopie, bevor er sie übernimmt. In der Desktop-App hat sie Vorrang vor der Einstellung **Automatische Sicherungen** (2.23.0) |
+| `NEVERRED_SMTP_HOST/PORT/USER/PASS/FROM` | — | E-Mails des Kontos: Wiederherstellung, Bestätigung und seit 2.23.0 Sicherheitsnachrichten. Ohne SMTP wird keine gesendet. Port 587 (STARTTLS) oder seit 2.23.0 465 (von Anfang an verschlüsselt) |
 | `NEVERRED_DEBUG` | — | `1` = ohne SMTP wird der Wiederherstellungslink auf der Konsole angezeigt. Nur für den lokalen Gebrauch |
 | `NEVERRED_APP_URL` | `http://127.0.0.1:8000` | Links in den E-Mails |
 | `NEVERRED_VERIFY_EMAIL` | `0` | `1` = öffentlicher Dienst: E-Mail vor dem Erstellen des Kontos bestätigen, Bedingungen annehmen, verpflichtende Bestätigung in zwei Schritten (2.20.0) und Kontingent pro Buch. Zum Starten sind SMTP und `NEVERRED_APP_URL` nötig |
+| `NEVERRED_LEGAL_NAME`, `NEVERRED_LEGAL_ID`, `NEVERRED_LEGAL_ADDRESS`, `NEVERRED_LEGAL_CONTACT`, `NEVERRED_LEGAL_HOSTING`, `NEVERRED_LEGAL_MAIL`, `NEVERRED_LEGAL_IP_DAYS`, `NEVERRED_LEGAL_BACKUP_DAYS` | — | Seit 2.23.0 die Angaben zum Anbieter des Dienstes für die Datenschutzerklärung und die Bedingungen: Name, Steuernummer, Anschrift, Kontakt, Anbieter und Land des Hostings und des E-Mail-Versands sowie die Tage, die das Besuchsprotokoll und die Sicherungen aufbewahrt werden. Mit `NEVERRED_VERIFY_EMAIL=1` weist der Server beim Start auf fehlende hin |
 | `NEVERRED_REGISTER_PER_IP_DAY` | `5` | Neue Konten pro IP und Tag mit `NEVERRED_VERIFY_EMAIL=1` (`0` = kein Limit). Erhöhe es, wenn viele Nutzer dieselbe IP teilen |
 | `NEVERRED_USER_MAX_BYTES` | `0` (5 MB mit `NEVERRED_VERIFY_EMAIL=1`) | Maximale Größe des Buchs jedes Nutzers. Ein Speichern darüber wird nur abgelehnt, wenn es das Buch wachsen lässt |
 | `NEVERRED_SNAPSHOT_TOTAL_MB` | `1024` | Seit 2.17.0: MB, die der Versionsverlauf des ganzen Servers belegen darf (`0` = ohne Grenze). Darüber werden die ältesten Versionen des Nutzers entfernt, der am meisten belegt, nie die letzte eines Nutzers |
-| `NEVERRED_INACTIVE_DAYS` | `0` (nie) | Tage ohne Anmeldung, nach denen per E-Mail gewarnt wird; das Konto wird 30 Tage später gelöscht, wenn sich niemand anmeldet. Gilt nicht für Administratoren (2.22.0) |
+| `NEVERRED_INACTIVE_DAYS` | `0` (nie) | Tage ohne Anmeldung, nach denen per E-Mail gewarnt wird; das Konto wird 30 Tage später gelöscht, wenn sich niemand anmeldet. Gilt nicht für Administratoren (2.22.0) und gesperrte Konten (2.23.0) |
 | `NEVERRED_SECRET_KEY`, `NEVERRED_SECRET_KEY_FILE` | `secret.key` neben der Datenbank | Schlüssel, der in der Datenbank die Alpha-Vantage-Schlüssel und seit 2.20.0 die der Bestätigung in zwei Schritten verschlüsselt. Bewahre ihn außerhalb des Volumes der Sicherungen auf und sichere ihn getrennt: Ohne ihn hilft beim Anmelden nur ein Wiederherstellungscode |
 | `NEVERRED_2FA_OFF` | — | Seit 2.20.0 die E-Mail-Adresse des Kontos, dessen Bestätigung in zwei Schritten beim Start ausgeschaltet wird. Entferne die Variable danach. [Wann du sie brauchst]({{ '/de/guia/' | relative_url }}#sin-movil) |
 | `NEVERRED_ADMIN` | — | Seit 2.22.0 die E-Mail-Adresse des Kontos, das beim Start Administrator wird, wenn das erste nicht deins ist. Entferne die Variable danach. [Das erste Konto](#primera-cuenta) |
@@ -91,3 +92,5 @@ python3 backend/backup.py   # backend/backups/, behält die letzten 14
 Automatisiere sie jede Nacht per cron (siehe Kopf des Skripts) oder lass den Server das mit `NEVERRED_BACKUP_DIR` erledigen. In Docker lässt du diesen Ordner auf ein zweites Volume oder einen Ordner des Hosts zeigen: Im Volume der Datenbank ginge er mit ihr verloren. Die App exportiert JSON auch von Hand.
 
 Der Versionsverlauf der App ersetzt diese Sicherungen nicht: Er liegt in derselben Datenbank.
+
+Bis 2.22.0 konnten gelöschte Daten in der Datenbank und in danach erstellten Sicherungen verbleiben (mit Docker nicht). Seit 2.23.0 werden sie überschrieben, und der erste Start bereinigt die Reste: Dafür muss auf der Festplatte doppelt so viel Platz frei sein, wie die Datenbank belegt. Alte Sicherungen ändern sich nicht: Lösche die, die du nicht mehr brauchst.

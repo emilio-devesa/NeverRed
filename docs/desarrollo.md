@@ -35,8 +35,8 @@ description: Estructura del código, pruebas y proceso de release de NeverRed.
     <span class="feature-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </span>
-    <h3>1080 tests</h3>
-    <p>510 pruebas de backend, 517 de frontend y 53 del selftest de Windows. CI en push a <code>main</code> y a las ramas de desarrollo, y en pull requests.</p>
+    <h3>1227 tests</h3>
+    <p>617 pruebas de backend, 555 de frontend y 55 del selftest de Windows. CI en push a <code>main</code> y a las ramas de desarrollo, y en pull requests.</p>
   </article>
 </div>
 
@@ -51,7 +51,7 @@ Sin dependencias de terceros: Python stdlib en el backend y JS vainilla en el fr
   - `server.py` — servidor HTTP (Handler, tabla de rutas, sesiones) y arranque
   - `routes_auth.py`, `routes_twofactor.py`, `routes_admin.py`, `routes_data.py`, `routes_market.py`, `routes_telemetry.py` — rutas de cuenta, verificación en dos pasos, administración de cuentas, datos, mercado y telemetría
   - `ratelimit.py`, `auditlog.py`, `mail.py`, `mail_i18n.py` — límites de intentos, registro de auditoría y correos de la cuenta en el idioma de cada usuario
-  - `config.py` — rutas, directorios y la **versión única** (ahora `2.22.0`)
+  - `config.py` — rutas, directorios y la **versión única** (ahora `2.23.0`)
   - `schema.py` — conexión SQLite (WAL, FKs), esquema y migraciones
   - `auth.py` — contraseñas (PBKDF2) y usuarios
   - `twofactor.py` — verificación en dos pasos: códigos TOTP y de recuperación (desde la 2.20.0)
@@ -92,3 +92,7 @@ Los paquetes salen sin destino de telemetría salvo que se indique `NEVERRED_BUI
 Tras publicar, firma los assets (`ssh-keygen -Y sign`, Ed25519) y sube sus `.sig` a la Release: sin firma la app no instala actualizaciones (falla cerrado). El procedimiento completo está en `docs/ops/releases.md` del repositorio.
 
 Código en [github.com/emilio-devesa/NeverRed](https://github.com/emilio-devesa/NeverRed).
+
+## Licencia {#licencia}
+
+NeverRed es software libre: puedes usarlo, estudiarlo, cambiarlo y compartirlo con la [GNU GPL](https://github.com/emilio-devesa/NeverRed/blob/v2.23.0/LICENSE), versión 3 o cualquiera posterior. No tiene garantía. Lo que incluye de otros autores está en [`AVISOS.md`](https://github.com/emilio-devesa/NeverRed/blob/v2.23.0/AVISOS.md).

@@ -124,7 +124,7 @@ What you add is saved in your books, and once it is saved the tour moves on to t
 
 ## The idea in 30 seconds {#la-idea-en-30-segundos}
 
-Every movement is recorded **twice** for the same amount: a **debit** and a **credit**. Example: you are paid €1,500 → `Debit: Bank 1,500` / `Credit: Salaries 1,500`. If something does not balance, NeverRed will not let you save it. Each amount accepts two decimals and a maximum of 9,999,999,999,999.99.
+Every movement is recorded **twice** for the same amount: a **debit** and a **credit**. Example: you are paid €1,500 → `Debit: Bank 1,500` / `Credit: Salaries 1,500`. If something does not balance, NeverRed will not let you save it. Each amount accepts two decimals and a maximum of 9,999,999,999,999.99. Type it without thousands separators, like 1234.56.
 
 ## Tabs {#pestanas}
 
@@ -139,6 +139,8 @@ An overview: shortcuts (new entry, salary, expense, transfer) and, below them, t
 The book of all your entries: create (with any number of lines), edit, **duplicate**, mark as **↻ monthly**, delete and search. They are shown month by month with **‹ Previous month / Next month ›** above the list (50 at a time, with a **Show more** button if there are more). If you choose a **From/To** date range (even across months), the month navigation is hidden and the title shows the range; **Back to the current month** turns the filter off. The **Import CSV** button brings in movements from your bank (`date;description;amount`): it recognises the separator, the encoding, the dates and the columns, and before saving it shows the totals, the rows it does not understand and possible duplicates.
 
 Below lives **Recurring entries**: monthly templates (salary, rent) and the **Generate pending** button, which creates whatever is missing without duplicating anything.
+
+If you installed NeverRed from the browser, press and hold its icon (on a computer, right-click it) and choose **New entry** (since 2.23.0; iPhone and iPad do not allow it).
 
 ## Ledger {#mayor}
 
@@ -172,7 +174,13 @@ Everything is calculated in your browser: nothing is saved or sent.
 
 ## Your account {#tu-cuenta}
 
-The button with your name, at the top right, opens your account menu. At the very top, **Getting started** repeats the [tour](#primeros-pasos). Under **Account**: change your name or password, [two-step verification](#dos-pasos), the language, see active sessions, with the browser and system of each one (and sign out the others), telemetry and, in the desktop app, **Check for updates when opening**. If your account is an administrator, also [**Manage user accounts**](#administrar-cuentas). Under **Data**: export, import, history and the currency. Separately and in red, **Actions that delete data**: delete everything or delete your account with all its data. **Sign out** ends the session. The menu closes with Escape or by tapping outside it. Forgot your password? The recovery link from the sign-in screen arrives by email, and only if the server has SMTP configured (`NEVERRED_SMTP_*`, see [Deployment]({{ '/en/despliegue/' | relative_url }}#variables)). The desktop app cannot send it: follow the steps in the [next section](#recuperar-sin-correo).
+The button with your name, at the top right, opens your account menu. At the very top, **Getting started** repeats the [tour](#primeros-pasos). Under **Account**: change your name, email or password, [two-step verification](#dos-pasos), the language, see active sessions, with the browser and system of each one (and sign out the others), telemetry and, in the desktop app, **Check for updates when opening**. If your account is an administrator, also [**Manage user accounts**](#administrar-cuentas). Under **Data**: export, import, history, the desktop app’s [automatic backups](#copias-automaticas) and the currency. Separately and in red, **Actions that delete data**: delete everything or delete your account with all its data. **Sign out** ends the session. The menu closes with Escape or by tapping outside it. Forgot your password? The recovery link from the sign-in screen arrives by email, and only if the server has SMTP configured (`NEVERRED_SMTP_*`, see [Deployment]({{ '/en/despliegue/' | relative_url }}#variables)). The desktop app cannot send it: follow the steps in the [next section](#recuperar-sin-correo).
+
+Since 2.23.0, to **Change email** you enter the new one and your password (and your code, if you use two-step verification). If the server sends emails, a code goes to the new address and nothing changes until you enter it; the old address is told.
+
+Also since 2.23.0, if the server sends emails, you get one when your password, your email, your two-step verification or your recovery codes change, when your account is deleted and when someone signs in to it from a new browser. If it was not you, change your password: every other session is closed.
+
+A password has 8 characters or more. Since 2.23.0 you cannot choose one of those that are tried first: the most common ones, a row of the keyboard, something repeated, or your name or email. Three or four words in a row make a good one.
 
 ## Recover your password without email {#recuperar-sin-correo}
 
@@ -216,33 +224,50 @@ If NeverRed is on a server, ask whoever runs it: since 2.22.0 they can turn it o
 
 ## Manage user accounts {#administrar-cuentas}
 
-Since 2.22.0, the first account of each installation is an **administrator** (if there were several already, the oldest one). Its account menu has **Manage user accounts**: the list of all of them, with their name, email, the space they take up and whether they use two-step verification. It shows nothing else about other people’s books. For each account, an administrator can:
+Since 2.22.0, the first account of each installation is an **administrator** (if there were several already, the oldest one). Its account menu has **Manage user accounts**: the list of all of them, with their name, email, the space they take up and whether they use two-step verification. Since 2.23.0 you can search by name or email. It shows nothing else about other people’s books. For each account, an administrator can:
 
 - **Make administrator** or **Make standard**. The first account cannot lose the role.
 - **Reset password**: creates a link to choose a new one, which works for one hour and only once. If the server sends emails, it goes to that person; if not, as in the desktop app, it is shown so that you can pass it on.
 - **Turn off verification** in two steps for someone who has lost both their phone and their codes.
+- **Suspend** (since 2.23.0): closes the account’s sessions and stops it from signing in. Its data is not touched, and **Reactivate** undoes it.
+- **Delete** (since 2.23.0): deletes the account and all its books, for example when someone who can no longer sign in asks for it. This cannot be undone.
 
-Every change asks for the password of the person making it, and their code if they use two-step verification. If email is set up, the other person is told. The only administrator account cannot be deleted while there are others.
+Every change asks for the password of the person making it, and their code if they use two-step verification. If email is set up, the other person is told. The only administrator account cannot be deleted while there are others. Administrators cannot be suspended or deleted: make them standard first.
 
 If you run a server, see [what to do with the first account]({{ '/en/despliegue/' | relative_url }}#primera-cuenta) in Deployment.
 
 ## Sync across devices {#sincronizacion-entre-dispositivos}
 
-The sync pill in the header shows the status: ✓ synced, ● uploading, ⚠ check. If you edit in two places at once, the app warns you and you choose: reload that data or keep yours. The notice tells you how many entries differ in each copy, and the one you discard goes to the [history](#historial) first. And if everything was deleted from another device, the app asks you before uploading your copy again.
+The sync pill in the header shows the status: ✓ synced, ● uploading, ⚠ check. If you edit in two places at once, the app warns you and you choose: reload that data or keep yours. The notice tells you how many entries differ in each copy, and the one you discard goes to the [history](#historial) first. And if everything was deleted from another device, the app asks you before uploading your copy again. Since 2.23.0, when you come back to the app you see what you changed on another device.
 
-If the server does not respond when you sign in, the sign-in screen offers **Retry connection** and **Work offline** ([when you can use it](#entrar)). If the connection drops while you work, a notice says so, your changes stay in that browser and the app uploads them when it returns. If the book has also changed somewhere else, it asks you first: your data is never replaced on its own. If you sign out with unsynced changes, it warns you.
+If the server does not respond when you sign in, the sign-in screen offers **Retry connection** and **Work offline** ([when you can use it](#entrar)). If the connection drops while you work, a notice says so, your changes stay in that browser and the app, which looks for the server every 20 seconds, uploads them when it returns. If the book has also changed somewhere else, it asks you first: your data is never replaced on its own. If you sign out with unsynced changes, it warns you.
 
 ## History and backups {#historial}
 
 The **Data** group in your account menu holds Export, Import and **History**, which shows the versions saved on the server: at most one automatic version per hour, another when importing, another of the copy you discard in a conflict and another before restoring. You can download or restore them. The last 20 are kept (5 MB per user), or fewer if the server runs out of room for the history. **Delete everything** asks for your password and deletes them all except a copy of what you delete, in case you change your mind. Even so, they do not replace a backup: export your JSON every now and then.
 
-If your saved data gets damaged, the app explains it and offers to restore the last valid version. If you import a file that is not valid, your data does not change.
+If your saved data gets damaged, the app explains it and offers to restore the last valid version. If you import a file that is not valid, your data does not change. If it has repeated entry numbers, the app renumbers them and the summary says how many.
+
+## Automatic backups (desktop app) {#copias-automaticas}
+
+Since 2.23.0, on every day it is used, the desktop app saves a backup of all accounts in the `backups` folder of your data and keeps the last 14. In your account menu → **Automatic backups**, an administrator can choose another folder, ideally on another disk or in your cloud’s, or turn them off. Each computer has its own there. If the folder is missing, the app says so on Home. They are not encrypted: anyone who can open the folder can read them.
+
+## Recover an automatic backup {#recuperar-copia}
+
+The backup holds every account as it was that day; anything recorded later is not in it. If you only want to undo something of your own, look in **History** first.
+
+1. Close NeverRed and wait half a minute for it to shut down.
+2. In your data folder, rename `neverred.db` to `neverred-before.db`, and do the same with `neverred.db-wal` and `neverred.db-shm` if they are there. The folder is `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) or `%APPDATA%\NeverRed` (Windows).
+3. Copy the one you want there, for example `backups/neverred-20261230-101500.db` (year, month, day and time), and name it `neverred.db`.
+4. Open NeverRed and sign in with the email and password you had that day. If it says that there are two versions, choose **Reload that data**.
+
+On another computer, two-step verification asks for a recovery code and you have to enter the Alpha Vantage key again.
 
 ## Telemetry (optional) {#telemetria}
 
 It is **off** until you accept it. If you do, it records how many times you use each feature and at what time, the app version, the operating system and the send count. Since 2.13.0 it also counts failed saves and imports (only the type of error), load and save times in ranges, your first steps (welcome, first account, first entry, first backup), demo entries separately, the installation type (desktop, Docker or server), the major system version, active accounts per day and the size of the book in ranges. Since 2.15.0, also the interface language and the approximate country, which the receiver infers from the IP address of each send without storing the address. Never amounts, texts, names, emails or error messages.
 
-In the official packages that data is sent to whoever maintains NeverRed with a random, fixed identifier for your installation: it is pseudonymous, not anonymous. From the source code or with Docker there is no receiver and nothing leaves your server.
+In the official packages that data is sent to whoever maintains NeverRed with a random, fixed identifier for your installation: it is pseudonymous, not anonymous. It is kept with no time limit, to compare how NeverRed is used from one year to the next. From the source code or with Docker there is no receiver and nothing leaves your server.
 
 You can change it in your account menu → **Telemetry**. Turning it off deletes what is stored on your computer, but anything already sent stays with the receiver. Since 2.9.2 people who had accepted it are asked again, because what is sent is now explained better, and again in 2.13.0 and 2.15.0, because more data is sent. Until you answer, nothing is recorded.
 
@@ -258,4 +283,4 @@ Since 2.18.0, if another program uses port 8000, the desktop app opens on the fi
 
 When the app opens it checks for a new version: you will see the system dialog with the changes and three options: **Install** (downloads, replaces and reopens on its own), **Skip version** or **Later**.
 
-To find out, the app asks GitHub, which sees your IP address but none of your data; on a slow connection it waits 6 seconds at most. Since 2.18.0 you can turn this off in your account menu → **Check for updates when opening**: it applies to everyone who uses that installation.
+To find out, the app asks GitHub, which sees your IP address but none of your data; on a slow connection it waits 6 seconds at most. Since 2.18.0 you can turn this off in your account menu → **Check for updates when opening**: it applies to everyone who uses that installation and, since 2.23.0, only an administrator can change it.

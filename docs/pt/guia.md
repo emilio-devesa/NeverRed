@@ -122,7 +122,7 @@ O que adicionares fica guardado no teu livro e, ao guardá-lo, a visita avança 
 
 ## A ideia em 30 segundos {#la-idea-en-30-segundos}
 
-Cada movimento regista-se **duas vezes** pelo mesmo montante: uma a **débito** e outra a **crédito**. Exemplo: recebes 1500 € → `Débito: Banco 1500` / `Crédito: Ordenados 1500`. Se algo não bater certo, o NeverRed não te deixa guardar. Cada montante admite duas casas decimais e no máximo 9 999 999 999 999,99.
+Cada movimento regista-se **duas vezes** pelo mesmo montante: uma a **débito** e outra a **crédito**. Exemplo: recebes 1500 € → `Débito: Banco 1500` / `Crédito: Ordenados 1500`. Se algo não bater certo, o NeverRed não te deixa guardar. Cada montante admite duas casas decimais e no máximo 9 999 999 999 999,99. Escreve-o sem separar os milhares, como 1234,56.
 
 ## Separadores {#pestanas}
 
@@ -137,6 +137,8 @@ Vista geral: atalhos (novo lançamento, ordenado, gasto, transferência) e, por 
 O livro de todos os teus lançamentos: cria-os (com N linhas), edita-os, **duplica-os**, marca-os como **↻ Mensal**, apaga-os e procura-os. Mostram-se mês a mês com **‹ Mês anterior / Mês seguinte ›** por cima da lista (50 de cada vez, com o botão **Mostrar mais** se houver mais). Se escolheres um intervalo de **datas Desde/Até** (mesmo abrangendo vários meses), a navegação por mês esconde-se e o título mostra o intervalo; **Voltar ao mês atual** retira o filtro. O botão **Importar CSV** serve para trazer movimentos do banco (`data;descrição;montante`): reconhece o separador, a codificação, as datas e as colunas, e antes de guardar mostra os totais, as linhas que não entende e os possíveis duplicados.
 
 Por baixo ficam os **Lançamentos recorrentes**: modelos mensais (ordenado, renda) e o botão **Gerar pendentes**, que cria o que faltar sem duplicados.
+
+Se instalaste o NeverRed a partir do navegador, mantém premido o seu ícone (num computador, clica com o botão direito) e escolhe **Novo lançamento** (desde a 2.23.0; o iPhone e o iPad não o permitem).
 
 ## Razão {#mayor}
 
@@ -170,7 +172,13 @@ Tudo se calcula no teu navegador: nada se guarda nem se envia.
 
 ## A tua conta {#tu-cuenta}
 
-O botão com o teu nome, em cima à direita, abre o menu da tua conta. No topo, **Primeiros passos** repete a [visita](#primeros-pasos). Em **Conta**: mudar o nome ou a palavra-passe, a [verificação em dois passos](#dos-pasos), o idioma, ver as sessões ativas, com o navegador e o sistema de cada uma (e terminar as outras), a telemetria e, na app de computador, **Procurar atualizações ao abrir**. Se a tua conta é administradora, também [**Gerir contas de utilizador**](#administrar-cuentas). Em **Dados**: exportar, importar, o histórico e a moeda. À parte e a vermelho, as **Ações que apagam dados**: apagar tudo ou eliminar a tua conta com todos os seus dados. **Sair** termina a sessão. O menu fecha-se com Escape ou tocando fora. Esqueceste a palavra-passe? A ligação de recuperação do ecrã de entrada chega por email, e só se o servidor tiver SMTP configurado (`NEVERRED_SMTP_*`, ver [Implementação]({{ '/pt/despliegue/' | relative_url }}#variables)). A app de computador não a pode enviar: segue os passos da [secção seguinte](#recuperar-sin-correo).
+O botão com o teu nome, em cima à direita, abre o menu da tua conta. No topo, **Primeiros passos** repete a [visita](#primeros-pasos). Em **Conta**: mudar o nome, o email ou a palavra-passe, a [verificação em dois passos](#dos-pasos), o idioma, ver as sessões ativas, com o navegador e o sistema de cada uma (e terminar as outras), a telemetria e, na app de computador, **Procurar atualizações ao abrir**. Se a tua conta é administradora, também [**Gerir contas de utilizador**](#administrar-cuentas). Em **Dados**: exportar, importar, o histórico, as [cópias automáticas](#copias-automaticas) da app de computador e a moeda. À parte e a vermelho, as **Ações que apagam dados**: apagar tudo ou eliminar a tua conta com todos os seus dados. **Sair** termina a sessão. O menu fecha-se com Escape ou tocando fora. Esqueceste a palavra-passe? A ligação de recuperação do ecrã de entrada chega por email, e só se o servidor tiver SMTP configurado (`NEVERRED_SMTP_*`, ver [Implementação]({{ '/pt/despliegue/' | relative_url }}#variables)). A app de computador não a pode enviar: segue os passos da [secção seguinte](#recuperar-sin-correo).
+
+Desde a 2.23.0, para **Alterar email** escreves o novo e a tua palavra-passe (e o teu código, se usas a verificação). Se o servidor envia emails, chega um código ao endereço novo e nada muda até o escreveres; o anterior é avisado.
+
+Também desde a 2.23.0, se o servidor envia emails, recebes um aviso quando mudam a tua palavra-passe, o teu email, a tua verificação em dois passos ou os teus códigos de recuperação, quando a tua conta é eliminada e quando se entra nela a partir de um navegador novo. Se não foste tu, muda a palavra-passe: as outras sessões terminam.
+
+Uma palavra-passe tem 8 caracteres ou mais. Desde a 2.23.0 não podes escolher uma das que se experimentam primeiro: as mais comuns, uma fila do teclado, algo repetido, ou o teu nome ou o teu email. Três ou quatro palavras seguidas são uma boa palavra-passe.
 
 ## Recuperar a palavra-passe sem e-mail {#recuperar-sin-correo}
 
@@ -214,33 +222,50 @@ Se o NeverRed está num servidor, pede a quem o administra: desde a 2.22.0 desat
 
 ## Gerir contas de utilizador {#administrar-cuentas}
 
-Desde a 2.22.0, a primeira conta de cada instalação é **administradora** (se já havia várias, a mais antiga). No menu da sua conta tem **Gerir contas de utilizador**: a lista de todas, com o nome, o email, o espaço que ocupam e se usam a verificação em dois passos. Da contabilidade dos outros não vê mais nada. Em cada conta pode:
+Desde a 2.22.0, a primeira conta de cada instalação é **administradora** (se já havia várias, a mais antiga). No menu da sua conta tem **Gerir contas de utilizador**: a lista de todas, com o nome, o email, o espaço que ocupam e se usam a verificação em dois passos. Desde a 2.23.0 pode-se procurar por nome ou por email. Da contabilidade dos outros não vê mais nada. Em cada conta pode:
 
 - **Tornar administradora** ou **Tornar normal**. À primeira não se pode retirar a função.
 - **Repor palavra-passe**: cria uma ligação para escolher outra, que vale uma hora e uma só vez. Se o servidor envia emails, chega a essa pessoa; se não, como na app de computador, é mostrada para que lha dês tu.
 - **Desativar a verificação** em dois passos a quem ficou sem o telemóvel e sem os códigos.
+- **Suspender** (desde a 2.23.0): termina as suas sessões e não a deixa entrar. Os seus dados não são tocados, e **Reativar** desfá-lo.
+- **Eliminar** (desde a 2.23.0): apaga a conta e toda a sua contabilidade, por exemplo se o pedir alguém que já não consegue entrar. Não se pode desfazer.
 
-Cada alteração pede a palavra-passe de quem a faz, e o seu código se usa a verificação. Se houver email, a outra pessoa é avisada. A única conta administradora não pode ser eliminada enquanto houver outras.
+Cada alteração pede a palavra-passe de quem a faz, e o seu código se usa a verificação. Se houver email, a outra pessoa é avisada. A única conta administradora não pode ser eliminada enquanto houver outras. As administradoras não podem ser suspensas nem eliminadas: primeiro é preciso torná-las normais.
 
 Se tens um servidor, vê em Implementação [o que fazer com a primeira conta]({{ '/pt/despliegue/' | relative_url }}#primera-cuenta).
 
 ## Sincronização entre dispositivos {#sincronizacion-entre-dispositivos}
 
-O indicador de sincronização, no cabeçalho, mostra o estado: ✓ sincronizado, ● a enviar, ⚠ rever. Se editares em dois sítios ao mesmo tempo, a app avisa-te e escolhes: recarregar esses dados ou manter os teus. O aviso diz quantos lançamentos mudam em cada cópia, e a que descartares passa primeiro para o [histórico](#historial). E se tudo foi apagado noutro dispositivo, a app pergunta-te antes de voltar a enviar a tua cópia.
+O indicador de sincronização, no cabeçalho, mostra o estado: ✓ sincronizado, ● a enviar, ⚠ rever. Se editares em dois sítios ao mesmo tempo, a app avisa-te e escolhes: recarregar esses dados ou manter os teus. O aviso diz quantos lançamentos mudam em cada cópia, e a que descartares passa primeiro para o [histórico](#historial). E se tudo foi apagado noutro dispositivo, a app pergunta-te antes de voltar a enviar a tua cópia. Desde a 2.23.0, ao voltar à app vês o que mudaste noutro dispositivo.
 
-Se o servidor não responder ao entrar, o ecrã de entrada oferece **Tentar ligar de novo** e **Trabalhar sem ligação** ([quando é possível](#entrar)). Se a ligação cair enquanto trabalhas, um aviso di-lo, as alterações ficam nesse navegador e a app envia-as quando voltar. Se o livro também tiver mudado noutro sítio, pergunta-te antes: os teus dados nunca são substituídos sozinhos. Se saíres com alterações por sincronizar, avisa-te.
+Se o servidor não responder ao entrar, o ecrã de entrada oferece **Tentar ligar de novo** e **Trabalhar sem ligação** ([quando é possível](#entrar)). Se a ligação cair enquanto trabalhas, um aviso di-lo, as alterações ficam nesse navegador e a app, que procura o servidor a cada 20 segundos, envia-as quando voltar. Se o livro também tiver mudado noutro sítio, pergunta-te antes: os teus dados nunca são substituídos sozinhos. Se saíres com alterações por sincronizar, avisa-te.
 
 ## Histórico e cópias {#historial}
 
 O grupo **Dados** do menu da tua conta reúne Exportar, Importar e **Histórico**, que mostra as versões guardadas no servidor: no máximo uma automática por hora, outra ao importar, outra da cópia que descartas num conflito e outra antes de restaurar. Podes descarregá-las ou restaurá-las. Guardam-se as últimas 20 (5 MB por utilizador), ou menos se o servidor ficar sem espaço para o histórico. **Apagar tudo** pede a tua palavra-passe e elimina-as todas menos uma cópia do que apagas, caso mudes de ideias. Mesmo assim não substituem uma cópia de segurança: exporta o teu JSON de vez em quando.
 
-Se os teus dados guardados se danificarem, a app explica-o e propõe restaurar a última versão válida. Se importares um ficheiro inválido, os teus dados não mudam.
+Se os teus dados guardados se danificarem, a app explica-o e propõe restaurar a última versão válida. Se importares um ficheiro inválido, os teus dados não mudam. Se tiver números de lançamento repetidos, a app renumera-os e o resumo diz quantos.
+
+## Cópias automáticas (app de computador) {#copias-automaticas}
+
+Desde a 2.23.0, em cada dia em que é usada, a app de computador guarda uma cópia de todas as contas na pasta `backups` dos teus dados e conserva as 14 últimas. No menu da tua conta → **Cópias automáticas**, uma conta administradora pode escolher outra pasta, de preferência noutro disco ou na da tua nuvem, ou desligá-las. Aí cada computador tem a sua. Se a pasta não aparecer, a app avisa em Início. Não são cifradas: quem puder abrir a pasta pode lê-las.
+
+## Recuperar uma cópia automática {#recuperar-copia}
+
+A cópia leva todas as contas tal como estavam nesse dia; o que foi registado depois não está lá. Se só queres desfazer algo teu, vê primeiro o **Histórico**.
+
+1. Fecha o NeverRed e espera meio minuto até que se desligue.
+2. Na pasta dos teus dados, muda o nome de `neverred.db` para `neverred-antes.db` e faz o mesmo com `neverred.db-wal` e `neverred.db-shm`, se existirem. É `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) ou `%APPDATA%\NeverRed` (Windows).
+3. Copia para lá a que quiseres, por exemplo `backups/neverred-20261230-101500.db` (ano, mês, dia e hora), e chama-lhe `neverred.db`.
+4. Abre o NeverRed e entra com o email e a palavra-passe que tinhas nesse dia. Se avisar que há duas versões, escolhe **Recarregar esses dados**.
+
+Noutro computador, a verificação em dois passos pede um código de recuperação e é preciso voltar a escrever a chave da Alpha Vantage.
 
 ## Telemetria (opcional) {#telemetria}
 
 Está **desativada** até a aceitares. Se a aceitares, regista-se quantas vezes usas cada função e a que hora, a versão da app, o sistema operativo e o número de envios. Desde a 2.13.0 contam-se também os guardados e importações falhados (só o tipo de erro), os tempos de carregamento e de gravação por escalões, os teus primeiros passos (boas-vindas, primeira conta, primeiro lançamento, primeira cópia), os lançamentos da demo à parte, o modo de instalação (computador, Docker ou servidor), a versão principal do sistema, as contas ativas por dia e o tamanho do livro por escalões. Desde a 2.15.0, também o idioma da interface e o país aproximado, que o recetor deduz do endereço IP de cada envio sem guardar o endereço. Nunca montantes, textos, nomes, emails nem mensagens de erro.
 
-Nos pacotes oficiais estes dados enviam-se a quem mantém o NeverRed com um identificador aleatório e fixo da tua instalação: são pseudónimos, não anónimos. A partir do código ou com Docker não há recetor e nada sai do teu servidor.
+Nos pacotes oficiais estes dados enviam-se a quem mantém o NeverRed com um identificador aleatório e fixo da tua instalação: são pseudónimos, não anónimos. Guardam-se sem prazo, para comparar como se usa o NeverRed de um ano para o outro. A partir do código ou com Docker não há recetor e nada sai do teu servidor.
 
 Podes alterá-la no menu da tua conta → **Telemetria**. Ao desativá-la apaga-se o que estiver guardado no teu computador, mas o que já foi enviado fica no recetor. Desde a 2.9.2 volta a perguntar-se a quem a tinha aceitado, porque agora se explica melhor o que se envia, e outra vez na 2.13.0 e na 2.15.0, porque se enviam mais dados. Enquanto não responderes, não se regista nada.
 
@@ -256,4 +281,4 @@ Desde a 2.18.0, se outro programa usar a porta 8000, a app de computador abre na
 
 Ao abrir, a app verifica se há uma versão nova: verás o diálogo do sistema com as alterações e três opções: **Instalar** (descarrega, substitui e reabre sozinha), **Ignorar esta versão** ou **Mais tarde**.
 
-Para o saber, a app pergunta ao GitHub, que vê o teu endereço IP mas nenhum dado teu; com uma ligação lenta espera no máximo 6 segundos. Desde a 2.18.0 podes desligá-lo no menu da tua conta → **Procurar atualizações ao abrir**: vale para todos os que usam essa instalação.
+Para o saber, a app pergunta ao GitHub, que vê o teu endereço IP mas nenhum dado teu; com uma ligação lenta espera no máximo 6 segundos. Desde a 2.18.0 podes desligá-lo no menu da tua conta → **Procurar atualizações ao abrir**: vale para todos os que usam essa instalação e, desde a 2.23.0, só uma conta administradora o pode mudar.

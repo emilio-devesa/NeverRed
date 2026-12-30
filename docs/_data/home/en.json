@@ -158,9 +158,9 @@
  "n_title": "Latest versions.",
  "n_lead": "A quick look at what has changed. The full history is in the CHANGELOG.",
  "news": [
+  "Automatic daily backups in the desktop app. Administrators can search, suspend and delete accounts. If the server sends email, it tells you about security changes and sign-ins from a new browser, and you can change your address. NeverRed is now free software, under the GNU GPL. Your data does not change.",
   "Manage user accounts: the first account of each installation is an administrator and can see the others, give the role to another one, create a link to change a forgotten password and turn off two-step verification. The shortcuts remember the accounts you use. In Galician, months and dates no longer appear in another language. Your data does not change.",
-  "Fix: if the theme or the window width changed while you were typing in a field, the first click on a button in a list, such as “Edit” in the journal, did nothing. Now it responds the first time. Your data does not change.",
-  "Getting started: the first time, a nine-step tour teaches you to use NeverRed with your own books; afterwards it stays in your account menu. When you add an account to your books you can set its opening balance. On iPhone, tall dialogs now fit on the screen. Your data does not change."
+  "Fix: if the theme or the window width changed while you were typing in a field, the first click on a button in a list, such as “Edit” in the journal, did nothing. Now it responds the first time. Your data does not change."
  ],
  "see_release": "See the release →",
  "all_title": "Everything new",

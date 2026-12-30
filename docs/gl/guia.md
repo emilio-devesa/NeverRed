@@ -122,7 +122,7 @@ O que engadas gárdase no teu libro, e ao gardalo o percorrido pasa ao paso segu
 
 ## A idea en 30 segundos {#la-idea-en-30-segundos}
 
-Cada movemento anótase **dúas veces** polo mesmo importe: unha no **debe** e outra no **haber**. Exemplo: cobras 1.500 € → `Debe: Banco 1.500` / `Haber: Soldos 1.500`. Se algo non cadra, NeverRed non te deixa gardar. Cada importe admite dous decimais e como máximo 9.999.999.999.999,99.
+Cada movemento anótase **dúas veces** polo mesmo importe: unha no **debe** e outra no **haber**. Exemplo: cobras 1.500 € → `Debe: Banco 1.500` / `Haber: Soldos 1.500`. Se algo non cadra, NeverRed non te deixa gardar. Cada importe admite dous decimais e como máximo 9.999.999.999.999,99. Escríbeo sen separar os milleiros, como 1234,56.
 
 ## Lapelas {#pestanas}
 
@@ -137,6 +137,8 @@ Vista xeral: atallos (novo asento, soldo, gasto, transferencia) e, debaixo, os a
 O libro de todos os teus asentos: créaos (con N liñas), edítaos, **duplícaos**, márcaos como **↻ Mensual**, bórraos e búscaos. Amósanse mes a mes con **‹ Mes anterior / Mes seguinte ›** enriba da lista (50 de cada vez, co botón **Amosar máis** se hai máis). Se escolles un rango de **datas Desde/Ata** (mesmo abranguendo varios meses), a navegación por mes ocúltase e o título amosa o rango; **Volver ao mes en curso** quita o filtro. O botón **Importar CSV** serve para traer movementos do banco (`data;descrición;importe`): recoñece o separador, a codificación, as datas e as columnas, e antes de gardar amosa os totais, as filas que non entende e os posibles duplicados.
 
 Debaixo están os **Asentos recorrentes**: modelos mensuais (soldo, aluguer) e o botón **Xerar pendentes**, que crea o que falte sen duplicados.
+
+Se instalaches NeverRed desde o navegador, mantén premida a súa icona (nun ordenador, clic co botón dereito) e escolle **Novo asento** (desde a 2.23.0; o iPhone e o iPad non o permiten).
 
 ## Maior {#mayor}
 
@@ -170,7 +172,13 @@ Todo se calcula no teu navegador: non se garda nin se envía nada.
 
 ## A túa conta {#tu-cuenta}
 
-O botón co teu nome, arriba á dereita, abre o menú da túa conta. Arriba de todo, **Primeiros pasos** repite o [percorrido](#primeros-pasos). En **Conta**: cambiar o nome ou o contrasinal, a [verificación en dous pasos](#dos-pasos), o idioma, ver as sesións activas, co navegador e o sistema de cada unha (e pechar as outras), a telemetría e, na app de escritorio, **Buscar actualizacións ao abrir**. Se a túa conta é administradora, tamén [**Administrar contas**](#administrar-cuentas). En **Datos**: exportar, importar, o historial e a moeda. Á parte e en vermello, as **Accións que borran datos**: borrar todo ou eliminar a túa conta con todos os seus datos. **Saír** pecha a sesión. O menú péchase con Escape ou tocando fóra. Esqueciches o contrasinal? A ligazón de recuperación da pantalla de entrada chega por correo, e só se o servidor ten SMTP configurado (`NEVERRED_SMTP_*`, ver [Despregamento]({{ '/gl/despliegue/' | relative_url }}#variables)). A app de escritorio non pode enviala: sigue os pasos do [apartado seguinte](#recuperar-sin-correo).
+O botón co teu nome, arriba á dereita, abre o menú da túa conta. Arriba de todo, **Primeiros pasos** repite o [percorrido](#primeros-pasos). En **Conta**: cambiar o nome, o correo ou o contrasinal, a [verificación en dous pasos](#dos-pasos), o idioma, ver as sesións activas, co navegador e o sistema de cada unha (e pechar as outras), a telemetría e, na app de escritorio, **Buscar actualizacións ao abrir**. Se a túa conta é administradora, tamén [**Administrar contas**](#administrar-cuentas). En **Datos**: exportar, importar, o historial, as [copias automáticas](#copias-automaticas) da app de escritorio e a moeda. Á parte e en vermello, as **Accións que borran datos**: borrar todo ou eliminar a túa conta con todos os seus datos. **Saír** pecha a sesión. O menú péchase con Escape ou tocando fóra. Esqueciches o contrasinal? A ligazón de recuperación da pantalla de entrada chega por correo, e só se o servidor ten SMTP configurado (`NEVERRED_SMTP_*`, ver [Despregamento]({{ '/gl/despliegue/' | relative_url }}#variables)). A app de escritorio non pode enviala: sigue os pasos do [apartado seguinte](#recuperar-sin-correo).
+
+Desde a 2.23.0, para **Cambiar correo** escribes o novo e o teu contrasinal (e o teu código, se usas a verificación). Se o servidor envía correos, chega un código ao enderezo novo e nada cambia ata que o escribes; ao anterior avísaselle.
+
+Tamén desde a 2.23.0, se o servidor envía correos, chégache un aviso cando cambian o teu contrasinal, o teu correo, a túa verificación en dous pasos ou os teus códigos de recuperación, cando se elimina a túa conta e cando se entra nela desde un navegador novo. Se non fuches ti, cambia o contrasinal: as demais sesións péchanse.
+
+Un contrasinal leva 8 caracteres ou máis. Desde a 2.23.0 non podes escoller un dos que se proban primeiro: os máis comúns, unha fila do teclado, algo repetido, ou o teu nome ou o teu correo. Tres ou catro palabras seguidas son un bo contrasinal.
 
 ## Recuperar o contrasinal sen correo {#recuperar-sin-correo}
 
@@ -214,33 +222,50 @@ Se NeverRed está nun servidor, pídello a quen o administra: desde a 2.22.0 qu�
 
 ## Administrar contas {#administrar-cuentas}
 
-Desde a 2.22.0, a primeira conta de cada instalación é **administradora** (se xa había varias, a máis antiga). No menú da súa conta ten **Administrar contas**: a lista de todas, co seu nome, o seu correo, o espazo que ocupan e se usan a verificación en dous pasos. Da contabilidade dos demais non ve nada máis. En cada conta pode:
+Desde a 2.22.0, a primeira conta de cada instalación é **administradora** (se xa había varias, a máis antiga). No menú da súa conta ten **Administrar contas**: a lista de todas, co seu nome, o seu correo, o espazo que ocupan e se usan a verificación en dous pasos. Desde a 2.23.0 pódese buscar por nome ou por correo. Da contabilidade dos demais non ve nada máis. En cada conta pode:
 
 - **Facer administradora** ou **Facer normal**. Á primeira non se lle pode quitar o rol.
 - **Restablecer contrasinal**: crea unha ligazón para escoller outro, que vale unha hora e unha soa vez. Se o servidor envía correos, chégalle a esa persoa; se non, como na app de escritorio, amósase para que lla deas ti.
 - **Quitar a verificación** en dous pasos a quen quedou sen o móbil e sen os códigos.
+- **Suspender** (desde a 2.23.0): pecha as súas sesións e non a deixa entrar. Os seus datos non se tocan, e **Reactivar** desfaino.
+- **Eliminar** (desde a 2.23.0): borra a conta e toda a súa contabilidade, por exemplo se o pide alguén que xa non pode entrar. Non se pode desfacer.
 
-Cada cambio pide o contrasinal de quen o fai, e o seu código se usa a verificación. Se hai correo, avísase á outra persoa. A única conta administradora non se pode eliminar mentres haxa outras.
+Cada cambio pide o contrasinal de quen o fai, e o seu código se usa a verificación. Se hai correo, avísase á outra persoa. A única conta administradora non se pode eliminar mentres haxa outras. As administradoras non se poden suspender nin eliminar: antes hai que facelas normais.
 
 Se tes un servidor, mira en Despregamento [que facer coa primeira conta]({{ '/gl/despliegue/' | relative_url }}#primera-cuenta).
 
 ## Sincronización entre dispositivos {#sincronizacion-entre-dispositivos}
 
-O indicador de sincronización, na cabeceira, amosa o estado: ✓ sincronizado, ● subindo, ⚠ revisar. Se editas en dous sitios á vez, a app avísate e escolles: recargar eses datos ou manter os teus. O aviso di cantos asentos cambian en cada copia, e a que descartes pasa antes ao [historial](#historial). E se desde outro dispositivo se borrou todo, a app pregúntache antes de volver subir a túa copia.
+O indicador de sincronización, na cabeceira, amosa o estado: ✓ sincronizado, ● subindo, ⚠ revisar. Se editas en dous sitios á vez, a app avísate e escolles: recargar eses datos ou manter os teus. O aviso di cantos asentos cambian en cada copia, e a que descartes pasa antes ao [historial](#historial). E se desde outro dispositivo se borrou todo, a app pregúntache antes de volver subir a túa copia. Desde a 2.23.0, ao volver á app vese o que cambiases noutro dispositivo.
 
-Se o servidor non responde ao entrar, a pantalla de entrada ofrece **Reintentar conexión** e **Traballar sen conexión** ([cando se pode](#entrar)). Se a conexión cae mentres traballas, un aviso dío, os cambios quedan nese navegador e a app súbeos cando volve. Se o libro tamén cambiou noutro sitio, pregúntache antes: os teus datos nunca se substitúen sós. Se saes con cambios sen sincronizar, avísate.
+Se o servidor non responde ao entrar, a pantalla de entrada ofrece **Reintentar conexión** e **Traballar sen conexión** ([cando se pode](#entrar)). Se a conexión cae mentres traballas, un aviso dío, os cambios quedan nese navegador e a app, que busca o servidor cada 20 segundos, súbeos cando volve. Se o libro tamén cambiou noutro sitio, pregúntache antes: os teus datos nunca se substitúen sós. Se saes con cambios sen sincronizar, avísate.
 
 ## Historial e copias {#historial}
 
 O grupo **Datos** do menú da túa conta reúne Exportar, Importar e **Historial**, que amosa as versións gardadas no servidor: como moito unha automática por hora, outra ao importar, outra da copia que descartas nun conflito e outra antes de restaurar. Podes descargalas ou restauralas. Gárdanse as últimas 20 (5 MB por usuario), ou menos se o servidor queda sen sitio para o historial. **Borrar todo** pide o teu contrasinal e elimínaas todas agás unha copia do que borras, por se cambias de idea. Aínda así non substitúen unha copia de seguridade: exporta o teu JSON de cando en vez.
 
-Se os teus datos gardados se danan, a app explícao e ofrece restaurar a última versión válida. Se importas un ficheiro non válido, os teus datos non cambian.
+Se os teus datos gardados se danan, a app explícao e ofrece restaurar a última versión válida. Se importas un ficheiro non válido, os teus datos non cambian. Se trae números de asento repetidos, a app vólveos numerar e o resumo di cantos.
+
+## Copias automáticas (app de escritorio) {#copias-automaticas}
+
+Desde a 2.23.0, cada día que se usa, a app de escritorio garda unha copia de todas as contas no cartafol `backups` dos teus datos e conserva as 14 últimas. No menú da túa conta → **Copias automáticas**, unha conta administradora pode escoller outro cartafol, mellor noutro disco ou no da túa nube, ou apagalas. Alí cada equipo ten o seu. Se o cartafol non aparece, a app avísao en Inicio. Van sen cifrar: quen poida abrir o cartafol pode lelas.
+
+## Recuperar unha copia automática {#recuperar-copia}
+
+A copia leva todas as contas tal como estaban ese día; o anotado despois non está. Se só queres desfacer algo teu, mira antes o **Historial**.
+
+1. Pecha NeverRed e agarda medio minuto a que se apague.
+2. No cartafol dos teus datos, cambia o nome de `neverred.db` a `neverred-antes.db` e fai o mesmo con `neverred.db-wal` e `neverred.db-shm`, se están. É `~/Library/Application Support/NeverRed` (macOS), `~/.local/share/NeverRed` (Linux) ou `%APPDATA%\NeverRed` (Windows).
+3. Copia alí a que queiras, por exemplo `backups/neverred-20261230-101500.db` (ano, mes, día e hora), e chámalle `neverred.db`.
+4. Abre NeverRed e entra co correo e o contrasinal que tiñas ese día. Se avisa de que hai dúas versións, escolle **Recargar eses datos**.
+
+Noutro equipo, a verificación en dous pasos pide un código de recuperación e hai que volver escribir a clave de Alpha Vantage.
 
 ## Telemetría (opcional) {#telemetria}
 
 Está **desactivada** ata que a aceptes. Se a aceptas, rexístrase cantas veces usas cada función e a que hora, a versión da app, o sistema operativo e o número de envíos. Desde a 2.13.0 cóntanse tamén os gardados e importacións fallidos (só o tipo de erro), os tempos de carga e de gardado por tramos, os teus primeiros pasos (benvida, primeira conta, primeiro asento, primeira copia), os asentos da demo á parte, o modo de instalación (escritorio, Docker ou servidor), a versión principal do sistema, as contas activas por día e o tamaño do libro por tramos. Desde a 2.15.0, tamén o idioma da interface e o país aproximado, que o receptor deduce do enderezo IP de cada envío sen gardar o enderezo. Nunca importes, textos, nomes, correos nin mensaxes de erro.
 
-Nos paquetes oficiais estes datos envíanse a quen mantén NeverRed cun identificador aleatorio e fixo da túa instalación: son seudónimos, non anónimos. Desde o código ou con Docker non hai receptor e nada sae do teu servidor.
+Nos paquetes oficiais estes datos envíanse a quen mantén NeverRed cun identificador aleatorio e fixo da túa instalación: son seudónimos, non anónimos. Gárdanse sen prazo, para comparar como se usa NeverRed dun ano a outro. Desde o código ou con Docker non hai receptor e nada sae do teu servidor.
 
 Podes cambiala no menú da túa conta → **Telemetría**. Ao desactivala bórrase o gardado no teu equipo, pero o xa enviado queda no receptor. Desde a 2.9.2 volve preguntarse a quen a tiña aceptada, porque agora se explica mellor que se envía, e outra vez na 2.13.0 e na 2.15.0, porque se envían máis datos. Mentres non respondas, non se rexistra nada.
 
@@ -256,4 +281,4 @@ Desde a 2.18.0, se outro programa usa o porto 8000, a app de escritorio abre no 
 
 Ao abrir a app compróbase se hai versión nova: verás o diálogo do sistema cos cambios e tres opcións: **Instalar** (descarga, substitúe e reabre soa), **Omitir esta versión** ou **Máis tarde**.
 
-Para sabelo, a app pregunta a GitHub, que ve o teu enderezo IP pero ningún dato teu; con mala conexión agarda 6 segundos como moito. Desde a 2.18.0 podes apagalo no menú da túa conta → **Buscar actualizacións ao abrir**: vale para todos os que usan esa instalación.
+Para sabelo, a app pregunta a GitHub, que ve o teu enderezo IP pero ningún dato teu; con mala conexión agarda 6 segundos como moito. Desde a 2.18.0 podes apagalo no menú da túa conta → **Buscar actualizacións ao abrir**: vale para todos os que usan esa instalación e, desde a 2.23.0, só o cambia unha conta administradora.

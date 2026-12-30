@@ -50,10 +50,12 @@ Sessione in un cookie `HttpOnly`; per gli script si accetta anche `Authorization
 | POST | `/api/register` | `{name, email, password}` (e, dalla 2.15.0, `lang` facoltativo) → `201 {token, user}` (409 se esiste). Con `NEVERRED_VERIFY_EMAIL=1` contano solo `{email, lang}` e la risposta è sempre `202 {pending: true}`, senza sessione: il link arriva per email |
 | POST | `/api/verify` | `{token}` del link di conferma → `200 {pending: true, email}`, senza cambiare nulla. Con `{token, name, password, terms}` (e `lang` facoltativo) crea l’account con quei dati → `200 {token, user}` e apre una sessione. `terms` è la versione di `/api/health`. 400 con `code: "link"` se il link non è valido e con `code: "terms"` se mancano le condizioni |
 | POST | `/api/terms` | `{version}` accetta le condizioni in vigore; vengono richieste quando `user.terms_required` porta la loro versione (409 se non è più in vigore) |
-| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 se fallisce, 429 con il limite; 403 con `code: "unverified"` per un account non confermato precedente alla 2.16.0, e il link viene reinviato). Con la verifica in due passaggi (2.20.0), `401` con `code: "second_factor"` e un `ticket` di 5 minuti: manca il codice |
+| POST | `/api/login` | `{email, password}` → `200 {token, user}` (401 se fallisce, 429 con il limite; 403 con `code: "unverified"` per un account non confermato precedente alla 2.16.0, e il link viene reinviato). Con la verifica in due passaggi (2.20.0), `401` con `code: "second_factor"` e un `ticket` di 5 minuti: manca il codice. Dalla 2.23.0, `403` con `code: "suspended"` se l’account è sospeso. Se il server invia email, l’accesso imposta il cookie `nr_device`: un programma che non lo conserva è ogni volta un browser nuovo, e all’account arriva un avviso (al massimo 5 al giorno) |
 | POST | `/api/login/code` | `{ticket, code}` (2.20.0) → `200 {token, user}`. `code` è quello dell’app o uno di recupero; con quest’ultimo, `recovery_left` dice quanti ne restano. `403` con `code: "ticket"` se l’autorizzazione è scaduta |
 | POST | `/api/logout` | Chiude la sessione corrente |
-| POST | `/api/password` | `{current, new, code}` cambia la password e chiude le altre sessioni |
+| POST | `/api/password` | `{current, new, code}` cambia la password e chiude le altre sessioni; dalla 2.23.0 annulla anche i link di recupero in sospeso |
+| POST | `/api/email` | `{current, code, email}` cambia l’email dell’account (2.23.0). Se il server invia email, `202 {ticket}`: ancora non cambia nulla e arriva un codice di 6 cifre al nuovo indirizzo (`429` dopo 5 in un giorno). Altrimenti `200 {user}` (`409` se è di un altro account) |
+| POST | `/api/email/confirm` | `{ticket, code}` completa la modifica → `200 {user}`. `403` con `code: "mail_code"` se non è il codice e con `code: "ticket"` se è passata più di un’ora |
 | GET | `/api/second-factor` | Stato della verifica in due passaggi (2.20.0) → `200 {on, required, recovery_left}` |
 | POST | `/api/second-factor/setup` | `{current}`, e `code` se è già attiva → `200 {secret, ticket}`: una nuova chiave per l’app. Non cambia nulla fino al passaggio seguente |
 | POST | `/api/second-factor/enable` | `{ticket, code}` la attiva, o cambia la chiave, con un codice dell’app → `200 {user, recovery_codes}`, e chiude le altre sessioni |
@@ -82,10 +84,13 @@ Dalla 2.22.0 e solo per gli account amministratore: gli altri ricevono `403` con
 
 | Metodo | Percorso | Descrizione |
 |---|---|---|
-| GET | `/api/admin/accounts?after=<id>` | Account dell’installazione, dal più vecchio al più nuovo e di 20 in 20 → `200 {accounts: [{id, name, email, admin, first, second_factor, book_bytes, history_bytes}], next, book_max}`. `next` è l’`after` della pagina successiva, o `null`; `book_max`, la quota (`0` = senza quota). Non compaiono le demo né le registrazioni non confermate |
+| GET | `/api/admin/accounts?after=<id>` | Account dell’installazione, dal più vecchio al più nuovo e di 20 in 20 → `200 {accounts: [{id, name, email, admin, first, second_factor, suspended, book_bytes, history_bytes}], next, book_max}`. `next` è l’`after` della pagina successiva, o `null`; `book_max`, la quota (`0` = senza quota). Non compaiono le demo né le registrazioni non confermate. `suspended` (2.23.0) è da quando è sospeso (`0` = non lo è) |
+| POST | `/api/admin/accounts` | `{q, after}` (2.23.0): lo stesso, solo quelli che hanno `q` nel nome o nell’email |
 | POST | `/api/admin/accounts/<id>/role` | `{admin, current, code}` dà (`true`) o toglie (`false`) il ruolo. `409` se è il primo account o l’unico amministratore |
 | POST | `/api/admin/accounts/<id>/reset` | `{current, code}` crea un link monouso per scegliere la password → `200 {sent: true}` se è stato inviato per email (`502` se non riesce) o `200 {link, expires_at}` se il server non ha la posta |
 | POST | `/api/admin/accounts/<id>/second-factor-off` | `{current, code}` toglie a quell’account la verifica in due passaggi (`409` se non la usa) |
+| POST | `/api/admin/accounts/<id>/suspend` | `{suspended, current, code}` (2.23.0) sospende l’account (`true`) o lo riattiva (`false`). `409` se è amministratore |
+| POST | `/api/admin/accounts/<id>/delete` | `{current, code}` (2.23.0) elimina l’account e tutti i suoi dati. `409` se è amministratore |
 
 ## Contabilità {#contabilidad}
 
@@ -95,13 +100,15 @@ Dalla 2.22.0 e solo per gli account amministratore: gli altri ricevono `403` con
 | PUT | `/api/data` | Salva `{accounts, entries, seq, currency, budgets, recurring}` per intero o niente (400 se qualcosa non è valido). Con `If-Match`, 409 se un altro dispositivo ha salvato prima o, dalla 2.16.1, ha cancellato i dati. `413` con `code: "quota"` se supera `NEVERRED_USER_MAX_BYTES` e fa crescere il libro |
 | DELETE | `/api/data` | `{current, code}`: con la tua password, cancella i tuoi dati contabili e la tua cronologia; resta una versione “Prima di cancellare tutto” che puoi ripristinare (403 se la password è sbagliata) |
 | GET | `/api/data/snapshots` | Cronologia delle versioni: data, motivo e dimensione |
-| POST | `/api/data/snapshots` | `{reason: "import"}` salva una copia prima di importare; dalla 2.16.1, `{reason: "conflict"}`, prima di risolvere un conflitto. Con `data` (2.17.0) salva quei dati al posto di quelli del server |
+| POST | `/api/data/snapshots` | `{reason: "import"}` salva una copia prima di importare; dalla 2.16.1, `{reason: "conflict"}`, prima di risolvere un conflitto. Con `data` (2.17.0) salva quei dati al posto di quelli del server. Se il corpo non è leggibile o supera 10 MB, `400` (2.23.0) |
 | POST | `/api/data/snapshots/<id>/restore` | `{code}`: ripristina quella versione; richiede `If-Match` e salva prima quella attuale |
 | GET | `/api/data/snapshots/<id>/download` | Scarica quella versione in JSON |
 | GET | `/api/diagnose` | Diagnosi dei tuoi dati, in sola lettura |
 | POST | `/api/export-log` | Annota un’esportazione manuale (per il promemoria del backup) |
 
 Gli importi si scrivono con cifre e punto decimale, con al massimo due decimali e fino a `9999999999999.99`. Gli esponenti (`1e3`), i separatori delle migliaia e gli importi maggiori ricevono un 400.
+
+Dalla 2.23.0, se il server è occupato con altri libri grandi risponde `503` con `Retry-After`: ripeti la richiesta dopo quei secondi.
 
 ## Mercato {#mercado}
 
@@ -121,11 +128,13 @@ Gli importi si scrivono con cifre e punto decimale, con al massimo due decimali 
 | Metodo | Percorso | Descrizione |
 |---|---|---|
 | POST | `/api/ping` | `{tab}` segnale della scheda per lo spegnimento automatico (senza autenticazione). Dalla 2.16.1, anche `hidden` e `closing` (facoltativi): `true` se la scheda è nascosta o si sta chiudendo. Risponde `quit_when_idle` (2.17.0): con `false` non servono altri segnali |
-| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, mail, terms}`. `disk` vale `"low"` con meno di 500 MB liberi; il servizio pubblico allora risponde `503` con `ok: false`. Con `NEVERRED_BACKUP_DIR`, `backup` (2.17.0) dice com’è andata l’ultima copia: `ok`, `failed` o `pending`. Dalla 2.18.0, `mail` dice se può inviare email e, nell’app desktop, `updates` se cerca aggiornamenti all’apertura |
+| GET | `/api/health` | `200 {ok: true, disk, version, build, demo, registration, verify_email, mail, terms}`. `disk` vale `"low"` con meno di 500 MB liberi; il servizio pubblico allora risponde `503` con `ok: false`. Con `NEVERRED_BACKUP_DIR`, `backup` (2.17.0) dice com’è andata l’ultima copia: `ok`, `failed` o `pending`. Dalla 2.18.0, `mail` dice se può inviare email e, nell’app desktop, `updates` se cerca aggiornamenti all’apertura. Dalla 2.23.0, nell’app desktop compare anche `backup`, con `off` se i backup automatici sono disattivati, e `copies: true` se si possono configurare |
 | POST | `/api/telemetry` | Registra l’uso delle funzioni (403 senza consenso; 400 con un evento fuori catalogo o riservato al server, come `modo_*`, `so_*`, `libro_*` o `cuenta_activa_dia`; 429 oltre 2000 eventi per account al giorno, dalla 2.17.0) |
 | GET | `/api/telemetry-consent` | Stato dell’opzione di telemetria |
 | PUT | `/api/telemetry-consent` | `{enabled}` la attiva o la disattiva. Disattivarla cancella ciò che è salvato sul tuo server, non ciò che è già stato inviato |
 | GET | `/api/telemetry-summary` | I tuoi eventi degli ultimi 30 giorni salvati su questo server → `200 {summary: [{event, count}]}` |
 | GET | `/api/telemetry-forward-status` | Stato degli invii al ricevitore: se c’è una destinazione, l’ultimo riuscito, gli errori e il prossimo tentativo |
 | POST | `/api/telemetry-forward` | Invia subito ciò che è in sospeso → `200 {configured, pending, sent}` (403 nella demo; 429 se è stato inviato qualcosa da meno di un minuto) |
-| PUT | `/api/updates` | `{enabled}` (2.18.0): se l’app desktop cerca aggiornamenti all’apertura. Vale per tutta l’installazione. `404` fuori dall’app desktop |
+| PUT | `/api/updates` | `{enabled}` (2.18.0): se l’app desktop cerca aggiornamenti all’apertura. Vale per tutta l’installazione. `404` fuori dall’app desktop. Dalla 2.23.0, solo per gli amministratori (`403` con `code: "admin"`) |
+| GET | `/api/backups` | Backup automatici dell’app desktop (2.23.0), solo per gli amministratori → `200 {enabled, folder, path, last, problem}`: la cartella scelta (`""` = quella dei tuoi dati), dove si salvano, la data dell’ultimo (`0` = nessuno) e che cosa non va (`""`, `missing` se la cartella non si trova o `failed`). `404` fuori dall’app desktop o con `NEVERRED_BACKUP_DIR` |
+| PUT | `/api/backups` | `{enabled, folder, current, code}` salva l’impostazione e risponde lo stesso. Prima fa il backup dovuto: se non può, `400` con `code: "folder"` e non cambia nulla |

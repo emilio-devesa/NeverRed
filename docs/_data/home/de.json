@@ -158,9 +158,9 @@
  "n_title": "Neueste Versionen.",
  "n_lead": "Ein kurzer Überblick über die Änderungen. Der vollständige Verlauf steht im CHANGELOG.",
  "news": [
+  "Tägliche automatische Sicherungen in der Desktop-App. Administratoren können Konten suchen, sperren und löschen. Wenn der Server E-Mails sendet, informiert er dich über Sicherheitsänderungen und Anmeldungen in einem neuen Browser, und du kannst deine Adresse ändern. NeverRed ist jetzt freie Software unter der GNU GPL. Deine Daten ändern sich nicht.",
   "Benutzerkonten verwalten: Das erste Konto jeder Installation ist Administrator und kann die anderen sehen, einem weiteren die Rolle geben, einen Link zum Ändern eines vergessenen Passworts erstellen und die Bestätigung in zwei Schritten ausschalten. Die Schnellzugriffe merken sich die Konten, die du verwendest. Auf Galicisch erscheinen Monate und Datumsangaben nicht mehr in einer anderen Sprache. Deine Daten ändern sich nicht.",
-  "Korrektur: Änderte sich das Design oder die Breite des Fensters, während du in ein Feld geschrieben hast, blieb der erste Klick auf eine Schaltfläche in einer Liste, etwa „Bearbeiten“ im Journal, ohne Wirkung. Jetzt reagiert sie sofort. Deine Daten ändern sich nicht.",
-  "Erste Schritte: Beim ersten Mal zeigt dir ein Rundgang in neun Schritten, wie du NeverRed mit deinem eigenen Buch benutzt; danach findest du ihn im Menü deines Kontos. Wenn du ein Konto in deinem Buch anlegst, kannst du seinen Anfangssaldo angeben. Auf dem iPhone passen hohe Dialoge jetzt auf den Bildschirm. Deine Daten ändern sich nicht."
+  "Korrektur: Änderte sich das Design oder die Breite des Fensters, während du in ein Feld geschrieben hast, blieb der erste Klick auf eine Schaltfläche in einer Liste, etwa „Bearbeiten“ im Journal, ohne Wirkung. Jetzt reagiert sie sofort. Deine Daten ändern sich nicht."
  ],
  "see_release": "Release ansehen →",
  "all_title": "Alle Neuigkeiten",
