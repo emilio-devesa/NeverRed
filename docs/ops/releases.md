@@ -20,7 +20,8 @@
    `frontend/tests/shell.test.mjs` falla si los cuatro valores divergen.
 
 2. **CHANGELOG:** añadir una entrada `## vX.Y.Z — resumen` en
-   `CHANGELOG.md`. El workflow de release la usa para las notas.
+   `CHANGELOG.md`. El workflow de release la usa para las notas y, si falta, no
+   publica nada.
 
 3. **Tests (backend, frontal, selftest y recorrido e2e):**
 
@@ -68,11 +69,21 @@
    git push origin vX.Y.Z
    ```
 
-6. **Workflow del tag:** `release.yml` ejecuta las pruebas del CI y, solo si
-   pasan, crea la Release **en borrador** y lanza el DMG de macOS, el AppImage de
-   Linux, los paquetes de Windows y la imagen Docker. Comprobar que todos
-   terminan en `success` y que el borrador tiene el `.dmg`, el `.AppImage`, los
-   zips de Windows y el instalador `NeverRed-setup-<v>.exe`.
+   - El PR de una rama `v*-development` no repite las pruebas que ya pasó al subirse:
+     las de «CI de pull requests» salen como omitidas. Son pruebas de la rama, no de su
+     mezcla con `main`: si `main` ha cambiado, hay que traerlo antes a la rama.
+   - Subir otro cambio cancela las pruebas del anterior, salvo en `main` y al publicar.
+   - GitHub rechaza reescribir o borrar `main` y mover o borrar las etiquetas `v*` y
+     `monitor-v*` (Settings → Rules → Rulesets). Para quitar una etiqueta equivocada,
+     que no llega a construir nada, se desactiva un momento la regla de las etiquetas.
+
+6. **Workflow del tag:** `release.yml` comprueba primero que la etiqueta coincida con
+   `VERSION` y tenga su apartado en el CHANGELOG (`packaging/release.py`). Después
+   ejecuta las pruebas del CI y, solo si pasan, crea la Release **en borrador** y
+   lanza el DMG de macOS, el AppImage de Linux, los paquetes de Windows y la imagen
+   Docker. Comprobar que todos terminan en `success` y que el borrador tiene el
+   `.dmg`, el `.AppImage`, los zips de Windows y el instalador
+   `NeverRed-setup-<v>.exe`.
    - Los usuarios y los actualizadores no ven el borrador. Primero se firma
      (ver «Firma de los assets») y después se publica:
 
@@ -80,11 +91,13 @@
      gh release edit vX.Y.Z --draft=false --latest
      ```
 
-   - La imagen Docker sí queda publicada, con `latest`, al terminar el workflow.
-     Sus etiquetas no llevan la «v»: `neverred:X.Y.Z`. Las notas enlazan al
-     `CHANGELOG.md` de la propia etiqueta, no al de `main`. Sale para
-     `linux/amd64` y `linux/arm64`: `docker buildx imagetools inspect
-     <imagen>:X.Y.Z` tiene que listar las dos.
+   - La imagen Docker sí queda publicada al terminar el workflow, pero solo con su
+     número exacto y sin la «v»: `neverred:X.Y.Z`. Al publicar la Release,
+     `docker-latest.yml` hace que `X.Y` y `latest` sean esa misma imagen, si no hay ya
+     publicada una versión más nueva. Comprobar que termina en `success`; si falla,
+     «Re-run jobs» lo repite. Las notas enlazan al `CHANGELOG.md` de la propia
+     etiqueta, no al de `main`. Sale para `linux/amd64` y `linux/arm64`:
+     `docker buildx imagetools inspect <imagen>:X.Y.Z` tiene que listar las dos.
    - Si un paquete o una prueba falla por un problema del equipo de GitHub, se
      repite solo ese trabajo («Re-run failed jobs»). Sin runner de macOS libre
      solo falta el `.dmg`: su autoprueba (`packaging/macos/selftest.sh`) corre en

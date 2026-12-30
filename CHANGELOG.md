@@ -39,6 +39,10 @@ formato de los datos ni la telemetría, y se puede volver a la 2.22.0.
 - **Textos:** el aviso de «sin conexión» ya no pide arrancar el servidor desde el código, los
   gráficos de evolución dicen que también se pueden tocar y Mercado explica que tu clave se
   envía a Alpha Vantage para pedir las cotizaciones.
+- **Docker:** `latest` y `X.Y` cambian al publicar la versión, a la vez que los demás paquetes.
+  Antes cambiaban al construirla, sin revisar, y corregir una versión antigua habría
+  devuelto a ella a quien usa `latest`.
+- **Avisos de seguridad:** `SECURITY.md` explica cómo contar en privado una vulnerabilidad.
 - **API:**
   - `503` con `Retry-After` si el servidor está ocupado con otros libros.
   - `POST /api/data/snapshots` con un cuerpo ilegible o de más de 10 MB responde `400`.

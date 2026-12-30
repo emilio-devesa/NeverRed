@@ -1,0 +1,48 @@
+# Al publicar la Release, `X.Y` y `latest` pasan a ser la imagen que release.yml subió
+# con la etiqueta. Quien usa Docker la recibe a la vez que los demás paquetes, ya
+# revisada, y corregir una versión antigua no hace retroceder a nadie (DP-36).
+name: Docker latest
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  latest:
+    # Solo las versiones de esta app: la nativa usa etiquetas `native-v*`.
+    if: startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write   # cambiar las etiquetas en GHCR
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: X.Y y latest, a esta versión
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # GHCR exige el nombre en minúsculas (el repo es NeverRed)
+          image="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          digest() { docker buildx imagetools inspect "$image:$1" --format '{{.Manifest.Digest}}'; }
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq '.[] | select((.draft or .prerelease) | not) | .tag_name' > "$RUNNER_TEMP/publicadas.txt"
+          tags="$(python3 packaging/release.py docker-tags "$TAG" < "$RUNNER_TEMP/publicadas.txt")"
+          new="$(digest "${TAG#v}")"
+          for tag in $tags; do
+            docker buildx imagetools create --tag "$image:$tag" "$image:${TAG#v}"
+            test "$(digest "$tag")" = "$new"
+            echo "$tag es ahora la $TAG ($new)"
+          done
+          test -n "$tags" || echo "Ya hay una versión más nueva publicada: no cambia ninguna etiqueta."

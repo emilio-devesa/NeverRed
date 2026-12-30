@@ -5,13 +5,19 @@ name: CI
 on:
   push:
     branches: [main, beta, 'v*-development']
-  pull_request:
   workflow_dispatch:
-  # La publicación (release.yml) pasa antes por estas mismas pruebas.
+  # La publicación (release.yml) pasa antes por estas mismas pruebas. Los pull
+  # requests llegan por ci-pr.yml, si su rama no las ha pasado ya al subirse.
   workflow_call:
 
 permissions:
   contents: read
+
+# Un cambio nuevo en la rama cancela las pruebas del anterior, que ya no sirven. En
+# `main` y al publicar, cada ejecución tiene su grupo y llega al final (D-150).
+concurrency:
+  group: ci-${{ (github.ref_name == 'main' || github.ref_type == 'tag') && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # Job rápido: sintaxis y selftest sin esperar a la matriz nativa (AD-20).

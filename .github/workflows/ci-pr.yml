@@ -1,0 +1,23 @@
+# Pruebas de los pull requests. Las ramas `v*-development` de este repositorio ya las
+# pasan al subirse, así que su PR no las repite (D-150): solo las de Dependabot, las
+# ramas cortas y las copias de otras personas.
+name: CI de pull requests
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    if: >-
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      !(startsWith(github.head_ref, 'v') && endsWith(github.head_ref, '-development'))
+    uses: ./.github/workflows/ci.yml
+
+  macos:
+    if: >-
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      !(startsWith(github.head_ref, 'v') && endsWith(github.head_ref, '-development'))
+    uses: ./.github/workflows/ci-macos.yml

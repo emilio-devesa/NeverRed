@@ -6,11 +6,16 @@ name: CI macOS
 on:
   push:
     branches: [main, beta, 'v*-development']
-  pull_request:
   workflow_dispatch:
+  workflow_call:   # los pull requests, como en ci.yml
 
 permissions:
   contents: read
+
+# Como en ci.yml.
+concurrency:
+  group: ci-macos-${{ (github.ref_name == 'main' || github.ref_type == 'tag') && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   selftest:

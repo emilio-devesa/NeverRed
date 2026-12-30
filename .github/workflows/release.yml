@@ -1,10 +1,12 @@
 # Al publicar un tag v* (p. ej. v1.0.0). Orden, para que no se publique nada de
 # un código que no pasa las pruebas (W-12):
-#   1. las pruebas del CI (las de macOS, en packaging-macos.yml, antes del .dmg);
-#   2. la Release en borrador, con las notas del CHANGELOG;
-#   3. los paquetes (macOS, Linux, Windows) y la imagen Docker.
+#   1. que la etiqueta sea la versión de la app y esté en el CHANGELOG (D-148);
+#   2. las pruebas del CI (las de macOS, en packaging-macos.yml, antes del .dmg);
+#   3. la Release en borrador, con las notas del CHANGELOG;
+#   4. los paquetes (macOS, Linux, Windows) y la imagen Docker.
 # El borrador no lo ven los usuarios ni los actualizadores. Se publica a mano
-# tras firmar los paquetes (docs/ops/releases.md).
+# tras firmar los paquetes (docs/ops/releases.md), y entonces docker-latest.yml
+# da la imagen a quien usa `latest`.
 name: Release
 
 on:
@@ -16,7 +18,18 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: La etiqueta coincide con la app y con el CHANGELOG
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python3 packaging/release.py check "$TAG"
+
   tests:
+    needs: version
     uses: ./.github/workflows/ci.yml
 
   draft:
@@ -141,10 +154,10 @@ jobs:
         id: meta
         with:
           images: ${{ env.IMAGE }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+          # Solo el número exacto: `X.Y` y `latest` cambian al publicar la Release
+          # (docker-latest.yml). Sin `latest=false`, la acción lo añade sola.
+          flavor: latest=false
+          tags: type=semver,pattern={{version}}
 
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

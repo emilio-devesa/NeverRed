@@ -813,12 +813,12 @@ Todas usan bases de datos temporales y servidores locales.
 
 ## Releases (automáticas con GitHub Actions)
 
-Publicar un tag `v*` ejecuta todas las pruebas y, solo si pasan, crea una Release
-**en borrador** con las notas, le adjunta el `.dmg` (Intel y ARM), el `.AppImage`,
-el instalador y los zips de Windows, y sube la imagen Docker para `amd64` y `arm64` (→
-`ghcr.io/emilio-devesa/neverred`, con `X.Y.Z`, `X.Y` y `latest`, sin la «v»). El borrador se
-publica a mano después de firmar los paquetes
-([`docs/ops/releases.md`](docs/ops/releases.md)):
+Publicar un tag `v*` comprueba que sea la versión de la app, ejecuta todas las pruebas y,
+solo si pasan, crea una Release **en borrador** con las notas, le adjunta el `.dmg` (Intel
+y ARM), el `.AppImage`, el instalador y los zips de Windows, y sube la imagen Docker para
+`amd64` y `arm64` (→ `ghcr.io/emilio-devesa/neverred:X.Y.Z`, sin la «v»). El borrador se
+publica a mano después de firmar los paquetes, y entonces `X.Y` y `latest` pasan a ser la
+imagen nueva ([`docs/ops/releases.md`](docs/ops/releases.md)):
 
 ```bash
 git tag -a vX.Y.Z -m "NeverRed vX.Y.Z" && git push origin vX.Y.Z
@@ -884,5 +884,6 @@ La configuración del envío y el procedimiento de release están en
 [`docs/ops/releases.md`](docs/ops/releases.md) (copias redactadas, sin
 secretos). Para abrir NeverRed al público en un servidor propio, sigue
 [`docs/ops/produccion.md`](docs/ops/produccion.md); las comprobaciones en navegadores y
-dispositivos están en [`docs/ops/navegadores.md`](docs/ops/navegadores.md). El receptor (monitor y relay) se desarrolla aparte, en la rama
+dispositivos están en [`docs/ops/navegadores.md`](docs/ops/navegadores.md). Para avisar de un
+fallo de seguridad sin hacerlo público, sigue [`SECURITY.md`](SECURITY.md). El receptor (monitor y relay) se desarrolla aparte, en la rama
 [`telemetry-monitor`](https://github.com/emilio-devesa/NeverRed/tree/telemetry-monitor).

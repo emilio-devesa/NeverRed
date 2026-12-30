@@ -34,6 +34,17 @@ def _code(text):
     return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
 
 
+def _value(expression, **github):
+    """Lo que vale una expresión de GitHub con estos datos. Solo entiende lo que usan
+    estos flujos; en Python, `and` y `or` devuelven lo mismo que `&&` y `||`."""
+    code = re.sub(r"\bgithub\.([a-z_.]+)", lambda m: repr(github[m.group(1).replace(".", "_")]), expression)
+    for old, new in (("&&", " and "), ("||", " or "), ("!=", "<>"), ("!", " not "), ("<>", "!=")):
+        code = code.replace(old, new)
+    return eval(" ".join(code.split()), {"__builtins__": {}}, {
+        "startsWith": lambda text, start: text.lower().startswith(start.lower()),
+        "endsWith": lambda text, end: text.lower().endswith(end.lower())})
+
+
 class PinnedActionsTest(unittest.TestCase):
     USES = re.compile(r"(?m)^\s*(?:- )?uses: (\S+?)@(\S+)(.*)$")
 
@@ -92,7 +103,84 @@ class ReleaseTest(unittest.TestCase):
             self.assertNotRegex(line, r">(?!&)", line)
 
 
+class TagTest(unittest.TestCase):
+    """D-148: una etiqueta equivocada no construye nada."""
+
+    def test_lo_primero_es_comprobar_la_etiqueta(self):
+        jobs = _jobs(_flow("release.yml"))
+        self.assertIn('python3 packaging/release.py check "$TAG"', jobs["version"])
+        self.assertIn("TAG: ${{ github.ref_name }}", jobs["version"])
+        self.assertNotIn("    needs:", jobs["version"])
+        for name in set(jobs) - {"version"}:
+            with self.subTest(name):
+                step, seen = name, []
+                while step != "version":
+                    self.assertNotIn(step, seen)
+                    seen.append(step)
+                    step = re.search(r"(?m)^    needs: (\S+)$", jobs[step]).group(1)
+                # `if: always()` se saltaría la comprobación.
+                self.assertNotRegex(jobs[name], r"(?m)^    if:")
+
+
+class RepeatedRunsTest(unittest.TestCase):
+    """D-150: cada cambio de una rama con un PR abierto se probaba dos veces, y las
+    ejecuciones ya superadas seguían hasta el final."""
+    FLOWS = ("ci.yml", "ci-macos.yml")
+
+    def _group(self, name, **github):
+        text = _code(_flow(name))
+        found = re.search(r"(?m)^concurrency:\n  group: (\S+?)\$\{\{ (.+) \}\}\n  cancel-in-progress: true$", text)
+        self.assertIsNotNone(found, name)
+        return found.group(1) + _value(found.group(2), run_id="77", **github)
+
+    def test_un_cambio_nuevo_cancela_las_pruebas_del_anterior(self):
+        branch = dict(ref="refs/heads/v3.0.0-development", ref_name="v3.0.0-development", ref_type="branch")
+        pr = dict(ref="refs/pull/9/merge", ref_name="9/merge", ref_type="branch")
+        groups = [self._group(name, **where) for name in self.FLOWS for where in (branch, pr)]
+        self.assertEqual(groups, ["ci-refs/heads/v3.0.0-development", "ci-refs/pull/9/merge",
+                                  "ci-macos-refs/heads/v3.0.0-development", "ci-macos-refs/pull/9/merge"])
+
+    def test_en_main_y_al_publicar_llegan_al_final(self):
+        """Con un grupo por ejecución, nada las cancela ni las hace esperar."""
+        for name, prefix in zip(self.FLOWS, ("ci-", "ci-macos-")):
+            for where in (dict(ref="refs/heads/main", ref_name="main", ref_type="branch"),
+                          dict(ref="refs/tags/v3.0.0", ref_name="v3.0.0", ref_type="tag")):
+                self.assertEqual(self._group(name, **where), prefix + "77")
+
+    def test_un_pr_no_repite_lo_que_ya_prueba_su_rama(self):
+        for name in self.FLOWS:
+            events = _flow(name).split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+            self.assertIn("    branches: [main, beta, 'v*-development']\n", events, name)
+            self.assertNotIn("pull_request", events, name)
+            self.assertIn("  workflow_call:", events, name)
+        jobs = _jobs(_code(_flow("ci-pr.yml")))
+        self.assertEqual({re.search(r"uses: (\S+)", body).group(1) for body in jobs.values()},
+                         {"./.github/workflows/" + name for name in self.FLOWS})
+        for name, body in jobs.items():
+            condition = re.search(r"(?s)    if: >-\n(.*?)\n    uses:", body).group(1)
+            for repo, branch, runs in (("a/b", "v3.0.0-development", False), ("a/b", "fix-e2e", True),
+                                       ("a/b", "dependabot/pip/x", True), ("a/b", "x-development", True),
+                                       ("a/b", "v3-arreglo", True), ("otra/b", "v3.0.0-development", True),
+                                       (None, "v3.0.0-development", True)):  # la copia ya no existe
+                with self.subTest(name, repo=repo, branch=branch):
+                    self.assertIs(_value(condition, repository="a/b", head_ref=branch,
+                                         event_pull_request_head_repo_full_name=repo), runs)
+
+
 class DockerImageTest(unittest.TestCase):
+    def test_latest_espera_a_que_se_publique(self):
+        """DP-36: con la etiqueta sale solo el número exacto. `X.Y` y `latest` cambian al
+        publicar la Release, ya revisada y firmada."""
+        docker = _code(_jobs(_flow("release.yml"))["docker"])
+        self.assertEqual(re.findall(r"type=\S+", docker), ["type=semver,pattern={{version}}"])
+        # Sin esto, docker/metadata-action añade `latest` por su cuenta.
+        self.assertRegex(docker, r"(?m)^          flavor: latest=false$")
+        flow = _flow("docker-latest.yml")
+        self.assertRegex(flow, r"(?m)^on:\n  release:\n    types: \[published\]\n\n")
+        condition = re.search(r"(?m)^    if: (.+)$", flow).group(1)
+        for tag, prerelease, runs in (("v3.0.0", False, True), ("v3.0.0", True, False),
+                                      ("native-v1.0.0", False, False), ("monitor-v1.5.0", False, False)):
+            self.assertIs(bool(_value(condition, event_release_tag_name=tag, event_release_prerelease=prerelease)), runs)
     def test_dos_arquitecturas(self):
         """D-118: en un servidor ARM (Raspberry Pi, VPS) la imagen no arrancaba."""
         self.assertRegex(_flow("release.yml"), r"(?m)^          platforms: linux/amd64,linux/arm64$")
