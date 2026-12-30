@@ -191,12 +191,60 @@ def pestana():
     print("   ⌘W:", teclas('keystroke "w" using command down'), flush=True); foto("p4", arriba=300); fin(14); cierra()
 
 
+PAGINA = b"""<!doctype html><title>prueba</title><p>prueba</p><script>
+const via = new URLSearchParams(location.search).get('v');
+const manda = ev => { const body = JSON.stringify({ ev, hidden: document.hidden });
+  if (via === 'fetch') fetch('/p', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+  else navigator.sendBeacon('/p', new Blob([body], { type: 'application/json' })); };
+for (const [t, ev] of [[document, 'visibilitychange'], [window, 'pagehide'], [window, 'beforeunload'], [window, 'unload'], [window, 'blur']]) t.addEventListener(ev, () => manda(ev));
+setInterval(() => manda('late'), 2000);
+</script>"""
+
+
+def cierre():
+    """D-113: que llega al servidor cuando Safari cierra una pestana."""
+    import http.server, json, threading
+    instala(); pide("nada"); log = DATA / "server.log"; visto = []
+    s = APP / "Contents/Resources/app/backend/server.py"; t = s.read_text(encoding="utf-8"); a = '        tab_seen(tab, hidden=body.get("hidden") is True,'
+    assert t.count(a) == 1
+    s.write_text(t.replace(a, '        print("PING %.2f %s hidden=%s closing=%s" % (time.time(), tab[:6], body.get("hidden"), body.get("closing")), flush=True)\n' + a), encoding="utf-8")
+
+    class H(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        def log_message(self, *a): pass
+        def responde(self, tipo, b): self.send_response(200); self.send_header("Content-Type", tipo); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        def do_GET(self): self.responde("text/html", PAGINA)
+        def do_POST(self): b = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); visto.append((time.time(), "%(ev)s hidden=%(hidden)s" % b)); self.responde("application/json", b"{}")
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); srv.daemon_threads = True; threading.Thread(target=srv.serve_forever, daemon=True).start()
+    teclas = lambda k: E.osascript('tell application "System Events" to tell process "Safari"\nset frontmost to true\ndelay 1\n%s\ndelay 2\nget name of front window\nend tell' % k)
+    W, NUEVA, ATRAS, Q = 'keystroke "w" using command down', 'keystroke "t" using command down', "key code 48 using control down", 'keystroke "q" using command down'
+
+    def cierra_con(orden, title):
+        for _ in range(12):
+            if teclas("").startswith(title): break
+        time.sleep(3)
+        for k in orden[:-1]: teclas(k)
+        t0 = time.time(); print("   queda a la vista:", teclas(orden[-1])[:70], flush=True); return t0
+    def lista(items, t0):
+        for at, x in items:
+            if at > t0 - 3: print("     %+7.2f s  %s" % (at - t0, x), flush=True)
+
+    for via in ("fetch", "beacon"):
+        print("==> Página de prueba, sin service worker: " + via, flush=True); subprocess.run(["pkill", "-x", "Safari"]); time.sleep(1.5); del visto[:]
+        subprocess.run(["open", "-a", "Safari", "http://127.0.0.1:%d/?v=%s" % (srv.server_port, via)]); t0 = cierra_con((NUEVA, ATRAS, W), "prueba"); time.sleep(25); lista(visto, t0)
+    for name, orden, seconds in (("la única pestaña, Cmd+W", (W,), 40), ("dos pestañas, Cmd+W", (NUEVA, ATRAS, W), 150), ("salir de Safari, Cmd+Q", (Q,), 60)):
+        subprocess.run(["pkill", "-x", "Safari"]); time.sleep(1.5); abre(name); t0 = cierra_con(orden, "NeverRed")
+        while time.time() - t0 < seconds and vivo(): time.sleep(.5)
+        print("   servidor %s a los %.1f s" % ("VIVO" if vivo() else "parado", time.time() - t0), flush=True)
+        lista([(float(l.split(" ", 2)[1]), l.split(" ", 2)[2]) for l in log.read_text(errors="replace").splitlines() if l.startswith("PING")], t0); cierra()
+
+
 VIEJA = Path("/Applications/Anterior/NeverRed.app")
 
 
 def como_finder(name, app_, foto_, seconds=14):
-    """La abre System Events, que como el Finder tiene el PATH de serie y no el de este CI."""
-    print("==> " + name, flush=True); t0 = time.time(); print("   abrir:", ev('open (POSIX file "%s" as alias)' % app_)[:120], flush=True)
+    """«open» pasa a la app sus variables: se le dejan las que da el Finder."""
+    print("==> " + name, flush=True); t0 = time.time(); subprocess.run(["env", "-i", "HOME=" + str(Path.home()), "USER=runner", "PATH=/usr/bin:/bin:/usr/sbin:/sbin", "/usr/bin/open", str(app_)])
     while not vivo() and time.time() - t0 < seconds: time.sleep(.3)
     print("   %s a los %.1f s" % ("RESPONDE" if vivo() else "NO RESPONDE", time.time() - t0), flush=True)
     for p_ in pids("NeverRed.app/Contents/MacOS/NeverRed")[:1]:
@@ -229,4 +277,4 @@ def limpio():
         sh(pone)
 
 
-{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana}[sys.argv[1]]()
+{"ventanas": ventanas, "dock": dock, "limpio": limpio, "pestana": pestana, "cierre": cierre}[sys.argv[1]]()
