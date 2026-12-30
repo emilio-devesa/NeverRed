@@ -230,100 +230,6 @@ def free_port():
 
 
 # ---------- Windows ----------
-def ventanas_temporal(keep, root):  # TEMPORAL
-    import ctypes
-    from ctypes import wintypes
-    u = ctypes.windll.user32
-    ps = ("Add-Type -Namespace N -Name W -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();'; "
-          "[void][N.W]::SetProcessDPIAware(); Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; "
-          "$i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); "
-          "$g.CopyFromScreen($b.Left,$b.Top,0,0,$i.Size); $i.Save('SHOT',[System.Drawing.Imaging.ImageFormat]::Jpeg)")
-    kind = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-
-    def name(h, f=u.GetClassNameW):
-        b = ctypes.create_unicode_buffer(300)
-        f(h, b, 300)
-        return b.value
-
-    def said(h):
-        b = ctypes.create_unicode_buffer(2048)
-        u.SendMessageW(h, 0x000D, 2048, b)
-        return b.value
-
-    def kids(h):
-        out = []
-        cb = kind(lambda c, _: out.append(c) or True)
-        u.EnumChildWindows(h, cb, 0)
-        return [c for c in out if u.IsWindowVisible(c)]
-
-    def top(cls):
-        out = []
-        cb = kind(lambda c, _: (out.append(c) if name(c) == cls and u.IsWindowVisible(c) else None) or True)
-        u.EnumWindows(cb, 0)
-        return out[0] if out else 0
-
-    def rect(h):
-        r = wintypes.RECT()
-        u.GetWindowRect(h, ctypes.byref(r))
-        return r.left, r.top, r.right, r.bottom
-
-    def wizard(lang, tag):
-        p = subprocess.Popen([str(keep / ("NeverRed-setup-%s.exe" % OLD)), "/LANG=" + lang, "/DIR=%s" % (WORK / "nada")])
-        try:
-            end = time.time() + 40
-            while not top("TWizardForm") and time.time() < end:
-                time.sleep(.3)
-            h = top("TWizardForm")
-            for page in (1, 2):
-                time.sleep(1)
-                print("TEMPORAL asistente", lang, page, ascii([said(c) for c in [h] + kids(h) if said(c)]), rect(h), "dpi", u.GetDpiForWindow(h), flush=True)
-                picture("win%s%s%d" % (tag, lang, page), [["powershell", "-NoProfile", "-Command", ps]])
-                buttons = sorted((c for c in kids(h) if name(c) == "TNewButton"), key=lambda c: rect(c)[0])
-                low = max(rect(b)[3] for b in buttons)
-                row = [b for b in buttons if abs(rect(b)[3] - low) < 6]
-                u.PostMessageW(row[-2], 0x00F5, 0, 0)
-        except Exception as e:
-            print("TEMPORAL falla el asistente", lang, repr(e), flush=True)
-        finally:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            subprocess.run(["taskkill", "/F", "/IM", "NeverRed-setup-%s.tmp" % OLD], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-    def dialog(tag):
-        notes = WORK / "notas-t.txt"
-        notes.write_text("## Novedades\nVersión «v» & <b>\n" + "Una línea de novedades algo más larga que las otras, para ver cómo se parte.\n" * 8, encoding="utf-8")
-        p = subprocess.Popen([str(root / "NeverRed-Update.exe"), "--dialog", NEW, str(notes), OLD],
-                             env=dict(os.environ, NEVERRED_DIALOG_TIMEOUT_MS="9000"), stdout=subprocess.DEVNULL)
-        end = time.time() + 30
-        while not top("TkTopLevel") and time.time() < end:
-            time.sleep(.2)
-        h = top("TkTopLevel")
-        pid, aware = wintypes.DWORD(), ctypes.c_int(-1)
-        u.GetWindowThreadProcessId(h, ctypes.byref(pid))
-        ph = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid.value)
-        ctypes.windll.shcore.GetProcessDpiAwareness(ph, ctypes.byref(aware))
-        print("TEMPORAL diálogo", tag, rect(h), "dpi de la ventana", u.GetDpiForWindow(h), "conciencia", aware.value, flush=True)
-        picture("win" + tag + "dialogo", [["powershell", "-NoProfile", "-Command", ps]])
-        p.wait(30)
-    try:
-        ctypes.windll.shcore.SetProcessDpiAwareness(2)
-    except Exception as e:
-        print("TEMPORAL conciencia", repr(e))
-    print("TEMPORAL pantalla", u.GetSystemMetrics(0), u.GetSystemMetrics(1), "dpi", u.GetDpiForSystem(), flush=True)
-    for lang in ("ja", "ru", "de", "gl", "zh"):
-        wizard(lang, "a")
-    dialog("a")
-    subprocess.run(["powershell", "-NoProfile", "-Command", "Set-DisplayResolution -Width 1920 -Height 1080 -Force"])
-    print("TEMPORAL al 150 %:", u.SystemParametersInfoW(0x009F, 2, None, 1), flush=True)
-    time.sleep(3)
-    f = ctypes.c_int()
-    ctypes.windll.shcore.GetScaleFactorForMonitor(u.MonitorFromWindow(0, 1), ctypes.byref(f))
-    print("TEMPORAL pantalla", u.GetSystemMetrics(0), u.GetSystemMetrics(1), "escala", f.value, flush=True)
-    dialog("b")
-    for lang in ("de", "ja"):
-        wizard(lang, "b")
-    u.SystemParametersInfoW(0x009F, 0, None, 1)
-
-
 def windows_notice(expected):
     """Texto del aviso de NeverRed en pantalla; lo cierra si ya dice `expected`.
     Al abrirse, la ventana existe un instante antes que su texto."""
@@ -413,10 +319,6 @@ def windows(release, src, key, wrong_key):
                                    env=dict(os.environ, NEVERRED_DIALOG_TIMEOUT_MS="3000"),
                                    stdout=subprocess.PIPE, timeout=90).stdout
             check(shown.strip() == b"later", "el diálogo se abre y se cierra solo")
-            try:  # TEMPORAL
-                ventanas_temporal(keep, root)
-            except Exception as e:
-                print("TEMPORAL falla", repr(e), flush=True)
         app = App(free_port())
         env = dict(os.environ, PORT=str(app.port), NEVERRED_BROWSER="none",
                    NEVERRED_UPDATE_CHOICE="install")
@@ -433,7 +335,6 @@ def windows(release, src, key, wrong_key):
             if by_hand:
                 said = [subprocess.run(["cmd", "/c", str(root / "NeverRed-stop.bat")], stdout=subprocess.PIPE).stdout
                         for _ in range(2)]
-                print("TEMPORAL", said)
                 check(b"detenido" in said[0] and b"no estaba en marcha" in said[1], "NeverRed-stop.bat lo dice")
                 app.wait_stopped()
                 check(not pid.exists(), "y no deja el PID")
@@ -559,7 +460,6 @@ def linux(release, src, key, wrong_key):
         """Espera a una ventana de zenity, la cierra y devuelve lo que dice."""
         until(lambda: subprocess.run(["xdotool", "search", "--name", name], stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL).stdout.split(), "aparece la ventana del aviso", 60)
-        picture("linux%d" % time.monotonic(), [["import", "-window", "root", "-quality", "60", "SHOT"]])
         text = subprocess.run(["ps", "-C", "zenity", "-o", "args="], stdout=subprocess.PIPE).stdout.decode("utf-8")
         subprocess.run(["pkill", "zenity"])
         return text
@@ -697,7 +597,9 @@ def macos(release, src, key, wrong_key):
     app, seen = MacApp(data), []
 
     def launch():
-        run(["open", icon])
+        # «open» pasa a la app las variables del CI, y su idioma mandaría sobre el del Mac. Con el
+        # doble clic no las hay.
+        run(["env", "-u", "LANG", "-u", "LC_ALL", "-u", "LC_CTYPE", "open", icon])
 
     def closed():
         return subprocess.run(["pgrep", "-f", "NeverRed.app/Contents/MacOS/NeverRed"],
@@ -735,22 +637,7 @@ def macos(release, src, key, wrong_key):
         # Un disco externo con el formato habitual, que se desconecta de golpe.
         run(["hdiutil", "create", "-quiet", "-size", "60m", "-fs", "ExFAT", "-volname", "Externo", WORK / "externo.dmg"])
         disk = mounted(WORK / "externo.dmg", "Externo")
-        def mira():  # TEMPORAL
-            for i in range(5):
-                time.sleep(4)
-                print("TEMPORAL ventanas", i, osascript('tell application "System Events" to get {name, name of windows} of (every process whose (count of windows) > 0)')[:600], flush=True)
-                picture("disco%d" % i, [["screencapture", "-x", "-t", "jpg", "SHOT"], ["sips", "-Z", "1300", "-s", "formatOptions", "50", "SHOT"]])
-        threading.Thread(target=mira, daemon=True).start()
-        t0 = time.time()
-        shutil.copy2(str(data / "neverred.db"), str(WORK / "n.db"))
-        subprocess.run([sys.executable, str(ROOT / "backend/backup.py"), "--db", str(WORK / "n.db"), "--dest", str(disk / "directa")])
-        print("TEMPORAL copia directa: %.1f s" % (time.time() - t0), flush=True)
-        t0 = time.time()
         app.check_copies(disk)
-        print("TEMPORAL copia de la app: %.1f s" % (time.time() - t0), flush=True)
-        print("TEMPORAL TCC", subprocess.run(["log", "show", "--last", "2m", "--style", "compact", "--predicate",
-              'process == "tccd" AND (eventMessage CONTAINS[c] "Removable" OR eventMessage CONTAINS "SystemPolicy")'],
-              stdout=subprocess.PIPE).stdout.decode("utf-8", "replace")[-6000:], flush=True)
         until(lambda: subprocess.run(["hdiutil", "detach", "-quiet", "-force", str(disk)]).returncode == 0,
               "disco desconectado", 30)  # recién escrito, a veces macOS dice que está ocupado
         check(app.call("GET", "/api/backups")[1]["problem"] == "missing" and not disk.exists(),
@@ -795,6 +682,15 @@ def macos(release, src, key, wrong_key):
         until(lambda: "Entrar" in osascript(tell + "get text of " + tab), "Safari abre la app", 60)
         osascript(tell + "set current tab of front window to (make new tab at end of tabs of front window "
                          "with properties {URL:\"about:blank\"})")
+        def dock():  # TEMPORAL: qué hace el icono del Dock (en un guion no hay aplicación que «termine de abrirse»)
+            t0 = time.time()
+            for when in (0, 8, 20, 40, 70, 110):
+                time.sleep(max(0, t0 + when - time.time()))
+                for k in range(3):
+                    picture("dock%03d%s" % (when, "abc"[k]), [["screencapture", "-x", "-t", "jpg", "SHOT"], ["sips", "-Z", "1300", "SHOT"],
+                        ["sips", "-c", "100", "1300", "--cropOffset", "875", "0", "-s", "formatOptions", "50", "SHOT"]])
+                print("TEMPORAL dock", when, subprocess.run("lsappinfo list | grep -A6 '\"NeverRed\"'", shell=True, stdout=subprocess.PIPE).stdout.decode()[:700], flush=True)
+        threading.Thread(target=dock, daemon=True).start()
         time.sleep(150)  # más que el plazo de una pestaña visible (VISIBLE_TIMEOUT)
         check(osascript(tell + "get visible of " + tab) == "false", "la pestaña está oculta")
         check(app.version() == NEW, "sigue en marcha")
@@ -802,6 +698,26 @@ def macos(release, src, key, wrong_key):
         check("Entrar" in osascript(tell + "get text of " + tab), "y al volver, ahí está")
         osascript(tell + "close " + tab)
         until(lambda: app.version() is None and closed(), "se cierra sola al cerrar la pestaña", 60)
+
+        say("TEMPORAL: «Salir» en el menú del Dock")
+        launch()
+        app.wait(NEW)
+        time.sleep(6)
+        menu = 'tell application "System Events" to tell process "Dock" to tell (first UI element of list 1 whose name is "NeverRed")\n%s\nend tell'
+        print("TEMPORAL en el Dock:", osascript('tell application "System Events" to tell process "Dock" to get name of UI elements of list 1'), flush=True)
+        print("TEMPORAL menú:", osascript(menu % 'perform action "AXShowMenu"\ndelay 1.5\nget name of menu items of menu 1'), flush=True)
+        picture("dockmenu", [["screencapture", "-x", "-t", "jpg", "SHOT"], ["sips", "-Z", "1300", "-s", "formatOptions", "50", "SHOT"]])
+        print("TEMPORAL pulsar:", osascript(menu % 'click (last menu item of menu 1 whose name is not missing value)'), flush=True)
+        for t in range(12):
+            time.sleep(2.5)
+            print("TEMPORAL tras %.1f s: versión %s, app cerrada %s" % (t * 2.5 + 2.5, app.version(), closed()), flush=True)
+            if app.version() is None and closed():
+                break
+        picture("docksalir", [["screencapture", "-x", "-t", "jpg", "SHOT"], ["sips", "-Z", "1300", "-s", "formatOptions", "50", "SHOT"]])
+        subprocess.run(["pkill", "-f", "NeverRed.app/Contents/MacOS/NeverRed"])
+        subprocess.run(["pkill", "-f", "Resources/app/backend/server.py"])
+        until(lambda: app.version() is None and closed(), "cerrada", 60)
+        osascript(tell + "close every window")
 
         say("macOS: puertos ocupados por otros programas")
         for port in range(8000, 8010):
